@@ -113,7 +113,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test last(events).kind === :finish && last(events).witnesses == 2
         @test_throws ArgumentError sample(W; progress = true, show_progress = false)
         empty!(events)
-        HomotopyContinuation._with_progress(e -> push!(events, e), :membership, W.system,
+        HomotopyContinuation.Progress.with(e -> push!(events, e), :membership, W.system,
             nothing; mode = :membership) do
             sample(W; seed = 12, show_progress = false)
         end

@@ -74,7 +74,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @var x y z
         # 1. Two-approx residual ratio test: stagnating excess vs decaying singular root
         F_exc = System([x^2 - 1, y^2 - 1, y - (1 + 1e-5)], [x, y])
-        spec_exc = HomotopyContinuation._row_scale_spec(F_exc)
+        spec_exc = HomotopyContinuation.Slices.row_scale_spec(F_exc)
         # Excess root at (1, 1): two nearby iterates both have |f_3| ≈ 1e-5 -> ratio ≈ 1.0
         chk_exc = HomotopyContinuation._two_approx_excess_check(spec_exc,
             ComplexDF64[1.0 + 1e-12, 1.0 - 1e-12],
@@ -85,7 +85,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
 
         # Genuine singular common root at (0, 0) for [x^2, x*y, y^2]: residuals decay by 100x
         F_sing = System([x^2, x * y, y^2], [x, y])
-        spec_sing = HomotopyContinuation._row_scale_spec(F_sing)
+        spec_sing = HomotopyContinuation.Slices.row_scale_spec(F_sing)
         chk_sing = HomotopyContinuation._two_approx_excess_check(spec_sing,
             ComplexDF64[1e-6, 1e-6],
             ComplexDF64[1e-5, 1e-5];
@@ -146,7 +146,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         L1 = LinearSubspace(ComplexF64[0.3 + 0.1im 1.0 - 0.2im], ComplexF64[0.25 + 0.05im])
         # Compute a point on (x^2 + y^2 - 1) ∩ L1
         F_red = System([x^2 + y^2 - 1], [x, y])
-        R_red = solve(HomotopyContinuation._sliced_system(F_red, L1); seed = 7, certify = :full)
+        R_red = solve(HomotopyContinuation.Slices.sliced_system(F_red, L1); seed = 7, certify = :full)
         pt_dbl = first(solutions(R_red))
 
         lvz1 = deflate_lvz(F_dbl, L1, pt_dbl; seed = 11)
@@ -192,7 +192,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         # 3. Nonreduced space curve in C^3: [(x^2 + y^2 - 1)^2, z - x - 2*y]
         F_c3 = System([(x^2 + y^2 - 1)^2, z - x - 2 * y], [x, y, z])
         L3 = LinearSubspace(ComplexF64[0.2 0.7 -0.4], ComplexF64[0.3])
-        R_c3_red = solve(HomotopyContinuation._sliced_system(System([x^2 + y^2 - 1, z - x - 2 * y], [x, y, z]), L3);
+        R_c3_red = solve(HomotopyContinuation.Slices.sliced_system(System([x^2 + y^2 - 1, z - x - 2 * y], [x, y, z]), L3);
             seed = 9, certify = :full)
         pt_c3 = first(solutions(R_c3_red))
         lvz_c3 = deflate_lvz(F_c3, L3, pt_c3; seed = 23)

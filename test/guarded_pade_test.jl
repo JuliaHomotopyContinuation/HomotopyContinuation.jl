@@ -1160,7 +1160,7 @@ end
             raw_M[w, i, j] = real(As_b[w][i, j])
             raw_M[8 + w, i, j] = imag(As_b[w][i, j])
         end
-        hc._factorize_batch_qr_inplace!(F_bqr)
+        hc.LA.factorize_batch_qr_inplace!(F_bqr)
         for w in 1:8
             pb = hc._QRDetProj(m_qr, n_qr)
             okb, rb, ib, _, eb = hc._qr_anchor_from_factor!(pb, F_bqr, w)

@@ -47,7 +47,7 @@ function _path_events!(events, history, stage; kwargs...)
     end
 end
 
-diagnose(run::CertifiedPaths) = diagnose(_data(run))
+diagnose(run::CertifiedPaths) = diagnose(Printing.data(run))
 function diagnose(run::NamedTuple{(:boxes, :history)})
     events = NamedTuple[]
     _path_events!(events, run.history, :certified_paths)
@@ -223,7 +223,7 @@ end
 # The layout of v2. Give the user a visible warning at the REPL without
 # printing every path.
 Base.show(io::IO, ::MIME"text/plain", D::NumericalIrreducibleDecomposition) =
-    _print_block(io -> _show_decomposition(io, D), io)
+    Printing.block(io -> _show_decomposition(io, D), io)
 
 # v2's table of dimensions and degrees for `(dimension, degree)` pairs.
 function _degree_table(io::IO, dd; title = "degrees of components")
@@ -235,25 +235,25 @@ function _degree_table(io::IO, dd; title = "degrees of components")
             "(" * join(degs[1:10], ", ") * ", ...)"
         push!(rows, [d, text])
     end
-    _box_table(io, ["dimension", title], rows)
+    Printing.box_table(io, ["dimension", title], rows)
 end
 
 function _show_decomposition(io::IO, D::NumericalIrreducibleDecomposition)
     comps = components(D)
     if _use_supersets(D)
-        _print_header(io, sprint(show, D))
+        Printing.header(io, sprint(show, D))
         for W in sort(D.sets; by = dim, rev = true)
             println(io, "• ", sprint(show, W))
         end
     else
-        _print_header(io, sprint(show, D))
+        Printing.header(io, sprint(show, D))
         for d in sort!(unique(dim.(comps)); rev = true)
             Ws = filter(W -> dim(W) == d, comps)
             nund = count(W -> is_irreducible(W) !== true, Ws)
             n = length(Ws) - nund
-            n > 0 && println(io, "• ", _count_string(n, "component"), " of dimension $d.")
-            nund > 0 && _println_warning(io,
-                "• $(_count_string(nund, "undecided group")) of dimension $d.")
+            n > 0 && println(io, "• ", Printing.count_string(n, "component"), " of dimension $d.")
+            nund > 0 && Printing.warnln(io,
+                "• $(Printing.count_string(nund, "undecided group")) of dimension $d.")
         end
         accepted = components(D; only_irreducible = true)
         if !isempty(accepted)
@@ -267,8 +267,8 @@ function _show_decomposition(io::IO, D::NumericalIrreducibleDecomposition)
     report = diagnose(D)
     if report.status in (:partial, :blocked)
         nunres = count(e -> e.outcome in (:unresolved, :blocked), report.events)
-        _println_warning(io, "• status: $(report.status) ($nunres unresolved " *
-            "$(_plural("event", nunres))), see diagnose(D)")
+        Printing.warnln(io, "• status: $(report.status) ($nunres unresolved " *
+            "$(Printing.plural("event", nunres))), see diagnose(D)")
         show(io, MIME"text/plain"(), report)
     end
 end

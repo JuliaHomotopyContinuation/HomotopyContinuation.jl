@@ -190,13 +190,13 @@ end
 @testset "Eight inverse columns per block for certification" begin
     HC = HomotopyContinuation
     rng = Random.Xoshiro(899)
-    inverse_allocations(C, F, block) = @allocated HomotopyContinuation._inverse_columns!(C, F, block)
-    @test HC._inverse_block(7) === nothing
-    @test HC._inverse_block(HC.LA.LAPACK_INV_MIN) === nothing
-    @test_throws DimensionMismatch HC._inverse_columns!(zeros(ComplexF64, 8, 8),
-        HC.SplitLU(8), HC._inverse_block(9))
+    inverse_allocations(C, F, block) = @allocated HomotopyContinuation.LA.inverse_columns!(C, F, block)
+    @test HC.LA.inverse_block(7) === nothing
+    @test HC.LA.inverse_block(HC.LA.LAPACK_INV_MIN) === nothing
+    @test_throws DimensionMismatch HC.LA.inverse_columns!(zeros(ComplexF64, 8, 8),
+        HC.SplitLU(8), HC.LA.inverse_block(9))
     for n in (8, 9, 15, 16, 31, 63)
-        block = HC._inverse_block(n)
+        block = HC.LA.inverse_block(n)
         F = HC.SplitLU(n)
         C, ref = zeros(ComplexF64, n, n), zeros(ComplexF64, n, n)
         e, dx = zeros(ComplexF64, n), zeros(ComplexF64, n)
@@ -205,7 +205,7 @@ end
             HC.factorize!(F, A)
             @test issuccess(F)
             HC.inv_matrix!(ref, F, e, dx)
-            @test HC._invert_split_lu!(C, F, e, block)
+            @test HC.LA.invert_split_lu!(C, F, e, block)
             # 8-column batched and 1-column scalar solves both use `muladd`, which LLVM
             # may contract into FMA differently on x86_64 (~1 ULP).
             @test isapprox(C, ref; rtol = 1e-13, atol = 0.0)
@@ -213,8 +213,8 @@ end
             @test inverse_allocations(C, F, block) == 0
         end
         HC.factorize!(F, zeros(ComplexF64, n, n))
-        @test !HC._invert_split_lu!(C, F, e, block)
-        @test_throws ArgumentError HC._inverse_columns!(C, F, block)
+        @test !HC.LA.invert_split_lu!(C, F, e, block)
+        @test_throws ArgumentError HC.LA.inverse_columns!(C, F, block)
     end
 
     # Check the certificate with a partial last block and a known regular root.
@@ -688,7 +688,7 @@ end
             for i = 1:3, j = 1:3
                 J[i,j] = ModelKit._pack_cvec(ntuple(w -> Z[i,j,w], 8))
             end
-            used = hc._factor_schur_tape!(f, hc.SchurTape(vec(J), plan))
+            used = hc.LA.factor_schur_tape!(f, hc.SchurTape(vec(J), plan))
             @test used == (s == 1.0 && t > 32eps())
             used || batch_factorize!(f, J)
             @test all(f.nonsingular)

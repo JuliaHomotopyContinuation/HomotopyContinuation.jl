@@ -108,7 +108,7 @@ function _target_results(f, targets, transform_result, flatten)
     counter = targets isa AbstractVector ? _parameter_progress(length(targets)) : nothing
     function run_target(q)
         r = f(q)
-        counter === nothing || _advance_paths!(counter; _target_counts(r)...)
+        counter === nothing || Progress.advance_paths!(counter; _target_counts(r)...)
         isnothing(transform_result) || return transform_result(r, q)
         r isa ResultIterator ? r : (r, q)
     end
@@ -126,13 +126,13 @@ function _target_results(f, targets, transform_result, flatten)
         end
         map(identity, prefix)
     end
-    _finish_paths!(counter)
+    Progress.finish_paths!(counter)
     flatten ? collect(Iterators.flatten(values)) : values
 end
 
 function _parameter_progress(n)
-    counter = _path_progress(:parameters, n)
-    counter === nothing || _progress_batch(:parameters, 0, n)
+    counter = Progress.path_progress(:parameters, n)
+    counter === nothing || Progress.batch(:parameters, 0, n)
     counter
 end
 
@@ -266,9 +266,9 @@ function _solve_from_starts(F, starts; p₁ = nothing, p₀ = nothing,
         if projective !== false && is_linear(kwargs[:start_subspace]) &&
                 F isa Union{ModelKit.System,ModelKit.InterpretedSystem} && isnothing(get(kwargs, :parameters, nothing)) &&
                 all(is_linear, something(target_subspaces, (get(kwargs, :target_subspace, kwargs[:start_subspace]),)))
-            sys = _projective_system(F, projective === true ? true : :auto, something(seed, 0))
-            if _is_charted(sys)
-                starts = [_check_on_chart(sys, x) for x in _starts(starts)]
+            sys = Slices.projective_system(F, projective === true ? true : :auto, something(seed, 0))
+            if Slices.is_charted(sys)
+                starts = [Slices.check_on_chart(sys, x) for x in _starts(starts)]
                 F, opts = sys, (; opts..., projective = :auto)
             end
         end
@@ -304,8 +304,8 @@ function _solve_many_parameters(F, starts, p, targets;
         proj_groups = nothing, kwargs...)
     nw = _sweep_worker_count(kwargs)
     scope = get(task_local_storage(), _InterruptScope, nothing)
-    if !iterator_only && targets isa AbstractVector && _observing(:solve)
-        _progress(:plan; homotopy = "Parameter Homotopy", paths = length(starts) * length(targets),
+    if !iterator_only && targets isa AbstractVector && Progress.observing(:solve)
+        Progress.emit(:plan; homotopy = "Parameter Homotopy", paths = length(starts) * length(targets),
             workers = nw)
     end
     if !iterator_only && isnothing(scope) && nw > 1
@@ -338,9 +338,9 @@ function _solve_many_parameters(F, starts, p, targets;
                     solve(Sw, starts; start_parameters = p, target_parameters = qs[idx], expected,
                         stop_early_cb, progress = false),
                     seed, proj_groups)
-                counter === nothing || _advance_paths!(counter; _target_counts(raw_results[idx])...)
+                counter === nothing || Progress.advance_paths!(counter; _target_counts(raw_results[idx])...)
             end
-            _finish_paths!(counter)
+            Progress.finish_paths!(counter)
             return _format_sweep_results(raw_results, target_list, transform_result, flatten)
         end
     end
@@ -410,8 +410,8 @@ function Base.getproperty(s::ResultStatistics, name::Symbol)
 end
 Base.propertynames(::ResultStatistics, private::Bool = false) =
     (fieldnames(ResultStatistics)..., :paths, :regular, :excess)
-Base.show(io::IO, ::MIME"text/plain", s::ResultStatistics) = _print_block(io) do io
-    _print_header(io, "ResultStatistics")
+Base.show(io::IO, ::MIME"text/plain", s::ResultStatistics) = Printing.block(io) do io
+    Printing.header(io, "ResultStatistics")
     println(io, "• paths tracked: ", s.total)
     println(io, "• nonsingular solutions: ", s.nonsingular, " (", s.real_nonsingular, " real)")
     if s.singular > 0
@@ -421,11 +421,11 @@ Base.show(io::IO, ::MIME"text/plain", s::ResultStatistics) = _print_block(io) do
                 " (", s.real_singular_with_multiplicity, " real)")
         end
     end
-    s.unsure > 0 && _println_warning(io, "• unsure endpoints: $(s.unsure)")
-    s.failed > 0 && _println_warning(io, "• failed paths: $(s.failed)")
+    s.unsure > 0 && Printing.warnln(io, "• unsure endpoints: $(s.unsure)")
+    s.failed > 0 && Printing.warnln(io, "• failed paths: $(s.failed)")
     s.at_infinity > 0 && println(io, "• at infinity: ", s.at_infinity)
     s.excess_solution > 0 && println(io, "• excess solutions: ", s.excess_solution)
-    s.stopped && _println_warning(io, "• stopped early")
+    s.stopped && Printing.warnln(io, "• stopped early")
 end
 
 """
@@ -481,7 +481,7 @@ Base.propertynames(::NewtonResult, private::Bool = false) = (fieldnames(NewtonRe
 accuracy(r::NewtonResult) = r.accuracy
 residual(r::NewtonResult) = r.residual
 is_success(r::NewtonResult) = r.return_code === :success
-Base.show(io::IO, ::MIME"text/plain", r::NewtonResult) = _print_block(io -> _print_fieldnames(io, r), io)
+Base.show(io::IO, ::MIME"text/plain", r::NewtonResult) = Printing.block(io -> Printing.fieldnames_block(io, r), io)
 """
     solution(r)
 
@@ -604,7 +604,7 @@ end
 function solve(start::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike},
         target::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike}, starts::AbstractVector;
         variable_ordering = nothing, variables = variable_ordering, kwargs...)
-    vars = isnothing(variables) ? ModelKit._mp_variables([collect(start); collect(target)]) : variables
+    vars = isnothing(variables) ? ModelKit.mp_variables([collect(start); collect(target)]) : variables
     solve(System(start; variables = vars), System(target; variables = vars), starts; kwargs...)
 end
 for op in (:solve, :certify, :paths_to_track)

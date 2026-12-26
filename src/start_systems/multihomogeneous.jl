@@ -488,7 +488,7 @@ struct MultiHomogeneousStartSolutionsIterator <: AbstractVector{Vector{ComplexF6
 end
 Base.show(io::IO, it::MultiHomogeneousStartSolutionsIterator) =
     print(io, "Solutions iterator for a multi-homogeneous start system (", it.total, " start ",
-        _plural("solution", it.total), ")")
+        Printing.plural("solution", it.total), ")")
 Base.show(io::IO, ::MIME"text/plain", it::MultiHomogeneousStartSolutionsIterator) = show(io, it)
 
 function _solve_group_linear_tuple(
@@ -512,7 +512,7 @@ function _solve_group_linear_tuple(
         end
         rhs[r] = G.b_lin[eq, g][l]
     end
-    LinearAlgebra.ldiv!(_dense_lu!(M), rhs)
+    LinearAlgebra.ldiv!(LA.dense_lu!(M), rhs)
 end
 
 function MultiHomogeneousStartSolutionsIterator(G::LinearProductStartSystem;
@@ -574,7 +574,7 @@ function MultiHomogeneousStartSolutionsIterator(G::LinearProductStartSystem;
                         end
                         rhs[r] = G.b_lin[eq, g][l]
                     end
-                    sols_g[idx0 + 1] = copy(LinearAlgebra.ldiv!(_dense_lu!(M), rhs))
+                    sols_g[idx0 + 1] = copy(LinearAlgebra.ldiv!(LA.dense_lu!(M), rhs))
                 end
                 cached[g] = sols_g
                 cached_budget[] -= ng

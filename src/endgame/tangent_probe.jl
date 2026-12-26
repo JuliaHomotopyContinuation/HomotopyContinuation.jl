@@ -268,7 +268,7 @@ Base.@nospecializeinfer @noinline function _probe_lm_project!(x_cur::Vector{Comp
         x_try::Vector{ComplexF64}; max_iters::Int = 28)
     M, n = size(J)
     n_free = length(R)
-    svd_w = _get_svd_workspace(M, n_free)
+    svd_w = LA.get_svd_workspace(M, n_free)
     stagnant = 0
     for iter = 1:max_iters
         ModelKit.evaluate_and_jacobian!(u, J, F_eval, x_cur, q)
@@ -284,7 +284,7 @@ Base.@nospecializeinfer @noinline function _probe_lm_project!(x_cur::Vector{Comp
             res_before, u_norm2 = _probe_equilibrate!(J_eq, u_eq, sc_cur, J, u, x_cur, σ, row_ref, R)
         end
         res_before < 1e-26 && return true
-        Fsvd = _svd!(svd_w, J_eq)
+        Fsvd = LA.svd!(svd_w, J_eq)
         smax = isempty(Fsvd.S) ? 0.0 : Fsvd.S[1]
         (isfinite(smax) && smax > 0.0) || return res_before < 1e-13
 
@@ -347,7 +347,7 @@ end
 # so emergent O(ε) singular values at an embedded pinch are recognized accurately).
 function _probe_rank_and_nullspace(J_eq::Matrix{ComplexF64}, corank_tol::Float64, r0::Int)
     n_free = size(J_eq, 2)
-    Fsvd = _svd(J_eq)
+    Fsvd = LA.svd(J_eq)
     smax = isempty(Fsvd.S) ? 0.0 : Fsvd.S[1]
     if !isfinite(smax) || smax ≤ 1e-6
         return (0, n_free, Fsvd)
@@ -454,7 +454,7 @@ Base.@nospecializeinfer @noinline function _probe_positive_dim_branch_impl!(@nos
     sc0 = Vector{Float64}(undef, n)
     sc_cur = Vector{Float64}(undef, n)
     _probe_equilibrate!(J_eq, nothing, sc0, J, u, x0, σ, row_ref, R)
-    Fsvd0 = _svd(J_eq)
+    Fsvd0 = LA.svd(J_eq)
     smax0 = isempty(Fsvd0.S) ? 0.0 : Fsvd0.S[1]
     isfinite(smax0) || return (false, 0, ComplexF64[])
     # In equilibrated coordinates (rows divided by max(row_ref_i, ‖∇F_i‖_sc)), smax0 ≤ 1e-2

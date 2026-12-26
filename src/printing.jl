@@ -1,6 +1,9 @@
+module Printing
+
 # Shared text layout for results and progress displays. The layout follows
 # HomotopyContinuation v2: an underlined header, `•` bullets, `name → value`
 # field lists, rounded box tables and right-aligned `label: value` blocks.
+# No `export`s: Documenter walks submodules.
 
 _plural(word::AbstractString, n::Integer) = n == 1 ? word :
     any(e -> endswith(word, e), ("ch", "sh", "s", "x")) ? word * "es" : word * "s"
@@ -147,11 +150,11 @@ Define `struct Name{T<:NamedTuple} <: NamedResult` with one field `data`.
 """
 macro named_result(name)
     quote
-        Base.@__doc__ struct $(esc(name)){T<:NamedTuple} <: NamedResult
+        Base.@__doc__ struct $(esc(name)){T<:NamedTuple} <: $NamedResult
             data::T
         end
         $(esc(name))(::Nothing) = nothing
-        $(esc(name))(r::NamedResult) = $(esc(name))(_data(r))
+        $(esc(name))(r::$NamedResult) = $(esc(name))($data(r))
     end
 end
 
@@ -246,3 +249,28 @@ function _num(x::Real; digits::Int = 3)
     string(m, "e", e)
 end
 _num(x; kwargs...) = string(x)
+
+# Clean unexported module API (no `_` prefixes across module boundaries)
+const plural = _plural
+const header = _print_header
+const warning = _print_warning
+const warnln = _println_warning
+const fieldname = _print_fieldname
+const field = _print_field
+const steps = _print_steps
+const fieldnames_block = _print_fieldnames
+const box_table = _box_table
+const label_value_lines = _label_value_lines
+const block = _print_block
+const data = _data
+const count_string = _count_string
+const size_string = _size_string
+const point_string = _point_string
+const preview_number = _preview_number
+const point_preview = _point_preview
+const print_coordinates = _print_coordinates
+const print_points = _print_points
+const short_list = _short_list
+const num = _num
+
+end # module Printing

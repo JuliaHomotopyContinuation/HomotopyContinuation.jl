@@ -104,17 +104,17 @@ end
 TrackerState(x, t, code, accepted, rejected) = TrackerState(x, t, code, accepted, rejected, NaN)
 steps(s::TrackerState) = s.accepted_steps + s.rejected_steps
 function Base.show(io::IO, s::TrackerState)
-    print(io, "TrackerState(", s.code, ", t = ", _preview_number(s.t, 7))
-    isnan(s.segment_fraction) || print(io, ", fraction = ", _preview_number(s.segment_fraction, 7))
+    print(io, "TrackerState(", s.code, ", t = ", Printing.preview_number(s.t, 7))
+    isnan(s.segment_fraction) || print(io, ", fraction = ", Printing.preview_number(s.segment_fraction, 7))
     print(io, ")")
 end
-Base.show(io::IO, ::MIME"text/plain", s::TrackerState) = _print_block(io) do io
+Base.show(io::IO, ::MIME"text/plain", s::TrackerState) = Printing.block(io) do io
     println(io, "TrackerState:")
-    _print_fieldname(io, :code, s.code)
-    _print_fieldname(io, "path parameter t", _preview_number(s.t, 7))
-    isnan(s.segment_fraction) || _print_fieldname(io, "segment fraction", s.segment_fraction)
-    _print_steps(io, s.accepted_steps, s.rejected_steps)
-    _print_coordinates(io, "point", s.x, "s.x")
+    Printing.fieldname(io, :code, s.code)
+    Printing.fieldname(io, "path parameter t", Printing.preview_number(s.t, 7))
+    isnan(s.segment_fraction) || Printing.fieldname(io, "segment fraction", s.segment_fraction)
+    Printing.steps(io, s.accepted_steps, s.rejected_steps)
+    Printing.print_coordinates(io, "point", s.x, "s.x")
 end
 
 """

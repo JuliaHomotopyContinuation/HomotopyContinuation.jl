@@ -74,7 +74,7 @@ Base.@nospecializeinfer @noinline function _endgame_retrack_conflicts!(records::
         isempty(todo) && break
         o == prev && continue
         prev = o
-        _solve_stage(:endgame_retry, length(todo))
+        Progress.solve_stage(:endgame_retry, length(todo))
         nw = min(length(Hs), length(todo))
         Eks = _make_endgame_workers(view(Hs, 1:nw), starts; options = o, endgame = eo,
             certify_level = certify, scale = s_eg, chart_templates)
@@ -148,13 +148,13 @@ Base.@nospecializeinfer @noinline function _endgame_stage_impl!(records::Vector{
         end
     end
     scratch = Ref{Union{Nothing,Vector{Any}}}(nothing)
-    _progress_batch(:endgame, 0, length(ok_idx))
+    Progress.batch(:endgame, 0, length(ok_idx))
     if isnothing(batches)
-        counter = _path_progress(:endgame, length(ok_idx))
+        counter = Progress.path_progress(:endgame, length(ok_idx))
         _initial_endgames!(records, Hs, Es, boundary, boundary_ext, ok_idx, r_e, eo, certs, Ws_ref, scratch,
             counter)
-        counter === nothing ? _progress_batch(:endgame, length(ok_idx), length(ok_idx)) :
-            _finish_paths!(counter)
+        counter === nothing ? Progress.batch(:endgame, length(ok_idx), length(ok_idx)) :
+            Progress.finish_paths!(counter)
     else
         Base.inferencebarrier(_checkpoint_endgames_run!)(batches, Hs, Es, records, boundary,
             boundary_ext, ok_idx, options, s_eg, eo, certify, r_e, certs, Ws_ref, scratch)
@@ -334,7 +334,7 @@ function _run_endgame_record!(rec::PathResult, Ew::Endgame, xb, r_e::Float64,
     rec.valuation = Ew.valuation
     set_verdict!(rec, res)
     certs === nothing || (certs[rec.start] = res.kind === :regular ? Ew.last_cert : nothing)
-    counter === nothing || _advance_paths!(counter; _outcome_counts((rec,), 1:1)...)
+    counter === nothing || Progress.advance_paths!(counter; _outcome_counts((rec,), 1:1)...)
     res
 end
 
@@ -370,7 +370,7 @@ Base.@nospecializeinfer function _initial_endgames!(records::Vector{PathResult},
             # Paused paths count only after the scalar endgame has finished.
             if !isnothing(counter)
                 finished = [i for i in slice if isnothing(deferred[i])]
-                _advance_paths!(counter, length(finished); _outcome_counts(records, finished)...)
+                Progress.advance_paths!(counter, length(finished); _outcome_counts(records, finished)...)
             end
         end
         # Distribute slow paths individually so one chunk cannot hold up the others.

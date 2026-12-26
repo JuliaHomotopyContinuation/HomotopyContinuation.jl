@@ -220,7 +220,7 @@ function EndgameOptions(targets::Symbol, profile::Symbol = :default; kw...)
 end
 
 Base.show(io::IO, ::MIME"text/plain", o::EndgameOptions) =
-    _print_block(io -> _print_fieldnames(io, o), io)
+    Printing.block(io -> Printing.fieldnames_block(io, o), io)
 
 """
     EndgameResult
@@ -788,7 +788,7 @@ Base.@nospecializeinfer @noinline function _check_regular_numerical!(
     factorize!(E.cond_lu, J)
     κ = condest_1norm!(E.cond_lu, J, E.c_v, E.c_ξ, E.c_x)
     if !isfinite(κ) || κ > 0.01 * E.options.sing_cond
-        κ = _cond2(J)
+        κ = LA.cond2(J)
     end
     # If a coordinate sits near 0 relative to T.s[i], re-check with natural scale
     # `sc_nat[i] = max(|y[i]|, T.s[i])` and adopt it whenever it strictly improves conditioning.
@@ -802,7 +802,7 @@ Base.@nospecializeinfer @noinline function _check_regular_numerical!(
         eq_ok_nat, ref_ok_nat, row_min_nat = _equilibrate_jac_with_ref!(
             J_nat, J_ref_nat, u_nat, u_nat, F_t, y, q_t, sc_nat, y2_nat, phase)
         if eq_ok_nat
-            κ_nat = _cond2(J_nat)
+            κ_nat = LA.cond2(J_nat)
             if isfinite(κ_nat) && (!isfinite(κ) || κ_nat < κ)
                 copyto!(sc, sc_nat)
                 copyto!(J, J_nat)

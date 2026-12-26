@@ -89,7 +89,7 @@ end
         x, z = _choose_lanes(mc, z, x), _choose_lanes(mc, x, z)
         u, v = _choose_lanes(mb, v, u), _choose_lanes(mb, u, v)
         u, t = _choose_lanes(mc, t, u), _choose_lanes(mc, u, t)
-        ip = ComplexVec{W}(ModelKit._vdiv(x.r, s), ModelKit._vdiv(ModelKit._vneg(x.i), s))
+        ip = ComplexVec{W}(ModelKit.vdiv(x.r, s), ModelKit.vdiv(ModelKit.vneg(x.i), s))
         m = _schur_mul(y, ip, Val(false))
         n = _schur_mul(z, ip, Val(true))
         q, r = _fnmadd(m, u, v), _fnmadd(n, u, t)
@@ -102,7 +102,7 @@ end
             (1e-290 < sq[w] < 1e290 && scale * (32eps())^2 < sq[w]) || return false
         end
         q, r = _choose_lanes(sw, r, q), _choose_lanes(sw, q, r)
-        iq = ComplexVec{W}(ModelKit._vdiv(q.r, sq), ModelKit._vdiv(ModelKit._vneg(q.i), sq))
+        iq = ComplexVec{W}(ModelKit.vdiv(q.r, sq), ModelKit.vdiv(ModelKit.vneg(q.i), sq))
         F.ip[i], F.iq[i] = ip, iq
         F.m[i], F.n_mul[i] = _choose_lanes(sw, n, m), _choose_lanes(sw, m, n)
         F.t[i] = u

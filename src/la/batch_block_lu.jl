@@ -931,7 +931,7 @@ end
             end
             z = L[k, k]
             invp = all_ok ?
-                ComplexVec{W}(ModelKit._vdiv(z.r, amax), ModelKit._vdiv(ModelKit._vneg(z.i), amax)) :
+                ComplexVec{W}(ModelKit.vdiv(z.r, amax), ModelKit.vdiv(ModelKit.vneg(z.i), amax)) :
                 _batch_safe_invp(z, amax, fb, Val(W))
             L[k, k] = invp
             for i = k+1:m

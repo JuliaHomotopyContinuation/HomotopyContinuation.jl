@@ -60,7 +60,7 @@ function _specialize_parameters(sys::ModelKit.System, p_val::Union{Nothing,Abstr
     params = ModelKit.parameters(sys)
     isempty(params) && return sys
     p_val === nothing && throw(ArgumentError(
-        "the system has $(_count_string(length(params), "parameter")). Specify the values with `target_parameters = p`, " *
+        "the system has $(Printing.count_string(length(params), "parameter")). Specify the values with `target_parameters = p`, " *
         "or use `monodromy_solve` to solve for random parameters"))
     length(p_val) == length(params) || throw(DimensionMismatch(
         "Expected $(length(params)) target_parameters, got $(length(p_val))."))
@@ -93,60 +93,6 @@ coefficients for every equation of polynomial system `F`, inlining `defs` and sp
 `target_parameters` if present. Returns `nothing` if the total expanded term count would
 exceed `max_terms` (when `max_terms < typemax(Int)`).
 """
-function _estimate_expanded_terms(sys::ModelKit.System, cap::Int)
-    eqs = isempty(ModelKit.definitions(sys)) ? ModelKit.expressions(sys) : ModelKit.inline_defs(sys)
-    memo = Dict{Int32,Int}()
-    function est(id::Int32)::Int
-        haskey(memo, id) && return memo[id]
-        nd = ModelKit._node(id)
-        val = if nd.kind === ModelKit.NK_VAR || nd.kind === ModelKit.NK_NUM || nd.kind === ModelKit.NK_CONST
-            1
-        elseif nd.kind === ModelKit.NK_ADD
-            s = ModelKit.lit_iszero(nd.num) ? 0 : 1
-            for (tid, _) in nd.add_terms
-                s += est(tid)
-                s > cap && (s = cap + 1; break)
-            end
-            max(1, s)
-        elseif nd.kind === ModelKit.NK_MUL
-            p = 1
-            for (bid, bexp) in nd.mul_factors
-                eb = est(bid)
-                e = Int(bexp)
-                t = if e <= 0 || eb <= 1
-                    1
-                elseif e == 1
-                    eb
-                else
-                    b = Int128(1)
-                    k = min(e, eb - 1)
-                    for r = 1:k
-                        b = div(b * (eb + e - r), r)
-                        if b > cap
-                            b = Int128(cap + 1)
-                            break
-                        end
-                    end
-                    Int(b)
-                end
-                p = min(cap + 1, Int(min(Int128(cap + 1), Int128(p) * Int128(t))))
-                p > cap && break
-            end
-            p
-        else
-            cap + 1
-        end
-        memo[id] = val
-        val
-    end
-    tot = 0
-    for e in eqs
-        tot += est(e.id)
-        tot > cap && return cap + 1
-    end
-    tot
-end
-
 function extract_polynomial_support(
     F::_StartSystemInput,
     p_val::Union{Nothing,AbstractVector} = nothing;
@@ -158,7 +104,7 @@ function extract_polynomial_support(
         # O(|DAG|) monomial-explosion guard (prevents OOM/hang on compact high-power circuits
         # like `algpath_waring_rank5_n15` with `(10-term sum)^15` = 1.3M terms or large dets).
         est_cap = min(typemax(Int) ÷ 4, max_terms * 4)
-        _estimate_expanded_terms(sys, est_cap) > est_cap && return nothing
+        ModelKit.estimate_expanded_terms(sys, est_cap) > est_cap && return nothing
     end
     eqs = isempty(ModelKit.definitions(sys)) ? ModelKit.expressions(sys) : ModelKit.inline_defs(sys)
     vars = ModelKit.variables(sys)
@@ -351,9 +297,9 @@ function compute_torus_scaling(
     end
 
     v = try
-        _dense_cholesky!(H) \ g
+        LA.dense_cholesky!(H) \ g
     catch
-        _dense_solve(H, g)
+        LA.dense_solve(H, g)
     end
     e_var = Int[isfinite(v[j]) ? clamp(round(Int, v[j]), -max_exp, max_exp) : 0 for j = 1:n]
     d_scale = Float64[exp2(ej) for ej in e_var]

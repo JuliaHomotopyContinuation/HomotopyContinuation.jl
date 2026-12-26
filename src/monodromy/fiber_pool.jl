@@ -91,23 +91,23 @@ struct _FiberPoolStore
     pool::FiberPool
 end
 
-@inline function _kd_store_coord(s::_FiberPoolStore, pid::Int, ax::Int32)::Float64
+@inline function kd_store_coord(s::_FiberPoolStore, pid::Int, ax::Int32)::Float64
     pool = s.pool
     if pool.mode === :certified
         c = @inbounds pool.certs[pid]
-        return _kd_enc_coord(c.enclosure, ax)
+        return kd_enc_coord(c.enclosure, ax)
     end
-    _kd_vec_coord(@inbounds(pool.points[pid]), ax)
+    kd_vec_coord(@inbounds(pool.points[pid]), ax)
 end
 
-@inline function _kd_store_rad(s::_FiberPoolStore, pid::Int, ax::Int32)::Float64
+@inline function kd_store_rad(s::_FiberPoolStore, pid::Int, ax::Int32)::Float64
     pool = s.pool
     j = (Int(ax) + 1) >> 1
     if pool.mode === :certified
         c = @inbounds pool.certs[pid]
         e = @inbounds c.enclosure[j]
         u = @inbounds c.uniqueness[j]
-        # Covers both `enclosure[j].r` (sound for `_certificate_relation`) and
+        # Covers both `enclosure[j].r` (sound for `certificate_relation`) and
         # `0.5 * uniqueness[j].r` (fast hits in `_fast_match_orbit`) while bounding
         # pathological linear-variable uniqueness radii.
         r_u = min(0.5 * u.r, 1e-2 * max(1.0, abs(e.m))) + abs(u.m - e.m)
@@ -120,8 +120,8 @@ end
 function _index_pool_point!(pool::FiberPool, pid::Int)
     if pool.mode === :certified
         c = @inbounds pool.certs[pid]
-        ok = c.certified && !isempty(c.enclosure) && _kd_is_finite_enc(c.enclosure) &&
-            _kd_is_finite_enc(c.uniqueness)
+        ok = c.certified && !isempty(c.enclosure) && kd_is_finite_enc(c.enclosure) &&
+            kd_is_finite_enc(c.uniqueness)
         if ok
             @inbounds for j = 1:pool.n
                 e = c.enclosure[j]
@@ -134,7 +134,7 @@ function _index_pool_point!(pool::FiberPool, pid::Int)
             end
         end
         if ok
-            _kd_insert_id!(pool.index, _FiberPoolStore(pool), pid)
+            kd_insert_id!(pool.index, _FiberPoolStore(pool), pid)
         else
             pool.index.n_items += 1
             push!(pool.index.wide_ids, pid)
@@ -153,7 +153,7 @@ function _index_pool_point!(pool::FiberPool, pid::Int)
             end
         end
         if ok
-            _kd_insert_id!(pool.index, _FiberPoolStore(pool), pid)
+            kd_insert_id!(pool.index, _FiberPoolStore(pool), pid)
         else
             pool.index.n_items += 1
             push!(pool.index.wide_ids, pid)
@@ -242,7 +242,7 @@ function _fast_match_orbit(pool::FiberPool, x::AbstractVector{ComplexF64}, accur
     isempty(pool.points) && return 0
     (isfinite(accuracy) && accuracy <= 1e-8 && all(isfinite, x)) || return 0
     r_tol = max(1e-6, 16.0 * accuracy)
-    _kd_find_first(pool.index, x, r_tol) do pid
+    kd_find_first(pool.index, x, r_tol) do pid
         _in_half_uniqueness(pool, pid, x, accuracy) ? @inbounds(pool.point_to_orbit[pid]) : 0
     end
 end
@@ -280,14 +280,14 @@ function _widen_uniqueness!(cc::CertifyCache, p::Vector{ComplexF64}, cert::Solut
         end
         # For a square system the preceding 53-bit proof used the same
         # inverse. A row selection can change that invariant.
-        od === nothing ? _widen_krawczyk_matrix!(cc) : ball_krawczyk_matrix!(cc)
+        od === nothing ? widen_krawczyk_matrix!(cc) : ball_krawczyk_matrix!(cc)
         if weighted_krawczyk_rows!(cc, ε_try)
             ok = true
             @inbounds for i = 1:n
                 center = box[i].m
                 a = CDisk(center) - cc.Δb[i]
                 rad_k = up(a.r + cc.row[i])
-                if !(up(_disk_dist_up(a.m, center) + rad_k) < ε_try[i])
+                if !(up(disk_dist_up(a.m, center) + rad_k) < ε_try[i])
                     ok = false
                     break
                 end
@@ -406,7 +406,7 @@ function _insert_pool_point!(
     (pid, oid)
 end
 
-_cert_seed_point(c::SolutionCertificate) = c.arb_enclosure === nothing ? c.solution : _acb_mid_to_qd(c.arb_enclosure)
+_cert_seed_point(c::SolutionCertificate) = c.arb_enclosure === nothing ? c.solution : acb_mid_to_qd(c.arb_enclosure)
 
 # Increasing max_precision alone can return the same 53-bit certificate on
 # every attempt. Start the square-system Arb check at the requested precision.
@@ -437,9 +437,9 @@ end
         # Refinement from a midpoint can converge to a different
         # root. Only compare proofs that refer to the original pair.
         if is_certified(c_new) && is_certified(c_old) &&
-                _certificate_relation(c_new, cert) === :same &&
-                _certificate_relation(c_old, existing) === :same
-            relation = _certificate_relation(c_new, c_old)
+                certificate_relation(c_new, cert) === :same &&
+                certificate_relation(c_old, existing) === :same
+            relation = certificate_relation(c_new, c_old)
             relation === :undecided || return (relation, cert, arb_calls)
         end
         prec += 128
@@ -457,7 +457,7 @@ function _compare_certified!(
 )
     existing = pool.certs[pid]
     if existing.certified && cert.certified
-        relation = _certificate_relation(cert, existing)
+        relation = certificate_relation(cert, existing)
         relation === :undecided || return (relation, cert, 0)
         # Undecided overlap: escalate BOTH boxes in Arb to decide rigorously (never falsely merge!).
         if cc !== nothing
@@ -507,9 +507,9 @@ function _match_or_insert_certified!(pool::FiberPool, prep::_PreparedCandidate,
     extra_arb = 0
     cert = prep.cert::SolutionCertificate
     if cert.certified && !isempty(cert.enclosure)
-        _kd_gather_cert!(cand_buf, pool.index, cert.enclosure)
+        kd_gather_cert!(cand_buf, pool.index, cert.enclosure)
     else
-        _kd_collect_all!(cand_buf, pool.index)
+        kd_collect_all!(cand_buf, pool.index)
     end
     for pid in cand_buf
         verdict, cert, arb_n = _compare_certified!(pool, pid, cert, cc)
@@ -526,7 +526,7 @@ function _match_or_insert_numerical!(pool::FiberPool, prep::_PreparedCandidate,
     _ensure_scale!(pool, x)
     est = prep.est
     r_est = (is_converged(est) && isfinite(est.r₋)) ? max(est.r₋, 1e-8) : Inf
-    _kd_gather_scaled!(cand_buf, pool.index, x, r_est, pool.scale)
+    kd_gather_scaled!(cand_buf, pool.index, x, r_est, pool.scale)
     for pid in cand_buf
         e_old = pool.estimates[pid]
         d = _wnorm_diff(x, pool.points[pid], pool.scale)
@@ -622,7 +622,7 @@ struct _SymmetryLiftCtx
     x_full_buf::Vector{ComplexF64}
 end
 
-function _make_lift_ctx(plan::Union{Nothing,_TornPlan}, need_sym, comparison, k = 1)
+function _make_lift_ctx(plan::Union{Nothing,TornPlan}, need_sym, comparison, k = 1)
     (plan === nothing || !(need_sym || comparison isa _ClassComparison)) && return nothing
     F = k == 1 ? plan.F_lift : worker_system(plan.F_lift)
     comparison isa _ClassComparison && return _ClassLift(F)

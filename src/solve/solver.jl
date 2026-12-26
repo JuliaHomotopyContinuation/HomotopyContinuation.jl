@@ -394,8 +394,8 @@ end
 function Base.show(io::IO, S::Solver)
     m, n = size(S.base_H)
     np = S.base_H isa ParameterHomotopy ? length(S.base_H.p) : 0
-    print(io, "Solver(", _count_string(m, "equation"), " in ", _count_string(n, "variable"))
-    np > 0 && print(io, ", ", _count_string(np, "parameter"))
+    print(io, "Solver(", Printing.count_string(m, "equation"), " in ", Printing.count_string(n, "variable"))
+    np > 0 && print(io, ", ", Printing.count_string(np, "parameter"))
     S.ab_initio === nothing || print(io, ", ", length(S.ab_initio.starts), " paths")
     print(io, ")")
 end
@@ -438,7 +438,7 @@ Base.@nospecializeinfer function solve(@nospecialize(S::Solver), @nospecialize(s
     for (k, v) in pairs(kwargs)
         d[k] = v
     end
-    _solve_reusing_starts_entry(S, starts, d, _progress_option(progress, show_progress),
+    _solve_reusing_starts_entry(S, starts, d, Progress.option(progress, show_progress),
         catch_interrupt, iterator_only, bitmask, stop_early_cb)
 end
 
@@ -475,7 +475,7 @@ Base.@nospecializeinfer @noinline function _solve_reusing_starts_entry(@nospecia
     # A cached start system does not describe independently supplied starts.
     own_starts = starts === S.base_starts &&
         something(get(d, :start_parameters, nothing), S.base_H.p) == S.base_p0
-    R = _with_progress(iterator_only ? false : progress, :solve, S.base_H, S.construction_seed; mode = :solve) do
+    R = Progress.with(iterator_only ? false : progress, :solve, S.base_H, S.construction_seed; mode = :solve) do
         _with_interrupt_recovery(catch_interrupt, S.targets, expected) do
             stream && return Base.inferencebarrier(_stream_parameters_dict)(S, starts, stop_early_cb, bitmask, d)
             _check_known_kwargs(_solve_reusing, d, _SOLVE_REUSING_STARTS_KWS)
@@ -540,7 +540,7 @@ Base.@nospecializeinfer function solve(@nospecialize(S::Solver); @nospecialize(p
     for (k, v) in pairs(kwargs)
         d[k] = v
     end
-    _solve_reusing_noparam_entry(S, d, _progress_option(progress, show_progress),
+    _solve_reusing_noparam_entry(S, d, Progress.option(progress, show_progress),
         catch_interrupt, iterator_only, bitmask, stop_early_cb)
 end
 
@@ -550,7 +550,7 @@ Base.@nospecializeinfer @noinline function _solve_reusing_noparam_entry(@nospeci
     stream = _stream_requested(iterator_only, bitmask, stop_early_cb, catch_interrupt)
     F = isnothing(S.ab_initio) ? S.base_H : S.ab_initio.F_orig
     expected = get(d, :expected, nothing)
-    R = _with_progress(iterator_only ? false : progress, :solve, F, S.construction_seed; mode = :solve) do
+    R = Progress.with(iterator_only ? false : progress, :solve, F, S.construction_seed; mode = :solve) do
         _with_interrupt_recovery(catch_interrupt, S.targets, expected) do
             if stream && !isnothing(S.ab_initio)
                 return Base.inferencebarrier(_stream_auto_dict)(S, stop_early_cb, bitmask, d)

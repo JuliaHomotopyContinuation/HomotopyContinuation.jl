@@ -451,7 +451,7 @@ Base.@nospecializeinfer @noinline function _projective_patch_system(@nospecializ
     m + length(groups) >= n || _throw_underdetermined(m + length(groups), n)
     # A real patch commutes with complex conjugation. A nonreal representative
     # on this chart proves that the projective point is nonreal.
-    chart = _homogeneous_chart(sys, [sys.variables[g] for g in groups], something(seed, 0);
+    chart = Slices.homogeneous_chart(sys, [sys.variables[g] for g in groups], something(seed, 0);
         coefficient_type = Float64)
     patched = ModelKit.System([chart.rows; chart.patches], chart.vars, sys.parameters;
         variable_groups = sys.variable_groups)
@@ -764,7 +764,7 @@ Base.@nospecializeinfer function solve(@nospecialize(F::_StartSystemInput); @nos
         @nospecialize(bitmask = nothing), @nospecialize(stop_early_cb = nothing),
         catch_interrupt::Bool = false, @nospecialize(target_subspace = nothing),
         @nospecialize(projective = :auto), @nospecialize(intrinsic = :auto), kw...)
-    _solve_ab_initio_entry(F, _solve_options_dict(kw), _progress_option(progress, show_progress),
+    _solve_ab_initio_entry(F, _solve_options_dict(kw), Progress.option(progress, show_progress),
         iterator_only, bitmask, stop_early_cb, catch_interrupt, target_subspace,
         projective, intrinsic)
 end
@@ -804,7 +804,7 @@ Base.@nospecializeinfer @noinline function _solve_many_ab_initio(@nospecialize(F
     p0 = randn(rng, ComplexF64, ModelKit.nparameters(F))
     first_kws = Dict{Symbol,Any}(k => v for (k, v) in d if !(k in _SECOND_STEP_ONLY_KWS))
     second_kws = Dict{Symbol,Any}(k => v for (k, v) in d if !(k in _FIRST_STEP_ONLY_KWS))
-    _with_progress(iterator_only ? false : progress, :solve, F, seed; mode = :solve) do
+    Progress.with(iterator_only ? false : progress, :solve, F, seed; mode = :solve) do
         R0 = solve(F; target_parameters = p0, projective, pairs(first_kws)...)
         solve(F, solutions(R0); start_parameters = p0, target_parameters = targets, projective,
             iterator_only, stop_early_cb, catch_interrupt, pairs(second_kws)...)
@@ -827,7 +827,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_entry(@nospecialize(
         throw(ArgumentError("intrinsic requires a target subspace"))
     F = F_in
     if !isnothing(target_subspace)
-        F = Base.inferencebarrier(_sliced_system)(_unwrap_modelkit_system(F), target_subspace)
+        F = Base.inferencebarrier(Slices.sliced_system)(_unwrap_modelkit_system(F), target_subspace)
     end
     F, n_fixed, proj_groups = _projective_patch_info(F, get(d, :variable_groups, nothing),
         seed, projective)
@@ -840,7 +840,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_entry(@nospecialize(
         end
         return _with_run_info(R, seed, proj_groups)
     end
-    R = _with_progress(progress, :solve, F, seed; mode = :solve) do
+    R = Progress.with(progress, :solve, F, seed; mode = :solve) do
         _with_interrupt_recovery(catch_interrupt, targets, expected) do
             _check_known_kwargs(_solve_ab_initio, d, _SOLVE_AB_INITIO_KWS)
             _solve_ab_initio_impl(F,
@@ -976,7 +976,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_impl(
 )
     batch_size > 0 || throw(ArgumentError("batch_size must be positive"))
     batches = isnothing(checkpoints) ? nothing :
-        (store = _checkpoint_store(checkpoints), size = batch_size, revision = checkpoint_revision)
+        (store = Checkpoints.store(checkpoints), size = batch_size, revision = checkpoint_revision)
     workers > 0 || throw(ArgumentError("workers must be positive"))
     verify in (:none, :retracked, :all) ||
         throw(ArgumentError("verify must be :none, :retracked or :all"))

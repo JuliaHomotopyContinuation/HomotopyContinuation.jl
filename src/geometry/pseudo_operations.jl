@@ -29,7 +29,7 @@ function _product_slice_system(PW::PseudoWitnessSet, rng::Random.AbstractRNG)
 end
 
 _product_params(M::LinearSubspace, N::LinearSubspace) =
-    [_subspace_to_params(M); codim(N) == 0 ? ComplexF64[] : _subspace_to_params(N)]
+    [Slices.subspace_to_params(M); codim(N) == 0 ? ComplexF64[] : Slices.subspace_to_params(N)]
 
 # Copy a pseudo-witness set and replace some fields.
 function _pw_with(PW::PseudoWitnessSet; image_slice = PW.image_slice, fiber_slice = PW.fiber_slice,
@@ -61,11 +61,11 @@ function move_slice(PW::PseudoWitnessSet, M::LinearSubspace, fiber_slice::Linear
     p0 = _product_params(PW.image_slice, PW.fiber_slice)
     p1 = _product_params(M, fiber_slice)
     starts = _all_lifts_flat(PW)
-    records = _trace_translate(F, starts, p0, p1, workers, :default)
+    records = Slices.trace_translate(F, starts, p0, p1, workers, :default)
     ok = count(is_nonsingular, records)
     ok == length(starts) || throw(ArgumentError("incomplete slice move ($ok/$(length(starts)))"))
     pts = _Point[r.x for r in records]
-    dd = _refine_dd_batch(F, pts, ComplexDF64.(p1), workers)
+    dd = Slices.refine_dd_batch(F, pts, ComplexDF64.(p1), workers)
     C = certify(F, pts, p1; workers)
     imgs, glifts, _, boxes, _, ambiguous, _ =
         _group_projected_points(PW.map, pts, dd, trues(length(pts)), certificates(C); tol, workers)
@@ -92,7 +92,7 @@ in `ℂᵐ`, pulled back by `π`, and a fiber slice `N` of codimension `f` in `�
 are `[vec(A_im); b_im; vec(A_f); b_f]`. Trace translations move `b_im`, and the trace sums
 `π(x)`.
 """
-struct _ProductSlices <: _SliceFamily
+struct _ProductSlices <: SliceFamily
     map::AbstractProjectionMap
     system::InterpretedSystem
     n::Int
@@ -104,19 +104,19 @@ _ProductSlices(PW::PseudoWitnessSet, rng) = _ProductSlices(PW.map, _product_slic
     source_dim(PW.map), target_dim(PW), PW.image_dim, PW.fiber_dim)
 
 _slice_system(fam::_ProductSlices, F_orig, rng) = fam.system
-_slice_trace_indices(fam::_ProductSlices) = (fam.d * fam.m + 1):(fam.d * (fam.m + 1))
-function _slice_sample(fam::_ProductSlices, scale, rng)
-    p_im = _subspace_to_params(_sample_scaled_subspace(fam.m, fam.d, scale, rng))
+slice_trace_indices(fam::_ProductSlices) = (fam.d * fam.m + 1):(fam.d * (fam.m + 1))
+function slice_sample(fam::_ProductSlices, scale, rng)
+    p_im = Slices.subspace_to_params(Slices.sample_scaled_subspace(fam.m, fam.d, scale, rng))
     fam.f == 0 && return p_im
-    [p_im; _subspace_to_params(_sample_scaled_subspace(fam.n, fam.f, scale, rng))]
+    [p_im; Slices.subspace_to_params(Slices.sample_scaled_subspace(fam.n, fam.f, scale, rng))]
 end
-_slice_trace_point(fam::_ProductSlices, x) = fam.map(x)
-_slice_key(fam::_ProductSlices) = (:product_slices, fam.d, fam.f,
-    _checkpoint_hash(_extract_modelkit_system(fam.system)))
-_slice_loop_template(::_ProductSlices, F_orig, F_slice, p0, rng) = nothing
+slice_trace_point(fam::_ProductSlices, x) = fam.map(x)
+slice_key(fam::_ProductSlices) = (:product_slices, fam.d, fam.f,
+    Checkpoints.content_hash(Slices.extract_modelkit_system(fam.system)))
+slice_loop_template(::_ProductSlices, F_orig, F_slice, p0, rng) = nothing
 # A single lift passes the trace test only on a linear image component. Accept it only
 # after the early loops, as for curved witness sets.
-_slice_is_linear(::_ProductSlices, F_orig, F_slice, p0, x, seed) = false
+slice_is_linear(::_ProductSlices, F_orig, F_slice, p0, x, seed) = false
 
 # The points of a pseudo-witness set as seen by monodromy: a list of lifts on the product
 # slice. New lifts are appended, so the labels of a partition stay valid.
@@ -143,7 +143,7 @@ Base.@nospecializeinfer function _run_partition(X::_LiftSet, @nospecialize(disco
     certified_tracking && throw(ArgumentError(
         "certified tracking is not available for pseudo-witness sets"))
     S = _slice_data(X, Random.Xoshiro(seed))
-    _family_decompose_impl!(S.family, _evaluator(X.PW.support), copy.(X.points), S.p0,
+    family_decompose_impl!(S.family, Slices.evaluator(X.PW.support), copy.(X.points), S.p0,
         nothing, discoveries, conjugation, trace_tol, limit, workers, checkpoints,
         checkpoint_revision, seed, :auto, :certified, combinatorial)
 end
@@ -159,12 +159,12 @@ function _retry_partition_impl(X::_LiftSet, first, seed::UInt64, certified_track
 end
 
 # Random product slices for `monodromy_solve`.
-struct _FamilySampler{F<:_SliceFamily}
+struct _FamilySampler{F<:SliceFamily}
     family::F
     scale::Float64
 end
-_call_param_sampler(s::_FamilySampler, rng::Random.AbstractRNG, ::AbstractVector;
-    scale_mult::Float64 = 1.0, wide::Bool = false) = _slice_sample(s.family, s.scale * scale_mult, rng)
+call_param_sampler(s::_FamilySampler, rng::Random.AbstractRNG, ::AbstractVector;
+    scale_mult::Float64 = 1.0, wide::Bool = false) = slice_sample(s.family, s.scale * scale_mult, rng)
 
 # Add the points that are new, regular lifts of X on this slice.
 function _extend_lifts(X::_LiftSet, S, points; workers)
@@ -180,11 +180,11 @@ end
 function _search_witnesses_impl(X::_LiftSet, defect::Float64, workers::Int,
         max_loops_no_progress::Int, equations::System, discoveries, seed::UInt64,
         trace_tol::Float64, checkpoints, checkpoint_revision::Int)
-    _progress(:retry; action = :recover_witnesses, limit = max_loops_no_progress)
+    Progress.emit(:retry; action = :recover_witnesses, limit = max_loops_no_progress)
     S = _slice_data(X, Random.Xoshiro(seed))
     extended = isnothing(discoveries) || isempty(discoveries) ? X :
         _extend_lifts(X, S, [X.points; discoveries]; workers)
-    scale = max(1.0, LinearAlgebra.norm(view(S.p0, _slice_trace_indices(S.family))))
+    scale = max(1.0, LinearAlgebra.norm(view(S.p0, slice_trace_indices(S.family))))
     M = monodromy_solve(S.F, extended.points, S.p0; workers, max_loops_no_progress,
         parameter_sampler = _FamilySampler(S.family, scale), progress = false, seed, checkpoints,
         checkpoint_revision)
@@ -413,11 +413,11 @@ image_dimension(PW::PseudoWitnessSet, map; kwargs...) =
         expected_source_dim = PW.source_dim, kwargs...)
 
 # The original equations of the source together with both slices.
-function _sliced_system(PW::PseudoWitnessSet)
+function Slices.sliced_system(PW::PseudoWitnessSet)
     F = PW.system
     vars = variables(F)
     System([ModelKit.inline_defs(F); _pullback_slice_rows(PW.map, PW.image_slice, vars);
-        _slice_rows(PW.fiber_slice, vars)], vars, F.parameters; variable_groups = F.variable_groups)
+        Slices.slice_rows(PW.fiber_slice, vars)], vars, F.parameters; variable_groups = F.variable_groups)
 end
 
 """
@@ -439,7 +439,7 @@ local_algebra(PW).multiplicity # 2
 ```
 """
 local_algebra(PW::PseudoWitnessSet, i::Int = 1, j::Int = 1; kwargs...) =
-    local_algebra(_sliced_system(PW), PW.lifts[i][j]; kwargs...)
+    local_algebra(Slices.sliced_system(PW), PW.lifts[i][j]; kwargs...)
 
 """
     intersect_hypersurface(PW::PseudoWitnessSet, h; variables = target variables, kwargs...)

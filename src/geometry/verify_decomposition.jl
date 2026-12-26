@@ -215,8 +215,8 @@ function _cross_check_degree_slice(D::NumericalIrreducibleDecomposition, base_se
                 details = (; witness_set = ws_i, attempt)
                 continue
             end
-            err_all = _partition_trace_error(tr2, collect(1:degree(V2)))
-            group_errs = Float64[_partition_trace_error(tr2, g) for g in groups]
+            err_all = partition_trace_error(tr2, collect(1:degree(V2)))
+            group_errs = Float64[partition_trace_error(tr2, g) for g in groups]
             if isfinite(err_all) && err_all < trace_tol && all(e -> isfinite(e) && e < trace_tol, group_errs)
                 passed = true
                 sev = :ok
@@ -330,7 +330,7 @@ function _cross_check_fresh_slice_count(D::NumericalIrreducibleDecomposition, ba
         rng_d = Random.Xoshiro(s_d)
         L2 = rand_subspace(n; codim = d, rng = rng_d)
         sq_rows = m == k ? expressions(support) : _square_rows(support, k, rng_d)
-        probe_sys = _sliced_system(System(sq_rows, vars), L2)
+        probe_sys = Slices.sliced_system(System(sq_rows, vars), L2)
         n_paths = paths_to_track(probe_sys; start_system = :total_degree, projective = false, tearing = :none)
         if n_paths > max_slice_paths
             push!(out, CrossCheckResult(:fresh_slice_count, d, false, :skipped,

@@ -6,58 +6,44 @@ import Random
 
 using ..ModelKit: ModelKit, AbstractHomotopy, System, InterpretedSystem,
     Symbolic, Homotopy, InstructionSequence, DirectionalEvaluator,
-    ComplexDF64, CDisk, DDDisk, up, _disk_dist_up,
+    ComplexDF64, CDisk, DDDisk, up, disk_dist_up,
     variables, parameters, nvariables, nparameters, degrees, degree,
     coefficients, evaluate, is_real, certification_system, worker_system
 
-using ..LA: SolverDDLA, SplitDDQR, _cond2, _damped_svd_solve, _dense_qr,
-    _nullspace, _svdvals, factorize!, with_single_blas_thread
+using ..LA: LA, SolverDDLA, SplitDDQR, factorize!, with_single_blas_thread
+using ..Printing: Printing, @named_result
+using ..Progress: Progress
+using ..Checkpoints: Checkpoints, CheckpointStore, DirectoryCheckpoints,
+    checkpoint!, checkpoint_value
+using ..Slices: Slices
 
-using ..CertifiedPathTracking: CertifiedBox, CertifiedTraceResult,
-    CertifiedTrackerWorkspace, _CertifiedPartitionTraces, _ExactSegment,
-    _bezout_bound, _certified_partition_traces, _certified_tilted_traces,
-    _certified_trace_moves, _certified_trace_parameters, _certified_trace_verdict,
-    _certify_disjoint_base_fiber, _certify_paths_compiled, _certify_point_box!,
-    _make_exact_segment, _match_end_box_to_base, _prepare_certified_problem,
-    _to_exact_complex_rat, boxes_disjoint, certify_parallel_trace, certify_paths
+using ..CertifiedPathTracking: CertifiedPathTracking,
+    CertifiedBox, CertifiedTraceResult, CertifiedTrackerWorkspace,
+    boxes_disjoint, certify_parallel_trace, certify_paths
 
 using ..HomotopyContinuation:
     AbstractBatchSink, AbstractSubspaceHomotopy, BATCH_CHUNK, BATCH_W,
     BatchWorkspace, CERTIFY_MAX_PRECISION, CertificationResult, CertificationSummary,
-    CertifyCache, CheckpointStore, DirectoryCheckpoints, DuplicateCache, ExtPoint,
+    CertifyCache, DuplicateCache, ExtPoint,
     ExtrinsicSubspaceHomotopy, GroupActions, LinearSubspace, MAX_LEVEL,
     NewtonEstimate, PackedKDTree, ParameterHomotopy, PathResult, Result,
     SegmentState, Slice, SolutionCertificate, SymmetryGroup, Tracker,
     TrackerOptions, TrackerResult, UniquePoints, WEYL_A,
-    _BlockPermAction, _CheckpointDestination, _ProgressMode, _ProgressObserver,
-    _STRICT_RULES, _StartSystemInput, _TornPlan, _acb_mid_to_qd, _advance_paths!,
-    _batch_group, _batch_width, _box_table, _build_slice_system,
-    _certificate_relation, _chart, _chart_scaling, _chart_starts, _check_on_chart, _check_start,
-    _checked_bezout_product, _checkpoint_hash, _checkpoint_store, _count_string,
-    _dd_scaled_residual, _default_workers, _emit_progress, _evaluator,
-    _extra_values!, _extract_modelkit_system, _finish_paths!, _geometry_stage, _is_charted,
-    _kd_collect_all!, _kd_enc_coord, _kd_find_first, _kd_gather_cert!,
-    _kd_gather_scaled!, _kd_insert_id!, _kd_is_finite_enc, _kd_vec_coord,
-    _label, _lift_certificates, _lift_point_dd, _make_certify_caches,
-    _maybe_tear_system, _no_more_keywords, _normalize_symmetry, _num,
-    _observer, _observing, _only_interrupt, _open_rolling,
-    _overdet_consistent_step, _parallel_trace_error, _params_to_subspace,
-    _path_progress, _plural, _point_distance, _point_groups,
-    _print_block, _print_fieldname, _print_fieldnames, _print_header,
-    _println_warning, _progress, _progress_log, _progress_loop,
-    _progress_option, _progress_values!, _projective_input,
-    _projective_patch_info, _projective_slice_system, _projective_system, _real_representative, _refine_dd_batch,
-    _refresh_tracker_log_ratios!, _register_progress_mode!,
-    _regular_tracking_options, _reindex_certificate, _row_scale_spec,
-    _safety_only, _sample_scaled_subspace, _save_rolling!, _short_list,
-    _solve_options, _solve_stage, _subspace_to_params, _torn_plan,
-    _trace_defect, _trace_parameters, _trace_translate, _track_segment,
-    _unwrap_interpreted_system, _unwrap_modelkit_system, _v2_time,
-    _widen_krawczyk_matrix!, _with_progress, _worker_count,
-    @named_result,
+    BlockPermAction, STRICT_RULES, StartSystemInput, TornPlan, acb_mid_to_qd,
+    batch_group, batch_width, certificate_relation, chart_scaling, chart_starts,
+    check_start, checked_bezout_product, default_workers, kd_collect_all!,
+    kd_enc_coord, kd_find_first, kd_gather_cert!, kd_gather_scaled!, kd_insert_id!,
+    kd_is_finite_enc, kd_vec_coord, lift_certificates, lift_point_dd,
+    make_certify_caches, maybe_tear_system, no_more_keywords, normalize_symmetry,
+    only_interrupt, overdet_consistent_step, point_distance, point_groups,
+    projective_input, projective_patch_info, real_representative,
+    refresh_tracker_log_ratios!, regular_tracking_options, reindex_certificate,
+    safety_only, solve_options, torn_plan, track_segment,
+    unwrap_interpreted_system, unwrap_modelkit_system, widen_krawczyk_matrix!,
+    worker_count,
     accuracy, add!, affine, ambient_dim, arb_certify!, ball_krawczyk!,
     ball_krawczyk_matrix!, batch_track_chunk!, can_batch_track, certifiable,
-    certificates, certify_cache, certify_endpoint!, checkpoint!, checkpoint_value,
+    certificates, certify_cache, certify_endpoint!,
     codim, compose, compute_scale!, cond, dd_residual!, default_retrack, dim,
     disjoint, distance, distinct_classes, distinctness_proven, each_chunk,
     each_path, endgame, extrinsic, failed, first_pass_options, fixed, geodesic,
@@ -73,10 +59,9 @@ using ..HomotopyContinuation:
     wnorm, worker_homotopy
 
 import ..HomotopyContinuation:
-    Solver, _emit_done!, _endpoint_copy!, _finish_solver_progress,
-    _kd_store_coord, _kd_store_rad, _progress_finish, _progress_stage,
-    _render_mode_lines!, _slice_system, _update_mode_panel!,
-    _with_projective_groups, certification, certify, certify_monodromy_group,
+    Solver, emit_done!, endpoint_copy!,
+    kd_store_coord, kd_store_rad, slice_system,
+    with_projective_groups, certification, certify, certify_monodromy_group,
     is_complete, is_success, ncertified_distinct, nreal, nresults, nsolutions,
     orbits, real_solutions, results, seed, solutions, solve, trace, with_fields
 
@@ -97,6 +82,32 @@ include("monodromy/progress.jl")
 Base.show(io::IO, o::MonodromyOptions) = print(io, "MonodromyOptions(graph = :", o.graph,
     ", stopping = :", o.stopping, ")")
 Base.show(io::IO, ::MIME"text/plain", o::MonodromyOptions) =
-    _print_block(io -> _print_fieldnames(io, o; title = "MonodromyOptions"), io)
+    Printing.block(io -> Printing.fieldnames_block(io, o; title = "MonodromyOptions"), io)
+
+# Clean unexported module API (no `_` prefixes across module boundaries)
+const SliceFamily = _SliceFamily
+const LinearSlices = _LinearSlices
+const PartitionTraces = _PartitionTraces
+const call_param_sampler = _call_param_sampler
+const slice_is_linear = _slice_is_linear
+const slice_key = _slice_key
+const slice_loop_template = _slice_loop_template
+const slice_sample = _slice_sample
+const slice_trace_indices = _slice_trace_indices
+const slice_trace_point = _slice_trace_point
+const family_decompose_impl! = _family_decompose_impl!
+const is_linear_component = _is_linear_component
+const monodromy_decompose_impl! = _monodromy_decompose!
+const monodromy_decompose_dispatch! = _monodromy_decompose_dispatch!
+const partition_trace_error = _partition_trace_error
+const partition_traces = _partition_traces
+const partition_translate = _partition_translate
+const tilted_traces = _tilted_traces
+# Used by wasm/src/
+const prepare_candidate = _prepare_candidate
+const commit_numerical_candidate! = _commit_numerical_candidate!
+const clear_pool! = _clear_pool!
+const make_petal_with_sampler = _make_petal_with_sampler
+const wnorm_diff = _wnorm_diff
 
 end # module Monodromy

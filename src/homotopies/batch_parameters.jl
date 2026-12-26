@@ -67,7 +67,7 @@ end
 
 function batch_taylor!(A::_ArcBatch, H::ParameterHomotopy, order::Val, tx;
         incremental::Bool = false)
-    ModelKit._arc_predict!(A.u8, A.tapes, order, tx, A.tp_arc)
+    ModelKit.arc_predict!(A.u8, A.tapes, order, tx, A.tp_arc)
     nothing
 end
 
@@ -355,11 +355,11 @@ end
     if F_sys !== nothing && F_sys.cache.f64.eval.sequence.is_poly_ops
         t = ModelKit.tapes(F_sys.cache, typeof(W.p8))
         if K == 1
-            ModelKit._arc_predict!(W.u8, t, Val(1), W.tx1, W.tp_arc)
+            ModelKit.arc_predict!(W.u8, t, Val(1), W.tx1, W.tp_arc)
         elseif K == 2
-            ModelKit._arc_predict!(W.u8, t, Val(2), W.tx2, W.tp_arc)
+            ModelKit.arc_predict!(W.u8, t, Val(2), W.tx2, W.tp_arc)
         else
-            ModelKit._arc_predict!(W.u8, t, Val(3), W.tx3, W.tp_arc)
+            ModelKit.arc_predict!(W.u8, t, Val(3), W.tx3, W.tp_arc)
         end
     elseif F_sys !== nothing
         if K == 1
@@ -397,7 +397,7 @@ end
     if _curved(H) || H.path === :geometric
         Base.inferencebarrier(_batch_taylor_arc!)(W, K, incremental)
     elseif F_sys !== nothing
-        tape = ModelKit._predictor_tape(F_sys.cache, eltype(W.p8))
+        tape = ModelKit.predictor_tape(F_sys.cache, eltype(W.p8))
         if W.slope_gen > 0 && (tape.sequence.is_poly_ops || tape.sequence.is_rat_ops)
             if W.p_in_jac
                 jac = ModelKit.tapes(F_sys.cache, typeof(W.p8)).jac

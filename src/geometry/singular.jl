@@ -22,7 +22,7 @@ function deflate_lvz(F, L::LinearSubspace, point::AbstractVector;
     cur_sys = System(ModelKit.inline_defs(sys), orig_vars)
     cur_L = L
     cur_x = _Point(point)
-    _on_system(_sliced_system(cur_sys, cur_L), cur_x; tol = max(Float64(rtol), 1e-8)) ||
+    _on_system(Slices.sliced_system(cur_sys, cur_L), cur_x; tol = max(Float64(rtol), 1e-8)) ||
         throw(ArgumentError("point is off the sliced equations"))
 
     rng = Random.Xoshiro(UInt64(seed))
@@ -30,17 +30,17 @@ function deflate_lvz(F, L::LinearSubspace, point::AbstractVector;
     for depth in 0:max_depth
         cur_vars = variables(cur_sys)
         m_cur, n_cur = size(cur_sys)
-        S_sliced = _sliced_system(cur_sys, cur_L)
+        S_sliced = Slices.sliced_system(cur_sys, cur_L)
         F_cur_int = InterpretedSystem(cur_sys)
         J_cur_val = Matrix{ComplexF64}(undef, m_cur, n_cur)
         ModelKit.jacobian!(J_cur_val, F_cur_int, cur_x)
         J_sliced = d == 0 ? J_cur_val : vcat(J_cur_val, Matrix{ComplexF64}(cur_L.A))
         jscale = max(1.0, LinearAlgebra.norm(J_sliced))
-        rk_full = _numerical_rank(J_sliced; atol = Float64(rtol) * jscale)
+        rk_full = LA.numerical_rank(J_sliced; atol = Float64(rtol) * jscale)
         push!(ranks, rk_full)
         if rk_full == n_cur
             # Polish in DD on the full lifted sliced system, then certify!
-            spec = _row_scale_spec(S_sliced)
+            spec = Slices.row_scale_spec(S_sliced)
             ref = _refine_dd_system(spec.interp, [cur_x]; workers)
             x_pol = ref.converged[1] ? ComplexF64.(ref.points[1]) : cur_x
             cert = nothing
@@ -61,7 +61,7 @@ function deflate_lvz(F, L::LinearSubspace, point::AbstractVector;
                     x_pol = copy(cert.solution)
                 else
                     sq_rows = _square_rows(cur_sys, n_cur - d, Random.Xoshiro(xor(UInt64(seed), UInt64(depth) + 0x9e3779b9)))
-                    square_sys = _sliced_system(System(sq_rows, cur_vars), cur_L)
+                    square_sys = Slices.sliced_system(System(sq_rows, cur_vars), cur_L)
                     C_sq = certify(square_sys, [x_pol]; workers)
                     c_sq = only(certificates(C_sq))
                     od = _confirm_overdetermined_roots(cur_sys, cur_L, [x_pol];
@@ -85,11 +85,11 @@ function deflate_lvz(F, L::LinearSubspace, point::AbstractVector;
         k_cur = n_cur - d
         k_cur > 0 || break
         K = d == 0 ? Matrix{ComplexF64}(LinearAlgebra.I, n_cur, n_cur) :
-            _nullspace(Matrix{ComplexF64}(cur_L.A); rtol = 1e-12)
+            LA.nullspace(Matrix{ComplexF64}(cur_L.A); rtol = 1e-12)
         size(K, 2) == k_cur || break
         J_cur_expr = ModelKit.jacobian(cur_sys)
         J_K = J_cur_val * K
-        r_K = _numerical_rank(J_K; atol = Float64(rtol) * max(1.0, LinearAlgebra.norm(J_K)))
+        r_K = LA.numerical_rank(J_K; atol = Float64(rtol) * max(1.0, LinearAlgebra.norm(J_K)))
         r_K < k_cur || break
         q_dim = r_K + 1 # generic B of size k_cur × (r_K + 1) yields a 1D kernel!
 
@@ -107,13 +107,13 @@ function deflate_lvz(F, L::LinearSubspace, point::AbstractVector;
         end
         M_B = J_K * B
         if r_K > 0
-            rk_B = _numerical_rank(M_B; atol = Float64(rtol) * max(1.0, LinearAlgebra.norm(M_B)))
+            rk_B = LA.numerical_rank(M_B; atol = Float64(rtol) * max(1.0, LinearAlgebra.norm(M_B)))
             if rk_B != r_K
                 B = randn(rng, ComplexF64, k_cur, q_dim)
                 M_B = J_K * B
             end
         end
-        F_svd = _svd(M_B; full = size(M_B, 1) < size(M_B, 2))
+        F_svd = LA.svd(M_B; full = size(M_B, 1) < size(M_B, 2))
         ξ0 = Vector{ComplexF64}(F_svd.V[:, end])
         h_vec = randn(rng, ComplexF64, q_dim)
         h_vec ./= LinearAlgebra.norm(h_vec)
@@ -187,13 +187,13 @@ Base.show(io::IO, D::LVZDeflation) = print(io, "LVZDeflation(depth ", D.depth, "
     D.regular ? "regular" : "not regular", ")")
 
 function Base.show(io::IO, ::MIME"text/plain", D::LVZDeflation)
-    _print_block(io) do io
-        println(io, "LVZ deflation of ", _point_string(D.ambient_point), ":")
+    Printing.block(io) do io
+        println(io, "LVZ deflation of ", Printing.point_string(D.ambient_point), ":")
         println(io, " • depth → ", D.depth)
         println(io, " • Jacobian ranks → ", join(D.ranks, ", "))
         println(io, " • variables → ", D.ambient_dim, " → ", D.lifted_dim)
         line = " • regular → " * string(D.regular)
-        D.regular ? println(io, line) : _println_warning(io, line)
+        D.regular ? println(io, line) : Printing.warnln(io, line)
         print(io, " • certified → ", !isnothing(D.cert) && is_certified(D.cert))
     end
 end
@@ -276,7 +276,7 @@ function _product_stratum(sys, L, x)
         used[i] = used[j] = true
     end
     length(rows) == dim(L) || return nothing
-    _estimate_expanded_terms(sys, 10_000) <= 10_000 || return nothing
+    ModelKit.estimate_expanded_terms(sys, 10_000) <= 10_000 || return nothing
     for f in ModelKit.inline_defs(ModelKit.exact_system(sys))
         g, _ = ModelKit.get_num_den(ModelKit.subs(f, substitutions))
         all(iszero, last(exponents_coefficients(g, vars))) || return nothing
@@ -290,14 +290,14 @@ function _recover_cluster(sys, support, L, full, c)
     mult == c.multiplicity == length(c.members) || return nothing
     tracking, action = _regularize_cluster(sys, support, L, c.point)
     if !isnothing(tracking)
-        sliced = _sliced_system(tracking, L)
+        sliced = Slices.sliced_system(tracking, L)
         cert = only(certificates(certify(sliced, [c.point])))
     end
     if isnothing(tracking) || !is_certified(cert)
         tracking = _product_stratum(sys, L, c.point)
         isnothing(tracking) && return nothing
         action = :product_stratum
-        sliced = _sliced_system(tracking, L)
+        sliced = Slices.sliced_system(tracking, L)
         cert = only(certificates(certify(sliced, [c.point])))
         is_certified(cert) || return nothing
     end
@@ -313,7 +313,7 @@ end
 # classes on the same regularization, even when the path indices change.
 function _retains_clusters(W, first, second)
     isempty(first.result.clusters) && return true
-    full = _sliced_system(W.support, W.slice)
+    full = Slices.sliced_system(W.support, W.slice)
     for c in first.result.clusters
         witness = _recover_cluster(W.system, W.support, W.slice, full, c)
         isnothing(witness) && continue
@@ -323,7 +323,7 @@ function _retains_clusters(W, first, second)
                 1e-8 * max(1, LinearAlgebra.norm(witness.point, Inf)) || return false
             new = _recover_cluster(W.system, W.support, W.slice, full, other)
             isnothing(new) && return false
-            C = certify(_sliced_system(witness.tracking, W.slice), [witness.point, new.point])
+            C = certify(Slices.sliced_system(witness.tracking, W.slice), [witness.point, new.point])
             C.classes[1] != 0 && C.classes[1] == C.classes[2]
         end
         retained || return false
@@ -366,7 +366,7 @@ Base.@nospecializeinfer @noinline function _returns_to_witness_impl(W::WitnessSe
     @nospecialize(intrinsic = :auto))
     L = rand_subspace(x; codim = dim(W), real = false, rng = Random.Xoshiro(seed))
     square = _witness_square(W.support, L, isnothing(W.square))
-    C = certify(isnothing(square) ? _sliced_system(W.support, L) : square, [x])
+    C = certify(isnothing(square) ? Slices.sliced_system(W.support, L) : square, [x])
     cert = only(certificates(C))
     is_certified(cert) || return false
     LinearAlgebra.norm(cert.solution - x, Inf) <= tol * max(1, LinearAlgebra.norm(x, Inf)) ||
@@ -376,7 +376,7 @@ Base.@nospecializeinfer @noinline function _returns_to_witness_impl(W::WitnessSe
     if alternate && length(tracking) > dim(W.slice)
         rows = _square_rows(tracking, dim(W.slice), Random.Xoshiro(seed))
         tracking = System(rows, variables(tracking))
-        C = certify(_sliced_system(tracking, L), [cert.solution])
+        C = certify(Slices.sliced_system(tracking, L), [cert.solution])
         ncertified(C) == 1 || return false
     end
     start = _witness_with_proof(W.system, tracking, L, [cert.solution], C, :supplied, :untested,
@@ -403,14 +403,14 @@ Base.@nospecializeinfer @noinline function _forward_member_impl(W::WitnessSet,
     x::Vector{ComplexF64}, seed::UInt64, workers::Int,
     @nospecialize(checkpoints), checkpoint_revision::Int)
     L = rand_subspace(x; codim = dim(W), real = false, rng = Random.Xoshiro(seed))
-    full = _sliced_system(W.support, L)
+    full = Slices.sliced_system(W.support, L)
     for square in (false, true)
         V = W
         if square
             length(W.support) > dim(W.slice) || break
             rows = _square_rows(W.support, dim(W.slice), Random.Xoshiro(seed))
             F = System(rows, variables(W.support))
-            C = certify(_sliced_system(F, W.slice), W.points; workers = 1)
+            C = certify(Slices.sliced_system(F, W.slice), W.points; workers = 1)
             ndistinct_certified(C) == degree(W) && distinctness_proven(C) || break
             V = WitnessSet(W.system, F, W.slice, W.points, C, :supplied, :untested)
         end
@@ -468,7 +468,7 @@ Base.@nospecializeinfer @noinline function _resolve_slice_impl(W::WitnessSet,
     @nospecialize(report), higher::Vector{WitnessSet}, seed::UInt64, workers::Int,
     @nospecialize(checkpoints), checkpoint_revision::Int)
     sys, support, L = W.system, W.support, W.slice
-    full = _sliced_system(support, L)
+    full = Slices.sliced_system(support, L)
     statuses = copy(report.statuses)
     decisions = NamedTuple[]
     groups = NamedTuple[]
@@ -492,7 +492,7 @@ Base.@nospecializeinfer @noinline function _resolve_slice_impl(W::WitnessSet,
     end
     clusters = report.result.clusters
     for (index, c) in enumerate(clusters)
-        index % 16 == 0 && _progress_batch(:singular, index-1, length(clusters))
+        index % 16 == 0 && Progress.batch(:singular, index-1, length(clusters))
         c.consistent && all(i -> statuses[i] === :singular, c.members) || continue
         _on_system(full, c.point) || continue
         recovered = _recover_cluster(sys, support, L, full, c)
@@ -505,7 +505,7 @@ Base.@nospecializeinfer @noinline function _resolve_slice_impl(W::WitnessSet,
         # classes from different problems cannot be compared directly.
         all(other -> disjoint(cert.enclosure, other.enclosure), boxes) || continue
         push!(boxes, cert)
-        key = _checkpoint_hash(tracking)
+        key = Checkpoints.content_hash(tracking)
         j = findfirst(g -> g.key == key, groups)
         if isnothing(j)
             push!(groups, (; key, tracking, points = _Point[]))
@@ -517,7 +517,7 @@ Base.@nospecializeinfer @noinline function _resolve_slice_impl(W::WitnessSet,
         push!(decisions, (; indices = c.members, action, multiplicity = mult,
             witness_set = length(higher) + set_index, point = length(groups[j].points)))
     end
-    _progress(:resolution; dimension = dim(W), recovered = sum(g -> length(g.points), groups; init = 0),
+    Progress.emit(:resolution; dimension = dim(W), recovered = sum(g -> length(g.points), groups; init = 0),
         higher = count(==(:higher_dimensional), statuses), unresolved = count(!_resolved_path, statuses))
     coverage = all(_resolved_path, statuses) ? :numerical : :partial
     result = WitnessSet[]

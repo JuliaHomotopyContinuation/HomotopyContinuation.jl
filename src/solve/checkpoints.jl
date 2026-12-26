@@ -1,17 +1,17 @@
 # Only save numerical work. A restored batch must still go through the global
 # duplicate, retrack, cycle and certification checks with all other batches.
 _start_data(H::TotalDegreeHomotopy) =
-    (:total_degree, _checkpoint_hash(H.F.system), H.degrees, H.γ)
+    (:total_degree, Checkpoints.content_hash(H.F.system), H.degrees, H.γ)
 _start_data(H::MultiHomogeneousHomotopy) =
-    (:multihomogeneous, _checkpoint_hash(H.F.system), H.G)
+    (:multihomogeneous, Checkpoints.content_hash(H.F.system), H.G)
 _start_data(H::CoefficientHomotopy) =
-    (:coefficient, _checkpoint_hash(H.F.system), _checkpoint_hash(H.G.system))
+    (:coefficient, Checkpoints.content_hash(H.F.system), Checkpoints.content_hash(H.G.system))
 @static if !WASM_BUILD
     _start_data(H::OpaqueHomotopy) = _start_data(unwrap_homotopy(H))
 end
 
 function _checkpoint_first_pass!(run!, batches, H, records, starts, options, scale, r_e, forcing)
-    signature = _checkpoint_hash((_start_data(H), options, scale, r_e, forcing))
+    signature = Checkpoints.content_hash((_start_data(H), options, scale, r_e, forcing))
     n = size(H, 2)
     for ids in Iterators.partition(1:length(records), batches.size)
         inputs = (signature, ids, [starts[i] for i in ids])
@@ -25,13 +25,13 @@ function _checkpoint_first_pass!(run!, batches, H, records, starts, options, sca
             records[ids]
         end
         snapshot.source === :reused && (records[ids] = checkpoint_value(snapshot))
-        _progress(:checkpoint; stage = :first_pass, snapshot.source)
-        _progress_batch(:tracking, last(ids), length(records))
+        Progress.emit(:checkpoint; stage = :first_pass, snapshot.source)
+        Progress.batch(:tracking, last(ids), length(records))
     end
 end
 
 function _checkpoint_endgames!(run!, batches, H, records, certs, indices, options, scale, eo, level)
-    signature = _checkpoint_hash((_start_data(H), options, scale, eo, level))
+    signature = Checkpoints.content_hash((_start_data(H), options, scale, eo, level))
     n = size(H, 2)
     done = 0
     for chunk in Iterators.partition(indices, batches.size)
@@ -51,8 +51,8 @@ function _checkpoint_endgames!(run!, batches, H, records, certs, indices, option
                 for i in ids]
         end
         done += length(ids)
-        _progress(:checkpoint; stage = :endgame, snapshot.source)
-        _progress_batch(:endgame, done, length(indices))
+        Progress.emit(:checkpoint; stage = :endgame, snapshot.source)
+        Progress.batch(:endgame, done, length(indices))
         if snapshot.source === :reused
             for row in checkpoint_value(snapshot)
                 set_verdict!(records[row.id], row.result)

@@ -2,12 +2,12 @@
 # trust region for numerical partition loops and their trace samples.
 # The first retry increases the work budget without relaxing the cap.
 const _PARTITION_OPTIONS = with_options(first_pass_options(:thorough);
-    β_τ = 0.2, regular = _STRICT_RULES)
+    β_τ = 0.2, regular = STRICT_RULES)
 const _PARTITION_RETRACK = map(default_retrack(:thorough)) do o
     with_options(o; β_τ = min(o.β_τ, _PARTITION_OPTIONS.β_τ))
 end
 
-_partition_translate(F, points, p, q, workers) = _trace_translate(
+_partition_translate(F, points, p, q, workers) = Slices.trace_translate(
     F, points, p, q, workers, :thorough; options = _PARTITION_OPTIONS, retrack = _PARTITION_RETRACK)
 
 # A loop permutes all active labels. One path jump can displace an entire
@@ -50,12 +50,12 @@ function _partition_traces(F_slice, W0, base, p1, p2, ρ, r1, r2, eff_workers;
         @assert all(i -> partners[partners[i]] == i, eachindex(partners))
     end
     ok_idx = Int[j for j in eachindex(W0) if is_success(r1[j]) && (mirrored || is_success(r2[j]))]
-    W0_dd = _refine_dd_batch(F_slice, W0[ok_idx], base, eff_workers)
-    x1_dd = _refine_dd_batch(F_slice, [r1[j].x for j in ok_idx], p1, eff_workers)
+    W0_dd = Slices.refine_dd_batch(F_slice, W0[ok_idx], base, eff_workers)
+    x1_dd = Slices.refine_dd_batch(F_slice, [r1[j].x for j in ok_idx], p1, eff_workers)
     # For a complete real slice, endpoint j at the second translation is
     # the conjugate of endpoint partners[j] at the first translation.
     x2_dd = mirrored ? nothing :
-        _refine_dd_batch(F_slice, [r2[j].x for j in ok_idx], p2, eff_workers)
+        Slices.refine_dd_batch(F_slice, [r2[j].x for j in ok_idx], p2, eff_workers)
 
     δ_vecs = fill(ComplexDF64[], D)
     pt_disp = zeros(Float64, D)
@@ -71,7 +71,7 @@ function _partition_traces(F_slice, W0, base, p1, p2, ρ, r1, r2, eff_workers;
         md = 0.0
         @inbounds for i = 1:n
             y = x2[i]
-            dj[i] = _trace_defect(x0[i], x1[i], y, ComplexDF64(ρ))
+            dj[i] = Slices.trace_defect(x0[i], x1[i], y, ComplexDF64(ρ))
             dp = Float64(abs(x1[i] - x0[i]))
             dm = Float64(abs(y - x0[i]))
             dp > md && (md = dp)
@@ -119,7 +119,7 @@ function _tilted_traces(F, points, p0, b_indices, seed, workers; salt::UInt64 = 
         if (swapped || length(indices) < D) && attempt == 1
             continue
         end
-        base, q1, q2, ρ = _trace_parameters(q, b_indices, rng, 0.2)
+        base, q1, q2, ρ = Slices.trace_parameters(q, b_indices, rng, 0.2)
         r1 = isempty(xs) ? PathResult[] : _partition_translate(F, xs, q, q1, workers)
         r2 = isempty(xs) ? PathResult[] : _partition_translate(F, xs, q, q2, workers)
         return _partition_traces(F, xs, base, q1, q2, ρ, r1, r2, workers;

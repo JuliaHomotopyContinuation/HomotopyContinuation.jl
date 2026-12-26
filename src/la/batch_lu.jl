@@ -26,7 +26,7 @@ _inverse_block(n) = !WASM_BUILD && 8 <= n < LAPACK_INV_MIN ?
     _InverseBlock(Vector{Int}(undef, n), Vector{ComplexVec8}(undef, n)) : nothing
 
 @noinline function _inverse_div_safe(y::ComplexVec8, ir, ii, ar, ai)
-    ModelKit._pack_cvec(ntuple(w ->
+    ModelKit.pack_cvec(ntuple(w ->
         ComplexF64(_cdiv_cached(y.r[w], y.i[w], ir, ii, ar, ai)...), Val(8)))
 end
 
@@ -347,7 +347,7 @@ end
                 end
             end
             z = M[k, k]
-            invd[k] = ComplexVec{W}(ModelKit._vdiv(z.r, amax), ModelKit._vdiv(ModelKit._vneg(z.i), amax))
+            invd[k] = ComplexVec{W}(ModelKit.vdiv(z.r, amax), ModelKit.vdiv(ModelKit.vneg(z.i), amax))
         else
             raw_invd = reinterpret(reshape, Float64, invd)
             for w = 1:W

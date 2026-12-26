@@ -92,7 +92,7 @@ function dag_group_degree_matrix(sys::ModelKit.System, groups::Vector{Vector{Int
 
     function eval_deg(id::Int32)::Vector{Int}
         haskey(memo, id) && return memo[id]
-        nd = ModelKit._node(id)
+        nd = ModelKit.dag_node(id)
         d = if nd.kind === ModelKit.NK_VAR
             g = get(group_of_id, id, 0)
             v = copy(zero_d)

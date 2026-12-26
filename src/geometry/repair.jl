@@ -221,7 +221,7 @@ Base.@nospecializeinfer @noinline function _resolve_slice_enhanced_impl(sys::Sys
         higher::Vector{WitnessSet}, seed::UInt64, workers::Int, @nospecialize(checkpoints),
         checkpoint_revision::Int, max_forward_degree::Int, use_lvz::Bool, dd_ldt::Bool)
     L = report.slice
-    full = _sliced_system(support, L)
+    full = Slices.sliced_system(support, L)
     statuses = copy(report.statuses)
     decisions = NamedTuple[d for d in get(report, :decisions, NamedTuple[])]
     lvz_deflations = NamedTuple[]
@@ -421,8 +421,8 @@ Base.@nospecializeinfer @noinline function _resolve_singular_impl(D::NumericalIr
                         stage_changed = true
                         continue
                     end
-                    if use_lvz && !isnothing(L_dim) && _on_system(_sliced_system(support, L_dim), x_amb; tol = 1e-8)
-                        full = _sliced_system(support, L_dim)
+                    if use_lvz && !isnothing(L_dim) && _on_system(Slices.sliced_system(support, L_dim), x_amb; tol = 1e-8)
+                        full = Slices.sliced_system(support, L_dim)
                         mult = _local_multiplicity(full, x_amb, c.multiplicity;
                             precision = dd_ldt ? :dd : :f64)
                         if !isnothing(mult) && mult > 0
@@ -538,7 +538,7 @@ Base.@nospecializeinfer @noinline function _refine_partition_impl(D::NumericalIr
         old_deg = degree(W)
         discoveries = recover_missing ? _Point[] : nothing
         checked = W
-        info = _monodromy_decompose!(W.support, copy.(W.points), W.slice, W.square;
+        info = monodromy_decompose_impl!(W.support, copy.(W.points), W.slice, W.square;
             seed = eff_seed, workers, discoveries, certified_tracking = false,
             conjugation = true, checkpoints, checkpoint_revision, trace_tol,
             max_loops_no_progress = more_loops, verify_merges = certify_merges ? :certified : :reverse,
@@ -558,7 +558,7 @@ Base.@nospecializeinfer @noinline function _refine_partition_impl(D::NumericalIr
         end
         # If combinatorial_trace was requested explicitly and still not all verified, run a pass with it enabled.
         if combinatorial_trace && !all(info.verified)
-            info_ct = _monodromy_decompose!(checked.support, copy.(checked.points), checked.slice, checked.square;
+            info_ct = monodromy_decompose_impl!(checked.support, copy.(checked.points), checked.slice, checked.square;
                 seed = xor(eff_seed, 0x3c6ef372fe94f82b), workers, certified_tracking = false,
                 conjugation = false, checkpoints, checkpoint_revision, trace_tol,
                 max_loops_no_progress = max(more_loops, 1), verify_merges = certify_merges ? :certified : :reverse,
@@ -693,9 +693,9 @@ Base.@nospecializeinfer @noinline function _retry_stage_impl(D::NumericalIrreduc
             torn = false
             trace_info = nothing
             if !isnothing(tr)
-                err_all = _partition_trace_error(tr, collect(eachindex(pts)))
-                err_keep = isempty(cls.on) ? 0.0 : _partition_trace_error(tr, cls.on)
-                err_cut = isempty(cls.off) ? 0.0 : _partition_trace_error(tr, cls.off)
+                err_all = partition_trace_error(tr, collect(eachindex(pts)))
+                err_keep = isempty(cls.on) ? 0.0 : partition_trace_error(tr, cls.on)
+                err_cut = isempty(cls.off) ? 0.0 : partition_trace_error(tr, cls.off)
                 torn = isfinite(err_all) && err_all < trace_tol &&
                     ((isfinite(err_keep) && err_keep >= trace_tol) ||
                      (isfinite(err_cut) && err_cut >= trace_tol))
@@ -714,7 +714,7 @@ Base.@nospecializeinfer @noinline function _retry_stage_impl(D::NumericalIrreduc
         L_ref = !isnothing(W_idx) ? sets[W_idx].slice :
             (!isnothing(merge_r) ? reports[merge_r].slice : nothing)
         if !isnothing(L_ref) && !isempty(pts)
-            spec = _row_scale_spec(support, L_ref)
+            spec = Slices.row_scale_spec(support, L_ref)
             ref = _refine_dd_system(spec, pts; workers)
             u_dd = Vector{ComplexDF64}(undef, size(spec.sys, 1))
             hits_new = _Point[]
@@ -727,7 +727,7 @@ Base.@nospecializeinfer @noinline function _retry_stage_impl(D::NumericalIrreduc
                 same_pt = ref.converged[k] &&
                     all(z -> isfinite(Float64(real(z))) && isfinite(Float64(imag(z))), x_dd) &&
                     LinearAlgebra.norm(ComplexF64.(x_dd) - x, Inf) <= 1e-10 * scale
-                res_dd = _dd_scaled_residual(spec, same_pt ? x_dd : ComplexDF64.(x), u_dd)
+                res_dd = Slices.dd_scaled_residual(spec, same_pt ? x_dd : ComplexDF64.(x), u_dd)
                 if res_dd <= 1e-20
                     push!(hits_new, x)
                     push!(verdicts_new, :on_dd)
@@ -933,7 +933,7 @@ Base.show(io::IO, U::DecompositionUpdate) = print(io, "DecompositionUpdate(:", U
     ", ", _update_summary(U), ")")
 
 _update_value(v::AbstractVector) = isempty(v) ? "none" :
-    eltype(v) <: Integer ? _short_list(v) : string(length(v))
+    eltype(v) <: Integer ? Printing.short_list(v) : string(length(v))
 _update_value(v::Bool) = v ? "yes" : "no"
 _update_value(v::Symbol) = string(v)
 _update_value(v) = string(v)
@@ -959,7 +959,7 @@ const _UPDATE_LABELS = Dict(
     :results => "checks", :extra_paths => "extra paths")
 
 function Base.show(io::IO, ::MIME"text/plain", U::DecompositionUpdate)
-    _print_block(io) do io
+    Printing.block(io) do io
         println(io, "DecompositionUpdate (", U.operation, "):")
         for k in keys(U)
             k in (:operation, :decomposition) && continue

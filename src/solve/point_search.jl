@@ -106,7 +106,7 @@ function _apply_actions(f, actions::Tuple, x)
 end
 _apply_actions(f, ::Tuple{}, x) = nothing
 Base.show(io::IO, G::GroupActions) =
-    print(io, "GroupActions(", _count_string(length(G.actions), "action"), ")")
+    print(io, "GroupActions(", Printing.count_string(length(G.actions), "action"), ")")
 
 function _normalize_symmetry(sym)
     sym === nothing && return nothing
@@ -411,7 +411,7 @@ end
 Base.length(P::UniquePoints) = P.n_pts
 Base.broadcastable(P::UniquePoints) = Ref(P)
 Base.show(io::IO, P::UniquePoints) =
-    print(io, "UniquePoints with ", length(P), " ", _plural("point", length(P)))
+    print(io, "UniquePoints with ", length(P), " ", Printing.plural("point", length(P)))
 
 function Base.empty!(P::UniquePoints)
     P.n_pts = 0

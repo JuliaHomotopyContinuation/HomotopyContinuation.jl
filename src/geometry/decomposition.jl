@@ -8,10 +8,10 @@ Base.@nospecializeinfer @noinline function _transport_records_impl(W::WitnessSet
     L::LinearSubspace, seed::UInt64, workers::Int, @nospecialize(checkpoints),
     checkpoint_revision::Int, @nospecialize(intrinsic))
     inputs = if !isnothing(checkpoints)
-        key = (_checkpoint_hash(W.support), W.slice.A, W.slice.b, W.points, L.A, L.b, seed)
+        key = (Checkpoints.content_hash(W.support), W.slice.A, W.slice.b, W.points, L.A, L.b, seed)
         intrinsic === :auto ? key : (key, intrinsic)
     end
-    _geometry_stage(checkpoints, :move_slice, inputs,
+    Checkpoints.geometry_stage(checkpoints, :move_slice, inputs,
         rs -> length(rs) == degree(W) && all(i -> rs[i].start == i, eachindex(rs));
         revision = checkpoint_revision) do
         R = solve(W.support, W.points; start_subspace = W.slice, target_subspace = L, intrinsic,
@@ -58,9 +58,9 @@ Base.@nospecializeinfer function _move_slice(W::WitnessSet, L::LinearSubspace, r
     @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
     certify_overdetermined::Bool = isnothing(W.square),
     @nospecialize(progress = nothing), @nospecialize(show_progress = nothing))
-    W.projective && !is_linear(L) && _affine_slice_error()
-    option = _progress_option(progress, show_progress, false)
-    _with_progress(option, :move_slice, W.system, seed) do
+    W.projective && !is_linear(L) && Slices.affine_slice_error()
+    option = Progress.option(progress, show_progress, false)
+    Progress.with(option, :move_slice, W.system, seed) do
         _with_slice_blas(checkpoints) do
             _move_slice_impl(W, L, UInt64(seed), workers, checkpoints, checkpoint_revision,
                 certify_overdetermined, require_all)
@@ -174,7 +174,7 @@ function _membership_proof(W::WitnessSet, seed::UInt64)
         W.system == W.support || return nothing
     F = W.support
     degree(W) == _checked_bezout_product(degrees(F)) || return nothing
-    G, p = _slice_equations(F, W.slice)
+    G, p = Slices.slice_equations(F, W.slice)
     cache = certify_cache(G)
     # Recheck the current points and slice. Both contain mutable arrays.
     C = certify(G, W.points, p; cache, level = :mild, refine_solution = false,
@@ -182,7 +182,7 @@ function _membership_proof(W::WitnessSet, seed::UInt64)
     ndistinct_certified(C) == degree(W) && distinctness_proven(C) || return nothing
     L = rand_subspace(zeros(ComplexF64, ambient_dim(W)); codim = dim(W), real = false,
         rng = Random.Xoshiro(seed))
-    _MembershipProof(cache, L.A, _subspace_to_params(L))
+    _MembershipProof(cache, L.A, Slices.subspace_to_params(L))
 end
 
 function _membership_proof!(batch::_MembershipBatch, W, seed)
@@ -343,10 +343,10 @@ end
 
 # Count each query once, even when it needs several component tests.
 function _membership_one(f, W, progress, show_progress)
-    option = _progress_option(progress, show_progress, false)
-    _with_progress(option, :membership, W.system, nothing; mode = :membership) do
+    option = Progress.option(progress, show_progress, false)
+    Progress.with(option, :membership, W.system, nothing; mode = :membership) do
         answer = f()
-        _progress_batch(:membership, 1, 1)
+        Progress.batch(:membership, 1, 1)
         answer
     end
 end
@@ -360,7 +360,7 @@ Base.@nospecializeinfer function _membership_status(W::WitnessSet, @nospecialize
     tol_f = Float64(tol)
     isfinite(tol_f) && tol_f > 0 && all(isfinite, x) ||
         throw(ArgumentError("expected finite point and positive finite tolerance"))
-    x = _on_chart(W, x)
+    x = Slices.on_chart(W, x)
     isnothing(x) && return :inconclusive
     tolerance = something(comparison, tol_f)
     with_single_blas_thread() do
@@ -393,7 +393,7 @@ Base.@nospecializeinfer @noinline function _membership_impl(W::WitnessSet, y::Ve
         end
         all(isfinite, ModelKit.exact_system(W.system)(Y_ball)) || return :nonmember
     end
-    terms = isnothing(cache) ? nothing : _row_terms(W.support)
+    terms = isnothing(cache) ? nothing : Slices.row_terms(W.support)
     _on_system(W.support, y; tol, terms) || return :nonmember
     near(p) = all(i -> abs(p[i] - y[i]) <= radius, eachindex(p, y))
     any(near, W.points) && return :member
@@ -437,7 +437,7 @@ Base.@nospecializeinfer @noinline function _membership_impl(W::WitnessSet, y::Ve
     if !ok || !(assume_complete || W.coverage === :degree_bound || _membership_trace(W, seed, workers, cache))
         return _isolated_query(W, y) ? :nonmember : :inconclusive
     end
-    F, p = _slice_equations(W.support, L)
+    F, p = Slices.slice_equations(W.support, L)
     C = certify(F, points, p; workers)
     ndistinct_certified(C) == degree(W) && distinctness_proven(C) ? :nonmember : :inconclusive
 end
@@ -453,9 +453,9 @@ function _passes_trace_test(W::WitnessSet, seed, workers::Int)
         err = _two_orientation_trace_error(W.support, W.points, W.slice; seed, workers)
         err < 1e-6 || return false
         if degree(W) == 1 && err > 1e-18
-            F_slice = _build_slice_system(W.support, codim(W.slice), Random.Xoshiro(seed))
-            return _is_linear_component(_evaluator(W.support), F_slice,
-                _subspace_to_params(W.slice), only(W.points), codim(W.slice); seed = UInt64(seed))
+            F_slice = Slices.build_slice_system(W.support, codim(W.slice), Random.Xoshiro(seed))
+            return is_linear_component(Slices.evaluator(W.support), F_slice,
+                Slices.subspace_to_params(W.slice), only(W.points), codim(W.slice); seed = UInt64(seed))
         end
         return true
     end
@@ -497,15 +497,15 @@ function _membership_answer(x, W::WitnessSet, cache = nothing;
 end
 function membership(xs::AbstractVector{<:AbstractVector}, W::Union{WitnessSet,NumericalIrreducibleDecomposition};
         progress = nothing, show_progress = nothing, kwargs...)
-    option = _progress_option(progress, show_progress, false)
-    _with_progress(option, :membership, W.system, nothing; mode = :membership) do
+    option = Progress.option(progress, show_progress, false)
+    Progress.with(option, :membership, W.system, nothing; mode = :membership) do
         n = length(xs)
         with_single_blas_thread() do
             cache = n > 1 && isnothing(get(kwargs, :checkpoints, nothing)) &&
                 !(option isa Function) ? _membership_batch(W) : nothing
             map(enumerate(xs)) do (i, x)
                 r = _membership_answer(x, W, cache; kwargs...)
-                _progress_batch(:membership, i, n)
+                Progress.batch(:membership, i, n)
                 r
             end
         end
@@ -516,7 +516,7 @@ end
 # checks as scalar membership and keep nested solves off the caller's panel.
 function _membership_statuses(W::WitnessSet, points, cache = _MembershipBatch(W);
         workers, seed = 0, tol = 1e-8, assume_complete = false)
-    _with_progress(false, :membership, W.system, nothing; mode = :membership) do
+    Progress.with(false, :membership, W.system, nothing; mode = :membership) do
         with_single_blas_thread() do
             Symbol[_membership_status(W, p, cache; workers, seed, tol, assume_complete) for p in points]
         end
@@ -558,7 +558,7 @@ function _locate(D::NumericalIrreducibleDecomposition, x, caches = nothing;
         first_only && return :member, hits, undecided
     end
     isempty(hits) || return :member, hits, undecided
-    y = _on_chart(D.system, x)
+    y = Slices.on_chart(D.system, x)
     missed = ModelKit.is_polynomial(D.system) && (isnothing(y) || _on_system(D.system, y; tol))
     undecided > 0 || missed ? :inconclusive : :nonmember, hits, undecided
 end
@@ -589,7 +589,7 @@ function _membership_answer(x, D::NumericalIrreducibleDecomposition, caches = no
         workers = nothing, threading = nothing, kwargs...)
     status, hits, undecided = _locate(D, x, caches; workers = _worker_count(workers, threading), kwargs...)
     if undecided > 0
-        @warn "the membership test is inconclusive for $(_count_string(undecided, "component"))"
+        @warn "the membership test is inconclusive for $(Printing.count_string(undecided, "component"))"
     elseif status === :inconclusive
         @warn "the point satisfies the equations, but no component contains it. The decomposition can be incomplete"
     end
@@ -627,7 +627,7 @@ Base.@nospecializeinfer @noinline function _retry_partition_impl(W::WitnessSet,
     if square
         fixed = _square_rows(W.support, dim(W.slice), Random.Xoshiro(seed))
         system = System(fixed, variables(W.support))
-        F, p = _slice_equations(system, W.slice)
+        F, p = Slices.slice_equations(system, W.slice)
         C = certify(F, W.points, p; workers)
         ndistinct_certified(C) == degree(W) && distinctness_proven(C) || return first
         retry_seed = seed
@@ -647,7 +647,7 @@ Base.@nospecializeinfer function _run_partition(W::WitnessSet, @nospecialize(dis
         system::System = W.support, @nospecialize(square = W.square),
         check_whole::Bool = W.coverage in (:supplied, :partial))
 
-    _monodromy_decompose_dispatch!(_evaluator(system), copy.(W.points), W.slice,
+    monodromy_decompose_dispatch!(Slices.evaluator(system), copy.(W.points), W.slice,
         square, discoveries, conjugation, trace_tol, limit, workers, checkpoints,
         checkpoint_revision, seed, :auto, certified_tracking, :certified, combinatorial, check_whole;
         projective = W.projective)
@@ -662,7 +662,7 @@ function _retry_partition_with(run, first, npoints::Int, max_loops_no_progress::
     # loops only if at least two unchecked groups could still merge.
     gaining = length(first.components) < npoints && count(!, first.verified) >= 2
     limit = max_loops_no_progress < 0 ? (gaining ? 30 : 15) : max_loops_no_progress
-    _progress(:retry; action = square ? :square_system : :new_loops, limit)
+    Progress.emit(:retry; action = square ? :square_system : :new_loops, limit)
     second = run(retry_seed, limit)
     accepted = all(second.verified) && _compatible_partition(first, second)
     history = haskey(first, :recovery) ? (; first.recovery) : (;)
@@ -715,7 +715,7 @@ end
 function _recovered_witness(W, points; workers, equations = W.system)
     n = degree(W)
     isempty(points) && return nothing
-    full = _sliced_system(W.support, W.slice)
+    full = Slices.sliced_system(W.support, W.slice)
     original = _numerator_system(equations)
     cands = _Point[x for x in points if _on_system(full, x) && _on_system(original, x)]
     isempty(cands) && return nothing
@@ -734,7 +734,7 @@ end
 Base.@nospecializeinfer @noinline function _search_witnesses_impl(W::WitnessSet, defect::Float64,
     workers::Int, max_loops_no_progress::Int, equations::System, @nospecialize(discoveries),
     seed::UInt64, trace_tol::Float64, @nospecialize(checkpoints), checkpoint_revision::Int)
-    _progress(:retry; action = :recover_witnesses, limit = max_loops_no_progress)
+    Progress.emit(:retry; action = :recover_witnesses, limit = max_loops_no_progress)
     # Return paths can already have reached new points. Keep them if
     # their certificates and original equations agree with this slice.
     extended = isnothing(discoveries) || isempty(discoveries) ? nothing :
@@ -854,7 +854,7 @@ Base.@nospecializeinfer function decompose(D::NumericalIrreducibleDecomposition;
         conjugation::Bool = true, trace_tol::Real = 1e-6,
         max_loops_no_progress::Union{Nothing,Int} = nothing,
         certify_overdetermined::Bool = false)
-    progress = _progress_option(progress, show_progress)
+    progress = Progress.option(progress, show_progress)
     mlnp = isnothing(max_loops_no_progress) ? -1 : max_loops_no_progress
     _decompose_entry(D, progress, _worker_count(workers, threading), checkpoints,
         checkpoint_revision, certified_tracking, retry, recover, conjugation,
@@ -866,7 +866,7 @@ Base.@nospecializeinfer @noinline function _decompose_entry(D::NumericalIrreduci
     certified_tracking::Bool, retry::Bool, recover::Bool, conjugation::Bool, trace_tol::Float64,
     max_loops_no_progress::Int, certify_overdetermined::Bool)
     with_single_blas_thread() do
-        _with_progress(progress, :decomposition, D.system, D.seed) do
+        Progress.with(progress, :decomposition, D.system, D.seed) do
             _decompose_impl(D, workers, checkpoints, checkpoint_revision, certified_tracking, retry,
                 recover, conjugation, trace_tol, max_loops_no_progress, certify_overdetermined)
         end
@@ -881,12 +881,12 @@ Base.@nospecializeinfer @noinline function _decompose_impl(D::NumericalIrreducib
     out = WitnessSet[]
     reports = copy(D.reports)
     for (step, W) in enumerate(D.sets)
-        _progress(:partition; step, total = length(D.sets), dimension = dim(W), count = degree(W))
+        Progress.emit(:partition; step, total = length(D.sets), dimension = dim(W), count = degree(W))
         checked, parts, info = _split_witness_impl(W, D.seed + UInt64(dim(W)), workers, checkpoints,
             checkpoint_revision, retry, recover, certified_tracking, trace_tol,
             max_loops_no_progress, certify_overdetermined, conjugation)
         push!(sets, checked)
-        _progress(:components; dimension = dim(W), degrees = degree.(parts),
+        Progress.emit(:components; dimension = dim(W), degrees = degree.(parts),
             tested = 0 < dim(W) < ambient_dim(W), passed = all(info.verified))
         append!(out, parts)
         push!(reports, (; stage = :partition, dimension = dim(W), result = info))
@@ -906,7 +906,7 @@ Base.@nospecializeinfer function decompose(sets::Union{WitnessSet,AbstractVector
     certified_tracking::Bool = false, retry::Bool = true, recover::Bool = retry,
     conjugation::Bool = true, trace_tol::Real = 1e-6,
     max_loops_no_progress::Union{Nothing,Int} = nothing, certify_overdetermined::Bool = false)
-    progress = _progress_option(progress, show_progress)
+    progress = Progress.option(progress, show_progress)
     nw = _worker_count(workers, threading)
     mlnp = isnothing(max_loops_no_progress) ? -1 : max_loops_no_progress
     s = UInt64(_solve_seed(seed, checkpoints))
@@ -1023,7 +1023,7 @@ Base.@nospecializeinfer function numerical_irreducible_decomposition(F;
     @nospecialize(progress = :auto),
     @nospecialize(show_progress = nothing), @nospecialize(threading = nothing),
     @nospecialize(workers = nothing), @nospecialize(target_parameters = nothing),
-    @nospecialize(checkpoints::Union{Nothing,_CheckpointDestination} = nothing),
+    @nospecialize(checkpoints::Union{Nothing,Checkpoints.Destination} = nothing),
     checkpoint_revision::Int = 1, certified_tracking::Bool = false,
     certify_overdetermined::Bool = false, trace_tol::Real = 1e-6,
     max_loops_no_progress::Union{Nothing,Int} = nothing, retry::Bool = true,
@@ -1038,7 +1038,7 @@ Base.@nospecializeinfer function numerical_irreducible_decomposition(F;
     @nospecialize(monodromy_options = (;)), @nospecialize(show_monodromy_progress = nothing), kwargs...)
     _no_more_keywords(:nid, numerical_irreducible_decomposition, kwargs)
     seed = _solve_seed(seed, checkpoints)
-    progress_opt = _progress_option(progress, show_progress)
+    progress_opt = Progress.option(progress, show_progress)
     nw = _worker_count(workers, threading)
     method = something(method, _default_nid_method(; dimensions, start_system, endgame_options))
     if sorted !== true
@@ -1051,8 +1051,8 @@ Base.@nospecializeinfer function numerical_irreducible_decomposition(F;
         max_loops_no_progress = monodromy_options.max_loops_no_progress
     end
     hasproperty(monodromy_options, :trace_tol) && (trace_tol = monodromy_options.trace_tol)
-    F_sys = _projective_system(F, projective, seed, target_parameters)
-    max_codim, fixed_rows = _chart_options(F_sys, max_codim, fixed_rows)
+    F_sys = Slices.projective_system(F, projective, seed, target_parameters)
+    max_codim, fixed_rows = Slices.chart_options(F_sys, max_codim, fixed_rows)
     mlnp = isnothing(max_loops_no_progress) ? -1 : max_loops_no_progress
     _nid_entry(F_sys, progress_opt, method, UInt64(seed), nw, checkpoints,
         checkpoint_revision, certified_tracking, certify_overdetermined, Float64(trace_tol),
@@ -1070,7 +1070,7 @@ Base.@nospecializeinfer @noinline function _nid_entry(F::System, @nospecialize(p
     max_codim::Int, @nospecialize(endgame_options), @nospecialize(order), max_trials::Int,
     warning::Bool)
     with_single_blas_thread() do
-        _with_progress(progress, method, F, seed) do
+        Progress.with(progress, method, F, seed) do
             _nid_impl(F, method, seed, workers, checkpoints, checkpoint_revision,
                 certified_tracking, certify_overdetermined, trace_tol, max_loops_no_progress, retry,
                 recover, conjugation, fixed_rows, verify, start_system, max_paths, dimensions,

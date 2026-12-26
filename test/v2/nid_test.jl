@@ -221,16 +221,16 @@
             W = only(regeneration(System([f]); show_progress = false, seed))
             P = solutions(W)
             S = HC._slice_data(W, Random.Xoshiro(seed))
-            b = HC._slice_trace_indices(S.family)
+            b = HC.Monodromy.slice_trace_indices(S.family)
             primary = HC._parallel_trace_cache(W.support, P, W.slice; seed)
-            second = HC._tilted_traces(S.F, P, S.p0, b, seed, 1; family = S.family)
-            third = HC._tilted_traces(S.F, P, S.p0, b, seed, 1;
+            second = HC.Monodromy.tilted_traces(S.F, P, S.p0, b, seed, 1; family = S.family)
+            third = HC.Monodromy.tilted_traces(S.F, P, S.p0, b, seed, 1;
                 family = S.family, salt = 0xc6a4a7935bd1e995)
             W, P, (; primary, second, third, S), MonodromyOptions().trace_tol
         end
         on(g, P) = findall(p -> abs(System([g], [x, y])(p)[1]) < 1e-8, P)
         function linear(W, P, S, i)
-            HC._slice_is_linear(S.family, HC.InterpretedSystem(system(W)), S.F, S.p0,
+            HC.Monodromy.slice_is_linear(S.family, HC.InterpretedSystem(system(W)), S.F, S.p0,
                 P[i], UInt64(0x5be0f3a1))
         end
         function combine(P, PT, tol, orbits)
@@ -251,7 +251,7 @@
         # Two components, each split into several orbits.
         W, P, PT, tol = setup(circle * cubic, 0x2d4c1a73)
         A, B = on(circle, P), on(cubic, P)
-        trace(I) = HC._partition_trace_error(PT.primary, I)
+        trace(I) = HC.Monodromy.partition_trace_error(PT.primary, I)
         @test trace(A) < tol && trace(B) < tol && trace(B[1:2]) > tol
         orbits = [[A[1]], [A[2]], B[1:2], [B[3]]]
         groups, verified, unproved = combine(P, PT, tol, orbits)
@@ -259,7 +259,7 @@
               sort(degree.(decompose(W; seed = 0x2d4c1a73, show_progress = false))) == [2, 3]
         # A zero trace alone does not establish minimality.
         AB = sort([A; B])
-        @test split_group(PT, A, tol) == [A] && HC._partition_trace_error(PT.second, A) < tol
+        @test split_group(PT, A, tol) == [A] && HC.Monodromy.partition_trace_error(PT.second, A) < tol
         @test trace(AB) < tol && !isnothing(HC.Monodromy._trace_split(AB, PT.primary, () -> PT.second, tol))
         @test Set(Set.(split_group(PT, AB, tol))) == Set([Set(A), Set(B)])
         mixed = [[A[1], B[1]], [A[2]; B[2:3]]]
@@ -299,9 +299,9 @@
         W = only(regeneration(F; show_progress = false, seed = opts.seed))
         P, L = solutions(W), linear_subspace(W)
         S = HC._slice_data(W, Random.Xoshiro(opts.seed))
-        b = HC._slice_trace_indices(S.family)
+        b = HC.Monodromy.slice_trace_indices(S.family)
         # v3 uses this polished trace before it runs a loop.
-        precheck(Q) = HC._parallel_trace_error(S.F, Q, S.p0, b,
+        precheck(Q) = HC.Slices.parallel_trace_error(S.F, Q, S.p0, b,
             Random.Xoshiro(opts.seed ⊻ 0x243f6a8885a308d3); workers = 1, polish = true)
         full = HC.Monodromy._monodromy_solve_subspace(system(W), P, L; opts)
         @test precheck(P) < opts.trace_tol && is_success(full) && full.statistics.tracked_paths == 0

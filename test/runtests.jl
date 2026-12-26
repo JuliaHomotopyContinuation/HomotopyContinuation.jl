@@ -79,6 +79,7 @@ const TEST_SHARDS = Pair{String,Vector{String}}[
         "compatibility/surface.jl",
         "compatibility/shared.jl",
         "compatibility/regressions.jl",
+        "submodule_boundaries_test.jl",
     ],
     "certification" => [
         "certification_test.jl",

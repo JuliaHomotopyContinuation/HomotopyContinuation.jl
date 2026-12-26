@@ -77,7 +77,7 @@ end
     mat = F.mat
     p, e = 1.0, 0
     @inbounds for k = 1:F.n
-        p, e = _qr_diag_accum(p, e, Float64(real(_ext_get(mat, k, k))))
+        p, e = _qr_diag_accum(p, e, Float64(real(LA.ext_get(mat, k, k))))
     end
     _qr_diag_finish(p, e)
 end
@@ -145,7 +145,7 @@ end
         fill!(br, 0.0); fill!(bi, 0.0)
         br[j] = 1.0
         for k = j:-1:1
-            _qr_apply_vec!(R, I, br, bi, k, m, τr[k], -τi[k])
+            LA.qr_apply_vec!(R, I, br, bi, k, m, τr[k], -τi[k])
         end
         for i = 1:m
             Qr[j, i] = br[i]
@@ -228,7 +228,7 @@ end
             tk_r, tk_i = real(tk), -imag(tk)
             sr, si = br[k], bi[k]
             for i = (k + 1):m
-                uk = ComplexF64(_ext_get(mat, i, k))
+                uk = ComplexF64(LA.ext_get(mat, i, k))
                 ur, ui = real(uk), imag(uk)
                 vr, vi = br[i], bi[i]
                 sr = muladd(ur, vr, muladd( ui, vi, sr))
@@ -239,7 +239,7 @@ end
             br[k] -= wr
             bi[k] -= wi_v
             for i = (k + 1):m
-                uk = ComplexF64(_ext_get(mat, i, k))
+                uk = ComplexF64(LA.ext_get(mat, i, k))
                 ur, ui = real(uk), imag(uk)
                 br[i] = muladd(-ur, wr, muladd( ui, wi_v, br[i]))
                 bi[i] = muladd(-ur, wi_v, muladd(-ui, wr, bi[i]))

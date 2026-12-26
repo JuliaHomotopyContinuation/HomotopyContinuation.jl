@@ -21,8 +21,8 @@ using HomotopyContinuation, LinearAlgebra, Test, Random
                     @test F.S ≈ expected rtol = 2e-12
                     @test HomotopyContinuation.LA._jacobi_svd(B, Val(false)) == F.S
                 end
-                @test HomotopyContinuation._svdvals(B) ≈ expected rtol = 2e-12
-                @test HomotopyContinuation._svdvals!(copy(B)) ≈ expected rtol = 2e-12
+                @test HomotopyContinuation.LA.svdvals(B) ≈ expected rtol = 2e-12
+                @test HomotopyContinuation.LA.svdvals!(copy(B)) ≈ expected rtol = 2e-12
                 @test B == original
             end
         end
@@ -39,39 +39,39 @@ end
     rng = Xoshiro(123)
     for T in (Float64, ComplexF64)
         A, b = randn(rng, T, 4, 4), randn(rng, T, 4)
-        @test HomotopyContinuation._dense_det(A) ≈ det(A)
-        @test HomotopyContinuation._dense_inv(A) ≈ inv(A)
-        @test HomotopyContinuation._solve_adjoint_upper(A, b) ≈ UpperTriangular(A)' \ b
-        @test HomotopyContinuation._dense_solve(A, b) ≈ A \ b
-        @test HomotopyContinuation._dense_lu!(copy(A)) \ b ≈ A \ b
-        @test (HomotopyContinuation._dense_lu(A).factors isa StridedMatrix) == HomotopyContinuation.USE_LAPACK
-        @test HomotopyContinuation._cond2(A) ≈ cond(A)
+        @test HomotopyContinuation.LA.dense_det(A) ≈ det(A)
+        @test HomotopyContinuation.LA.dense_inv(A) ≈ inv(A)
+        @test HomotopyContinuation.LA.solve_adjoint_upper(A, b) ≈ UpperTriangular(A)' \ b
+        @test HomotopyContinuation.LA.dense_solve(A, b) ≈ A \ b
+        @test HomotopyContinuation.LA.dense_lu!(copy(A)) \ b ≈ A \ b
+        @test (HomotopyContinuation.LA.dense_lu(A).factors isa StridedMatrix) == HomotopyContinuation.USE_LAPACK
+        @test HomotopyContinuation.LA.cond2(A) ≈ cond(A)
         for (m, n) in ((5, 2), (4, 4), (2, 5))
             M = randn(rng, T, m, n)
-            for F in (HomotopyContinuation._dense_qr(M), HomotopyContinuation._dense_qr(M, ColumnNorm()))
+            for F in (HomotopyContinuation.LA.dense_qr(M), HomotopyContinuation.LA.dense_qr(M, ColumnNorm()))
                 @test (F.factors isa StridedMatrix) == HomotopyContinuation.USE_LAPACK
                 @test Matrix(F.Q) * F.R ≈ (F isa QRPivoted ? M[:, F.p] : M)
             end
-            N = HomotopyContinuation._nullspace(M; rtol = 1e-12)
+            N = HomotopyContinuation.LA.nullspace(M; rtol = 1e-12)
             @test size(N) == (n, max(n - m, 0))
             @test norm(M * N) <= 1e-12
             if m >= n && T == ComplexF64
                 y = randn(rng, T, m)
-                F = HomotopyContinuation._least_squares_factor(M)
-                @test HomotopyContinuation._least_squares_solve(F, y) ≈ M \ y
+                F = HomotopyContinuation.LA.least_squares_factor(M)
+                @test HomotopyContinuation.LA.least_squares_solve(F, y) ≈ M \ y
             end
         end
     end
     A = [2.0 1.0; 1.0 2.0]
-    @test HomotopyContinuation._dense_cholesky!(copy(A)) \ [1.0, 0.0] ≈ [2/3, -1/3]
+    @test HomotopyContinuation.LA.dense_cholesky!(copy(A)) \ [1.0, 0.0] ≈ [2/3, -1/3]
     M = ComplexF64[1 im; -im 1]
-    @test HomotopyContinuation._numerical_rank(M; atol = 1e-10) == 1
+    @test HomotopyContinuation.LA.numerical_rank(M; atol = 1e-10) == 1
     @test first(HomotopyContinuation._probe_rank_and_nullspace(M, 1e-10, 0)) == 1
     b = M[:, 1]
-    y, ok, _, r = HomotopyContinuation._damped_svd_solve(M, b)
+    y, ok, _, r = HomotopyContinuation.LA.damped_svd_solve(M, b)
     @test ok && r == 1
     @test M * y ≈ b
-    z, ok2, _, r2 = HomotopyContinuation._damped_svd_solve(M[1:1, :], b[1:1])
+    z, ok2, _, r2 = HomotopyContinuation.LA.damped_svd_solve(M[1:1, :], b[1:1])
     @test ok2 && r2 == 1
     @test z ≈ y
 end

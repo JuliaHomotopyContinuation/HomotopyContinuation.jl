@@ -97,23 +97,23 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         # Genuine line -> true
         F_line = System([x - 2y + 3], [x, y])
         L_line = LinearSubspace(ComplexF64[0 1], ComplexF64[1])
-        Fs_line = HomotopyContinuation._build_slice_system(F_line, 1)
-        @test HomotopyContinuation._is_linear_component(InterpretedSystem(F_line), Fs_line,
-            HomotopyContinuation._subspace_to_params(L_line), ComplexF64[-1, 1], 1)
+        Fs_line = HomotopyContinuation.Slices.build_slice_system(F_line, 1)
+        @test HomotopyContinuation.Monodromy.is_linear_component(InterpretedSystem(F_line), Fs_line,
+            HomotopyContinuation.Slices.subspace_to_params(L_line), ComplexF64[-1, 1], 1)
 
         # Genuine 2-plane in C^3 -> true
         F_plane = System([x + y - z], [x, y, z])
         L_plane = LinearSubspace(ComplexF64[1 0 0; 0 1 0], ComplexF64[1, 2])
-        Fs_plane = HomotopyContinuation._build_slice_system(F_plane, 2)
-        @test HomotopyContinuation._is_linear_component(InterpretedSystem(F_plane), Fs_plane,
-            HomotopyContinuation._subspace_to_params(L_plane), ComplexF64[1, 2, 3], 2)
+        Fs_plane = HomotopyContinuation.Slices.build_slice_system(F_plane, 2)
+        @test HomotopyContinuation.Monodromy.is_linear_component(InterpretedSystem(F_plane), Fs_plane,
+            HomotopyContinuation.Slices.subspace_to_params(L_plane), ComplexF64[1, 2, 3], 2)
 
         # Nearly-flat parabola y - 1e-8*x^2 = 0 -> MUST return false (curved!)
         F_flat = System([y - 1e-8 * x^2], [x, y])
         L_flat = LinearSubspace(ComplexF64[0 1], ComplexF64[1])
-        Fs_flat = HomotopyContinuation._build_slice_system(F_flat, 1)
-        @test !HomotopyContinuation._is_linear_component(InterpretedSystem(F_flat), Fs_flat,
-            HomotopyContinuation._subspace_to_params(L_flat), ComplexF64[1e4, 1], 1)
+        Fs_flat = HomotopyContinuation.Slices.build_slice_system(F_flat, 1)
+        @test !HomotopyContinuation.Monodromy.is_linear_component(InterpretedSystem(F_flat), Fs_flat,
+            HomotopyContinuation.Slices.subspace_to_params(L_flat), ComplexF64[1e4, 1], 1)
 
         # Monodromy decomposition on a gently curved parabola must merge both points (not freeze singletons).
         F_gentle = System([y - 1e-4 * x^2], [x, y])
@@ -165,11 +165,11 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         # Adversarial forged path jump across two distinct parabolas MUST be rejected by certify_paths!
         pair = System([(x^2 - y) * ((x - 5)^2 - y)], [x, y])
         W4 = [ComplexF64[1, 1], ComplexF64[-1, 1], ComplexF64[6, 1], ComplexF64[4, 1]]
-        F_slice = HomotopyContinuation._build_slice_system(pair, 1)
-        p0 = HomotopyContinuation._subspace_to_params(L)
+        F_slice = HomotopyContinuation.Slices.build_slice_system(pair, 1)
+        p0 = HomotopyContinuation.Slices.subspace_to_params(L)
         rng = Random.Xoshiro(17)
-        pa = HomotopyContinuation._subspace_to_params(HomotopyContinuation._sample_scaled_subspace(2, 1, 2.0, rng))
-        pb = HomotopyContinuation._subspace_to_params(HomotopyContinuation._sample_scaled_subspace(2, 1, 2.0, rng))
+        pa = HomotopyContinuation.Slices.subspace_to_params(HomotopyContinuation.Slices.sample_scaled_subspace(2, 1, 2.0, rng))
+        pb = HomotopyContinuation.Slices.subspace_to_params(HomotopyContinuation.Slices.sample_scaled_subspace(2, 1, 2.0, rng))
         cert = HomotopyContinuation.Monodromy._build_merge_certifier(F_slice, W4, p0, 1)
         @test !isnothing(cert)
         parent = collect(1:4)
@@ -549,14 +549,14 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test degree.(components(chart.decomposition)) == ones(Int, 4)
 
         # The evaluators of a system are shared, their buffers are not.
-        F1, F2 = HC._build_slice_system(S, 2), HC._build_slice_system(S, 2)
+        F1, F2 = HC.Slices.build_slice_system(S, 2), HC.Slices.build_slice_system(S, 2)
         @test F1.system === F2.system && F1.cache !== F2.cache
-        p = HC._subspace_to_params(L)
-        spec = HC._row_scale_spec(S, L)
-        literal = HC._sliced_system(S, L)
+        p = HC.Slices.subspace_to_params(L)
+        spec = HC.Slices.row_scale_spec(S, L)
+        literal = HC.Slices.sliced_system(S, L)
         q = first(pts)
         @test F1(q, p) ≈ literal(q) atol = 1e-12
-        @test HC._row_scales_at(spec, q) ≈ HC._row_scales_at(HC._row_scale_spec(literal), q)
+        @test HC.Slices.row_scales_at(spec, q) ≈ HC.Slices.row_scales_at(HC.Slices.row_scale_spec(literal), q)
     end
 
     @testset "Composed slice, projection and regeneration programs" begin
@@ -574,8 +574,8 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         end
         v = ComplexF64[1 + im, 0.5, 2 - im]
         F = System([x^5 + y - x*z], [x, y, z])
-        E = HC._build_slice_system(F, 2)
-        worker = HC._build_slice_system(F, 2)
+        E = HC.Slices.build_slice_system(F, 2)
+        worker = HC.Slices.build_slice_system(F, 2)
         @test worker.eval_ComplexF64 !== E.eval_ComplexF64
         @test worker.eval_ComplexF64.sequence === E.eval_ComplexF64.sequence
         A = ComplexF64[0 1 0; 0 0 1]
@@ -587,13 +587,13 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         program = HC.ModelKit._row_programs(F)
         push!(F, x + z)
         @test HC.ModelKit._row_programs(F) !== program
-        check_program(HC._build_slice_system(F, 1), v, ComplexF64[2, 1, 0, 3])
+        check_program(HC.Slices.build_slice_system(F, 1), v, ComplexF64[2, 1, 0, 3])
 
         L = LinearSubspace([0 0 1], [1])
         support = System([(x-1)*(y+1), (y-1)*(x+1), (x-1)*(y-1)], [x, y, z])
         Q = HC._witness_square(support, L, false)
         @test haskey(Q.solver_cache, :evaluator)
-        G = HC._evaluator(Q)
+        G = HC.Slices.evaluator(Q)
         check_program(G, v)
         c = only(certificates(certify(G, [ComplexF64[1, 1, 1]])))
         @test is_certified(c)
@@ -605,10 +605,10 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test !haskey(B.solver_cache, :evaluator)
         d = HC.ComplexDF64.(v)
         u, w = similar(d), similar(d)
-        evaluate!(u, HC._evaluator(B), d)
-        evaluate!(w, HC._quick_evaluator(B), d)
+        evaluate!(u, HC.Slices.evaluator(B), d)
+        evaluate!(w, HC.quick_evaluator(B), d)
         @test u == w
-        @test ncertified(certify(HC._evaluator(B), [ComplexF64[0, 0, 1]])) == 1
+        @test ncertified(certify(HC.Slices.evaluator(B), [ComplexF64[0, 0, 1]])) == 1
 
         base = System([x^5 + y - x*z, z], [x, y, z])
         for method in (:u_regeneration, :regeneration)
@@ -666,15 +666,15 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         # Our 2-orientation DD _combine_trace_orbits! MUST reject the fake pairs and recover [1,2,3,4].
         F4 = System([x^4 - y], [x, y])
         W4 = [ComplexF64[cispi(2j / 4), 1] for j in 0:3]
-        Fs4 = HomotopyContinuation._build_slice_system(F4, 1)
-        p0 = HomotopyContinuation._subspace_to_params(L)
+        Fs4 = HomotopyContinuation.Slices.build_slice_system(F4, 1)
+        p0 = HomotopyContinuation.Slices.subspace_to_params(L)
         b_idx = 3:3
         pri4 = HomotopyContinuation._parallel_trace_cache(F4, W4, L; seed = UInt64(17), workers = 1)
-        @test HomotopyContinuation._partition_trace_error(pri4, [1, 3]) < 1e-12 # primary alone is fooled!
+        @test HomotopyContinuation.Monodromy.partition_trace_error(pri4, [1, 3]) < 1e-12 # primary alone is fooled!
         sec4 = Ref{Any}(nothing)
-        get_sec4() = isnothing(sec4[]) ? (sec4[] = HomotopyContinuation._tilted_traces(Fs4, W4, p0, b_idx, 17, 1)) : sec4[]
+        get_sec4() = isnothing(sec4[]) ? (sec4[] = HomotopyContinuation.Monodromy.tilted_traces(Fs4, W4, p0, b_idx, 17, 1)) : sec4[]
         thr4 = Ref{Any}(nothing)
-        get_thr4() = isnothing(thr4[]) ? (thr4[] = HomotopyContinuation._tilted_traces(Fs4, W4, p0, b_idx, 17, 1; salt = 0xc6a4a7935bd1e995)) : thr4[]
+        get_thr4() = isnothing(thr4[]) ? (thr4[] = HomotopyContinuation.Monodromy.tilted_traces(Fs4, W4, p0, b_idx, 17, 1; salt = 0xc6a4a7935bd1e995)) : thr4[]
         parent4 = collect(1:4)
         is_ver4 = falses(4)
         comp_err4 = Dict{Int,Float64}()
@@ -689,12 +689,12 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         # Case 2: two separate parabolas with 4 unmerged singletons -> finds [1,2] and [3,4], never fuses them.
         pair = System([(x^2 - y) * ((x - 5)^2 - y)], [x, y])
         Wp = [ComplexF64[1, 1], ComplexF64[-1, 1], ComplexF64[6, 1], ComplexF64[4, 1]]
-        Fsp = HomotopyContinuation._build_slice_system(pair, 1)
+        Fsp = HomotopyContinuation.Slices.build_slice_system(pair, 1)
         prip = HomotopyContinuation._parallel_trace_cache(pair, Wp, L; seed = UInt64(17), workers = 1)
         secp = Ref{Any}(nothing)
-        get_secp() = isnothing(secp[]) ? (secp[] = HomotopyContinuation._tilted_traces(Fsp, Wp, p0, b_idx, 17, 1)) : secp[]
+        get_secp() = isnothing(secp[]) ? (secp[] = HomotopyContinuation.Monodromy.tilted_traces(Fsp, Wp, p0, b_idx, 17, 1)) : secp[]
         thrp = Ref{Any}(nothing)
-        get_thrp() = isnothing(thrp[]) ? (thrp[] = HomotopyContinuation._tilted_traces(Fsp, Wp, p0, b_idx, 17, 1; salt = 0xc6a4a7935bd1e995)) : thrp[]
+        get_thrp() = isnothing(thrp[]) ? (thrp[] = HomotopyContinuation.Monodromy.tilted_traces(Fsp, Wp, p0, b_idx, 17, 1; salt = 0xc6a4a7935bd1e995)) : thrp[]
         parentp = collect(1:4)
         is_verp = falses(4)
         comp_errp = Dict{Int,Float64}()

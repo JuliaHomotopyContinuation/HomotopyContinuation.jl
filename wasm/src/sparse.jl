@@ -55,7 +55,7 @@ function instructions(support)
         end
         push!(outputs, (i, value))
     end
-    ModelKit._finish_instruction_sequence!(
+    ModelKit.finish_instruction_sequence!(
         g.nodes, Float64[], 1:0, 1:np, (np+1):(np+n), nothing,
         outputs, n, g.next; is_poly_ops = true, is_rat_ops = false,
     )

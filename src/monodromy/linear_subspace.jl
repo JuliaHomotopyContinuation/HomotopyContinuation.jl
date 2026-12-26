@@ -16,7 +16,7 @@ function _is_linear_component(F_orig::InterpretedSystem, F_slice::InterpretedSys
     (1 <= deg_max <= 64) || return false
 
     p0_dd = ComplexDF64.(p0)
-    x0_dd = only(_refine_dd_batch(F_slice, [x0], p0_dd, 1))
+    x0_dd = only(Slices.refine_dd_batch(F_slice, [x0], p0_dd, 1))
     all(z -> isfinite(Float64(real(z))) && isfinite(Float64(imag(z))), x0_dd) || return false
 
     u_dd = Vector{ComplexDF64}(undef, m)
@@ -24,7 +24,7 @@ function _is_linear_component(F_orig::InterpretedSystem, F_slice::InterpretedSys
     ModelKit.evaluate_and_jacobian!(u_dd, J_dd, F_orig, x0_dd, nothing)
     J_f64 = ComplexF64.(J_dd)
     all(isfinite, J_f64) || return false
-    T_f64 = _nullspace(J_f64; rtol = 1e-10)
+    T_f64 = LA.nullspace(J_f64; rtol = 1e-10)
     size(T_f64, 2) == d || return false
 
     # Refine each tangent basis vector to DD precision via constrained DD QR least squares.
@@ -74,7 +74,7 @@ function _is_linear_component(F_orig::InterpretedSystem, F_slice::InterpretedSys
         T_dd[:, q] .= v
     end
 
-    spec = _row_scale_spec(F_orig.system)
+    spec = Slices.row_scale_spec(F_orig.system)
     rng = Random.Xoshiro(xor(seed, 0x3b7a19e42d85c601))
     n_lines = d == 1 ? 1 : min(d + 1, 3)
     n_pts = deg_max + 1
@@ -96,7 +96,7 @@ function _is_linear_component(F_orig::InterpretedSystem, F_slice::InterpretedSys
             @inbounds for i in 1:n
                 probe[i] = x0_dd[i] + ω * dir[i]
             end
-            _dd_scaled_residual(spec, probe, u_dd) <= 1e-22 || return false
+            Slices.dd_scaled_residual(spec, probe, u_dd) <= 1e-22 || return false
         end
     end
     true
@@ -115,7 +115,7 @@ struct _SliceSampler
 end
 function _call_param_sampler(s::_SliceSampler, rng::Random.AbstractRNG, ::AbstractVector;
         scale_mult::Float64 = 1.0, wide::Bool = false)
-    _subspace_to_params(_sample_scaled_subspace(s.n, s.codim, s.scale * scale_mult, rng))
+    Slices.subspace_to_params(Slices.sample_scaled_subspace(s.n, s.codim, s.scale * scale_mult, rng))
 end
 
 @inline _monodromy_pool_config(opts::MonodromyOptions, has_csys::Bool) = (
@@ -130,12 +130,12 @@ Base.@nospecializeinfer function _monodromy_solve_projective_subspace(@nospecial
         @nospecialize(starts), L0::LinearSubspace, @nospecialize(opts::MonodromyOptions),
         @nospecialize(intrinsic))
     rng = Random.Xoshiro(opts.seed ⊻ 0x5be0cd19137e2179)
-    b = randn(rng, ComplexF64, codim(L0)) ./ LinearAlgebra.norm(_chart(sys).coefficients)
-    L = LinearSubspace(L0.A + b * transpose(_chart(sys).coefficients), b)
+    b = randn(rng, ComplexF64, codim(L0)) ./ LinearAlgebra.norm(Slices.chart(sys).coefficients)
+    L = LinearSubspace(L0.A + b * transpose(Slices.chart(sys).coefficients), b)
     R = _monodromy_solve_subspace(sys, starts, L; opts, intrinsic, projective = false)
     with_fields(R; parameters = L0)
 end
-_is_projective_slice(F, L::LinearSubspace) = F isa System && _is_charted(F) && is_linear(L)
+_is_projective_slice(F, L::LinearSubspace) = F isa System && Slices.is_charted(F) && is_linear(L)
 
 Base.@nospecializeinfer @noinline function _monodromy_solve_subspace(
     @nospecialize(F_in),
@@ -155,8 +155,8 @@ Base.@nospecializeinfer @noinline function _monodromy_solve_subspace(
     ambient_dim(L0) == n || throw(DimensionMismatch(
         "LinearSubspace ambient dimension $(ambient_dim(L0)) != system variables $n"))
     rng = Random.Xoshiro(opts.seed)
-    F_slice = _build_slice_system(F_orig, c, rng)
-    p0_vec = _subspace_to_params(L0)
+    F_slice = Slices.build_slice_system(F_orig, c, rng)
+    p0_vec = Slices.subspace_to_params(L0)
     b_indices = (c * n + 1):(c * (n + 1))
 
     eff_workers = min(opts.workers, Threads.nthreads(:default))
@@ -211,7 +211,7 @@ Base.@nospecializeinfer @noinline function _monodromy_solve_subspace(
         (graph, nid) -> begin
             pl = graph.nodes[nid].pool
             xs_cur = copy(pl.points)
-            _parallel_trace_error(F_slice, xs_cur, pl.p, b_indices, trace_rng;
+            Slices.parallel_trace_error(F_slice, xs_cur, pl.p, b_indices, trace_rng;
                 workers = eff_workers, polish = true)
         end
     else
@@ -273,12 +273,12 @@ Base.@nospecializeinfer @noinline function _monodromy_solve_subspace_unseeded(
     rng = Random.Xoshiro(opts.seed)
     x0 = _find_smooth_variety_point(F_orig, expected_rank, rng)
     if x0 === nothing
-        F_slice = _build_slice_system(F_orig, c_slice, rng)
+        F_slice = Slices.build_slice_system(F_orig, c_slice, rng)
         L0 = rand_subspace(n; codim = c_slice, rng)
         return _empty_monodromy_result(F_slice, L0, :invalid_start, opts,
             MonodromyStatistics(), min(opts.workers, Threads.nthreads(:default)); tearing = :none)
     end
-    L0 = rand_subspace(x0; codim = c_slice, affine = !(F_in isa System && _is_charted(F_in)), rng)
+    L0 = rand_subspace(x0; codim = c_slice, affine = !(F_in isa System && Slices.is_charted(F_in)), rng)
     _is_projective_slice(F_in, L0) &&
         return _monodromy_solve_projective_subspace(F_in, Vector{ComplexF64}[x0], L0, opts, intrinsic)
     _monodromy_solve_subspace(F_orig, Vector{ComplexF64}[x0], L0;
@@ -296,7 +296,7 @@ Base.@nospecializeinfer @noinline function _monodromy_solve_subspace_entry(@nosp
         @nospecialize(starts), L₀::LinearSubspace, @nospecialize(opts::MonodromyOptions),
         @nospecialize(progress), @nospecialize(intrinsic), @nospecialize(projective))
     with_single_blas_thread() do
-        _with_progress(progress, :monodromy, F, opts.seed; mode = :monodromy) do
+        Progress.with(progress, :monodromy, F, opts.seed; mode = :monodromy) do
             _is_projective_slice(F, L₀) &&
                 return _monodromy_solve_projective_subspace(F, starts, L₀, opts, intrinsic)
             _monodromy_solve_subspace(F, starts, L₀; opts, intrinsic, projective)
@@ -310,11 +310,11 @@ Base.@nospecializeinfer function monodromy_solve(@nospecialize(F),
         @nospecialize(intrinsic::Union{Bool,Symbol} = :auto),
         @nospecialize(projective::Union{Bool,Symbol} = :auto),
         @nospecialize(progress = :auto), @nospecialize(show_progress = nothing), kwargs...)
-    progress_opt = _progress_option(progress, show_progress)
+    progress_opt = Progress.option(progress, show_progress)
     F_in, opts = _monodromy_input(F, :slice; kwargs...)
-    F_in = _projective_slice_system(F_in, L₀, projective, opts.seed, nothing)
-    if _is_charted(F_in)
-        starts = [_check_on_chart(F_in, x) for x in starts]
+    F_in = Slices.projective_slice_system(F_in, L₀, projective, opts.seed, nothing)
+    if Slices.is_charted(F_in)
+        starts = [Slices.check_on_chart(F_in, x) for x in starts]
         projective = false
     end
     _monodromy_solve_subspace_entry(F_in, starts, L₀, opts, progress_opt, intrinsic, projective)
@@ -371,8 +371,8 @@ Base.@nospecializeinfer function monodromy_decompose!(
     conjugation::Bool = true,
     trace_tol::Real = 1e-6,
     max_loops_no_progress::Int = 15,
-    threading::Bool = true, workers::Int = _default_workers(threading),
-    @nospecialize(checkpoints::Union{Nothing,_CheckpointDestination} = nothing),
+    threading::Bool = true, workers::Int = default_workers(threading),
+    @nospecialize(checkpoints::Union{Nothing,Checkpoints.Destination} = nothing),
     checkpoint_revision::Int = 1,
     seed::Integer = isnothing(checkpoints) ? rand(Random.RandomDevice(), UInt64) : 0,
     certify::Symbol = :auto,
@@ -399,28 +399,28 @@ certified tracking adds `trace_statuses`.
 export MonodromyDecomposition
 
 Base.show(io::IO, M::MonodromyDecomposition) = print(io, "MonodromyDecomposition(",
-    _count_string(length(M.components), "component"), ")")
+    Printing.count_string(length(M.components), "component"), ")")
 
 function Base.show(io::IO, ::MIME"text/plain", M::MonodromyDecomposition)
-    _print_block(io) do io
+    Printing.block(io) do io
         n = length(M.components)
-        _print_header(io, "Monodromy decomposition with $n $(_plural("component", n))")
+        Printing.header(io, "Monodromy decomposition with $n $(Printing.plural("component", n))")
         if n > 0
             rows = Any[]
             for (k, c) in enumerate(M.components)
                 status = haskey(M, :trace_statuses) ? string(M.trace_statuses[k]) :
                     M.verified[k] ? "passed" : "not passed"
-                push!(rows, [k, length(c), _short_list(c; max = 8), status,
-                    _num(M.trace_errors[k])])
+                push!(rows, [k, length(c), Printing.short_list(c; max = 8), status,
+                    Printing.num(M.trace_errors[k])])
             end
-            _box_table(io, ["component", "degree", "witness points", "trace test", "trace error"], rows;
+            Printing.box_table(io, ["component", "degree", "witness points", "trace test", "trace error"], rows;
                 highlight = (i, j) -> j == 4 && rows[i][4] in ("not passed", "failed") ? :yellow : nothing)
             println(io)
         end
         println(io, "• loops: ", M.loops)
         haskey(M, :merges_certified) && println(io, "• certified merges: ", M.merges_certified)
         haskey(M, :rejected_jumps) && M.rejected_jumps > 0 &&
-            _println_warning(io, "• rejected path jumps: $(M.rejected_jumps)")
+            Printing.warnln(io, "• rejected path jumps: $(M.rejected_jumps)")
         print(io, "• tracked paths: ", M.tracked_paths)
     end
 end
@@ -494,12 +494,12 @@ end
 # `F_slice` must be square, see `_certifiable_slice_system`.
 function _build_merge_certifier(F_slice, W0, p0, eff_workers; method::Symbol = :certified_paths)
     prob = try
-        _prepare_certified_problem(F_slice; projective = false)
+        CertifiedPathTracking.prepare_certified_problem(F_slice; projective = false)
     catch
         return nothing
     end
-    p0_ex = Any[_to_exact_complex_rat(z) for z in p0]
-    ok_base, _, base_boxes = _certify_disjoint_base_fiber(prob, W0, p0_ex;
+    p0_ex = Any[CertifiedPathTracking.to_exact_complex_rat(z) for z in p0]
+    ok_base, _, base_boxes = CertifiedPathTracking.certify_disjoint_base_fiber(prob, W0, p0_ex;
         workers = eff_workers, max_precision = 512)
     ok_base || return nothing
     (; prob, p0_ex, base_boxes, ws = CertifiedTrackerWorkspace(prob), method)
@@ -537,21 +537,21 @@ Base.@nospecializeinfer @noinline function _verify_and_apply_merges!(parent::Vec
     fallback_edges = Tuple{Int,Int}[]
     if !isnothing(cert)
         k_segs = length(waypoints) - 1
-        segs = Vector{_ExactSegment}(undef, k_segs)
+        segs = Vector{CertifiedPathTracking.ExactSegment}(undef, k_segs)
         for s in 1:k_segs
-            pa_ex = s == 1 ? cert.p0_ex : Any[_to_exact_complex_rat(z) for z in waypoints[s]]
-            pb_ex = s == k_segs ? cert.p0_ex : Any[_to_exact_complex_rat(z) for z in waypoints[s + 1]]
-            segs[s] = _make_exact_segment(pa_ex, pb_ex)
+            pa_ex = s == 1 ? cert.p0_ex : Any[CertifiedPathTracking.to_exact_complex_rat(z) for z in waypoints[s]]
+            pb_ex = s == k_segs ? cert.p0_ex : Any[CertifiedPathTracking.to_exact_complex_rat(z) for z in waypoints[s + 1]]
+            segs[s] = CertifiedPathTracking.make_exact_segment(pa_ex, pb_ex)
         end
         starts_e = Vector{ComplexF64}[W0[u] for (u, _) in edges]
         boxes_e = CertifiedBox[cert.base_boxes[u] for (u, _) in edges]
-        lres = _certify_paths_compiled(cert.prob, starts_e, segs;
+        lres = CertifiedPathTracking.certify_paths_compiled(cert.prob, starts_e, segs;
             workers = eff_workers, start_boxes = boxes_e,
             max_steps = 10_000, max_precision = 512)
         stats_ref[:certified_merge_paths] += k_segs * length(edges)
         for (k, (u, v)) in enumerate(edges)
             if lres[k].certified
-                actual = _match_end_box_to_base(cert.ws, lres[k].end_box, cert.base_boxes,
+                actual = CertifiedPathTracking.match_end_box_to_base(cert.ws, lres[k].end_box, cert.base_boxes,
                     cert.p0_ex, 512)
                 if actual == v
                     push!(certified_edges, (u, v))
@@ -631,7 +631,7 @@ Base.@nospecializeinfer function _monodromy_decompose!(
     trace_tol::Real = 1e-6,
     max_loops_no_progress::Int = 15,
     workers::Int = Threads.nthreads(:default),
-    @nospecialize(checkpoints::Union{Nothing,_CheckpointDestination} = nothing),
+    @nospecialize(checkpoints::Union{Nothing,Checkpoints.Destination} = nothing),
     checkpoint_revision::Int = 1,
     seed::Integer = isnothing(checkpoints) ? rand(Random.RandomDevice(), UInt64) : 0,
     certify::Symbol = :auto,
@@ -662,7 +662,7 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_dispatch!(
     # witnesses reach the Bézout bound, there cannot be any missing labels.
     if check_whole && F_orig isa InterpretedSystem && size(F_orig, 1) == dim(L0) &&
             ModelKit.is_polynomial(F_orig.system)
-        check_whole = D != _checked_bezout_product(degrees(F_orig.system))
+        check_whole = D != checked_bezout_product(degrees(F_orig.system))
     end
     if certified_tracking
         return _monodromy_decompose_certified_impl!(F_orig, witness_points, L0, trace_tol,
@@ -684,7 +684,7 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_impl!(
     ambient_dim(L0) == n || throw(DimensionMismatch(
         "LinearSubspace ambient dimension $(ambient_dim(L0)) != system variables $n"))
     _family_decompose_impl!(_LinearSlices(n, codim(L0), L0), F_orig, witness_points,
-        _subspace_to_params(L0), base_square, discoveries, conjugation, trace_tol,
+        Slices.subspace_to_params(L0), base_square, discoveries, conjugation, trace_tol,
         max_loops_no_progress, workers, checkpoints, checkpoint_revision, seed, certify,
         verify_merges, combinatorial_trace, check_whole, projective)
 end
@@ -704,14 +704,14 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
         trace_errors = Float64[], tracked_paths = 0, loops = 0)
     _, n = size(F_orig)
     rng = Random.Xoshiro(seed)
-    F_slice = _slice_system(fam, F_orig, rng)
+    F_slice = slice_system(fam, F_orig, rng)
     b_indices = _slice_trace_indices(fam)
     trace_point = x -> _slice_trace_point(fam, x)
     eff_workers = min(workers, Threads.nthreads(:default))
 
     # Only the base fiber uses the square proof. Loop tracking and trace
     # translations must still use all equations on every moving slice.
-    base_system = isnothing(base_square) ? F_slice : _evaluator(base_square.system)
+    base_system = isnothing(base_square) ? F_slice : Slices.evaluator(base_square.system)
     base_params = isnothing(base_square) ? p0 : ComplexF64[]
     cc = certify_cache(base_system)
     dc = DuplicateCache(base_system)
@@ -753,12 +753,12 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
     # Two segments from a real slice to an intermediate slice and back
     # would retrace the same path. Use triangles there.
     anchor = eligible && !real_slice && D > 1 ? Int[] : nothing
-    base, p1, p2, ρ = isnothing(partners) ? _trace_parameters(p0, b_indices, rng, 0.2) :
+    base, p1, p2, ρ = isnothing(partners) ? Slices.trace_parameters(p0, b_indices, rng, 0.2) :
         _conjugate_trace_parameters(p0, b_indices, rng)
     strategy = !isnothing(anchor) ? :conjugate_loops :
         !isnothing(partners) ? :conjugate_trace : :independent_trace
     mode = (:numerical, :permutations, strategy, certify, _PARTITION_OPTIONS, _PARTITION_RETRACK,
-        isnothing(base_square) || isnothing(checkpoints) ? nothing : _checkpoint_hash(base_square.system))
+        isnothing(base_square) || isnothing(checkpoints) ? nothing : Checkpoints.content_hash(base_square.system))
     family_key = _slice_key(fam)
     isnothing(family_key) || (mode = (mode..., family_key))
     projective && (mode = (mode..., :projective_slice_scale))
@@ -776,7 +776,7 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
     other = Ref{Union{Nothing,_PartitionTraces}}(nothing)
     function second_trace()
         if isnothing(other[])
-            other[] = _geometry_stage(checkpoints, :partition_orientation, trace_id,
+            other[] = Checkpoints.geometry_stage(checkpoints, :partition_orientation, trace_id,
                 t -> t isa _PartitionTraces && length(t.valid) == D;
                 revision = checkpoint_revision) do
                 _tilted_traces(F_slice, W0, p0, b_indices, seed, eff_workers; family = fam)
@@ -787,7 +787,7 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
     third = Ref{Union{Nothing,_PartitionTraces}}(nothing)
     function third_trace()
         if isnothing(third[])
-            third[] = _geometry_stage(checkpoints, :partition_orientation_3, trace_id,
+            third[] = Checkpoints.geometry_stage(checkpoints, :partition_orientation_3, trace_id,
                 t -> t isa _PartitionTraces && length(t.valid) == D;
                 revision = checkpoint_revision) do
                 _tilted_traces(F_slice, W0, p0, b_indices, seed, eff_workers;
@@ -842,7 +842,7 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
     # Use the same linear interpolation of slice coefficients as the trace
     # translations on square systems. Keep geodesics for excess equations.
     H_loop_tmpl = _slice_loop_template(fam, F_orig, F_slice, p0, rng)
-    opts_loop = _regular_tracking_options(_PARTITION_OPTIONS)
+    opts_loop = regular_tracking_options(_PARTITION_OPTIONS)
     loop_workers = _make_monodromy_workers(F_slice, p0, opts_loop, opts_loop, false,
         eff_workers, nothing, false; H_template = H_loop_tmpl, seed = UInt64(seed))
     # A point near the edge of a projective chart can have arbitrarily
@@ -884,7 +884,7 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
     orientation_paths() = (isnothing(other[]) ? previous : other[].tracked_paths) +
         (isnothing(third[]) ? 0 : third[].tracked_paths)
     check_trace_groups!(loops)
-    loops > 0 && _progress_loop(parent, is_ver, loops, tracked_paths + orientation_paths(); resumed = true)
+    loops > 0 && Progress.loop(parent, is_ver, loops, tracked_paths + orientation_paths(); resumed = true)
     while !all(is_ver) && stagnant < max_loops_no_progress
         active = Int[j for j = 1:D if !is_ver[j]]
         isempty(active) && break
@@ -985,7 +985,7 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
         else
             stagnant += 1
         end
-        _progress_loop(parent, is_ver, loops, tracked_paths + orientation_paths())
+        Progress.loop(parent, is_ver, loops, tracked_paths + orientation_paths())
         saved_extra = (; merge_loops = copy(merge_loops), uncert_members = copy(uncert_members),
             certified_merge_paths = mutable_stats[:certified_merge_paths],
             unverified_merges = mutable_stats[:unverified_merges],
@@ -1053,7 +1053,7 @@ end
 
 # Certified-tracking variant of `monodromy_decompose!`:
 # - Uses asymmetric complex parallel-slice steps `{0, δ₁, δ₂}` tracked with `certify_paths`.
-# - Uses certified polydisk loop tracking (`_certify_paths_compiled`) for orbit merging.
+# - Uses certified polydisk loop tracking (`CertifiedPathTracking.certify_paths_compiled`) for orbit merging.
 # - Reports honest per-component `trace_statuses` (`:certified_incomplete` when `0 ∉ □Δ_slope`,
 #   `:heuristic_complete` when `0 ∈ □Δ_slope` with upper bound `< trace_tol`, `:inconclusive`
 #   otherwise; never overclaims `:certified_complete` from trace test alone).
@@ -1064,7 +1064,7 @@ Base.@nospecializeinfer function _monodromy_decompose_certified!(
     trace_tol::Real = 1e-6,
     max_loops_no_progress::Int = 15,
     workers::Int = Threads.nthreads(:default),
-    @nospecialize(checkpoints::Union{Nothing,_CheckpointDestination} = nothing),
+    @nospecialize(checkpoints::Union{Nothing,Checkpoints.Destination} = nothing),
     checkpoint_revision::Int = 1,
     seed::Integer = rand(Random.RandomDevice(), UInt64),
 )
@@ -1091,18 +1091,18 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_certified_impl!(
     ambient_dim(L0) == n || throw(DimensionMismatch(
         "LinearSubspace ambient dimension $(ambient_dim(L0)) != system variables $n"))
     rng = Random.Xoshiro(seed)
-    F_slice = _build_slice_system(F_orig, c, rng)
-    p0 = _subspace_to_params(L0)
+    F_slice = Slices.build_slice_system(F_orig, c, rng)
+    p0 = Slices.subspace_to_params(L0)
     b_indices = (c * n + 1):(c * (n + 1))
     eff_workers = max(1, min(workers, Threads.nthreads(:default)))
 
-    prob = _prepare_certified_problem(F_slice; projective = false)
+    prob = CertifiedPathTracking.prepare_certified_problem(F_slice; projective = false)
     W0 = Vector{Vector{ComplexF64}}(undef, D)
     for j = 1:D
         W0[j] = Vector{ComplexF64}(witness_points[j])
     end
-    p0_ex = Any[_to_exact_complex_rat(z) for z in p0]
-    ok_base, base_code, base_boxes = _certify_disjoint_base_fiber(
+    p0_ex = Any[CertifiedPathTracking.to_exact_complex_rat(z) for z in p0]
+    ok_base, base_code, base_boxes = CertifiedPathTracking.certify_disjoint_base_fiber(
         prob, W0, p0_ex; workers = eff_workers)
     ok_base || throw(ArgumentError(
         "witness_points failed certified pairwise-disjoint base proof (:$base_code)"))
@@ -1114,26 +1114,26 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_certified_impl!(
     end
 
     b_norm = max(1.0, LinearAlgebra.norm(L0.b))
-    δ1 = _to_exact_complex_rat(0.13 + 0.17im)
-    δ2 = _to_exact_complex_rat(-0.19 + 0.11im)
-    p1, p2 = _certified_trace_parameters(p0_ex, b_indices, b_norm, δ1, δ2, rng)
+    δ1 = CertifiedPathTracking.to_exact_complex_rat(0.13 + 0.17im)
+    δ2 = CertifiedPathTracking.to_exact_complex_rat(-0.19 + 0.11im)
+    p1, p2 = CertifiedPathTracking.certified_trace_parameters(p0_ex, b_indices, b_norm, δ1, δ2, rng)
     (res1, res2), trace_id = _trace_samples(checkpoints, F_orig, W0, (p0_ex, p1, p2),
         (:certified, :two_orientations), seed, eff_workers, trace_tol, checkpoint_revision) do
-        _certified_trace_moves(prob, W0, base_boxes, p0_ex, p1, p2, eff_workers)
+        CertifiedPathTracking.certified_trace_moves(prob, W0, base_boxes, p0_ex, p1, p2, eff_workers)
     end
-    primary = _certified_partition_traces(base_boxes, res1, res2)
-    other = Ref{Union{Nothing,_CertifiedPartitionTraces}}(nothing)
+    primary = CertifiedPathTracking.certified_partition_traces(base_boxes, res1, res2)
+    other = Ref{Union{Nothing,CertifiedPathTracking.CertifiedPartitionTraces}}(nothing)
     function second_trace()
         if isnothing(other[])
-            other[] = _geometry_stage(checkpoints, :partition_orientation, trace_id,
-                t -> t isa _CertifiedPartitionTraces && length(t.valid) == D &&
+            other[] = Checkpoints.geometry_stage(checkpoints, :partition_orientation, trace_id,
+                t -> t isa CertifiedPathTracking.CertifiedPartitionTraces && length(t.valid) == D &&
                     length(t.base) == length(t.first) == length(t.second) == D &&
                     D <= t.tracked_paths <= 3D; revision = checkpoint_revision) do
-                _certified_tilted_traces(prob, W0, base_boxes, p0_ex, b_indices,
+                CertifiedPathTracking.certified_tilted_traces(prob, W0, base_boxes, p0_ex, b_indices,
                     b_norm, δ1, δ2, seed, eff_workers)
             end
         end
-        other[]::_CertifiedPartitionTraces
+        other[]::CertifiedPathTracking.CertifiedPartitionTraces
     end
 
     parent = collect(1:D)
@@ -1150,9 +1150,9 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_certified_impl!(
             # A loop can join an active orbit to one that previously passed.
             # The old trace verdict does not apply to their union.
             all(j -> is_ver[j], mem) && continue
-            status, err = _certified_trace_verdict(primary, mem, δ1, δ2, trace_tol)
+            status, err = CertifiedPathTracking.certified_trace_verdict(primary, mem, δ1, δ2, trace_tol)
             if status === :heuristic_complete && (length(mem) < D || check_whole)
-                status, err2 = _certified_trace_verdict(second_trace(), mem, δ1, δ2, trace_tol)
+                status, err2 = CertifiedPathTracking.certified_trace_verdict(second_trace(), mem, δ1, δ2, trace_tol)
                 err = status === :heuristic_complete ? max(err, err2) : err2
             end
             comp_status[root] = status
@@ -1167,28 +1167,28 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_certified_impl!(
     log, loops, stagnant, tracked_paths, previous = _resume_partition(checkpoints, trace_id, parent, rng)
     orientation_paths() = isnothing(other[]) ? previous : other[].tracked_paths
     check_certified_groups!()
-    loops > 0 && _progress_loop(parent, is_ver, loops, tracked_paths + orientation_paths(); resumed = true)
+    loops > 0 && Progress.loop(parent, is_ver, loops, tracked_paths + orientation_paths(); resumed = true)
     while !all(is_ver) && stagnant < max_loops_no_progress
         active = Int[j for j = 1:D if !is_ver[j]]
         isempty(active) && break
         loops += 1
         sc = stagnant == 0 ? b_scale : b_scale * _STAGNANT_SCALES[mod1(stagnant, length(_STAGNANT_SCALES))]
-        pa = _subspace_to_params(_sample_scaled_subspace(n, c, sc, rng))
-        pb = _subspace_to_params(_sample_scaled_subspace(n, c, sc, rng))
-        loop_segs = _ExactSegment[
-            _make_exact_segment(p0_ex, pa),
-            _make_exact_segment(pa, pb),
-            _make_exact_segment(pb, p0_ex),
+        pa = Slices.subspace_to_params(Slices.sample_scaled_subspace(n, c, sc, rng))
+        pb = Slices.subspace_to_params(Slices.sample_scaled_subspace(n, c, sc, rng))
+        loop_segs = CertifiedPathTracking.ExactSegment[
+            CertifiedPathTracking.make_exact_segment(p0_ex, pa),
+            CertifiedPathTracking.make_exact_segment(pa, pb),
+            CertifiedPathTracking.make_exact_segment(pb, p0_ex),
         ]
         act_pts = Vector{ComplexF64}[W0[j] for j in active]
         act_boxes = CertifiedBox[base_boxes[j] for j in active]
-        lres = _certify_paths_compiled(prob, act_pts, loop_segs;
+        lres = CertifiedPathTracking.certify_paths_compiled(prob, act_pts, loop_segs;
             workers = eff_workers, start_boxes = act_boxes)
         tracked_paths += 3 * length(active)
         merged = false
         for (k_i, j_src) in enumerate(active)
             lres[k_i].certified || continue
-            j_hit = _match_end_box_to_base(ws_match, lres[k_i].end_box, base_boxes, p0_ex, 1024)
+            j_hit = CertifiedPathTracking.match_end_box_to_base(ws_match, lres[k_i].end_box, base_boxes, p0_ex, 1024)
             if 1 <= j_hit <= D && uf_find(parent, j_src) != uf_find(parent, j_hit)
                 uf_union!(parent, j_src, j_hit)
                 merged = true
@@ -1200,7 +1200,7 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_certified_impl!(
         else
             stagnant += 1
         end
-        _progress_loop(parent, is_ver, loops, tracked_paths + orientation_paths())
+        Progress.loop(parent, is_ver, loops, tracked_paths + orientation_paths())
         _save_partition!(log, parent, rng, loops, stagnant, tracked_paths;
             orientation_paths = orientation_paths())
     end

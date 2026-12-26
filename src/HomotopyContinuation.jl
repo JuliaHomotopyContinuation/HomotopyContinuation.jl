@@ -25,11 +25,11 @@ for name in names(ModelKit)
     name in _MODEL_KIT_ONLY || @eval export $name
 end
 using .ModelKit: WASM_PROFILE, WASM_BUILD, EXTENDED_TRACKING, USE_LAPACK,
-    _quick_evaluator, _with_exact_program,
+    quick_evaluator, with_exact_program,
     ComplexDF64, ComplexQD,
     BALL_U, up, down, ddup, l1, rot_i,
     CDisk, DDDisk, NODISK, NODDDISK, abs_up, abs_down, dd_abs_up, dd_abs_down,
-    _disk_dist_up, _disk_dist_down, disk_mag, dddisk_mag, TaylorModel3,
+    disk_dist_up, disk_dist_down, disk_mag, dddisk_mag, TaylorModel3,
     mul_0_alpha, mul_01, mul_pm1, eval_tm_range, eval_tm_range_centered,
     eval_tm_at, arb_tm_interpreter
 
@@ -50,22 +50,22 @@ using .LA:
     schur_model, schur_layout, block_schur_layout, const_row_layout,
     tri_schur_layout, banded_layout,
     make_lu, tracker_lu, inv_matrix!, condest_1norm!, condest_1norm, orth_residual,
-    batch_factorize!, batch_ldiv!, try_extract_lane!, with_single_blas_thread,
-    _svd, _svd!, _svdvals, _svdvals!, _cond2, _nullspace,
-    _numerical_rank, _SVDWorkspace, _get_svd_workspace, _damped_svd_solve,
-    _dense_qr, _least_squares_factor, _least_squares_solve,
-    _dense_lu, _dense_lu!, _dense_det, _dense_inv,
-    _solve_adjoint_upper, _dense_cholesky!, _dense_solve,
-    _blas_guard_enter!, _blas_guard_exit!,
-    _InverseBlock, _inverse_block, _inverse_columns!, _invert_split_lu!,
-    _condest_1norm_with_anorm!, _ext_get, _qr_apply_vec!, _batch_qr_apply_vec!,
-    _factor_batch_split!, _factor_schur_tape!, _factor_block_schur_tape!,
-    _factor_const_row_tape!, _factor_tri_schur_tape!, _factor_banded_tape!,
-    _factorize_batch_qr_inplace!, _ldiv_split_in_place!
+    batch_factorize!, batch_ldiv!, try_extract_lane!, with_single_blas_thread
 
-# Layer 1b: Core — Homotopy protocol, tracking, Krawczyk certification,
-# endgames, checkpoints, progress engine, solve pipeline, and core start systems
+# Layer 1b: Shared internal infrastructure (formatting, progress, checkpoints)
 include("printing.jl")
+using .Printing: Printing, NamedResult, @named_result
+include("progress.jl")
+using .Progress
+export TerminalProgress
+include("checkpoints.jl")
+import .Checkpoints: read_checkpoint, write_checkpoint!
+using .Checkpoints
+export CheckpointStore, MemoryCheckpoints, DirectoryCheckpoints, Checkpoint,
+    CheckpointRejected, checkpoint!, checkpoint_value
+
+# Layer 1c: Core — Homotopy protocol, tracking, Krawczyk certification,
+# endgames, solve pipeline, and core start systems
 export LocalAlgebra, LocalBranches, ProjectedWitness,
     ProjectiveDecomposition, MultidegreeWitness, EDCriticalPoints, RealPointsPerComponent,
     DeflatedWitness, LVZDeflation, DecompositionUpdate, CertifiedPaths, ImageDimension,
@@ -117,10 +117,6 @@ include("endgame/chart_confirm.jl")
 include("endgame/power_series.jl")
 include("endgame/cauchy.jl")
 
-# Checkpoints & core progress engine
-include("checkpoints.jl")
-include("progress.jl")
-
 # High-level solve pipeline & core ab-initio start systems
 include("solve/interface.jl")
 include("solve/result.jl")
@@ -138,7 +134,6 @@ include("start_systems/mbezout.jl")
 include("start_systems/multihomogeneous.jl")
 include("start_systems/coefficient_homotopy.jl")
 include("homotopies/interpreted_homotopy.jl")
-include("homotopies/slice_trace.jl")
 include("start_systems/auto_solve.jl")
 
 include("solve/checkpoints.jl")
@@ -159,18 +154,27 @@ include("tracking/endgame_tracker.jl")
 include("solve/system_constructors.jl")
 include("homotopies/composed.jl")
 include("solve/progress.jl")
+include("core_api.jl")
+
+export orbits
+function orbits end
+
+# Shared slice-system, projective chart, row-scaling, DD polish & parallel-trace module
+include("Slices.jl")
+using .Slices: Slices
 
 # Layer 2: Polyhedral start-system submodule (isolates MixedSubdivisions)
 include("PolyhedralHomotopy.jl")
 using .PolyhedralHomotopy
 using .PolyhedralHomotopy: ToricHomotopy, ToricStartPoint, polyhedral_start_system
+include("start_systems/polyhedral_solve.jl")
 export PolyhedralStartSolutionsIterator, mixed_volume, polyhedral, PolyhedralTracker
 
 function _resolve_start_system(s::Symbol)::_StartSystemAlgorithm
     s === :total_degree && return _TotalDegreeAlg()
     s === :multihomogeneous && return _MultiHomogeneousAlg()
-    s === :polyhedral && return PolyhedralHomotopy._PolyhedralAlg()
-    s === :auto && return PolyhedralHomotopy._AutoPolyhedralAlg()
+    s === :polyhedral && return _PolyhedralAlg()
+    s === :auto && return _AutoPolyhedralAlg()
     throw(ArgumentError(
         "start_system must be :auto, :total_degree, :multihomogeneous, or :polyhedral, got :$s"))
 end
@@ -179,13 +183,7 @@ end
 include("CertifiedPathTracking.jl")
 import .CertifiedPathTracking: certify_monodromy_group, group_order
 using .CertifiedPathTracking
-using .CertifiedPathTracking: CertifiedTrackerWorkspace, _CertifiedPartitionTraces,
-    _ExactSegment, _StabLevel, _bezout_bound, _certified_partition_traces,
-    _certified_tilted_traces, _certified_trace_moves, _certified_trace_parameters,
-    _certified_trace_verdict, _certify_disjoint_base_fiber, _certify_paths_compiled,
-    _certify_point_box!, _in_group, _make_exact_segment, _match_end_box_to_base,
-    _perm_orbits, _prepare_certified_problem, _schreier_sims, _to_exact_complex_rat,
-    boxes_disjoint
+using .CertifiedPathTracking: CertifiedTrackerWorkspace, boxes_disjoint
 export CertifiedBox, CertifiedTubeSegment, CertifiedPathResult,
     certify_path, certify_paths, CertifiedMonodromyLoop, certify_monodromy_loop,
     CertifiedMonodromyGroup, certify_monodromy_group, group_order, is_transitive,
@@ -194,17 +192,14 @@ export CertifiedBox, CertifiedTubeSegment, CertifiedPathResult,
 
 # Layer 4: Parameterized & slice monodromy solver
 include("Monodromy.jl")
-import .Monodromy: _call_param_sampler, _slice_is_linear, _slice_key,
-    _slice_loop_template, _slice_sample, _slice_trace_indices, _slice_trace_point
+import .Monodromy: call_param_sampler, slice_is_linear, slice_key,
+    slice_loop_template, slice_sample, slice_trace_indices, slice_trace_point
 using .Monodromy
-using .Monodromy: _LinearSlices, _PartitionTraces, _SliceFamily,
-    _family_decompose_impl!, _is_linear_component,
-    _monodromy_decompose!, _monodromy_decompose_dispatch!,
-    _partition_trace_error, _partition_traces, _partition_translate,
-    _tilted_traces,
-    # Used by wasm/src/
-    FiberPool, _prepare_candidate, _commit_numerical_candidate!,
-    _clear_pool!, _make_petal_with_sampler, _wnorm_diff
+using .Monodromy: FiberPool, LinearSlices, PartitionTraces, SliceFamily,
+    family_decompose_impl!, is_linear_component,
+    monodromy_decompose_impl!, monodromy_decompose_dispatch!,
+    partition_trace_error, partition_traces, partition_translate,
+    tilted_traces
 export find_start_pair, verify_solution_completeness, monodromy_solve, start_pair,
     MonodromyOptions, MonodromyStatistics, MonodromyResult,
     block_permutation_classes, nclasses, nsolutions, norbits, orbit_representatives,

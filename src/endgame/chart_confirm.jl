@@ -82,7 +82,7 @@ function _chart_boundary_is_singular(bundle::ChartBundle, z::AbstractVector{Comp
         end
     end
     all(isfinite, J) || return true
-    sv = _svdvals!(J)
+    sv = LA.svdvals!(J)
     isempty(sv) && return false
     sv[1] == 0.0 || sv[end] ≤ 1e-12 * sv[1]
 end

@@ -24,7 +24,7 @@ end
     # The full set and both components have zero trace.
     function sample_traces(d)
         n = length(d)
-        HomotopyContinuation._PartitionTraces([HomotopyContinuation.ComplexDF64[v] for v in d], ones(n), trues(n), 1e-12, 2n)
+        HomotopyContinuation.Monodromy.PartitionTraces([HomotopyContinuation.ComplexDF64[v] for v in d], ones(n), trues(n), 1e-12, 2n)
     end
     parts(a,b) = HomotopyContinuation.Monodromy._split_trace_group!(Vector{Int}[], collect(eachindex(a.valid)), a, () -> b, 1e-8)
     a = sample_traces([1, 3, 5, -1, -8])
@@ -107,12 +107,12 @@ end
     # Only labels 1 and 3 reached the new slice. Label 1 then failed a translation.
     first = [(; certified = i != 1, end_box = box(i+10)) for i in (1,3)]
     second = [(; certified = true, end_box = box(i+20)) for i in (1,3)]
-    t = HomotopyContinuation._certified_partition_traces(moved, first, second; indices = [1,3], moved = 3)
+    t = HomotopyContinuation.CertifiedPathTracking.certified_partition_traces(moved, first, second; indices = [1,3], moved = 3)
     @test t.tracked_paths == 7
     @test t.valid == [false,false,true]
     @test t.first[3].center == [13]
     @test t.second[3].center == [23]
-    status, err = HomotopyContinuation._certified_trace_verdict(t, [2,3], 1, -1, 1e-6)
+    status, err = HomotopyContinuation.CertifiedPathTracking.certified_trace_verdict(t, [2,3], 1, -1, 1e-6)
     @test status === :inconclusive
     @test isnan(err)
 end
@@ -177,7 +177,7 @@ end
             @test r.loops == 6
             @test r.tracked_paths == (4*3 + 2*2 + 2) * n
             # Resume between the two reflected maps.
-            records = Dict(k => HomotopyContinuation._read_rolling(store, k) for k in keys(store.records))
+            records = Dict(k => HomotopyContinuation.Checkpoints._read_rolling(store, k) for k in keys(store.records))
             key(g) = only(k for (k,v) in records if v isa NamedTuple && get(v, :generation, 0) == g)
             previous = records[key(5)].value
             @test length(previous.anchor) == n && isperm(previous.anchor)

@@ -277,7 +277,7 @@ Base.@nospecializeinfer function solve(@nospecialize(H::AbstractHomotopy), @nosp
         catch_interrupt::Bool = false, iterator_only::Bool = false,
         @nospecialize(bitmask = nothing), @nospecialize(stop_early_cb = nothing), kw...)
     _solve_homotopy_entry(H, starts, _solve_options_dict(kw),
-        _progress_option(progress, show_progress), catch_interrupt, iterator_only,
+        Progress.option(progress, show_progress), catch_interrupt, iterator_only,
         bitmask, stop_early_cb)
 end
 
@@ -334,7 +334,7 @@ Base.@nospecializeinfer @noinline function _solve_homotopy_entry(@nospecialize(H
     stream = _stream_requested(iterator_only, bitmask, stop_early_cb, catch_interrupt)
     targets = get(d, :targets, :isolated)
     expected = get(d, :expected, nothing)
-    _with_progress(iterator_only ? false : progress, :solve, H, nothing; mode = :solve) do
+    Progress.with(iterator_only ? false : progress, :solve, H, nothing; mode = :solve) do
         _with_interrupt_recovery(catch_interrupt, targets, expected) do
             if stream
                 return Base.inferencebarrier(_stream_homotopy_dict)(H, starts, stop_early_cb, bitmask, d)
@@ -457,7 +457,7 @@ Base.@nospecializeinfer function solve(@nospecialize(F::Union{ModelKit.System,Mo
         return solve(F; progress, show_progress, catch_interrupt, kw...)
     end
     _solve_from_starts_entry(F, starts, _solve_options_dict(kw),
-        _progress_option(progress, show_progress), catch_interrupt)
+        Progress.option(progress, show_progress), catch_interrupt)
 end
 
 Base.@nospecializeinfer @noinline function _solve_from_starts_entry(
@@ -469,7 +469,7 @@ Base.@nospecializeinfer @noinline function _solve_from_starts_entry(
     targets = get(d, :targets, :isolated)
     expected = get(d, :expected, nothing)
     starts = _starts(starts_in)
-    _with_progress(iterator ? false : progress, :solve, F, nothing; mode = :solve) do
+    Progress.with(iterator ? false : progress, :solve, F, nothing; mode = :solve) do
         _with_interrupt_recovery(catch_interrupt, targets, expected) do
             _solve_from_starts(F, starts; pairs(d)...)
         end
@@ -811,7 +811,7 @@ end
 
 Base.@nospecializeinfer @noinline function _report_solve_plan(@nospecialize(Hs), nstarts::Int)
     homotopy = replace(string(nameof(typeof(unwrap_homotopy(first(Hs))))), r"(?<=[a-z])(?=[A-Z])" => " ")
-    _progress(:plan; homotopy, paths = nstarts, workers = length(Hs))
+    Progress.emit(:plan; homotopy, paths = nstarts, workers = length(Hs))
 end
 
 # Step 1 of `solve`: every start tracked to r_e with the first-pass options (stage 0)
@@ -832,13 +832,13 @@ Base.@nospecializeinfer function first_pass(@nospecialize(Hs), @nospecialize(sta
     else
         starts
     end
-    _observing(:solve) && Base.inferencebarrier(_report_solve_plan)(Hs, nstarts)
-    _progress_batch(:tracking, 0, nstarts)
+    Progress.observing(:solve) && Base.inferencebarrier(_report_solve_plan)(Hs, nstarts)
+    Progress.batch(:tracking, 0, nstarts)
     if isnothing(batches)
-        counter = _path_progress(:tracking, nstarts)
+        counter = Progress.path_progress(:tracking, nstarts)
         _initial_tracks!(records, Ts, Hs, starts, starts_v, 1:nstarts, options, r_e, Ws_ref,
             counter)
-        counter === nothing ? _progress_batch(:tracking, nstarts, nstarts) : _finish_paths!(counter)
+        counter === nothing ? Progress.batch(:tracking, nstarts, nstarts) : Progress.finish_paths!(counter)
     else
         Base.inferencebarrier(_checkpoint_first_pass_run!)(batches, Hs, records, starts, starts_v,
             Ts, options, scale, r_e, forcing, Ws_ref)
@@ -858,9 +858,9 @@ Base.@nospecializeinfer function _track_first_batches!(@nospecialize(work), chun
         isnothing(counter) && return
         # Without an endgame a successful path ends at a regular solution.
         if r_e == 0
-            _advance_paths!(counter, length(paths); _outcome_counts(sink.records, ids)...)
+            Progress.advance_paths!(counter, length(paths); _outcome_counts(sink.records, ids)...)
         else
-            _advance_paths!(counter, length(paths))
+            Progress.advance_paths!(counter, length(paths))
         end
     end
 end
@@ -900,9 +900,9 @@ Base.@nospecializeinfer function _initial_tracks!(records::Vector{PathResult}, @
                 nothing, r.x_ext)
             if counter === nothing
             elseif r_e == 0
-                _advance_paths!(counter; _outcome_counts(records, i:i)...)
+                Progress.advance_paths!(counter; _outcome_counts(records, i:i)...)
             else
-                _advance_paths!(counter)
+                Progress.advance_paths!(counter)
             end
         end
     end
@@ -994,7 +994,7 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(records::Vect
             isempty(todo) && (push!(retracked, 0); continue)
         end
         prev = o
-        _solve_stage(:retracking, length(todo))
+        Progress.solve_stage(:retracking, length(todo))
         nw = min(length(Hs), length(todo))
         Tks = _make_scaled_trackers(Hs, o, starts, scale, nw;
             Ts_pool = Ts_retrack !== nothing && k ≤ length(Ts_retrack) ? Ts_retrack[k] : nothing)
@@ -1173,7 +1173,7 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(check::Vector{
         scale::Union{Nothing,Vector{Float64}}, Ws_ref::Union{Nothing,Base.RefValue{Any}},
         detour_waypoints::Union{Nothing,Dict{Int,Vector{ComplexF64}}},
         @nospecialize(pool), @nospecialize(factorization))
-    _solve_stage(:reverse_check, length(check))
+    Progress.solve_stage(:reverse_check, length(check))
     t0 = time()
     nw = min(length(Hs), length(check))
     use_reversed = !from_boundary && can_reverse(Hs[1])

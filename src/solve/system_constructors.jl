@@ -48,7 +48,7 @@ system `F`. The solutions are representatives of the solutions in projective spa
 [`solve`](@ref) and the other functions do this automatically.
 """
 function on_affine_chart(F::System; seed::Integer = rand(Random.RandomDevice(), UInt32))
-    chart = _homogeneous_chart(F, F.variable_groups, seed)
+    chart = Slices.homogeneous_chart(F, F.variable_groups, seed)
     System([chart.rows; chart.patches], F.variables, F.parameters; F.variable_groups)
 end
 

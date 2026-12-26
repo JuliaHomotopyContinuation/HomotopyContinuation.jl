@@ -7,7 +7,7 @@ worker_homotopy(H::ParameterHomotopy) =
 # Dynamic atomic work-stealing balances uneven path costs (singular / ill-conditioned /
 # high-curvature paths) while each index writes strictly to its own output slot.
 Base.@nospecializeinfer function each_path(@nospecialize(f), @nospecialize(work), n::Int)
-    _blas_guard_enter!()
+    LA.blas_guard_enter!()
     try
         if length(work) == 1
             for i = 1:n
@@ -51,7 +51,7 @@ Base.@nospecializeinfer function each_path(@nospecialize(f), @nospecialize(work)
             rethrow()
         end
     finally
-        _blas_guard_exit!()
+        LA.blas_guard_exit!()
     end
     nothing
 end

@@ -205,7 +205,7 @@ function (::_TaylorTramp0{H,S,K,M})(hp::Ptr{Cvoid}, sp::Ptr{Cvoid}, up::Ptr{Cvoi
     tx = ModelKit.TaylorVector{M,ComplexF64}(unsafe_pointer_to_objref(txp)::Matrix{ComplexF64})
     if inc == (K > 1) && H <: ParameterHomotopy{ModelKit.InterpretedSystem} && M == 4 &&
             _is_curved_param(h) && h.F.cache.f64.eval.sequence.is_poly_ops
-        ModelKit._arc_predict!(u, h.F.cache.f64, Val(K), tx, s.tp)
+        ModelKit.arc_predict!(u, h.F.cache.f64, Val(K), tx, s.tp)
     elseif at_start
         homotopy_taylor!(u, Val(K), h, s, tx, StartTime(at_val), nothing; incremental = inc)
     else

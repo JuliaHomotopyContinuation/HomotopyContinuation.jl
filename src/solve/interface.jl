@@ -92,12 +92,7 @@ function solve end
 
 # Normalize the common v2 spellings at public entry points. Keep the native
 # options for nested solves (including custom observers and worker limits).
-function _progress_option(progress, show_progress, default = nothing)
-    isnothing(progress) && return isnothing(show_progress) ? default : show_progress
-    isnothing(show_progress) && return progress
-    progress === :auto || throw(ArgumentError("use either progress or show_progress"))
-    show_progress
-end
+# `Progress.option` moved to `Progress.option` in `src/progress.jl`.
 
 # As in v2: use every thread unless `threading = false`.
 _default_workers(threading::Bool = true) = threading ? Threads.nthreads(:default) : 1
@@ -274,7 +269,7 @@ struct FiniteException <: Exception
     dim::Int
 end
 Base.showerror(io::IO, err::FiniteException) = print(io,
-    "There are too few equations for isolated solutions. Add ", _count_string(err.dim, "equation"),
+    "There are too few equations for isolated solutions. Add ", Printing.count_string(err.dim, "equation"),
     " or intersect with a linear subspace of codimension ", err.dim, ".")
 Base.show(io::IO, e::FiniteException) = print(io, "FiniteException(", e.dim, ")")
 _throw_underdetermined(m, n) = throw(FiniteException(n - m))

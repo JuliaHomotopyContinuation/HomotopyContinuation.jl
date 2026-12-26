@@ -369,7 +369,7 @@ function _equilibrated_svd(st::DeflationStage, z::Vector{ComplexF64},
     Je = Matrix{ComplexF64}(undef, M, N)
     sc = Vector{Float64}(undef, N)
     _equilibrate_system!(Je, nothing, sc, st, z, col_floor)
-    sv = _svdvals(Je)
+    sv = LA.svdvals(Je)
     smax = isempty(sv) ? 0.0 : sv[1]
     sv_rel = smax > 0 ? sv ./ smax : sv
     (sv_rel, smax, Je, sc)
@@ -405,7 +405,7 @@ function _generic_nullspace_basis(Fsvd::LinearAlgebra.SVD, sc::Vector{Float64}, 
     @inbounds for j = 2:d
         A[j, j] = one(ComplexF64)
     end
-    Q = Matrix(_dense_qr(A).Q)
+    Q = Matrix(LA.dense_qr(A).Q)
     B = V_null * Q # N × d orthonormal columns
     v0 = Vector{ComplexF64}(B[:, 1])
     vn = LinearAlgebra.norm(v0)
@@ -459,7 +459,7 @@ function _polish_rank_deficient!(st::DeflationStage, z::Vector{ComplexF64},
     ue = Vector{ComplexF64}(undef, M)
     sc = Vector{Float64}(undef, N)
     Δ_eq = Vector{ComplexF64}(undef, N)
-    svd_w = _get_svd_workspace(M, N)
+    svd_w = LA.get_svd_workspace(M, N)
     converged = false
     for iter = 1:max_iters
         _eval_stage_and_jac!(st, z_cur, p_all)
@@ -469,7 +469,7 @@ function _polish_rank_deficient!(st::DeflationStage, z::Vector{ComplexF64},
         all(isfinite, st.u) && all(isfinite, st.J) || break
         res_before = _deflation_rel_residual(st, z_cur, col_floor)
         _equilibrate_system!(Je, ue, sc, st, z_cur, col_floor)
-        Fsvd = _svd!(svd_w, Je)
+        Fsvd = LA.svd!(svd_w, Je)
         (length(Fsvd.S) ≥ r_num && Fsvd.S[r_num] > 0 && isfinite(Fsvd.S[r_num])) || break
         _svd_lm_step!(Δ_eq, Fsvd, ue, r_num, 0.0, 0.0)
         Δ = sc .* Δ_eq

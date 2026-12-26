@@ -59,7 +59,7 @@ using Test, Random, HomotopyContinuation, HomotopyContinuation.ModelKit
         @test all(i -> xs[i] !== starts[i], 1:m)
         @test length(Set(objectid.(xs))) == m
         # Keep a pool entry and a certificate across subsequent chunks.
-        prep = HomotopyContinuation._prepare_candidate(:certified, :mild, false, true, [1.0], true,
+        prep = HomotopyContinuation.Monodromy._prepare_candidate(:certified, :mild, false, true, [1.0], true,
             w.cc, w.dc, xs[1], nothing, b)
         @test prep.ok && prep.cert.certified
         pool = HomotopyContinuation.FiberPool(1, b)
@@ -70,7 +70,7 @@ using Test, Random, HomotopyContinuation, HomotopyContinuation.ModelKit
         HomotopyContinuation.Monodromy._worker_track_chunk!(w, starts, a, ComplexF64[9], false)
         @test all(i -> w.sink.results[i].x === xs[i], 1:m)
         @test all(i -> xs[i] ≈ 3 .* starts[i], 1:m)
-        again = HomotopyContinuation._prepare_candidate(:certified, :mild, false, true, [1.0], true,
+        again = HomotopyContinuation.Monodromy._prepare_candidate(:certified, :mild, false, true, [1.0], true,
             w.cc, w.dc, xs[1], nothing, ComplexF64[9])
         @test again.ok && again.cert.certified
         @test only(pool.points) ≈ [2]

@@ -42,7 +42,7 @@ end
 Base.length(d::DistinctCertifiedSolutions) = length(d.roots)
 Base.show(io::IO, d::DistinctCertifiedSolutions) =
     print(io, "DistinctCertifiedSolutions with $(length(d)) distinct ",
-        _plural("solution", length(d)))
+        Printing.plural("solution", length(d)))
 """
     nduplicates(d)
 

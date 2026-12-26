@@ -28,7 +28,7 @@ function _update_geometry_panel!(p, e)
         return e.done == e.total && e.legs > 1 ? "$label: $(p.task_value)" : ""
     elseif k === :singular
         p.task_label, p.task_value = "Resolve singular endpoints", "0 / $(e.count)"
-        return "Dimension $(e.dimension): resolve " * _quantity(e.count, "singular cluster")
+        return "Dimension $(e.dimension): resolve " * Progress.quantity(e.count, "singular cluster")
     elseif k === :resolution
         p.task_label = "Resolve singular endpoints"
         p.task_value = "$(e.recovered) regularized, $(e.higher) on larger components, " *
@@ -40,15 +40,15 @@ function _update_geometry_panel!(p, e)
     elseif k === :retry
         p.retries += 1
         p.task_label = "Retry"
-        p.task_value = _label(e.action) *
+        p.task_value = Progress.label(e.action) *
             (haskey(e, :limit) ? " (loop limit $(e.limit) without progress)" : "")
         return "Retry: $(p.task_value)"
     elseif k === :witnesses
-        _set_entry!(p.witness_points, e.dimension, e.count)
+        Progress.set_entry!(p.witness_points, e.dimension, e.count)
         partial = e.coverage === :partial
         p.warning |= partial
         p.task_label = p.task_value = ""
-        return "Dimension $(e.dimension): " * _quantity(e.count, "witness point") *
+        return "Dimension $(e.dimension): " * Progress.quantity(e.count, "witness point") *
             (partial ? " (partial)" : "")
     elseif k === :partition
         if !p.decomposing
@@ -60,16 +60,16 @@ function _update_geometry_panel!(p, e)
         p.points_left = e.count
         p.decomposition_status = "partitioning points"
         return "Decomposing witness set: $(e.step)/$(e.total) (dimension $(e.dimension), " *
-            _quantity(e.count, "point") * ")"
+            Progress.quantity(e.count, "point") * ")"
     elseif k === :loop
         p.points_left = e.total - e.verified
         p.decomposition_status = (e.resumed ? "resuming monodromy" : "running monodromy") *
-            " ($(e.loop) loops generated, " * _quantity(e.groups, "group") * ")"
+            " ($(e.loop) loops generated, " * Progress.quantity(e.groups, "group") * ")"
         return e.resumed || e.loop == 1 || e.loop % 10 == 0 ?
             "Status: $(p.decomposition_status)" : ""
     elseif k === :components
         degs = sort!(collect(Int, e.degrees); rev = true)
-        _set_entry!(p.degrees, e.dimension, degs)
+        Progress.set_entry!(p.degrees, e.dimension, degs)
         p.points_left = 0
         p.decomposition_status = e.tested ? _trace_verdict(e) : "partitioning points"
         p.warning |= !e.passed
@@ -78,16 +78,16 @@ function _update_geometry_panel!(p, e)
         p.finished = true
         p.geometry_status = e.status
         p.issues = e.issues
-        p.reasons = String[_label(r) for r in e.reasons]
+        p.reasons = String[Progress.label(r) for r in e.reasons]
         p.current_dim = -1
         p.decomposition_status = "done"
         isnan(p.witness_time) && (p.witness_time = e.elapsed)
         p.warning |= e.status in (:partial, :blocked)
-        if e.status === :partial && p.method == _method_label(:move_slice)
-            return "Status: partial slice   " * _quantity(e.witnesses, "witness point")
+        if e.status === :partial && p.method == Progress.method_label(:move_slice)
+            return "Status: partial slice   " * Progress.quantity(e.witnesses, "witness point")
         end
-        line = "Status: done   " * _quantity(e.witnesses, "witness point")
-        p.decomposing && (line *= "   " * _quantity(e.components, "component"))
+        line = "Status: done   " * Progress.quantity(e.witnesses, "witness point")
+        p.decomposing && (line *= "   " * Progress.quantity(e.components, "component"))
         if e.status in (:partial, :blocked)
             line *= "   $(e.status): $(e.issues) unresolved ($(join(p.reasons, ", ")))"
         end
@@ -115,7 +115,7 @@ function _update_intersect_panel!(p, e)
         p.layer_label = p.task_label = ""
         if k === :loop
             p.task_label = "Fill up points"
-            p.task_value = "$(e.loop) loops generated, " * _quantity(e.groups, "group")
+            p.task_value = "$(e.loop) loops generated, " * Progress.quantity(e.groups, "group")
         end
         return ""
     end
@@ -124,8 +124,8 @@ end
 
 function _intersect_lines!(add, p, e)
     title = p.mode === :intersect ? "Intersecting..." : "Membership test"
-    add((p.finished ? "✓ " : string(_spinner(e.elapsed), " ")) * title * "    " *
-        "Time: " * _v2_time(e.elapsed), p.finished ? "32" : "1")
+    add((p.finished ? "✓ " : string(Progress.spinner(e.elapsed), " ")) * title * "    " *
+        "Time: " * Progress.v2_time(e.elapsed), p.finished ? "32" : "1")
     vals = Pair{String,String}["Status" => p.finished ? "done" : ""]
     if !p.finished
         isempty(p.layer_label) || push!(vals, p.layer_label => p.layer_value)
@@ -135,19 +135,19 @@ function _intersect_lines!(add, p, e)
     elseif p.mode === :membership
         push!(vals, "Points checked" => "$(p.total) / $(p.total)")
     end
-    _extra_values!(vals, p)
-    _progress_values!(add, vals)
+    Progress.extra_values!(vals, p)
+    Progress.values!(add, vals)
 end
 
 function _geometry_lines!(add, p, e)
     witnesses_done = p.decomposing || p.finished
-    spin = string(_spinner(e.elapsed), " ")
+    spin = string(Progress.spinner(e.elapsed), " ")
     head = (witnesses_done ? "✓ " : spin) * "Computing witness sets...    " *
-        _v2_timing(e, witnesses_done ? p.witness_time : e.elapsed;
+        Progress.v2_timing(e, witnesses_done ? p.witness_time : e.elapsed;
             finished = witnesses_done, phase = p.decomposing)
     add(head, witnesses_done ? "32" : "1")
     vals = Pair{String,String}[]
-    partial_slice = p.geometry_status === :partial && p.method == _method_label(:move_slice)
+    partial_slice = p.geometry_status === :partial && p.method == Progress.method_label(:move_slice)
     if partial_slice
         push!(vals, "Status" => "partial slice")
     elseif witnesses_done
@@ -161,12 +161,12 @@ function _geometry_lines!(add, p, e)
     for (d, n) in sort(p.witness_points; by = first, rev = true)
         n > 0 && push!(vals, "Dimension $d" => string(n))
     end
-    p.decomposing || _extra_values!(vals, p)
-    _progress_values!(add, vals)
+    p.decomposing || Progress.extra_values!(vals, p)
+    Progress.values!(add, vals)
     if p.decomposing
         t = e.elapsed - p.witness_time
         head = (p.finished ? "✓ " : spin) * "Decomposing $(p.nsets) witness " *
-            _plural("set", p.nsets) * "    Phase time: " * _v2_time(t)
+            Printing.plural("set", p.nsets) * "    Phase time: " * Progress.v2_time(t)
         add(head, p.finished ? "32" : "1")
         left = p.points_left > 0 && !p.finished ? " ($(p.points_left) points left to classify)" : ""
         vals = Pair{String,String}["Decomposing witness set" => "$(p.set_index)/$(p.nsets)$left",
@@ -180,8 +180,8 @@ function _geometry_lines!(add, p, e)
             end
             push!(vals, "Degrees of components of dim. $d" => s)
         end
-        _extra_values!(vals, p)
-        _progress_values!(add, vals)
+        Progress.extra_values!(vals, p)
+        Progress.values!(add, vals)
     end
     if p.finished && !partial_slice && p.geometry_status in (:partial, :blocked)
         add("Status: $(p.geometry_status) ($(p.issues) unresolved), see diagnose(D)", "1;33")
@@ -189,48 +189,48 @@ function _geometry_lines!(add, p, e)
     end
 end
 
-struct _GeometryProgress <: _ProgressMode end
-struct _IntersectProgress <: _ProgressMode end
-_register_progress_mode!(:geometry, _GeometryProgress())
-_register_progress_mode!(:intersect, _IntersectProgress())
-_register_progress_mode!(:membership, _IntersectProgress())
+struct _GeometryProgress <: Progress.Mode end
+struct _IntersectProgress <: Progress.Mode end
+Progress.register_mode!(:geometry, _GeometryProgress())
+Progress.register_mode!(:intersect, _IntersectProgress())
+Progress.register_mode!(:membership, _IntersectProgress())
 
-_progress_initial_delay(::_GeometryProgress, ::Bool) = 0.0
-function _progress_start_event(::_GeometryProgress, mode::Symbol, method::Symbol, F, seed)
-    m, n = size(_extract_modelkit_system(F))
-    _progress(:start; mode, method, equations = m, variables = n, seed)
+Progress.initial_delay(::_GeometryProgress, ::Bool) = 0.0
+function Progress.start_event(::_GeometryProgress, mode::Symbol, method::Symbol, F, seed)
+    m, n = size(Slices.extract_modelkit_system(F))
+    Progress.emit(:start; mode, method, equations = m, variables = n, seed)
 end
-function _progress_finish(::_GeometryProgress, method::Symbol, D)
+function Progress.finish(::_GeometryProgress, method::Symbol, D)
     if method === :move_slice
-        _progress(:witnesses; dimension = dim(D), count = degree(D), D.coverage, remaining = nothing)
-        _progress(:finish; status = D.coverage === :partial ? :partial : :done,
+        Progress.emit(:witnesses; dimension = dim(D), count = degree(D), D.coverage, remaining = nothing)
+        Progress.emit(:finish; status = D.coverage === :partial ? :partial : :done,
             issues = 0, reasons = Symbol[],
             witnesses = degree(D), components = 0)
         return D
     end
     report = diagnose(D)
     issues = [e.reason for e in report.events if e.outcome === :unresolved]
-    _progress(:finish; status = report.status, issues = length(issues), reasons = unique(issues),
+    Progress.emit(:finish; status = report.status, issues = length(issues), reasons = unique(issues),
         witnesses = sum(degree, D.sets; init = 0), components = length(D.components))
     D
 end
-function _progress_stage(::_GeometryProgress, p)
+function Progress.stage(::_GeometryProgress, p)
     p.finished && return "done"
     p.decomposing ? "decomposing witness sets" :
         p.method == "decomposition" ? "preparing" : "computing witness sets"
 end
-_update_mode_panel!(::_GeometryProgress, p, e, ::Int) = _update_geometry_panel!(p, e)
-_render_mode_lines!(::_GeometryProgress, add, p, e, ::Int) = _geometry_lines!(add, p, e)
+Progress.update_panel!(::_GeometryProgress, p, e, ::Int) = _update_geometry_panel!(p, e)
+Progress.render_lines!(::_GeometryProgress, add, p, e, ::Int) = _geometry_lines!(add, p, e)
 
-function _progress_finish(::_IntersectProgress, ::Symbol, D)
-    _progress(:finish; status = :done)
+function Progress.finish(::_IntersectProgress, ::Symbol, D)
+    Progress.emit(:finish; status = :done)
     D
 end
-function _progress_stage(::_IntersectProgress, p)
+function Progress.stage(::_IntersectProgress, p)
     p.finished && return "done"
     p.mode === :membership && return "checking points"
     p.phase === :membership ? "membership test" :
         p.phase === :decomposing ? "decomposing witness sets" : "computing witness sets"
 end
-_update_mode_panel!(::_IntersectProgress, p, e, ::Int) = _update_intersect_panel!(p, e)
-_render_mode_lines!(::_IntersectProgress, add, p, e, ::Int) = _intersect_lines!(add, p, e)
+Progress.update_panel!(::_IntersectProgress, p, e, ::Int) = _update_intersect_panel!(p, e)
+Progress.render_lines!(::_IntersectProgress, add, p, e, ::Int) = _intersect_lines!(add, p, e)

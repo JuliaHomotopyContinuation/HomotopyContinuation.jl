@@ -13,7 +13,7 @@ end
 function (act::_ChartSymmetryAction)(x::AbstractVector, p)
     images = Vector{ComplexF64}[]
     _apply_symmetry_gen!(images, act.gen, act.is_param_dep, x, p, length(x))
-    _chart_starts(act.chart, images)
+    chart_starts(act.chart, images)
 end
 
 ##########################################################################
@@ -217,7 +217,7 @@ function _monodromy_options(system, mode::Symbol;
     permutations::Bool = false,
     record_permutations::Bool = permutations,
     check_starts::Bool = true,
-    checkpoints::Union{Nothing,_CheckpointDestination} = nothing,
+    checkpoints::Union{Nothing,Checkpoints.Destination} = nothing,
     checkpoint_interval::Real = 120,
     checkpoint_revision::Int = 1,
     failure_log::Union{Nothing,AbstractString} = nothing,
@@ -227,7 +227,7 @@ function _monodromy_options(system, mode::Symbol;
     seed::Integer = isnothing(checkpoints) ? rand(Random.RandomDevice(), UInt64) : 0,
     kwargs...,
 )
-    _no_more_keywords(:monodromy_solve, _monodromy_options, kwargs)
+    no_more_keywords(:monodromy_solve, _monodromy_options, kwargs)
     trace_test isa Bool && (trace_test = trace_test ? :always : :never)
     endgame === nothing || endgame === false || throw(ArgumentError(
         "monodromy tracks regular fibers without an endgame. Use solve for singular targets."))
@@ -282,7 +282,7 @@ function _monodromy_options(system, mode::Symbol;
         throw(ArgumentError("expected must be positive, got $expected"))
     expected_orbits !== nothing && expected_orbits < 1 &&
         throw(ArgumentError("expected_orbits must be positive, got $expected_orbits"))
-    sym = _normalize_symmetry(symmetry)
+    sym = normalize_symmetry(symmetry)
     expected_orbits !== nothing && sym === nothing && same_class === nothing &&
         throw(ArgumentError("expected_orbits requires symmetry or same_class"))
     stopping, default_limit = _monodromy_stopping(5;
@@ -333,7 +333,7 @@ function _monodromy_options(system, mode::Symbol;
         isfinite(atol) && isfinite(rtol) && min(atol, rtol) >= 0 ||
             throw(ArgumentError("invalid point tolerance"))
         isnothing(sym) || throw(ArgumentError("use either a custom distance or a symmetry group"))
-        comparison = _PointComparison(something(distance, _point_distance), atol, rtol,
+        comparison = _PointComparison(something(distance, point_distance), atol, rtol,
             triangle_inequality)
         tearing = :none
     end
@@ -373,7 +373,7 @@ function _monodromy_options(system, mode::Symbol;
         record_permutations,
         check_starts,
         UInt64(seed),
-        _checkpoint_store(checkpoints),
+        Checkpoints.store(checkpoints),
         Float64(checkpoint_interval),
         checkpoint_revision,
         isnothing(failure_log) ? nothing : abspath(failure_log),
@@ -602,28 +602,28 @@ function Base.show(io::IO, R::MonodromyResult)
     if _counts_classes(R)
         print(io, "MonodromyResult(", nclasses(R), nclasses(R) == 1 ? " class" : " classes", " of solutions)")
     else
-        print(io, "MonodromyResult(", nsolutions(R), " ", _plural("solution", nsolutions(R)), ")")
+        print(io, "MonodromyResult(", nsolutions(R), " ", Printing.plural("solution", nsolutions(R)), ")")
     end
 end
 
 Base.show(io::IO, ::MIME"text/plain", R::MonodromyResult) =
-    _print_block(io -> _show_monodromy_result(io, R), io)
+    Printing.block(io -> _show_monodromy_result(io, R), io)
 
 function _show_monodromy_result(io::IO, R::MonodromyResult)
-    _print_header(io, "MonodromyResult")
+    Printing.header(io, "MonodromyResult")
     println(io, "• return_code → :", R.status)
     st = R.statistics
     if _counts_classes(R)
         println(io, "• ", nclasses(R), nclasses(R) == 1 ? " class" : " classes", " of solutions (modulo group action)")
     else
-        println(io, "• ", nsolutions(R), " ", _plural("solution", nsolutions(R)))
+        println(io, "• ", nsolutions(R), " ", Printing.plural("solution", nsolutions(R)))
     end
-    println(io, "• ", st.completed_cycles, " tracked ", _plural("loop", st.completed_cycles))
+    println(io, "• ", st.completed_cycles, " tracked ", Printing.plural("loop", st.completed_cycles))
     if !isempty(st.solutions)
         # The history counts orbits, even when the result expands each orbit.
         extra = norbits(R) - last(st.solutions)
         if extra > 0
-            unit = _counts_classes(R) ? (extra == 1 ? "class" : "classes") : _plural("solution", extra)
+            unit = _counts_classes(R) ? (extra == 1 ? "class" : "classes") : Printing.plural("solution", extra)
             println(io, "• ", extra, " additional ", unit, " since the last recorded loop")
         end
     end
@@ -635,20 +635,20 @@ function _show_monodromy_result(io::IO, R::MonodromyResult)
     end
     C = R.certification
     C === nothing || println(io, "• ", ncertified(C), " certified ",
-        _plural("solution", ncertified(C)), " (", ndistinct_certified(C), " distinct)")
+        Printing.plural("solution", ncertified(C)), " (", ndistinct_certified(C), " distinct)")
     isnan(st.estimated_solutions) ||
         println(io, "• estimated number of solutions → ", round(st.estimated_solutions; digits = 1))
-    st.tracking_failures > 0 && _println_warning(io,
-        "• $(st.tracking_failures) failed path $(_plural("leg", st.tracking_failures))")
+    st.tracking_failures > 0 && Printing.warnln(io,
+        "• $(st.tracking_failures) failed path $(Printing.plural("leg", st.tracking_failures))")
 end
 
 function Base.show(io::IO, S::MonodromyStatistics)
     print(io, "MonodromyStatistics(", S.completed_cycles, " tracked loops)")
 end
-Base.show(io::IO, ::MIME"text/plain", S::MonodromyStatistics) = _print_block(io) do io
+Base.show(io::IO, ::MIME"text/plain", S::MonodromyStatistics) = Printing.block(io) do io
     println(io, "MonodromyStatistics")
-    _print_fieldname(io, :tracked_loops, S.completed_cycles)
-    _print_fieldname(io, :tracking_failures, S.tracking_failures)
+    Printing.fieldname(io, :tracked_loops, S.completed_cycles)
+    Printing.fieldname(io, :tracking_failures, S.tracking_failures)
     if !isempty(S.solutions)
         println(io, " • solutions after each completed loop (orbits with symmetry)")
         col = 3
@@ -666,9 +666,9 @@ Base.show(io::IO, ::MIME"text/plain", S::MonodromyStatistics) = _print_block(io)
         println(io)
     end
     # Information that v2 did not have.
-    _print_fieldname(io, :tracked_paths, S.tracked_paths)
-    _print_fieldname(io, :loops_without_new_solutions, S.stagnant_cycles)
-    isnan(S.estimated_solutions) || _print_fieldname(io, :estimated_solutions, S.estimated_solutions)
+    Printing.fieldname(io, :tracked_paths, S.tracked_paths)
+    Printing.fieldname(io, :loops_without_new_solutions, S.stagnant_cycles)
+    isnan(S.estimated_solutions) || Printing.fieldname(io, :estimated_solutions, S.estimated_solutions)
 end
 
 export is_heuristic_stop, ndiscarded_uncertified, ncertified_distinct
@@ -768,7 +768,7 @@ function weighted_normal(rng::Random.AbstractRNG, L::LinearSubspace)
     LinearSubspace(randn(rng, ComplexF64, size(A)) .* abs.(A), weighted_normal(rng, b))
 end
 
-function solve(F::_StartSystemInput, R::MonodromyResult; target_parameters = nothing,
+function solve(F::StartSystemInput, R::MonodromyResult; target_parameters = nothing,
         target_subspace = nothing, kwargs...)
     isnothing(target_parameters) && isnothing(target_subspace) &&
         throw(ArgumentError("supply target_parameters or target_subspace"))
@@ -780,7 +780,7 @@ function solve(F::_StartSystemInput, R::MonodromyResult; target_parameters = not
 end
 
 function real_solutions(R::MonodromyResult; atol::Real = 1e-6, tol::Real = atol, rtol::Real = 0.0)
-    [_real_representative(r) for r in results(R) if is_real(r; tol, rtol)]
+    [real_representative(r) for r in results(R) if is_real(r; tol, rtol)]
 end
 nreal(R::MonodromyResult; kwargs...) = count(r -> is_real(r; kwargs...), results(R))
 
