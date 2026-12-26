@@ -6,13 +6,13 @@ using MultiFloats: Float64x2
 import Random
 
 using ModelKit: ModelKit, ComplexDF64, ComplexQD
-using ..LA: LA, SolverLU, factorize!, with_single_blas_thread, schur_layout,
+using HomotopyContinuationCore.LA: LA, SolverLU, factorize!, with_single_blas_thread, schur_layout,
     solver_lu, batch_eval_system
-using ..Printing: Printing
-using ..Certification: probe_phases, probe_phase, wnorm, NewtonEstimate,
+using HomotopyContinuationCore.Printing: Printing
+using HomotopyContinuationCore.Certification: probe_phases, probe_phase, wnorm, NewtonEstimate,
     is_converged, uf_find, uf_union!, square_up
 
-using ..HomotopyContinuation:
+using HomotopyContinuationCore:
     AbstractHomotopy, ChordSegment, make_chord_segment, chord_c_omc_dc,
     set_remaining!, Extended, DDResidualBuf, BatchWorkspace, HomotopyBatch,
     init_batch_work!, batch_work, batch_lanes, BATCH_MAX_DENSE_N,
@@ -27,7 +27,7 @@ using ..HomotopyContinuation:
     CoefficientHomotopy, td_pow, td_pow_jet,
     default_workers, worker_count
 
-import ..HomotopyContinuation: compute_scale!,
+import HomotopyContinuationCore: compute_scale!,
     worker_homotopy, can_reverse, supports_complex_detours, homotopy_is_linear_t,
     homotopy_param_dim, homotopy_lu, target_system_and_params, slice_system_and_params,
     chart_source_system, set_active_start!, set_active_path!, make_segment,

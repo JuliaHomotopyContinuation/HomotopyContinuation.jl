@@ -10,12 +10,12 @@ using ModelKit: ModelKit, AbstractHomotopy, System, InterpretedSystem,
     variables, parameters, nvariables, nparameters, degrees, degree,
     coefficients, evaluate, is_real, certification_system, worker_system
 
-using ..LA: LA, SolverDDLA, SplitDDQR, factorize!, with_single_blas_thread
-using ..Printing: Printing, @named_result
-using ..Progress: Progress
-using ..Checkpoints: Checkpoints, CheckpointStore, DirectoryCheckpoints,
+using HomotopyContinuationCore.LA: LA, SolverDDLA, SplitDDQR, factorize!, with_single_blas_thread
+using HomotopyContinuationCore.Printing: Printing, @named_result
+using HomotopyContinuationCore.Progress: Progress
+using HomotopyContinuationCore.Checkpoints: Checkpoints, CheckpointStore, DirectoryCheckpoints,
     checkpoint!, checkpoint_value
-using ..Certification: Certification, CERTIFY_MAX_PRECISION,
+using HomotopyContinuationCore.Certification: Certification, CERTIFY_MAX_PRECISION,
     CertificationResult, CertificationSummary, CertifyCache, DuplicateCache,
     NewtonEstimate, PackedKDTree, SolutionCertificate, WEYL_A,
     acb_mid_to_qd, arb_certify!, ball_krawczyk!, ball_krawczyk_matrix!,
@@ -27,15 +27,15 @@ using ..Certification: Certification, CERTIFY_MAX_PRECISION,
     kd_is_finite_enc, kd_vec_coord, ncertified, ndistinct_certified,
     newton_estimate!, refine!, reindex_certificate, square_up, uf_find,
     uf_union!, weighted_krawczyk_rows!, widen_krawczyk_matrix!, wnorm
-import ..Certification: certify, kd_store_coord, kd_store_rad, ncertified_distinct, solutions
-using ..Slices: Slices
+import HomotopyContinuationCore.Certification: certify, kd_store_coord, kd_store_rad, ncertified_distinct, solutions
+using HomotopyContinuationCore.Slices: Slices
 
 using ..CertifiedPathTracking: CertifiedPathTracking,
     CertifiedBox, CertifiedTraceResult, CertifiedTrackerWorkspace,
     boxes_disjoint, certify_parallel_trace, certify_paths
 import ..CertifiedPathTracking: certify_monodromy_group
 
-using ..HomotopyContinuation:
+using HomotopyContinuationCore:
     AbstractBatchSink, AbstractSubspaceHomotopy, AutoStartSystem, BATCH_CHUNK, BATCH_W,
     BatchWorkspace, ExtPoint,
     ExtrinsicSubspaceHomotopy, GroupActions, LinearSubspace, MAX_LEVEL,
@@ -68,7 +68,7 @@ using ..HomotopyContinuation:
     system, system_geometry, target_extrinsic, track,
     unwrap_homotopy, unwrap_segment, with_options, worker_homotopy
 
-import ..HomotopyContinuation:
+import HomotopyContinuationCore:
     Solver, emit_done!, endpoint_copy!, slice_system,
     with_projective_groups, certification,
     is_complete, is_success, nreal, nresults, nsolutions,
@@ -118,5 +118,6 @@ const commit_numerical_candidate! = _commit_numerical_candidate!
 const clear_pool! = _clear_pool!
 const make_petal_with_sampler = _make_petal_with_sampler
 const wnorm_diff = _wnorm_diff
+const register_progress_modes! = _register_monodromy_progress_modes!
 
 end # module Monodromy

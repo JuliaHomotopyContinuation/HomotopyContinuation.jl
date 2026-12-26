@@ -433,7 +433,7 @@ end
 
 Count paths by outcome, distinct solutions and real solutions. Pass
 `real_atol` and `real_rtol` to adjust the tolerances of [`is_real`](@ref).
-For a [`MonodromyResult`](@ref) see [`MonodromyStatistics`](@ref).
+For a `MonodromyResult` see `MonodromyStatistics`.
 """
 statistics(R::Result; kwargs...) = ResultStatistics(R; kwargs...)
 function ResultStatistics(R::Result; real_atol = 1e-6, real_rtol = 0.0, real_tol = nothing)

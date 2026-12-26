@@ -152,7 +152,7 @@ ncertified_distinct(d::DistinctCertifiedSolutions) = length(d)
     distinct_certified_solutions(F, xs, p = nothing; options...)
 
 Certify the solutions `xs` of `F(x; p) = 0` in batches and keep only the distinct ones. `xs` can be a
-lazy collection such as a [`ResultIterator`](@ref HomotopyContinuation.ResultIterator). Returns [`DistinctCertifiedSolutions`](@ref). The
+lazy collection such as a [`ResultIterator`](@ref HomotopyContinuationCore.ResultIterator). Returns [`DistinctCertifiedSolutions`](@ref). The
 options are those of [`certify`](@ref).
 """
 function distinct_certified_solutions(F, xs, p = nothing; kwargs...)

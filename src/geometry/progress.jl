@@ -191,9 +191,13 @@ end
 
 struct _GeometryProgress <: Progress.Mode end
 struct _IntersectProgress <: Progress.Mode end
-Progress.register_mode!(:geometry, _GeometryProgress())
-Progress.register_mode!(:intersect, _IntersectProgress())
-Progress.register_mode!(:membership, _IntersectProgress())
+function _register_geometry_progress_modes!()
+    Progress.register_mode!(:geometry, _GeometryProgress())
+    Progress.register_mode!(:intersect, _IntersectProgress())
+    Progress.register_mode!(:membership, _IntersectProgress())
+    return nothing
+end
+_register_geometry_progress_modes!()
 
 Progress.initial_delay(::_GeometryProgress, ::Bool) = 0.0
 function Progress.start_event(::_GeometryProgress, mode::Symbol, method::Symbol, F, seed)

@@ -74,6 +74,7 @@ const chart_scaling = _chart_scaling
 const projective_input = _projective_input
 const projective_patch_info = _projective_patch_info
 const real_representative = _real_representative
+const real_point = _real_point
 
 # 7. Solve options, pools & dispatch hooks
 const default_workers = _default_workers
@@ -105,3 +106,11 @@ const build_single_stage_start = _build_single_stage_start
 const empty_solve_result = _empty_solve_result
 const stopped = _stopped
 const recertify_on_original = _recertify_on_original
+const solve_ab_initio_entry = _solve_ab_initio_entry
+const solve_options_dict = _solve_options_dict
+const bundle_start_system_name = _bundle_start_system_name
+const check_known_kwargs = _check_known_kwargs
+const unscale_records_and_clusters = _unscale_records_and_clusters
+const dispatch_solve_homotopy_dict = _dispatch_solve_homotopy_dict
+const SOLVE_HOMOTOPY_GENERIC_KWS = _SOLVE_HOMOTOPY_GENERIC_KWS
+const start_data = _start_data

@@ -66,7 +66,7 @@ end
     @test HomotopyContinuation.LA.dense_cholesky!(copy(A)) \ [1.0, 0.0] ≈ [2/3, -1/3]
     M = ComplexF64[1 im; -im 1]
     @test HomotopyContinuation.LA.numerical_rank(M; atol = 1e-10) == 1
-    @test first(HomotopyContinuation._probe_rank_and_nullspace(M, 1e-10, 0)) == 1
+    @test first(HomotopyContinuation.HomotopyContinuationCore._probe_rank_and_nullspace(M, 1e-10, 0)) == 1
     b = M[:, 1]
     y, ok, _, r = HomotopyContinuation.LA.damped_svd_solve(M, b)
     @test ok && r == 1

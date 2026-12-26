@@ -76,7 +76,7 @@ end
     repeated = solve(A, [[1.0], [1.0], [-1.0]]; start_parameters = [1], target_parameters = [4],
         seed = 17, threading = false, show_progress = false)
     @test repeated.conflicts == [[1, 2]]
-    partial = HomotopyContinuation.with_fields(repeated; unsure = [1])
+    partial = HomotopyContinuation.HomotopyContinuationCore.with_fields(repeated; unsure = [1])
     @test sprint(show, partial) == "Result with 2 solutions (1 unsure endpoint)"
     @test path_number.(results(partial)) == [2, 3]
     @test nsolutions(partial) == length(solutions(partial)) == 2
@@ -85,7 +85,7 @@ end
     @test nfailed(partial) == 0 && ntracked(partial) == 3
     @test sort(only.(real_solutions(partial))) ≈ [-2, 2]
     @test path_number.(results(repeated)) == [1, 3]
-    overlapping = HomotopyContinuation.with_fields(repeated; conflicts = [[1, 2], [2, 3]])
+    overlapping = HomotopyContinuation.HomotopyContinuationCore.with_fields(repeated; conflicts = [[1, 2], [2, 3]])
     @test path_number.(results(overlapping)) == [1]
 
     # The filtered record is at position 1, but its original path number is 2.

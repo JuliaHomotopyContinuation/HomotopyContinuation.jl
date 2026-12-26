@@ -7,14 +7,14 @@
     E = Endgame(H, starts; certify_level = :full)
     B = track(E.tracker, first(starts); to = E.options.boundary)
     @test is_success(B)
-    handoff = HC._boundary_start!(E, B)
-    @test handoff isa HC._BoundaryStart
+    handoff = HC.HomotopyContinuationCore._boundary_start!(E, B)
+    @test handoff isa HC.HomotopyContinuationCore._BoundaryStart
     # Pause before the first trial. The predictor, weights and correction for
     # the initial branch test must match a fresh start on the shorter chord.
-    st = HC.drive_line(E.confirm, handoff.state, 0, true)
+    st = HC.HomotopyContinuationCore.drive_line(E.confirm, handoff.state, 0, true)
     fresh = Endgame(H, starts; certify_level = :full)
     HC.set_segment!(fresh.confirm.seg, fresh.homotopy, fresh.options.boundary, 0.0)
-    ref = HC.track_line(fresh.confirm, B.x, 0, true)
+    ref = HC.HomotopyContinuationCore.track_line(fresh.confirm, B.x, 0, true)
     @test st.factorizations == 0 && ref.factorizations == 1
     @test st.solves == ref.solves
     @test isequal(E.confirm.tx.data, fresh.confirm.tx.data)
@@ -27,16 +27,16 @@
     # factorization at a different Newton iterate.
     old = copy(B.x)
     B.x[1] = nextfloat(real(B.x[1]))
-    @test HC._boundary_start!(E, B) === :compute
+    @test HC.HomotopyContinuationCore._boundary_start!(E, B) === :compute
     B.x .= old
     E.tracker.LU.split.nonsingular[] = false
-    @test HC._boundary_start!(E, B) === :compute
+    @test HC.HomotopyContinuationCore._boundary_start!(E, B) === :compute
     C = track(E.tracker, last(starts); to = E.options.boundary)
-    @test HC._boundary_start!(E, B) === :compute
-    @test HC._boundary_start!(E, C) isa HC._BoundaryStart
+    @test HC.HomotopyContinuationCore._boundary_start!(E, B) === :compute
+    @test HC.HomotopyContinuationCore._boundary_start!(E, C) isa HC.HomotopyContinuationCore._BoundaryStart
     no_polish = Endgame(H, starts; options = TrackerOptions(final_newton = 0))
     D = track(no_polish.tracker, first(starts); to = no_polish.options.boundary)
-    @test HC._boundary_start!(no_polish, D) === :compute
+    @test HC.HomotopyContinuationCore._boundary_start!(no_polish, D) === :compute
 
     # Compare each labelled branch near a turn. A set comparison alone can
     # miss a swap. Keep the results across successive uses of the same worker.

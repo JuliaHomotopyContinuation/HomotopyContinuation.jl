@@ -1,5 +1,5 @@
 @testset "SplitLU" begin
-    using HomotopyContinuation: SplitLU, factorize!
+    using HomotopyContinuation.HomotopyContinuationCore: SplitLU, factorize!
 
     @testset "solves match LAPACK (n = $n)" for n in (1, 2, 3, 5, 7, 8, 12, 13, 17, 48)
         A = randn(ComplexF64, n, n)
@@ -114,7 +114,7 @@
 end
 
 @testset "ExtendedLU" begin
-    using HomotopyContinuation: ExtendedLU, factorize!
+    using HomotopyContinuation.HomotopyContinuationCore: ExtendedLU, factorize!
     setprecision(BigFloat, 512) do
         for (E, tol) in ((HomotopyContinuation.ComplexDF64, 1e-28), (HomotopyContinuation.ComplexQD, 1e-58)), n in (1, 3, 8, 17)
             A = E.(randn(ComplexF64, n, n)) .+ E.(randn(ComplexF64, n, n)) .* 1e-17
@@ -133,7 +133,7 @@ end
 end
 
 @testset "SplitDDLU" begin
-    using HomotopyContinuation: SplitDDLU, factorize!
+    using HomotopyContinuation.HomotopyContinuationCore: SplitDDLU, factorize!
     E = HomotopyContinuation.ComplexDF64
     setprecision(BigFloat, 256) do
         for n in (1, 3, 8, 17)
@@ -147,14 +147,14 @@ end
             @test Float64(maximum(abs.(r) ./ s)) < 1e-28
             # in-place solve and the same pivots as ExtendedLU
             @test ldiv!(copy(b), F, copy(b)) == x
-            @test F.ipiv == factorize!(HomotopyContinuation.ExtendedLU{E}(n), A).ipiv
+            @test F.ipiv == factorize!(HomotopyContinuation.HomotopyContinuationCore.ExtendedLU{E}(n), A).ipiv
         end
     end
     @test !LinearAlgebra.issuccess(factorize!(SplitDDLU(2), E[1 2; 2 4]))
 end
 
 @testset "LU contract: ldiv_adjoint!, inv_matrix!, condest_1norm" begin
-    using HomotopyContinuation: SplitLU, factorize!, ldiv_adjoint!, inv_matrix!, condest_1norm
+    using HomotopyContinuation.HomotopyContinuationCore: SplitLU, factorize!, ldiv_adjoint!, inv_matrix!, condest_1norm
     rng = Random.MersenneTwister(42)
 
     for n in (1, 2, 3, 7, 12, 24)
@@ -204,7 +204,7 @@ end
             A = scale .* randn(rng, ComplexF64, n, n)
             HC.factorize!(F, A)
             @test issuccess(F)
-            HC.inv_matrix!(ref, F, e, dx)
+            HC.HomotopyContinuationCore.inv_matrix!(ref, F, e, dx)
             @test HC.LA.invert_split_lu!(C, F, e, block)
             # 8-column batched and 1-column scalar solves both use `muladd`, which LLVM
             # may contract into FMA differently on x86_64 (~1 ULP).
@@ -221,17 +221,17 @@ end
     n = 9
     @var x[1:n]
     F = InterpretedSystem(System([4*x[i]^2 + x[mod1(i+1, n)] - 5 for i = 1:n], x))
-    cache = HC.CertifyCache(F; lu = HC.SplitLU(n))
+    cache = HC.HomotopyContinuationCore.CertifyCache(F; lu = HC.SplitLU(n))
     z = fill(ComplexF64(1.0, 1e-14), n)
-    cert = HC.certify_endpoint!(cache, z, nothing, 1; real_system = true, pre_refined = true)
+    cert = HC.HomotopyContinuationCore.certify_endpoint!(cache, z, nothing, 1; real_system = true, pre_refined = true)
     @test is_certified(cert) && cert.precision == 53
     ref = similar(cache.C)
-    HC.inv_matrix!(ref, cache.LU, cache.e, cache.Δ)
+    HC.HomotopyContinuationCore.inv_matrix!(ref, cache.LU, cache.e, cache.Δ)
     @test isapprox(cache.C, ref; rtol = 1e-13, atol = 0.0)
 end
 
 @testset "SchurLU" begin
-    using HomotopyContinuation: SchurLU, SplitLU, make_lu, factorize!, ldiv_adjoint!, inv_matrix!, condest_1norm
+    using HomotopyContinuation.HomotopyContinuationCore: SchurLU, SplitLU, make_lu, factorize!, ldiv_adjoint!, inv_matrix!, condest_1norm
     rng = Random.MersenneTwister(123)
 
     # Permuted 3-block (3 rows, 2 local cols) system (n = 9)
@@ -307,7 +307,7 @@ end
 end
 
 @testset "Structured LU: BlockSchurLU, BandedLU" begin
-    using HomotopyContinuation: BlockSchurLU, BandedLU, SplitLU,
+    using HomotopyContinuation.HomotopyContinuationCore: BlockSchurLU, BandedLU, SplitLU,
                 make_lu, factorize!, ldiv_adjoint!, inv_matrix!, condest_1norm
     rng = Random.MersenneTwister(31415)
 
@@ -439,7 +439,7 @@ end
 end
 
 @testset "ComplexVec8 and BatchLU{8}" begin
-    using HomotopyContinuation: BatchSplitLU, BatchSchurLU, batch_factorize!, batch_ldiv!, extract_lane!
+    using HomotopyContinuation.HomotopyContinuationCore: BatchSplitLU, BatchSchurLU, batch_factorize!, batch_ldiv!, extract_lane!
     using HomotopyContinuation.ModelKit: ComplexVec8
     rng = Random.MersenneTwister(99)
 
@@ -596,7 +596,7 @@ end
     end
 
     @testset "Schur factorization from interpreter outputs" begin
-        hc = HomotopyContinuation
+        hc = HomotopyContinuation.HomotopyContinuationCore
         @var x[1:4] y[1:4] z[1:4] p
         eqs = Expression[]
         for i = 1:4
@@ -606,7 +606,7 @@ end
         end
         vars = vcat(x, y, z)
         xx = [ModelKit._pack_cvec(ntuple(_ -> randn(rng, ComplexF64), 8)) for _ in vars]
-        factor_allocations(W, opts) = @allocated HomotopyContinuation._evaluate_factor!(W, opts)
+        factor_allocations(W, opts) = @allocated HomotopyContinuation.HomotopyContinuationCore._evaluate_factor!(W, opts)
         for single in (true, false)
             single || (eqs[3] += p*x[1])
             F = InterpretedSystem(System(eqs, vars, [p]))
@@ -674,7 +674,7 @@ end
     end
 
     @testset "One exceptional lane preserves the other local pivots" begin
-        hc = HomotopyContinuation
+        hc = HomotopyContinuation.HomotopyContinuationCore
         layout = ([(1, 2, 3, 1, 2)], [3])
         plan = hc.SchurTapePlan(reshape(collect(1:9), 3, 3), nothing)
         Z = randn(rng, ComplexF64, 3, 3, 8)
@@ -701,7 +701,7 @@ end
     end
 
     @testset "Dense Jacobian can overwrite all previous LU entries" begin
-        hc = HomotopyContinuation
+        hc = HomotopyContinuation.HomotopyContinuationCore
         @var x y p
         F = InterpretedSystem(System([x + p*y, x*y - p], [x, y], [p]))
         W = hc.BatchWorkspace(ParameterHomotopy(F, [1.0], [0.0]))
@@ -717,7 +717,7 @@ end
     end
 
     @testset "Structural zeros in the batch LU workspace" begin
-        hc = HomotopyContinuation
+        hc = HomotopyContinuation.HomotopyContinuationCore
         @var x y z p
         F = InterpretedSystem(System([x + p*y, y*z - p, x*z - p], [x, y, z], [p]))
         W = hc.BatchWorkspace(ParameterHomotopy(F, [1.0], [0.0]))
@@ -746,7 +746,7 @@ end
     end
 
     @testset "Extract a fallback lane into a previously factored workspace" begin
-        hc = HomotopyContinuation
+        hc = HomotopyContinuation.HomotopyContinuationCore
         for n in (9, 3 * cld(hc.LA.LAPACK_LU_MIN, 3))
             groups = [(3i-2, 3i-1, 3i, 3i-2, 3i-1) for i in 1:n÷3]
             layout = (groups, collect(3:3:n))
@@ -771,7 +771,7 @@ end
     end
 
     @testset "Extract split factors into a LAPACK workspace" begin
-        hc = HomotopyContinuation
+        hc = HomotopyContinuation.HomotopyContinuationCore
         n = hc.LA.LAPACK_LU_MIN
         dest = hc.SplitLU(n)
         if dest.use_lapack
@@ -804,7 +804,7 @@ end
             push!(eqs, y[i] + z[i] + x[i]^2 - 2x[mod1(i + 2, 3)] - 1)
         end
         Fsys = InterpretedSystem(System(eqs, vars, [p]))
-        layout = HomotopyContinuation.schur_layout(Fsys)
+        layout = HomotopyContinuation.HomotopyContinuationCore.schur_layout(Fsys)
         @test layout !== nothing
         n = 9
         xs = [randn(rng, ComplexF64, n) for _ = 1:8]
@@ -828,7 +828,7 @@ end
         @test all(F8.nonsingular)
         dx8 = similar(u8)
         batch_ldiv!(dx8, F8, u8)
-        sc_lu = HomotopyContinuation.SchurLU(layout)
+        sc_lu = HomotopyContinuation.HomotopyContinuationCore.SchurLU(layout)
         dx_sc = zeros(ComplexF64, n)
         for w = 1:8
             Uw = [ComplexF64(U8[i, j].r[w], U8[i, j].i[w]) for i = 1:n, j = 1:n]
@@ -843,7 +843,7 @@ end
 end
 
 @testset "Wave 0F: overflow/underflow-safe complex pivots (1e±200)" begin
-    using HomotopyContinuation: SplitLU, SplitDDLU, ExtendedLU, BatchSplitLU,
+    using HomotopyContinuation.HomotopyContinuationCore: SplitLU, SplitDDLU, ExtendedLU, BatchSplitLU,
                 factorize!, ldiv_adjoint!, batch_factorize!, batch_ldiv!, extract_lane!
     using HomotopyContinuation.ModelKit: ComplexVec8
     rng = Random.MersenneTwister(20260)
@@ -963,14 +963,14 @@ end
 
 @testset "WP-OD1: SplitQR, SplitDDQR, ExtendedQR{ComplexQD} & BatchQR{8}" begin
     rng = MersenneTwister(0x0d1001)
-    SplitQR = HomotopyContinuation.SplitQR
-    SplitDDQR = HomotopyContinuation.SplitDDQR
-    ExtendedQR = HomotopyContinuation.ExtendedQR
-    SolverDDLA = HomotopyContinuation.SolverDDLA
-    SolverExtLA = HomotopyContinuation.SolverExtLA
-    SolverLU = HomotopyContinuation.SolverLU
-    BatchQR = HomotopyContinuation.BatchQR
-    orth_residual = HomotopyContinuation.orth_residual
+    SplitQR = HomotopyContinuation.HomotopyContinuationCore.SplitQR
+    SplitDDQR = HomotopyContinuation.HomotopyContinuationCore.SplitDDQR
+    ExtendedQR = HomotopyContinuation.HomotopyContinuationCore.ExtendedQR
+    SolverDDLA = HomotopyContinuation.HomotopyContinuationCore.SolverDDLA
+    SolverExtLA = HomotopyContinuation.HomotopyContinuationCore.SolverExtLA
+    SolverLU = HomotopyContinuation.HomotopyContinuationCore.SolverLU
+    BatchQR = HomotopyContinuation.HomotopyContinuationCore.BatchQR
+    orth_residual = HomotopyContinuation.HomotopyContinuationCore.orth_residual
     ComplexQD = HomotopyContinuation.ComplexQD
 
     @testset "SplitQR accuracy, adjoint duality, orth_res & zero allocs" begin
@@ -1010,7 +1010,7 @@ end
 
                 # Exact adjoint duality ⟨A⁺ b, ξ⟩ == ⟨b, (A⁺)ᴴ ξ⟩
                 y = zeros(ComplexF64, m)
-                HomotopyContinuation.ldiv_adjoint!(y, F, ξ)
+                HomotopyContinuation.HomotopyContinuationCore.ldiv_adjoint!(y, F, ξ)
                 lhs = dot(x, ξ)
                 rhs = dot(b_gen, y)
                 @test abs(lhs - rhs) / max(1.0, abs(lhs), abs(rhs)) < 1e-12
@@ -1018,7 +1018,7 @@ end
                 # Zero steady-state allocations
                 @test (@allocated factorize!(F, A)) == 0
                 @test (@allocated ldiv!(x, F, b_gen)) == 0
-                @test (@allocated HomotopyContinuation.ldiv_adjoint!(y, F, ξ)) == 0
+                @test (@allocated HomotopyContinuation.HomotopyContinuationCore.ldiv_adjoint!(y, F, ξ)) == 0
             end
 
             # SolverLU(SplitQR) & rectangular condest_1norm
@@ -1028,7 +1028,7 @@ end
             x = zeros(ComplexF64, n)
             ldiv!(x, S, b_cons)
             @test norm(x - x_true) / norm(x_true) < 1e-13
-            κ_est = HomotopyContinuation.condest_1norm(S, A)
+            κ_est = HomotopyContinuation.HomotopyContinuationCore.condest_1norm(S, A)
             @test isfinite(κ_est) && κ_est >= 1.0
         end
     end
@@ -1172,7 +1172,7 @@ end
     @testset "BatchQR{8} blocked compact-WY (m >= n >= 8)" begin
         rng = MersenneTwister(202604)
         for (m, n) in ((13, 9), (25, 21), (45, 42))
-            F8 = HomotopyContinuation.BatchQR{8}(m, n)
+            F8 = HomotopyContinuation.HomotopyContinuationCore.BatchQR{8}(m, n)
             As = [randn(rng, ComplexF64, m, n) for _ = 1:8]
             As[7] .*= 1e-200
             As[8] .*= 1e200
@@ -1207,7 +1207,7 @@ end
         for (n, kl, ku) in ((8, 1, 1), (16, 2, 3), (38, 2, 3), (20, 4, 2))
             rperm = randperm(rng, n); cperm = randperm(rng, n)
             spec = (; kl, ku, rperm, cperm, cost = 0.0)
-            F8 = HomotopyContinuation.BatchBandedLU{8}(spec, n)
+            F8 = HomotopyContinuation.HomotopyContinuationCore.BatchBandedLU{8}(spec, n)
             As = [zeros(ComplexF64, n, n) for _ = 1:8]
             bs = [randn(rng, ComplexF64, n) for _ = 1:8]
             for w = 1:8, j = 1:n, i = max(1, j - ku):min(n, j + kl)
@@ -1222,14 +1222,14 @@ end
             @test (@allocated batch_factorize!(F8, A8)) == 0
             @test (@allocated batch_ldiv!(x8, F8, b8)) == 0
             @test any(k -> length(unique(F8.ipiv[:, k])) > 1, 1:n)
-            Fs = HomotopyContinuation.BandedLU(spec, n)
+            Fs = HomotopyContinuation.HomotopyContinuationCore.BandedLU(spec, n)
             xs = zeros(ComplexF64, n)
             for w = 1:8
                 @test F8.nonsingular[w]
                 factorize!(Fs, As[w]); ldiv!(xs, Fs, bs[w])
                 xw = [ComplexF64(x8[i].r[w], x8[i].i[w]) for i = 1:n]
                 @test norm(xw - xs) / max(norm(xs), 1e-300) < 1e-13
-                Fe = HomotopyContinuation.BandedLU(spec, n)
+                Fe = HomotopyContinuation.HomotopyContinuationCore.BandedLU(spec, n)
                 extract_lane!(Fe, F8, w)
                 ldiv!(xs, Fe, bs[w])
                 @test norm(xw - xs) / max(norm(xs), 1e-300) < 1e-13
@@ -1238,7 +1238,7 @@ end
         # Singular lane isolation
         n, kl, ku = 12, 2, 2
         spec = (; kl, ku, rperm = collect(1:n), cperm = collect(1:n), cost = 0.0)
-        F8 = HomotopyContinuation.BatchBandedLU{8}(spec, n)
+        F8 = HomotopyContinuation.HomotopyContinuationCore.BatchBandedLU{8}(spec, n)
         As = [zeros(ComplexF64, n, n) for _ = 1:8]
         for w = 1:8, j = 1:n, i = max(1, j - ku):min(n, j + kl)
             As[w][i, j] = randn(rng, ComplexF64)
@@ -1295,12 +1295,12 @@ end
                 As[w][tri_rows[i], tri_cols[i]] += 4.0 * one(ComplexF64)
             end
         end
-        Fs = HomotopyContinuation.TriSchurLU(spec)
+        Fs = HomotopyContinuation.HomotopyContinuationCore.TriSchurLU(spec)
         xs = zeros(ComplexF64, n)
         factorize!(Fs, As[1]); ldiv!(xs, Fs, bs[1])
         @test issuccess(Fs) && !Fs.fallback[]
         @test norm(xs - (As[1] \ bs[1])) / norm(xs) < 1e-12
-        F8 = HomotopyContinuation.BatchTriSchurLU{8}(spec)
+        F8 = HomotopyContinuation.HomotopyContinuationCore.BatchTriSchurLU{8}(spec)
         A8 = [ModelKit.ComplexVec8(ntuple(w -> real(As[w][i, j]), 8), ntuple(w -> imag(As[w][i, j]), 8)) for i = 1:n, j = 1:n]
         b8 = [ModelKit.ComplexVec8(ntuple(w -> real(bs[w][i]), 8), ntuple(w -> imag(bs[w][i]), 8)) for i = 1:n]
         x8 = Vector{ModelKit.ComplexVec8}(undef, n)
@@ -1312,7 +1312,7 @@ end
             xw = [ComplexF64(x8[i].r[w], x8[i].i[w]) for i = 1:n]
             xref = As[w] \ bs[w]
             @test norm(xw - xref) / norm(xref) < 1e-12
-            Fe = HomotopyContinuation.TriSchurLU(spec)
+            Fe = HomotopyContinuation.HomotopyContinuationCore.TriSchurLU(spec)
             extract_lane!(Fe, F8, w)
             ldiv!(xs, Fe, bs[w])
             @test norm(xs - xref) / norm(xref) < 1e-12
@@ -1326,7 +1326,7 @@ end
             blocks = [(collect(((bi - 1) * m + 1):(bi * m)), collect(((bi - 1) * l + 1):(bi * l))) for bi = 1:nb]
             globals = collect((nb * l + 1):n)
             spec = (; blocks, globals, global_rows = Int[], cost = 0.0)
-            F8 = HomotopyContinuation.BatchBlockSchurLU{8}(spec, n)
+            F8 = HomotopyContinuation.HomotopyContinuationCore.BatchBlockSchurLU{8}(spec, n)
             As = [zeros(ComplexF64, n, n) for _ = 1:8]
             bs = [randn(rng, ComplexF64, n) for _ = 1:8]
             for w = 1:8, (rs, ls) in blocks
@@ -1344,7 +1344,7 @@ end
                 xw = [ComplexF64(x8[i].r[w], x8[i].i[w]) for i = 1:n]
                 xref = As[w] \ bs[w]
                 @test norm(xw - xref) / norm(xref) < 1e-12
-                Fe = HomotopyContinuation.BlockSchurLU(spec, n)
+                Fe = HomotopyContinuation.HomotopyContinuationCore.BlockSchurLU(spec, n)
                 extract_lane!(Fe, F8, w)
                 xe = zeros(ComplexF64, n); ldiv!(xe, Fe, bs[w])
                 @test norm(xe - xref) / norm(xref) < 1e-12
@@ -1364,7 +1364,7 @@ end
         end
         x_dd = [ComplexDF64(randn(rng, ComplexF64)) for _ = 1:n]
         b_dd = A_dd * x_dd
-        Fdd = HomotopyContinuation.SplitDDLU(n)
+        Fdd = HomotopyContinuation.HomotopyContinuationCore.SplitDDLU(n)
         factorize!(Fdd, A_dd)
         @test issuccess(Fdd) && Fdd.use_cperm[]
         xo_dd = Vector{ComplexDF64}(undef, n)
@@ -1376,7 +1376,7 @@ end
         A_qd = HomotopyContinuation.ComplexQD.(A_dd)
         x_qd = HomotopyContinuation.ComplexQD.(x_dd)
         b_qd = A_qd * x_qd
-        Fqd = HomotopyContinuation.ExtendedLU{HomotopyContinuation.ComplexQD}(n)
+        Fqd = HomotopyContinuation.HomotopyContinuationCore.ExtendedLU{HomotopyContinuation.ComplexQD}(n)
         factorize!(Fqd, A_qd)
         @test issuccess(Fqd) && Fqd.use_cperm[]
         xo_qd = Vector{HomotopyContinuation.ComplexQD}(undef, n)
@@ -1395,7 +1395,7 @@ end
             end
             xq = [ComplexDF64(randn(rng, ComplexF64)) for _ = 1:n_qr]
             bq = Aq * xq
-            Fqr = HomotopyContinuation.SplitDDQR(m_qr, n_qr)
+            Fqr = HomotopyContinuation.HomotopyContinuationCore.SplitDDQR(m_qr, n_qr)
             factorize!(Fqr, Aq)
             @test issuccess(Fqr) && (Fqr.sparse[] == sp)
             xoq = Vector{ComplexDF64}(undef, n_qr)
@@ -1410,11 +1410,11 @@ end
 @testset "LA submodule isolation" begin
     HC = HomotopyContinuation
     @test isdefined(HC, :LA) && HC.LA isa Module
-    @test parentmodule(HC.LA) === HC
-    for T in (HC.SplitLU, HC.SchurLU, HC.BlockSchurLU, HC.ConstRowSchurLU,
-              HC.TriSchurLU, HC.BandedLU, HC.SplitQR, HC.SolverLU,
-              HC.ExtendedLU, HC.SplitDDLU, HC.ExtendedQR, HC.SplitDDQR,
-              HC.BatchSplitLU, HC.BatchSchurLU, HC.BatchQR, HC.BatchSolverLU)
+    @test parentmodule(HC.LA) === HC.HomotopyContinuationCore
+    for T in (HC.SplitLU, HC.HomotopyContinuationCore.SchurLU, HC.HomotopyContinuationCore.BlockSchurLU, HC.HomotopyContinuationCore.ConstRowSchurLU,
+              HC.HomotopyContinuationCore.TriSchurLU, HC.HomotopyContinuationCore.BandedLU, HC.HomotopyContinuationCore.SplitQR, HC.HomotopyContinuationCore.SolverLU,
+              HC.HomotopyContinuationCore.ExtendedLU, HC.HomotopyContinuationCore.SplitDDLU, HC.HomotopyContinuationCore.ExtendedQR, HC.HomotopyContinuationCore.SplitDDQR,
+              HC.HomotopyContinuationCore.BatchSplitLU, HC.HomotopyContinuationCore.BatchSchurLU, HC.HomotopyContinuationCore.BatchQR, HC.HomotopyContinuationCore.BatchSolverLU)
         @test parentmodule(T) === HC.LA
     end
     for priv in (:_jacobi_svd, :_rcm_order, :_factorize_split_in_place!,

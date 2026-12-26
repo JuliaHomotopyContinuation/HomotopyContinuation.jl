@@ -67,7 +67,7 @@
         @test all(is_success, res)
 
         H = IntrinsicSubspaceHomotopy(F, L₁, L₂)
-        res2 = track.(EndgameTracker(H), [HC.start_coordinates(H, solution(r)) for r in res])
+        res2 = track.(EndgameTracker(H), [HC.HomotopyContinuationCore.start_coordinates(H, solution(r)) for r in res])
         @test all(is_success, res2)
     end
 end

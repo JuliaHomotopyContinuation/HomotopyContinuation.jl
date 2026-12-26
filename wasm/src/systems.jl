@@ -1,5 +1,6 @@
 module CubicSystems
 using HomotopyContinuation, HomotopyContinuation.ModelKit
+using HomotopyContinuation: HomotopyContinuationCore
 import WasmCodegen
 
 @assert HomotopyContinuation.WASM_BUILD && !HomotopyContinuation.USE_LAPACK
@@ -70,7 +71,7 @@ function direct!(s)
     clear_endpoint!(s)
     T = s.T
     HomotopyContinuation.set_segment!(T.seg, T.homotopy, 1.0, 0.0)
-    r = HomotopyContinuation.track_line(T, s.start; workspace = s.state)
+    r = HomotopyContinuationCore.track_line(T, s.start; workspace = s.state)
     if HomotopyContinuation.EXTENDED_TRACKING
         extended[] = is_success(r) ? r.x_ext : nothing
     end

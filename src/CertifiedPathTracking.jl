@@ -13,21 +13,21 @@ using ModelKit: ModelKit, System, InterpretedSystem,
     mul_01, eval_tm_range_centered, eval_tm_at, arb_tm_interpreter,
     variables, parameters, variable_groups, worker_system
 
-using ..LA: LA, SplitLU, SplitDDLU, factorize!
-using ..Printing: Printing, @named_result
-using ..Progress: Progress, TerminalProgress
-using ..Checkpoints: Checkpoints, Checkpoint, CheckpointRejected,
+using HomotopyContinuationCore.LA: LA, SplitLU, SplitDDLU, factorize!
+using HomotopyContinuationCore.Printing: Printing, @named_result
+using HomotopyContinuationCore.Progress: Progress, TerminalProgress
+using HomotopyContinuationCore.Checkpoints: Checkpoints, Checkpoint, CheckpointRejected,
     checkpoint!, checkpoint_value
-using ..Certification: certificates, disjoint, inside, outer_ball,
+using HomotopyContinuationCore.Certification: certificates, disjoint, inside, outer_ball,
     overlapping_pairs, uf_find, uf_union!,
     SparseRow, proves_row_rank, syzygy_row_basis
-using ..Slices: Slices
+using HomotopyContinuationCore.Slices: Slices
 
-using ..HomotopyContinuation:
+using HomotopyContinuationCore:
     LinearSubspace, ambient_dim, codim, dim,
     Tracker, Result, each_path, default_workers, certify
 
-import ..HomotopyContinuation: orbits
+import HomotopyContinuationCore: orbits
 
 include("certification/certified_tracker.jl")
 include("certification/certified_monodromy.jl")
@@ -55,5 +55,6 @@ const perm_orbits = _perm_orbits
 const prepare_certified_problem = _prepare_certified_problem
 const schreier_sims = _schreier_sims
 const to_exact_complex_rat = _to_exact_complex_rat
+const register_progress_modes! = _register_proof_progress_modes!
 
 end # module CertifiedPathTracking

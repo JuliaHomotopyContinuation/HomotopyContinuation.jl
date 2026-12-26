@@ -13,7 +13,7 @@ end
 _symbol_to_start_alg(alg::AbstractStartSystemAlgorithm) = alg
 
 function paths_to_track(
-    F::_StartSystemInput;
+    F::StartSystemInput;
     start_system::Union{Symbol,AbstractStartSystemAlgorithm} = :auto,
     projective = :auto,
     only_non_zero::Bool = false,
@@ -22,7 +22,7 @@ function paths_to_track(
     target_parameters::Union{Nothing,AbstractVector} = nothing,
     tearing::Symbol = :safe,
     threading::Bool = true,
-    workers::Int = _default_workers(threading),
+    workers::Int = default_workers(threading),
     seed::Union{Nothing,Integer} = nothing,
 )
     paths_to_track(F, _symbol_to_start_alg(start_system);
@@ -30,7 +30,7 @@ function paths_to_track(
         target_parameters, tearing, threading, workers, seed)
 end
 
-Base.@nospecializeinfer function solve(@nospecialize(F::_StartSystemInput);
+Base.@nospecializeinfer function solve(@nospecialize(F::StartSystemInput);
         start_system::Union{Symbol,AbstractStartSystemAlgorithm} = :auto,
         @nospecialize(progress = :auto),
         @nospecialize(show_progress = nothing), iterator_only::Bool = false,
@@ -38,12 +38,12 @@ Base.@nospecializeinfer function solve(@nospecialize(F::_StartSystemInput);
         catch_interrupt::Bool = false, @nospecialize(target_subspace = nothing),
         @nospecialize(projective = :auto), @nospecialize(intrinsic = :auto), kw...)
     alg = _symbol_to_start_alg(start_system)
-    _solve_ab_initio_entry(F, alg, _solve_options_dict(kw), Progress.option(progress, show_progress),
+    solve_ab_initio_entry(F, alg, solve_options_dict(kw), Progress.option(progress, show_progress),
         iterator_only, bitmask, stop_early_cb, catch_interrupt, target_subspace,
         projective, intrinsic)
 end
 
-Base.@nospecializeinfer function Solver(@nospecialize(F::_StartSystemInput);
+Base.@nospecializeinfer function Solver(@nospecialize(F::StartSystemInput);
         @nospecialize(start_parameters::Union{Nothing,AbstractVector} = nothing),
         @nospecialize(target_parameters::Union{Nothing,AbstractVector} = nothing),
         path::Symbol = :linear,
@@ -61,7 +61,7 @@ Base.@nospecializeinfer function Solver(@nospecialize(F::_StartSystemInput);
         only_torus, balance, variable_groups, scaling, seed, projective, fixed_rows, kw...)
 end
 
-function solver_startsolutions(F::_StartSystemInput;
+function solver_startsolutions(F::StartSystemInput;
         start_system::Union{Symbol,AbstractStartSystemAlgorithm} = :auto, kwargs...)
     solver_startsolutions(F, _symbol_to_start_alg(start_system); kwargs...)
 end

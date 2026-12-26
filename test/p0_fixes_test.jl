@@ -83,31 +83,31 @@ import Arblib
 
     @testset "P0.2: Overflow/underflow-safe norms, NaN propagation, and projective frame" begin
         # weighted_norm at extreme scales and with NaN
-        @test HomotopyContinuation.weighted_norm([ComplexF64(1e200, 0.0)], [1e200]) ≈ 1.0
-        @test HomotopyContinuation.weighted_norm([ComplexF64(1e-200, 0.0)], [1.0]) ≈ 1e-200
-        @test HomotopyContinuation.weighted_norm([ComplexF64(1e200, 0.0)], [1.0]) ≈ 1e200
-        @test isnan(HomotopyContinuation.weighted_norm([ComplexF64(NaN, 0.0)], [1.0]))
-        @test isnan(HomotopyContinuation.weighted_norm([ComplexF64(1.0, 0.0), ComplexF64(NaN, 0.0)], [1.0, 1.0]))
+        @test HomotopyContinuation.HomotopyContinuationCore.weighted_norm([ComplexF64(1e200, 0.0)], [1e200]) ≈ 1.0
+        @test HomotopyContinuation.HomotopyContinuationCore.weighted_norm([ComplexF64(1e-200, 0.0)], [1.0]) ≈ 1e-200
+        @test HomotopyContinuation.HomotopyContinuationCore.weighted_norm([ComplexF64(1e200, 0.0)], [1.0]) ≈ 1e200
+        @test isnan(HomotopyContinuation.HomotopyContinuationCore.weighted_norm([ComplexF64(NaN, 0.0)], [1.0]))
+        @test isnan(HomotopyContinuation.HomotopyContinuationCore.weighted_norm([ComplexF64(1.0, 0.0), ComplexF64(NaN, 0.0)], [1.0, 1.0]))
 
         # _equilibrated_row_max_and_norm must propagate NaN to anorm = Inf
         U_nan = ComplexF64[1.0 NaN; 0.0 1.0]
-        _, anorm = HomotopyContinuation._equilibrated_row_max_and_norm(U_nan, [1.0, 1.0], true)
+        _, anorm = HomotopyContinuation.HomotopyContinuationCore._equilibrated_row_max_and_norm(U_nan, [1.0, 1.0], true)
         @test isinf(anorm)
 
         # _make_projective_frame must not overflow on huge u0
-        Yp = HomotopyContinuation._make_projective_frame(zeros(ComplexF64, 2, 0), [ComplexF64(1e200, 0.0), 0.0 + 0.0im])
+        Yp = HomotopyContinuation.HomotopyContinuationCore._make_projective_frame(zeros(ComplexF64, 2, 0), [ComplexF64(1e200, 0.0), 0.0 + 0.0im])
         @test all(isfinite, Yp)
         @test abs(Yp[1, 1]) ≈ 1.0
 
         # _scaled_cond_lower_bound at extreme scales and NaN
         U_big = ComplexF64[1e200 0.0; 0.0 1e200]
         u_big = ComplexF64[1e200, 0.0]
-        clb = HomotopyContinuation._scaled_cond_lower_bound(U_big, u_big, [1.0, 1.0], 1.0)
+        clb = HomotopyContinuation.HomotopyContinuationCore._scaled_cond_lower_bound(U_big, u_big, [1.0, 1.0], 1.0)
         @test isfinite(clb) && clb ≈ 1.0
-        @test isnan(HomotopyContinuation._scaled_cond_lower_bound(U_nan, ComplexF64[1.0, 1.0], [1.0, 1.0], 1.0))
+        @test isnan(HomotopyContinuation.HomotopyContinuationCore._scaled_cond_lower_bound(U_nan, ComplexF64[1.0, 1.0], [1.0, 1.0], 1.0))
 
         # SplitQR / SplitDDQR NaN propagation during equilibration
-        qr_f64 = HomotopyContinuation.SplitQR(2, 2)
+        qr_f64 = HomotopyContinuation.HomotopyContinuationCore.SplitQR(2, 2)
         HomotopyContinuation.factorize!(qr_f64, U_nan)
         @test !LinearAlgebra.issuccess(qr_f64)
     end
@@ -221,12 +221,12 @@ import Arblib
         # Exact pole at h = 1.0 (δ = 1 - h * X[4]/X[3] = 0): must fall back to Horner Taylor
         X = ComplexF64[1.0; 2.0; 3.0; 3.0;;]
         x̂ = Vector{ComplexF64}(undef, 1)
-        HomotopyContinuation._predict_vec!(x̂, nothing, X, 3, true, 1.0)
+        HomotopyContinuation.HomotopyContinuationCore._predict_vec!(x̂, nothing, X, 3, true, 1.0)
         @test isfinite(x̂[1]) && x̂[1] ≈ 9.0
 
         # Huge 1e200 coefficients must not overflow c0..c3
         X_big = ComplexF64[1e200; 1e200; 1e200; 1e199;;]
-        HomotopyContinuation._predict_vec!(x̂, nothing, X_big, 3, true, 0.5)
+        HomotopyContinuation.HomotopyContinuationCore._predict_vec!(x̂, nothing, X_big, 3, true, 0.5)
         @test isfinite(x̂[1])
     end
 
@@ -329,7 +329,7 @@ import Arblib
         # P0.11b: clusters with rtol > 0.5 and NaN/Inf entries
         xs_c = [[1.0 + 0im], [3.5 + 0im], [NaN + 0im], [Inf + 0im]]
         # sigma_reldist([1], [3.5]) = 2.5 / 3.5 ≈ 0.714 < 0.8 (missed by old 2*rtol*1.0 window)
-        @test HomotopyContinuation.clusters(xs_c, [1, 2, 3, 4]; rtol = 0.8) == [[1, 2]]
+        @test HomotopyContinuation.HomotopyContinuationCore.clusters(xs_c, [1, 2, 3, 4]; rtol = 0.8) == [[1, 2]]
 
         # P0.11c: uncertified excess check with vanishing order-2 redundant equation
         F_vanish_ok = System([x^2, 1e15 * x^2], [x])
@@ -365,16 +365,16 @@ import Arblib
         # containment (undecided) and verify _tighten_undecided_certificates! resolves them.
         F_sep = InterpretedSystem(System([x^2 - 1e-6], [x]))
         c1 = SolutionCertificate(1, true, true, 53, [1e-3 + 0im],
-            [HomotopyContinuation.CDisk(1e-3 + 0im, 1.5e-3)],
-            [HomotopyContinuation.CDisk(1e-3 + 0im, 1.8e-3)])
+            [HomotopyContinuation.HomotopyContinuationCore.CDisk(1e-3 + 0im, 1.5e-3)],
+            [HomotopyContinuation.HomotopyContinuationCore.CDisk(1e-3 + 0im, 1.8e-3)])
         c2 = SolutionCertificate(2, true, true, 53, [-1e-3 + 0im],
-            [HomotopyContinuation.CDisk(-1e-3 + 0im, 1.5e-3)],
-            [HomotopyContinuation.CDisk(-1e-3 + 0im, 1.8e-3)])
+            [HomotopyContinuation.HomotopyContinuationCore.CDisk(-1e-3 + 0im, 1.5e-3)],
+            [HomotopyContinuation.HomotopyContinuationCore.CDisk(-1e-3 + 0im, 1.8e-3)])
         @test HomotopyContinuation.Certification._certificate_relation(c1, c2) === :undecided
         cs_pair = [c1, c2]
-        cls_before, und_before = HomotopyContinuation.distinct_classes(cs_pair)
+        cls_before, und_before = HomotopyContinuation.HomotopyContinuationCore.distinct_classes(cs_pair)
         @test length(und_before) == 1 && Set(und_before[1]) == Set((1, 2))
-        cc_sep = HomotopyContinuation.certify_cache(F_sep)
+        cc_sep = HomotopyContinuation.HomotopyContinuationCore.certify_cache(F_sep)
         cls_after, und_after = HomotopyContinuation.Certification._tighten_undecided_certificates!(
             cs_pair, und_before, cc_sep, nothing, true, 256)
         @test isempty(und_after)

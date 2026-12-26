@@ -97,7 +97,7 @@ import Arblib
 
     # Reflection must also preserve the actual Arb proof, not just its
     # double precision projection.
-    cc = HomotopyContinuation.certify_cache(F)
+    cc = HomotopyContinuation.HomotopyContinuationCore.certify_cache(F)
     p0 = ComplexF64[-1]
     c = only(certify(F,[ComplexF64[im]],p0;level=:full).certificates)
     hi = HomotopyContinuation.Monodromy._refine_monodromy_certificate(cc, c, p0, 1, 256, true)

@@ -183,8 +183,8 @@ certify_solution
 duplicates!
 DuplicateResult
 nclusters
-HomotopyContinuation.newton_estimate!
-HomotopyContinuation.newton_estimates!
-HomotopyContinuation.NewtonEstimate
-HomotopyContinuation.find_duplicates
+HomotopyContinuationCore.newton_estimate!
+HomotopyContinuationCore.newton_estimates!
+HomotopyContinuationCore.NewtonEstimate
+HomotopyContinuationCore.find_duplicates
 ```

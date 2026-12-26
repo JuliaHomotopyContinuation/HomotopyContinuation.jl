@@ -12,7 +12,7 @@ Finite group of fiber symmetries or deck transformations defined by generator ca
 Each generator `g` may have signature `g(x)` or `g(x, p)` and return either a single
 point (`AbstractVector{<:Number}`) or an iterable of points.
 
-During [`monodromy_solve`](@ref), `FiberPool` closes orbits via BFS over `generators`
+During `monodromy_solve`, `FiberPool` closes orbits via BFS over `generators`
 (capped at `max_orbit`), tracking only one canonical representative per orbit. By default
 (`expand_orbits = true`), full orbits are materialized in `solutions(R)` and tracked in
 `solve(R, q)` so symmetry-breaking target parameters `q` never silently drop solutions.
@@ -67,7 +67,7 @@ vector of points. The actions are applied in the following sense:
 3. `f3` is applied on `s` and the results of 1 and 2
 and so on. `GroupActions(f1, f2)(s)` returns all these points, starting with `s`.
 
-[`monodromy_solve`](@ref) and [`unique_points`](@ref) accept it as `group_actions`. They use the
+`monodromy_solve` and [`unique_points`](@ref) accept it as `group_actions`. They use the
 whole group that the actions generate.
 
 ```julia-repl

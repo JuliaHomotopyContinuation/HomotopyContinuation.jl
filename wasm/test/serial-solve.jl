@@ -1,4 +1,5 @@
 using Test
+using HomotopyContinuation: HomotopyContinuationCore
 include("../src/systems.jl")
 const W = CubicSystems
 
@@ -13,7 +14,7 @@ run_text(text, mode) = W.wasm_solve(send_text(text), Int32(mode), Int32(0), Int3
 @testset "Total-degree start order" begin
     degrees = [2, 3]
     starts = W.start_points((; degrees, bound = prod(degrees)))
-    @test collect(starts) == collect(W.HomotopyContinuation.TotalDegreeStartSolutionsIterator(degrees))
+    @test collect(starts) == collect(W.HomotopyContinuationCore.TotalDegreeStartSolutionsIterator(degrees))
 end
 
 @testset "Serial Julia solver" begin

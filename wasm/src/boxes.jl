@@ -20,7 +20,7 @@ function proof_workspace(n, F)
          xddb = zeros(DDDisk, n),
          u_dd = zeros(ComplexDF64, n),
          matrix_dd = zeros(ComplexDF64, n, n),
-         lu_dd = HomotopyContinuation.ExtendedLU{ComplexDF64}(n),
+         lu_dd = HomotopyContinuationCore.ExtendedLU{ComplexDF64}(n),
          rhs_dd = zeros(ComplexDF64, n), column_dd = zeros(ComplexDF64, n),
          inverse_dd = zeros(ComplexDF64, n, n),
          jac_dd = zeros(DDDisk, n, n),

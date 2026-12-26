@@ -18,7 +18,7 @@ total_degree
 total_degree_start_solutions
 bezout_number
 multihomogeneous_bezout_number
-HomotopyContinuation.find_optimal_partition
+HomotopyContinuationCore.find_optimal_partition
 ```
 
 Use [`bezout_number`](@ref) for the total-degree bound. Use
@@ -81,7 +81,7 @@ that equation. Only the positive root satisfies `x - 1 = 0`.
 ```@docs
 OverdeterminedTracker
 square_up
-HomotopyContinuation.SquaredSystem
+HomotopyContinuationCore.SquaredSystem
 excess_solution_check!
 excess_solution_check
 ```

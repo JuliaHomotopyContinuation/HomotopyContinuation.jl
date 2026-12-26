@@ -16,7 +16,7 @@ end
     @test !HomotopyContinuation.Monodromy._merge_numerical_loop!(parent, [2,3,0,0,0], closed)
     @test parent == collect(1:5)
     @test HomotopyContinuation.Monodromy._merge_numerical_loop!(parent, [2,3,1,0,0], closed)
-    @test [HomotopyContinuation.uf_find(parent,i) for i in 1:5] == [1,1,1,4,5]
+    @test [HomotopyContinuation.HomotopyContinuationCore.uf_find(parent,i) for i in 1:5] == [1,1,1,4,5]
 end
 
 @testset "Require independent evidence before splitting an orbit" begin
@@ -125,7 +125,7 @@ end
     @test !HomotopyContinuation.Monodromy._merge_reflected_loops!(parent, [3,4,1,2], closed, anchor)
     @test parent == collect(1:4)
     @test HomotopyContinuation.Monodromy._merge_reflected_loops!(parent, [4,3,2,1], closed, anchor)
-    @test [HomotopyContinuation.uf_find(parent,i) for i in 1:4] == [1,1,3,3]
+    @test [HomotopyContinuation.HomotopyContinuationCore.uf_find(parent,i) for i in 1:4] == [1,1,3,3]
 
     @var x y
     F = System([(y-x^2)^2 + x^2], [x,y])

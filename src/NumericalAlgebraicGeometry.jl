@@ -15,18 +15,18 @@ using ModelKit: ModelKit, AbstractHomotopy, Basic, CDisk, ComplexDF64,
     worker_system, @var
 import ModelKit: degree, nparameters, nvariables, variables
 
-using ..LA: LA, SolverDDLA, SplitDDLU, SplitDDQR, factorize!, with_single_blas_thread
-using ..Printing: Printing, @named_result
-using ..Progress: Progress, TerminalProgress
-using ..Checkpoints: Checkpoints, CheckpointRejected, MemoryCheckpoints
-using ..Certification: Certification, CertificationResult, CertifyCache,
+using HomotopyContinuationCore.LA: LA, SolverDDLA, SplitDDLU, SplitDDQR, factorize!, with_single_blas_thread
+using HomotopyContinuationCore.Printing: Printing, @named_result
+using HomotopyContinuationCore.Progress: Progress, TerminalProgress
+using HomotopyContinuationCore.Checkpoints: Checkpoints, CheckpointRejected, MemoryCheckpoints
+using HomotopyContinuationCore.Certification: Certification, CertificationResult, CertifyCache,
     SolutionCertificate, cball_to_acb!, certificates, certify, certify_cache,
     certify_endpoint!, disjoint, distinctness_proven, excess_solution_check,
     inside, is_certified, overlapping_pairs, projection_coefficients,
     projection_interval, reindex_certificate, syzygy_row_basis, uf_find,
     uf_union!
-import ..Certification: ncertified, ndistinct_certified, solutions
-using ..Slices: Slices
+import HomotopyContinuationCore.Certification: ncertified, ndistinct_certified, solutions
+using HomotopyContinuationCore.Slices: Slices
 
 using ..CertifiedPathTracking: CertifiedPathTracking, CertifiedMonodromyGroup,
     CertifiedPaths, CertifiedTrackerWorkspace, boxes_disjoint,
@@ -42,7 +42,7 @@ using ..Monodromy: Monodromy, LinearSlices, PartitionTraces, SliceFamily,
 import ..Monodromy: call_param_sampler, slice_is_linear, slice_key,
     slice_loop_template, slice_sample, slice_trace_indices, slice_trace_point
 
-using ..HomotopyContinuation: HomotopyContinuation,
+using HomotopyContinuationCore: HomotopyContinuationCore,
     AbstractStartSystemAlgorithm, AutoStartSystem, MultiHomogeneous, TotalDegree,
     is_degree_bound_algorithm, resolve_start_algorithm,
     BATCH_W, Endgame,
@@ -69,7 +69,7 @@ using ..HomotopyContinuation: HomotopyContinuation,
     solution, solve, solver, solver_startsolutions, start_coordinates, steps, target_extrinsic,
     target_system_and_params, total_degree, trace, track_endgame,
     unwrap_homotopy, with_fields, worker_homotopy
-import ..HomotopyContinuation:
+import HomotopyContinuationCore:
     add!, ambient_dim, certification, codim, dim, linear_subspace,
     results, seed, slice_system, system
 
@@ -93,5 +93,11 @@ include("geometry/multiproj_trace.jl")
 include("geometry/newton_polytope.jl")
 include("geometry/implicit_equations.jl")
 include("geometry/displays.jl")
+
+function register_progress_modes!()
+    _register_geometry_progress_modes!()
+    _register_pseudo_witness_progress_modes!()
+    return nothing
+end
 
 end # module NumericalAlgebraicGeometry

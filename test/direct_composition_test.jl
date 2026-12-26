@@ -34,9 +34,9 @@ const HC = HomotopyContinuation
 
     # Later requests for the fixed system still have the original equations.
     @test ncertified(certify(HC.Slices.evaluator(Q), xs)) == length(xs)
-    cc = HC.certify_cache(spec.interp)
+    cc = HC.HomotopyContinuationCore.certify_cache(spec.interp)
     @test is_certified(HC.Certification._projected_certificate!(cc, first(xs), spec.p, projection.R, 1, false))
-    @test first(HC.ball_krawczyk!(cc, first(xs), spec.p, false;
+    @test first(HC.HomotopyContinuationCore.ball_krawczyk!(cc, first(xs), spec.p, false;
         residual = :double_double, S = projection.R))
 
     # The interval check must use the original rows only, even on a different slice.
@@ -63,7 +63,7 @@ const HC = HomotopyContinuation
     _, P = HC.NumericalAlgebraicGeometry._witness_projection(G, K, false)
     q = ComplexF64[-P.R[1,3], -P.R[2,3], 1] .* 1e-9
     s = HC.Slices.row_scale_spec(G, K)
-    excess = HC._projected_certificates(s.interp, s.p, P.R, [q], 1)
+    excess = HC.HomotopyContinuationCore._projected_certificates(s.interp, s.p, P.R, [q], 1)
     @test ncertified(excess) == 1
     @test HC.NumericalAlgebraicGeometry._interval_excludes_zero(G, certificates(excess); slice = s) ==
           HC.NumericalAlgebraicGeometry._interval_excludes_zero(G, certificates(excess)) == trues(1)

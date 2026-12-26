@@ -24,7 +24,7 @@ to reduce the initial step size and to increase the step size more slowly.
 ## Custom homotopies
 
 On native Julia, [`Tracker`](@ref) automatically wraps every homotopy in
-`HomotopyContinuation.OpaqueHomotopy`, which dispatches evaluation and Taylor
+`HomotopyContinuationCore.OpaqueHomotopy`, which dispatches evaluation and Taylor
 callbacks through native `@cfunction` vtables. Different custom implementations
 of [`AbstractHomotopy`](@ref) therefore share the exact same
 compiled scalar tracker without recompiling `Tracker`, `Endgame`, or `solve`.
@@ -32,10 +32,10 @@ The first call for a new concrete type compiles only its small callbacks. Each
 worker owns its segment and evaluation buffers.
 
 `HomotopyContinuation.AnonymousHomotopy` is kept as an alias for
-`HomotopyContinuation.OpaqueHomotopy`.
+`HomotopyContinuationCore.OpaqueHomotopy`.
 
 ```@docs
-HomotopyContinuation.OpaqueHomotopy
+HomotopyContinuationCore.OpaqueHomotopy
 ```
 
 ## Tracking
@@ -161,8 +161,8 @@ arithmetic. The total limit is `max_steps`.
 ## Scaling and custom factorizations
 
 ```@docs
-HomotopyContinuation.set_scale!
-HomotopyContinuation.FactorizationWorkspace
-HomotopyContinuation.factorization_workspace
-HomotopyContinuation.factorize_jacobian!
+HomotopyContinuationCore.set_scale!
+HomotopyContinuationCore.FactorizationWorkspace
+HomotopyContinuationCore.factorization_workspace
+HomotopyContinuationCore.factorize_jacobian!
 ```

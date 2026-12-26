@@ -9,7 +9,7 @@ using ModelKit: ModelKit, System, InterpretedSystem, Expression, Variable,
 
 using ..LA: LA, SolverDDLA, SplitDDLU, SplitDDQR, factorize!, with_single_blas_thread
 
-using ..HomotopyContinuation: SquaredSystem, LinearSubspace,
+using ..HomotopyContinuationCore: SquaredSystem, LinearSubspace,
     ExtrinsicDescription, IntrinsicDescription, ParameterHomotopy,
     ambient_dim, codim, is_linear, solve, is_success,
     specialize_parameters, slice_system, build_extrinsic_target_system,

@@ -51,7 +51,7 @@ using Test, Random, HomotopyContinuation, HomotopyContinuation.ModelKit
         a, b = ComplexF64[1], ComplexF64[4]
         opts = TrackerOptions()
         w = only(HomotopyContinuation.Monodromy._make_monodromy_workers(F, a, opts, opts, true, 1, nothing, false))
-        m = HomotopyContinuation.BATCH_CHUNK
+        m = HomotopyContinuation.HomotopyContinuationCore.BATCH_CHUNK
         starts = [ComplexF64[isodd(i) ? 1 : -1] for i in 1:m]
         HomotopyContinuation.Monodromy._worker_track_chunk!(w, starts, a, b, false)
         xs = [r.x for r in w.sink.results]
@@ -79,18 +79,18 @@ using Test, Random, HomotopyContinuation, HomotopyContinuation.ModelKit
         @test again.cert.uniqueness !== prep.cert.uniqueness
         # Force refinement after the initial Krawczyk check fails.
         rough = ComplexF64[3]
-        quick = HomotopyContinuation.certify_endpoint!(w.cc, rough, b, 1; level = :mild,
+        quick = HomotopyContinuation.HomotopyContinuationCore.certify_endpoint!(w.cc, rough, b, 1; level = :mild,
             pre_refined = true, refine_solution = false)
         @test !quick.certified
-        c = HomotopyContinuation.certify_endpoint!(w.cc, rough, b, 1; level = :mild, pre_refined = true)
+        c = HomotopyContinuation.HomotopyContinuationCore.certify_endpoint!(w.cc, rough, b, 1; level = :mild, pre_refined = true)
         @test c.certified && c.solution ≈ [2]
         @test rough == [3]
     end
 
     @testset "Ordinary solve retains the endpoint" begin
-        sink = HomotopyContinuation.FirstPassSink(Vector{HomotopyContinuation.PathResult}(undef, 1))
+        sink = HomotopyContinuation.HomotopyContinuationCore.FirstPassSink(Vector{HomotopyContinuation.PathResult}(undef, 1))
         st = HomotopyContinuation.TrackState(ComplexF64[2], 0.1)
-        HomotopyContinuation._emit_endpoint!(sink, 1, st, :success, 0.0)
+        HomotopyContinuation.HomotopyContinuationCore._emit_endpoint!(sink, 1, st, :success, 0.0)
         st.x[1] = -2
         @test only(only(sink.records).attempts).x == [2]
     end
@@ -98,7 +98,7 @@ end
 
 @testset "Monodromy edge scores use at most one full SIMD batch" begin
     hc = HomotopyContinuation
-    w = hc.BATCH_W
+    w = HomotopyContinuation.HomotopyContinuationCore.BATCH_W
     e = hc.Monodromy.MonodromyEdge(1, 1, 2, 2w, 2w)
     for fwd in (true, false)
         arr = fwd ? e.fwd : e.bwd

@@ -169,8 +169,12 @@ function _proof_lines!(add, p, e, width)
 end
 
 struct _ProofProgress <: Progress.Mode end
-Progress.register_mode!(:certified_tracking, _ProofProgress())
-Progress.register_mode!(:certified_monodromy, _ProofProgress())
+function _register_proof_progress_modes!()
+    Progress.register_mode!(:certified_tracking, _ProofProgress())
+    Progress.register_mode!(:certified_monodromy, _ProofProgress())
+    return nothing
+end
+_register_proof_progress_modes!()
 
 function Progress.start_event(::_ProofProgress, mode::Symbol, method::Symbol, F, seed)
     m, n = size(Slices.extract_modelkit_system(F))

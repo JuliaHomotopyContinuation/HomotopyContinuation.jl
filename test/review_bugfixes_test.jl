@@ -6,7 +6,7 @@ using MultiFloats: Float64x2, Float64x4
     @testset "Batch 1: Certification & Interval Soundness" begin
         # C2: CDisk / DDDisk inv near floatmax (hypot overflow)
         z_big = ComplexF64(1.3e308, 1.3e308)
-        d_big = HomotopyContinuation.CDisk(z_big, 1e306)
+        d_big = HomotopyContinuation.HomotopyContinuationCore.CDisk(z_big, 1e306)
         inv_d = inv(d_big)
         @test isfinite(inv_d.m) && isfinite(inv_d.r)
         # Exact reciprocal 1/z_big must lie strictly inside inv_d
@@ -16,13 +16,13 @@ using MultiFloats: Float64x2, Float64x4
         exact_pert = inv(Complex{BigFloat}(real(z_big) + 9e305, imag(z_big)))
         @test abs(Complex{BigFloat}(real(inv_d.m), imag(inv_d.m)) - exact_pert) <= BigFloat(inv_d.r)
 
-        dd_big = HomotopyContinuation.DDDisk(real(z_big), 0.0, imag(z_big), 0.0, 1e306)
+        dd_big = HomotopyContinuation.HomotopyContinuationCore.DDDisk(real(z_big), 0.0, imag(z_big), 0.0, 1e306)
         inv_dd = inv(dd_big)
         @test isfinite(inv_dd.rh) && isfinite(inv_dd.rl) && isfinite(inv_dd.ih) && isfinite(inv_dd.il) && isfinite(inv_dd.r)
         dd_mid = Complex{BigFloat}(BigFloat(inv_dd.rh) + BigFloat(inv_dd.rl), BigFloat(inv_dd.ih) + BigFloat(inv_dd.il))
         @test abs(dd_mid - exact_inv) <= BigFloat(inv_dd.r)
 
-        b_big = HomotopyContinuation.DDDisk(real(z_big), 0.0, imag(z_big), 0.0, 1e306)
+        b_big = HomotopyContinuation.HomotopyContinuationCore.DDDisk(real(z_big), 0.0, imag(z_big), 0.0, 1e306)
         inv_b = inv(b_big)
         @test isfinite(inv_b.rh) && isfinite(inv_b.rl) && isfinite(inv_b.ih) && isfinite(inv_b.il) && isfinite(inv_b.r)
         b_mid = Complex{BigFloat}(BigFloat(inv_b.rh) + BigFloat(inv_b.rl), BigFloat(inv_b.ih) + BigFloat(inv_b.il))
@@ -194,8 +194,8 @@ using MultiFloats: Float64x2, Float64x4
         # 1B.3: _build_chart_system_with_degs keeps all m > n equations
         @var cx cy
         F_ov = System([cx^2 + cy^2 - 1, cx - cy, cx^2 - cy^2], [cx, cy])
-        spec = HomotopyContinuation.ChartSpec([[1, 2]], [1], [1.0, 1.0])
-        cs_ov, degs_ov = HomotopyContinuation._build_chart_system_with_degs(F_ov, spec)
+        spec = HomotopyContinuation.HomotopyContinuationCore.ChartSpec([[1, 2]], [1], [1.0, 1.0])
+        cs_ov, degs_ov = HomotopyContinuation.HomotopyContinuationCore._build_chart_system_with_degs(F_ov, spec)
         @test length(expressions(cs_ov)) == 3
         @test length(degs_ov) == 3
 
@@ -217,7 +217,7 @@ using MultiFloats: Float64x2, Float64x4
         # BandedLU safe complex inversion at 1e-200
         A_tiny = ComplexF64[1e-200 2e-200 0; 3e-200 1e-200 2e-200; 0 1e-200 4e-200]
         b_tiny = A_tiny * ComplexF64[1.0, 2.0, -1.0]
-        lu_band = HomotopyContinuation.BandedLU((; m = 3, nb = 0, kl = 1, ku = 1, rperm = [1, 2, 3], cperm = [1, 2, 3]), 3)
+        lu_band = HomotopyContinuation.HomotopyContinuationCore.BandedLU((; m = 3, nb = 0, kl = 1, ku = 1, rperm = [1, 2, 3], cperm = [1, 2, 3]), 3)
         HomotopyContinuation.factorize!(lu_band, A_tiny)
         @test issuccess(lu_band)
         x_band = similar(b_tiny)
@@ -235,7 +235,7 @@ using MultiFloats: Float64x2, Float64x4
             gv[5]^2 + gv[1] - 1, gv[2] + gv[4] - 1]; variables = gv))
         H_e = ExtrinsicSubspaceHomotopy(F_g, V_r, W_r; complex_twist = :auto, rng)
         A_m = zeros(ComplexF64, 2, 5); b_m = zeros(ComplexF64, 2)
-        HomotopyContinuation._eval_extrinsic_Ab!(A_m, b_m, H_e.P_cos, H_e.P_sin, H_e.Θ, H_e.b0, H_e.b1,
+        HomotopyContinuation.HomotopyContinuationCore._eval_extrinsic_Ab!(A_m, b_m, H_e.P_cos, H_e.P_sin, H_e.Θ, H_e.b0, H_e.b1,
             ComplexF64(0.5), H_e.arc_alpha)
         P_m = A_m' * ((A_m * A_m') \ A_m)
         @test maximum(abs ∘ imag, P_m) > 1e-3
@@ -244,7 +244,7 @@ using MultiFloats: Float64x2, Float64x4
         H_p = IntrinsicSubspaceProjectiveHomotopy(F_g, V_r, W_r; complex_twist = :auto, rng)
         @test H_p.arc_alpha != 0.0
         γ_m = zeros(ComplexF64, 6, 4)
-        HomotopyContinuation._eval_proj_γ!(γ_m, H_p.Q_cos, H_p.Q_sin, H_p.Θ, ComplexF64(0.5), H_p.arc_alpha)
+        HomotopyContinuation.HomotopyContinuationCore._eval_proj_γ!(γ_m, H_p.Q_cos, H_p.Q_sin, H_p.Θ, ComplexF64(0.5), H_p.arc_alpha)
         Pp_m = γ_m * ((γ_m' * γ_m) \ γ_m')
         @test maximum(abs ∘ imag, Pp_m) > 1e-3
 
@@ -265,7 +265,7 @@ using MultiFloats: Float64x2, Float64x4
         T_q.U .= U_rect
         T_q.w .= w_rect
         HomotopyContinuation.factorize!(T_q.LU, T_q.U)
-        @test HomotopyContinuation.equilibrated_condest_f64(T_q) < 10.0
+        @test HomotopyContinuation.HomotopyContinuationCore.equilibrated_condest_f64(T_q) < 10.0
 
         # 1C.6: Overdetermined projective solve preserves fixed chart rows (4 quadrics in P^3 => 8 paths, not 16)
         @var px1 px2 px3 px4
@@ -396,20 +396,20 @@ using MultiFloats: Float64x2, Float64x4
         opts_bp = TrackerOptions(; polish_cond = 1e2, β_τ = 0.8, max_precision = :double_double)
         for lim in (10, 20, 30)
             T1 = HomotopyContinuation.set_scale!(Tracker(H_bp; options = opts_bp), [x0_bp])
-            W1 = HomotopyContinuation.BatchWorkspace(H_bp)
+            W1 = HomotopyContinuation.HomotopyContinuationCore.BatchWorkspace(H_bp)
             E1 = Endgame(H_bp, [x0_bp]; options = opts_bp)
             r1 = [HomotopyContinuation.PathResult(1, :success, copy(x0_bp), 0, HomotopyContinuation.TrackerResult[], :none, :none, 0, 0, nothing, nothing)]
             d1 = Vector{Any}(nothing, 1)
-            HomotopyContinuation.batch_track_chunk!(W1, E1.confirm, HomotopyContinuation.EndgameFinishSink(r1, E1, nothing, d1),
+            HomotopyContinuation.HomotopyContinuationCore.batch_track_chunk!(W1, E1.confirm, HomotopyContinuation.HomotopyContinuationCore.EndgameFinishSink(r1, E1, nothing, d1),
                 [x0_bp], [1], 1.0, 0.0, lim, true)
 
-            W2 = HomotopyContinuation.BatchWorkspace(H_bp)
+            W2 = HomotopyContinuation.HomotopyContinuationCore.BatchWorkspace(H_bp)
             E2 = Endgame(H_bp, [x0_bp, x0_bp]; options = opts_bp)
             r2 = [HomotopyContinuation.PathResult(i, :success, copy(x0_bp), 0, HomotopyContinuation.TrackerResult[], :none, :none, 0, 0, nothing, nothing) for i in 1:2]
             d2 = Vector{Any}(nothing, 2)
-            HomotopyContinuation.batch_track_chunk!(W2, E2.confirm, HomotopyContinuation.EndgameFinishSink(r2, E2, nothing, d2),
+            HomotopyContinuation.HomotopyContinuationCore.batch_track_chunk!(W2, E2.confirm, HomotopyContinuation.HomotopyContinuationCore.EndgameFinishSink(r2, E2, nothing, d2),
                 [x0_bp, x0_bp], [1, 2], 1.0, 0.0, lim, true)
-            if d1[1] isa HomotopyContinuation.PausedTrackerState && d2[1] isa HomotopyContinuation.PausedTrackerState && d2[2] isa HomotopyContinuation.PausedTrackerState
+            if d1[1] isa HomotopyContinuation.HomotopyContinuationCore.PausedTrackerState && d2[1] isa HomotopyContinuation.HomotopyContinuationCore.PausedTrackerState && d2[2] isa HomotopyContinuation.HomotopyContinuationCore.PausedTrackerState
                 @test d2[1].st.r == d2[2].st.r == d1[1].st.r
                 @test d2[1].st.x == d2[2].st.x == d1[1].st.x
                 @test d2[1].τ == d2[2].τ == d1[1].τ
@@ -428,9 +428,9 @@ using MultiFloats: Float64x2, Float64x4
             ModelKit.evaluate_and_jacobian!(u, U, G.F, x, p)
         ModelKit.taylor!(u, v::Val, G::OneArgSizeWrapper, tx::ModelKit.TaylorVector, p; kw...) =
             ModelKit.taylor!(u, v, G.F, tx, p; kw...)
-        HomotopyContinuation.certifiable(G::OneArgSizeWrapper) = G
-        HomotopyContinuation.is_real_cert_system(G::OneArgSizeWrapper, p) = HomotopyContinuation.is_real_cert_system(G.F, p)
-        HomotopyContinuation.certify_cache(G::OneArgSizeWrapper) = HomotopyContinuation.certify_cache(G.F)
+        HomotopyContinuation.HomotopyContinuationCore.certifiable(G::OneArgSizeWrapper) = G
+        HomotopyContinuation.HomotopyContinuationCore.is_real_cert_system(G::OneArgSizeWrapper, p) = HomotopyContinuation.HomotopyContinuationCore.is_real_cert_system(G.F, p)
+        HomotopyContinuation.HomotopyContinuationCore.certify_cache(G::OneArgSizeWrapper) = HomotopyContinuation.HomotopyContinuationCore.certify_cache(G.F)
 
         @var ws_x ws_p
         F_ws = InterpretedSystem(System([ws_x^2 - ws_p], [ws_x], [ws_p]))

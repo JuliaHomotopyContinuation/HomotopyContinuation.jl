@@ -1,5 +1,5 @@
 using HomotopyContinuation, HomotopyContinuation.ModelKit, Test, Random, LinearAlgebra
-using HomotopyContinuation: ComplexDF64
+using HomotopyContinuation: HomotopyContinuationCore, ComplexDF64
 
 # Keep the normal precision policy. Only replace HomotopyContinuation's LAPACK methods.
 @assert !HomotopyContinuation.USE_LAPACK && HomotopyContinuation.EXTENDED_TRACKING

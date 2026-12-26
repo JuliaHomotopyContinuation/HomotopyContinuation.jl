@@ -106,7 +106,7 @@
 
     @testset "MixedCell" begin
         f = cyclic(5)
-        supp, _ = HC.extract_polynomial_support(f)
+        supp, _ = HC.HomotopyContinuationCore.extract_polynomial_support(f)
         cells, lift = MixedSubdivisions.fine_mixed_cells(supp; threads = false)
         coeffs = map(l -> randn(ComplexF64, length(l)), lift)
         cell = first(cells)

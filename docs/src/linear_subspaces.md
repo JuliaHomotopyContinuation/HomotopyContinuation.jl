@@ -58,5 +58,5 @@ rand_subspace!
 intrinsic_subspace
 translate
 Base.intersect(L₁::LinearSubspace, L₂::LinearSubspace)
-HomotopyContinuation.LinearAlgebra.cross(::LinearSubspace, ::LinearSubspace)
+LinearAlgebra.cross(::LinearSubspace, ::LinearSubspace)
 ```
