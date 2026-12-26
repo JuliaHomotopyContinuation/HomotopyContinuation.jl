@@ -29,7 +29,7 @@ function TerminalProgress(io::IO = stderr; live::Bool = _live_terminal(io),
     TerminalProgress(io, live, live && color, Float64(interval))
 end
 
-# Mode-specific progress hooks registered by Core, Certification, Monodromy, and Geometry.
+# Mode-specific progress hooks registered by Core, Certification, Monodromy, and NumericalAlgebraicGeometry.
 abstract type _ProgressMode end
 struct _DefaultProgress <: _ProgressMode end
 

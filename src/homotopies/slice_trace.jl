@@ -1,5 +1,5 @@
 # Shared slice-system, homogeneous chart, row-scaling, DD polish, and parallel-trace helpers
-# used across Core, CertifiedPathTracking, Monodromy, and Geometry.
+# used across Core, CertifiedPathTracking, Monodromy, and NumericalAlgebraicGeometry.
 
 function _extract_modelkit_system(F)
     F isa ModelKit.System && return F

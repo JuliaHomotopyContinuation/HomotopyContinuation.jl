@@ -2,7 +2,7 @@
 #
 # This file is the single, explicit contract between Core (`HomotopyContinuation`)
 # and its submodules (`Slices`, `PolyhedralHomotopy`, `CertifiedPathTracking`,
-# `Monodromy`, `Geometry`) plus `wasm/src/`. Submodules import ONLY non-underscore
+# `Monodromy`, `NumericalAlgebraicGeometry`) plus `wasm/src/`. Submodules import ONLY non-underscore
 # bindings from Core (enforced by `test/submodule_boundaries_test.jl`).
 
 # 1. Homotopy, batch tracking & endgame hooks

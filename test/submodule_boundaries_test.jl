@@ -27,7 +27,7 @@ const SUBMODULE_SPECS = [
          "certification/checkpointed_paths.jl", "certification/progress.jl",
          "certification/displays.jl", "CertifiedPathTracking.jl"], 9),
     ("Monodromy", "Monodromy.jl", ["monodromy/", "Monodromy.jl"], 10),
-    ("Geometry", "Geometry.jl", ["geometry/", "Geometry.jl"], 11),
+    ("NumericalAlgebraicGeometry", "NumericalAlgebraicGeometry.jl", ["geometry/", "NumericalAlgebraicGeometry.jl"], 11),
 ]
 
 function _active_submodules()
