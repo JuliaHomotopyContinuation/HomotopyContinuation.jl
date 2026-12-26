@@ -283,6 +283,7 @@ function _solve_from_starts(F, starts; p₁ = nothing, p₀ = nothing,
     if patched !== F
         starts = _chart_starts(_unwrap_modelkit_system(F), patched, starts)
         F = patched
+        kwargs = _chart_detours(kwargs)
     end
     size(F, 1) >= size(F, 2) || _throw_underdetermined(size(F)...)
     np = ModelKit.nparameters(F)

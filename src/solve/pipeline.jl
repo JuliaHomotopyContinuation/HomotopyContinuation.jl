@@ -116,6 +116,11 @@ function _solve_certification(F, profile, certify)
     profile === :thorough ? :full : :mild
 end
 
+# A projective root can cross the hyperplane of an automatically chosen
+# affine chart. Allow recovery there unless the caller chose a route policy.
+_chart_detours(opts) = get(opts, :detours, :default) === :default ?
+    (; opts..., detours = :local) : opts
+
 Base.@nospecializeinfer @noinline function _resolve_solve_options(@nospecialize(F), targets::Symbol, profile::Symbol,
         @nospecialize(options::Union{Nothing,TrackerOptions,NamedTuple}), @nospecialize(retrack),
         @nospecialize(certify::Union{Nothing,Symbol}),
@@ -227,8 +232,9 @@ charts. `:local` then allows a short way around the obstacle through complex par
 `:none` reports the path as failed. A detour finds solutions, but it can exchange the
 endpoints of two starts, and the reverse check does not notice because it follows the same
 detour. For a supplied `ParameterHomotopy`, the default is `:none`. Use
-`detours = :local` to permit a change of route. The default for other homotopies
-is `:local`.
+`detours = :local` to permit a change of route. For an automatic projective
+chart, `solve(F, starts; ...)` and `Solver(F; ...)` allow local detours by
+default. Use `detours = :none` to disable them.
 
 A named tuple changes only the specified profile settings. For example,
 `options = (; max_steps = 3000)` sets the tracking step limit and

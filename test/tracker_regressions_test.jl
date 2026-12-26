@@ -231,6 +231,24 @@ end
     end
 end
 
+@testset "A projective path can leave the automatic chart" begin
+    @var a b z
+    F = System([x^2 - a*z^2, x*y + (b-a)*z^2], [x,y,z], [a,b])
+    starts = [[1,1,1]]
+    args = (; start_parameters = [1,0], target_parameters = [2,4], seed = 12)
+    S = Solver(F; args...)
+    @test S.detours.mode === :local
+    @test Solver(F; args..., detours = :none).detours.mode === :none
+    for R in (solve(InterpretedSystem(F), starts; args..., show_progress = false),
+            solve(S, starts; show_progress = false))
+        @test nsolutions(R) == 1
+        v = only(R.records).x
+        @test v ./ v[3] ≈ [sqrt(2), -sqrt(2), 1]
+    end
+    straight = solve(F, starts; args..., detours = :none, show_progress = false)
+    @test only(straight.records).waypoints === nothing
+end
+
 @testset "A progressing retry cannot increase an explicit work limit" begin
     F = System([x^2 - p], [x], [p])
     H = ParameterHomotopy(F, [1.0], [1e8]; path = :geometric)
