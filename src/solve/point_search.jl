@@ -552,7 +552,7 @@ function _kd_add_point!(P::UniquePoints{T,I}, kd::PackedKDTree,
         x::AbstractVector, id::I, r::Float64) where {T,I}
     if kd.n_items == 0
         idx = _vt_store_point!(P, x, id)
-        _kd_insert_id!(kd, P.data, Int(idx))
+        Certification.kd_insert_id!(kd, P.data, Int(idx))
         return (id, true)
     end
     if kd.root == Int32(0)
@@ -561,7 +561,7 @@ function _kd_add_point!(P::UniquePoints{T,I}, kd::PackedKDTree,
             _euclid_within_slab(x, data, pk, r) && return (ids[pk], false)
         end
         idx = _vt_store_point!(P, x, id)
-        _kd_insert_id!(kd, P.data, Int(idx))
+        Certification.kd_insert_id!(kd, P.data, Int(idx))
         return (id, true)
     end
 
@@ -607,7 +607,7 @@ function _kd_add_point!(P::UniquePoints{T,I}, kd::PackedKDTree,
     new_idx = _vt_store_point!(P, x, id)
     # If storing `x` into narrower floating-point storage rounded coordinates, route using stored values.
     if !(T === Float64 || T === ComplexF64 || eltype(x) === T)
-        _kd_insert_id!(kd, P.data, Int(new_idx))
+        Certification.kd_insert_id!(kd, P.data, Int(new_idx))
         return (id, true)
     end
     kd.n_items += 1
@@ -616,7 +616,7 @@ function _kd_add_point!(P::UniquePoints{T,I}, kd::PackedKDTree,
         anc = pu[i]
         nd = nodes[anc]
         nsz = nd.subsize + Int32(1)
-        nodes[anc] = _KDNode(nd.left, nd.right, nd.axis, nsz, nd.thresh, nd.max_over)
+        nodes[anc] = Certification.KDNode(nd.left, nd.right, nd.axis, nsz, nd.thresh, nd.max_over)
         if scapegoat == Int32(0) && nsz >= Int32(64) && nsz >= kd.rebuild_at[anc]
             child_sz = (pl[i] ? nodes[nd.left].subsize : nodes[nd.right].subsize) + Int32(1)
             if child_sz * Int32(4) > nsz * Int32(3)
@@ -624,23 +624,23 @@ function _kd_add_point!(P::UniquePoints{T,I}, kd::PackedKDTree,
             end
         end
     end
-    if len < _KD_LEAF
+    if len < Certification.KD_LEAF
         nl = len + 1
         @inbounds begin
             ax1 = kd.leaf_ax1[ls]; ax2 = kd.leaf_ax2[ls]
             kd.leaf_pts[nl, ls] = new_idx
-            kd.leaf_c1[nl, ls] = _kd_store_coord(P.data, Int(new_idx), ax1)
-            kd.leaf_c2[nl, ls] = _kd_store_coord(P.data, Int(new_idx), ax2)
-            nodes[u] = _KDNode(-ls, Int32(nl), Int32(0), Int32(nl), 0.0, 0.0)
+            kd.leaf_c1[nl, ls] = Certification.kd_store_coord(P.data, Int(new_idx), ax1)
+            kd.leaf_c2[nl, ls] = Certification.kd_store_coord(P.data, Int(new_idx), ax2)
+            nodes[u] = Certification.KDNode(-ls, Int32(nl), Int32(0), Int32(nl), 0.0, 0.0)
         end
     else
-        if !_kd_split_leaf!(kd, P.data, u, new_idx)
-            _kd_adjust_path_subsize!(kd, pu, Int32(0), Int32(1))
+        if !Certification.kd_split_leaf!(kd, P.data, u, new_idx)
+            Certification.kd_adjust_path_subsize!(kd, pu, Int32(0), Int32(1))
         end
     end
     if scapegoat != Int32(0)
-        moved = _kd_rebuild_subtree!(kd, P.data, scapegoat)
-        _kd_adjust_path_subsize!(kd, pu, scapegoat, moved)
+        moved = Certification.kd_rebuild_subtree!(kd, P.data, scapegoat)
+        Certification.kd_adjust_path_subsize!(kd, pu, scapegoat, moved)
     end
     (id, true)
 end

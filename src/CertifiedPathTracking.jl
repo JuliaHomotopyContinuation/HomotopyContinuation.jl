@@ -18,14 +18,14 @@ using ..Printing: Printing, @named_result
 using ..Progress: Progress, TerminalProgress
 using ..Checkpoints: Checkpoints, Checkpoint, CheckpointRejected,
     checkpoint!, checkpoint_value
+using ..Certification: certificates, disjoint, inside, outer_ball,
+    overlapping_pairs, uf_find, uf_union!,
+    SparseRow, proves_row_rank, syzygy_row_basis
 using ..Slices: Slices
 
 using ..HomotopyContinuation:
     LinearSubspace, ambient_dim, codim, dim,
-    Tracker, Result, each_path, default_workers,
-    certificates, certify, disjoint, inside, outer_ball,
-    overlapping_pairs, uf_find, uf_union!,
-    SparseRow, proves_row_rank, syzygy_row_basis
+    Tracker, Result, each_path, default_workers, certify
 
 import ..HomotopyContinuation: orbits
 

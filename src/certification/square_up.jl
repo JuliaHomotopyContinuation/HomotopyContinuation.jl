@@ -6,10 +6,10 @@ export square_up, excess_solution_check, is_excess_solution
 An overdetermined system `original` (`m × n`, `m ≥ n`) squared up to `squared = A * original`
 via [`square_up`](@ref).
 
-When tracked through [`ParameterHomotopy`](@ref) and [`solve`](@ref) / [`Solver`](@ref),
+When tracked through [`ParameterHomotopy`](@ref HomotopyContinuation.ParameterHomotopy) and [`solve`](@ref HomotopyContinuation.solve) / [`Solver`](@ref HomotopyContinuation.Solver),
 endpoints are tracked on `squared`, then filtered against `original` via
 [`excess_solution_check`](@ref): spurious roots of `A * F = 0` that do not satisfy `F = 0`
-are tagged `status === :excess_solution` (counted by [`nexcess_solutions`](@ref) and
+are tagged `status === :excess_solution` (counted by [`nexcess_solutions`](@ref HomotopyContinuation.nexcess_solutions) and
 excluded from [`solutions`](@ref)). Use `certify = :full` to require a proof
 that a regular endpoint satisfies all original equations.
 """
@@ -40,6 +40,8 @@ solver_lu(S::SquaredSystem, n::Integer) = solver_lu(S.squared, n)
 solver_lu(S::SquaredSystem, m::Integer, n::Integer) = solver_lu(S.squared, m, n)
 certifiable(S::SquaredSystem) = S.squared
 symbolic_system(S::SquaredSystem) = S.squared.system
+worker_system(S::SquaredSystem) =
+    SquaredSystem(worker_system(S.squared), worker_system(S.original), S.A, S.mode, S.basis)
 
 function Base.show(io::IO, S::SquaredSystem)
     m, n = size(S.original)

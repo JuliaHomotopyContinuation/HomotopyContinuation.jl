@@ -370,18 +370,18 @@ import Arblib
         c2 = SolutionCertificate(2, true, true, 53, [-1e-3 + 0im],
             [HomotopyContinuation.CDisk(-1e-3 + 0im, 1.5e-3)],
             [HomotopyContinuation.CDisk(-1e-3 + 0im, 1.8e-3)])
-        @test HomotopyContinuation._certificate_relation(c1, c2) === :undecided
+        @test HomotopyContinuation.Certification._certificate_relation(c1, c2) === :undecided
         cs_pair = [c1, c2]
         cls_before, und_before = HomotopyContinuation.distinct_classes(cs_pair)
         @test length(und_before) == 1 && Set(und_before[1]) == Set((1, 2))
         cc_sep = HomotopyContinuation.certify_cache(F_sep)
-        cls_after, und_after = HomotopyContinuation._tighten_undecided_certificates!(
+        cls_after, und_after = HomotopyContinuation.Certification._tighten_undecided_certificates!(
             cs_pair, und_before, cc_sep, nothing, true, 256)
         @test isempty(und_after)
         @test length(unique(cls_after)) == 2
         d_inc = DistinctCertifiedSolutions(F_sep)
-        HomotopyContinuation._insert_certificate!(d_inc, c1; level = :full, max_precision = 256)
-        ins_ok, ins_status, _, _ = HomotopyContinuation._insert_certificate!(d_inc, c2; level = :full, max_precision = 256)
+        HomotopyContinuation.Certification._insert_certificate!(d_inc, c1; level = :full, max_precision = 256)
+        ins_ok, ins_status, _, _ = HomotopyContinuation.Certification._insert_certificate!(d_inc, c2; level = :full, max_precision = 256)
         @test ins_ok && ins_status === :certified_distinct
         @test distinctness_proven(d_inc)
         @test length(d_inc) == 2

@@ -68,5 +68,6 @@ const factor_tri_schur_tape! = _factor_tri_schur_tape!
 const factor_banded_tape! = _factor_banded_tape!
 const factorize_batch_qr_inplace! = _factorize_batch_qr_inplace!
 const ldiv_split_in_place! = _ldiv_split_in_place!
+const overdet_consistent_step = _overdet_consistent_step
 
 end # module LA

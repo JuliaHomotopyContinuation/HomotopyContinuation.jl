@@ -297,7 +297,7 @@ const FINAL_TAIL_CONTRACTION = 0.8
     end
     all(isfinite, x) || return (:terminated_nonfinite, accuracy)
     U_chk, u_chk, LU_chk = B === nothing ? (T.U, T.u, T.LU) : (B.U, B.u, B.LU)
-    if isfinite(accuracy) && !_overdet_consistent_step(U_chk, u_chk, LU_chk, T.w, accuracy, opts.newton_tol; endpoint = true)
+    if isfinite(accuracy) && !LA.overdet_consistent_step(U_chk, u_chk, LU_chk, T.w, accuracy, opts.newton_tol; endpoint = true)
         return (:terminated_off_variety, accuracy)
     end
     (:success, accuracy)

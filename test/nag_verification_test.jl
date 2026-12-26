@@ -597,8 +597,8 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         check_program(G, v)
         c = only(certificates(certify(G, [ComplexF64[1, 1, 1]])))
         @test is_certified(c)
-        hi = HC._refine_certificate_arb!(HC.certify_cache(G), c, nothing, 1, 192, false)
-        @test is_certified(hi) && HC._certificate_relation(hi, c) === :same
+        hi = HC.Certification._refine_certificate_arb!(HC.certify_cache(G), c, nothing, 1, 192, false)
+        @test is_certified(hi) && HC.Certification._certificate_relation(hi, c) === :same
 
         # Combining the x terms rounds the coefficient. Certify the stored polynomial.
         B = HC.NumericalAlgebraicGeometry._witness_square(System([x, y, 0.1x], [x, y, z]), L, false)

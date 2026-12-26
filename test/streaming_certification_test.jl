@@ -55,8 +55,8 @@
             HomotopyContinuation.SolutionCertificate(i, true, true, 53, ComplexF64[center], b, b)
         end
         a, b = box(1, -0.5, 0.6), box(2, 0.5, 0.6)
-        @test HomotopyContinuation._insert_certificate!(A,a)[2] == :certified_distinct
-        @test HomotopyContinuation._insert_certificate!(A,b)[2] == :undecided
+        @test HomotopyContinuation.Certification._insert_certificate!(A,a)[2] == :certified_distinct
+        @test HomotopyContinuation.Certification._insert_certificate!(A,b)[2] == :undecided
         @test length(A) == 2 && !distinctness_proven(A)
         pool = HomotopyContinuation.FiberPool(1, ComplexF64[])
         HomotopyContinuation.Monodromy._insert_pool_point!(pool, a.solution, a, HomotopyContinuation.NewtonEstimate(0.,0.,0.,Inf), 0, 0)

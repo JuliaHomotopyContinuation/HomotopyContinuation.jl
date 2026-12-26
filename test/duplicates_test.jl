@@ -91,7 +91,7 @@ end
             @test HC.is_converged(est)
             @test z == [1, 1]
             # Recompute the final correction with the last factorization.
-            HC.dd_update!(dc, z, nothing)
+            HC.Certification.dd_update!(dc, z, nothing)
             @test est.β == HC.wnorm(dc.Δ, w) + 4 * eps() * HC.wnorm(z, w)
         end
     end

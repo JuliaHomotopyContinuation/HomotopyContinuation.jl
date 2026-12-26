@@ -36,7 +36,7 @@ end
 # Coordinate-wise pure median scale (no `1e-8 * max` outlier inflation so extreme roots at
 # 1e20 do not crush moderate roots at 1e1 in `clusters`). Strictly column-scale invariant.
 function _median_scale(xs::AbstractVector{<:AbstractVector})
-    _coordinate_scales(xs) do m, hi
+    Certification.coordinate_scales(xs) do m, hi
         m > 0 ? m : (hi > 0 ? hi : 1.0)
     end
 end
@@ -391,7 +391,7 @@ Base.@nospecializeinfer @noinline function _certify_records_impl!(records::Vecto
                 nothing
             end
             if c !== nothing && is_certified(c)
-                final_certs[k] = _reindex_certificate(c, k)
+                final_certs[k] = Certification.reindex_certificate(c, k)
             else
                 xi = records[i].x_ext !== nothing ? records[i].x_ext : records[i].x
                 lvl = records[i].x_ext !== nothing ? :full : certify

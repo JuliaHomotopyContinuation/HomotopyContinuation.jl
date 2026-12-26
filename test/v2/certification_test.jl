@@ -487,7 +487,7 @@
     @testset "Iterator certification: parameterized iterator" begin
         iter = solve(F; iterator_only = true, target_parameters = params, seed = 578)
         res = certify(F, iter, params)
-        indexed = HC._indexed_classes(certificates(res))  # Cross-check the small input sweep.
+        indexed = HC.Certification._indexed_classes(certificates(res))  # Cross-check the small input sweep.
         @test indexed == (res.result.classes, res.result.undecided) == ([1, 2, 3], [])
         @test res isa IteratorCertificationResult
         @test start_iterator_length(res) == 7

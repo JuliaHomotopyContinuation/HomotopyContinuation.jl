@@ -9,20 +9,20 @@ using ..ModelKit: ModelKit, ComplexDF64, ComplexQD
 using ..LA: LA, SolverLU, factorize!, with_single_blas_thread, schur_layout,
     solver_lu, batch_eval_system
 using ..Printing: Printing
+using ..Certification: probe_phases, probe_phase, wnorm, NewtonEstimate,
+    is_converged, uf_find, uf_union!, square_up
 
 using ..HomotopyContinuation:
     AbstractHomotopy, ChordSegment, make_chord_segment, chord_c_omc_dc,
     set_remaining!, Extended, DDResidualBuf, BatchWorkspace, HomotopyBatch,
     init_batch_work!, batch_work, batch_lanes, BATCH_MAX_DENSE_N,
     HomotopySliceSystem, solver_homotopy, unwrap_homotopy, worker_system,
-    probe_phases, probe_phase, wnorm, NewtonEstimate,
-    is_converged, uf_find, uf_union!,
     Tracker, TrackerOptions, TrackerResult, track_segment, try_local_bypass,
     DetourOptions, PathResult, is_nonsingular, is_success,
     StartSystemBundle, StartSystemInput, TorusScaling, identity_torus_scaling,
     compute_torus_scaling, build_scaled_system, extract_polynomial_support,
     check_polynomial_and_dims, check_degree_zero, unwrap_modelkit_system,
-    specialize_parameters, square_up,
+    specialize_parameters,
     ldexp_exact, ldexp_complex, ldexp_vec, ldexp_vec!,
     CoefficientHomotopy, td_pow, td_pow_jet,
     default_workers, worker_count

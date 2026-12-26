@@ -256,7 +256,7 @@ function _solve_until(it, callback, expected)
         is_success(r) || continue
         if is_nonsingular(r) && !isnothing(part.certification)
             c = only(certificates(part.certification))
-            push!(cs, _reindex_certificate(c, length(cs)+1))
+            push!(cs, Certification.reindex_certificate(c, length(cs)+1))
         end
         isempty(part.unsure) || continue
         try
@@ -298,12 +298,12 @@ function Base.show(io::IO, ::MIME"text/plain", R::IteratorCertificationResult)
         println(io, "• start iterator length: ", R.starts)
         println(io, "• tracked paths: ", R.paths)
         c, r = ncertified(R.result), nreal_certified(R.result)
-        println(io, "• individually certified: ", c, " ", _reality_counts(c, r, ncomplex_certified(R)))
+        println(io, "• individually certified: ", c, " ", Certification.reality_counts(c, r, ncomplex_certified(R)))
         println(io, "• not certified: ", length(certificates(R.result)) - c)
         d, dr = ndistinct_certified(R.result), ndistinct_real_certified(R.result)
         distinctness_proven(R) || Printing.warnln(io, "• distinctness not proven")
         bound = distinctness_proven(R) ? "" : "at most "
-        print(io, "• distinct certified: ", bound, d, " ", _reality_counts(d, dr, ndistinct_complex_certified(R)))
+        print(io, "• distinct certified: ", bound, d, " ", Certification.reality_counts(d, dr, ndistinct_complex_certified(R)))
     end
 end
 """Number of starts before the iterator mask was applied."""

@@ -700,7 +700,7 @@ end
     need_cert::Bool,
 )
     if is_nonsingular(r)
-        st = _excess_solution_check(cache, F_orig, r.x, q; cert = c_i, prove = false)
+        st = Certification.excess_solution_check_with_cache(cache, F_orig, r.x, q; cert = c_i, prove = false)
         st === :excess && return (:excess, nothing)
         if need_cert
             # A certificate for the square combination cannot certify F_orig.
@@ -712,7 +712,7 @@ end
     else
         tol_s = (r.endgame !== nothing && isfinite(r.endgame.accuracy)) ?
             max(1e-4, 100.0 * r.endgame.accuracy) : 1e-4
-        st = _excess_solution_check(cache, F_orig, r.x, q; tol = tol_s, prove = false)
+        st = Certification.excess_solution_check_with_cache(cache, F_orig, r.x, q; tol = tol_s, prove = false)
         return (st === :excess ? :excess : :keep, nothing)
     end
 end
