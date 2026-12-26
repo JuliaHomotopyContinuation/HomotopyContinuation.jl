@@ -1,0 +1,66 @@
+name: Performance
+
+on:
+  pull_request:
+    branches:
+      - 'main'
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - ready_for_review
+    paths:
+      - '.github/workflows/Performance.yml'
+      - 'src/**'
+      - 'ext/**'
+      - 'lib/**'
+      - 'benchmark/**'
+      - 'workloads/**'
+      - 'Project.toml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
+
+env:
+  JULIA_NUM_THREADS: '1'
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+
+jobs:
+  benchmarks:
+    name: Benchmarks
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      pull-requests: write
+    if: ${{ !github.event.pull_request.draft }}
+    steps:
+      - uses: MilesCranmer/AirspeedVelocity.jl@action-v1
+        with:
+          julia-version: '1.13'
+          tune: 'true'
+          bench-on: ${{ github.event.pull_request.head.sha }}
+          job-summary: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+
+  ttfx:
+    name: TTFX
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      pull-requests: write
+    if: ${{ !github.event.pull_request.draft }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: julia-actions/setup-julia@v3
+        with:
+          show-versioninfo: true
+          version: '1.13'
+          arch: x64
+      - uses: julia-actions/julia-ttfx-check@dfeb54b416aed200ab973d4c3fa750488b4e361a # main
+        with:
+          workload: 'benchmark/ttfx/ttfx_check.jl'

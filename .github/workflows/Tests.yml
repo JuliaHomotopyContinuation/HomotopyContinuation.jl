@@ -28,30 +28,37 @@ jobs:
           - package: HomotopyContinuation (umbrella)
             project: .
             testset: umbrella
+            coverage_dir: src,ext
             timeout: 25
           - package: ModelKit
             project: lib/ModelKit
             testset: ""
+            coverage_dir: lib/ModelKit/src
             timeout: 20
           - package: HomotopyContinuationCore
             project: lib/HomotopyContinuationCore
             testset: ""
+            coverage_dir: lib/HomotopyContinuationCore/src
             timeout: 35
           - package: PolyhedralHomotopy
             project: lib/PolyhedralHomotopy
             testset: ""
+            coverage_dir: lib/PolyhedralHomotopy/src
             timeout: 25
           - package: CertifiedPathTracking
             project: lib/CertifiedPathTracking
             testset: ""
+            coverage_dir: lib/CertifiedPathTracking/src
             timeout: 25
           - package: MonodromyHomotopy
             project: lib/MonodromyHomotopy
             testset: ""
+            coverage_dir: lib/MonodromyHomotopy/src
             timeout: 25
           - package: NumericalAlgebraicGeometry
             project: lib/NumericalAlgebraicGeometry
             testset: ""
+            coverage_dir: lib/NumericalAlgebraicGeometry/src
             timeout: 45
     steps:
       - uses: actions/checkout@v7
@@ -67,11 +74,12 @@ jobs:
           cache-name: julia-cache;workflow=${{ github.workflow }};job=${{ github.job }};package=${{ matrix.package }}
           include-matrix: false
       - name: Run ${{ matrix.package }} test suite
+        if: github.event_name != 'push'
         env:
           HC_TESTSET: ${{ matrix.testset }}
         run: |
           start=$(date +%s)
-          julia --project=${{ matrix.project }} --color=yes -e 'using Pkg; Pkg.test()'
+          julia --project=${{ matrix.project }} --color=yes -e 'using Pkg; Pkg.test(; coverage = false)'
           elapsed=$(( $(date +%s) - start ))
           {
             echo "### Test Suite: \`${{ matrix.package }}\`"
@@ -80,6 +88,32 @@ jobs:
             echo "| --- | --- | ---: |"
             echo "| \`${{ matrix.package }}\` | \`${{ matrix.project }}\` | ${elapsed}s |"
           } >> "$GITHUB_STEP_SUMMARY"
+      - uses: julia-actions/julia-buildpkg@v1
+        if: github.event_name == 'push'
+        with:
+          project: ${{ matrix.project }}
+      - uses: julia-actions/julia-runtest@v1
+        if: github.event_name == 'push'
+        env:
+          HC_TESTSET: ${{ matrix.testset }}
+        with:
+          project: ${{ matrix.project }}
+      - uses: julia-actions/julia-processcoverage@v1
+        if: github.event_name == 'push'
+        with:
+          directories: ${{ matrix.coverage_dir }}
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push'
+        with:
+          name: coverage-lcov-${{ matrix.package }}
+          path: lcov.info
+      - uses: codecov/codecov-action@v7
+        if: github.event_name == 'push'
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: lcov.info
+          name: codecov-${{ matrix.package }}
+          fail_ci_if_error: false
 
   v2_compat:
     name: HomotopyContinuation (${{ matrix.testset }})
