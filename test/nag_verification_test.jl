@@ -13,17 +13,17 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         # Adversarial near-miss: |h(1, 0)| = 1e-10 < 1e-8 passes Float64 _on_system,
         # but the circle is NOT contained in h = 0.
         h_miss = System([x - (1 - 1e-10)], [x, y])
-        @test HomotopyContinuation._on_system(h_miss, W.points[1]) # old Float64 check gets tricked!
+        @test HomotopyContinuation.Geometry._on_system(h_miss, W.points[1]) # old Float64 check gets tricked!
 
         # Tier 1: Arb interval exclusion proves both points are off h_miss = 0.
-        cls_t1 = HomotopyContinuation._classify_on_equations(W.support, W.slice, h_miss, W.points;
+        cls_t1 = HomotopyContinuation.Geometry._classify_on_equations(W.support, W.slice, h_miss, W.points;
             certs = certificates(certification(W)), resample = false, rng = Random.Xoshiro(7))
         @test isempty(cls_t1.on) && cls_t1.off == [1, 2]
         @test all(==(:off_proved), cls_t1.verdicts)
 
         # Tier 2 + Tier 3 (without certs): DD spots 1e-10 as grey-zone and perturbed-slice
         # resampling moves (1, 0) along the circle where |h_miss| jumps to O(1e-5) -> :off_resampled!
-        cls_t23 = HomotopyContinuation._classify_on_equations(W.support, W.slice, h_miss, W.points;
+        cls_t23 = HomotopyContinuation.Geometry._classify_on_equations(W.support, W.slice, h_miss, W.points;
             certs = nothing, resample = true, rng = Random.Xoshiro(7))
         @test isempty(cls_t23.on) && cls_t23.off == [1, 2]
         @test cls_t23.verdicts[1] === :off_resampled
@@ -32,7 +32,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test isempty(cls_t23.grey_zone)
 
         # True containment collapses to ~1e-30 in DD -> :on_dd.
-        cls_on = HomotopyContinuation._classify_on_equations(W.support, W.slice, circle, W.points;
+        cls_on = HomotopyContinuation.Geometry._classify_on_equations(W.support, W.slice, circle, W.points;
             certs = certificates(certification(W)), resample = true, rng = Random.Xoshiro(7))
         @test cls_on.on == [1, 2] && isempty(cls_on.off)
         @test all(==(:on_dd), cls_on.verdicts)
@@ -76,7 +76,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         # True overdetermined root without low-degree syzygy (y - x^2, y^5 - x^2*y^4)
         F_true = System([y - x^2, y^5 - x^2 * y^4], [x, y])
         L = LinearSubspace(ComplexF64[0 1], ComplexF64[1])
-        conf_ok = HomotopyContinuation._confirm_overdetermined_roots(F_true, L, [ComplexF64[1, 1], ComplexF64[-1, 1]];
+        conf_ok = HomotopyContinuation.Geometry._confirm_overdetermined_roots(F_true, L, [ComplexF64[1, 1], ComplexF64[-1, 1]];
             seed = UInt64(17))
         @test all(==(:confirmed_dd), conf_ok.verdicts)
         @test all(<(1e-25), conf_ok.residuals)
@@ -86,8 +86,8 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         # but is NOT a true common root -> DD QR fails to collapse and 2nd squaring moves it!
         F_bad = System([x^2 - 1, y^2 - 1, y - 1 - 1e-9], [x, y])
         L0 = LinearSubspace(zeros(ComplexF64, 0, 2), ComplexF64[])
-        @test HomotopyContinuation._on_system(F_bad, ComplexF64[1, 1]) # passes Float64 1e-8 check
-        conf_bad = HomotopyContinuation._confirm_overdetermined_roots(F_bad, L0, [ComplexF64[1, 1]]; seed = UInt64(17))
+        @test HomotopyContinuation.Geometry._on_system(F_bad, ComplexF64[1, 1]) # passes Float64 1e-8 check
+        conf_bad = HomotopyContinuation.Geometry._confirm_overdetermined_roots(F_bad, L0, [ComplexF64[1, 1]]; seed = UInt64(17))
         @test only(conf_bad.verdicts) === :excess_dd
         @test only(conf_bad.residuals) > 1e-10
     end
@@ -314,7 +314,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
                 e.outcome === :higher_dimensional, report.events)
             @test sort([e.dimension for e in report.events for _ in e.indices]) == expected_dims
             for W in witness_supersets(D)
-                C = HomotopyContinuation._witness_certificates(W)
+                C = HomotopyContinuation.Geometry._witness_certificates(W)
                 @test ndistinct_certified(C) == degree(W) && distinctness_proven(C)
             end
         end
@@ -370,9 +370,9 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         extra = System([Q, x - 1], [x, y])
         q = System([Q], [x, y])
         L = LinearSubspace(ComplexF64[0 1], ComplexF64[0])
-        layer = [HomotopyContinuation._checked_set(extra, q, L, [ComplexF64[1, 0]]; coverage = :numerical)]
+        layer = [HomotopyContinuation.Geometry._checked_set(extra, q, L, [ComplexF64[1, 0]]; coverage = :numerical)]
         reports = NamedTuple[]
-        HomotopyContinuation._recover_layer!(reports, layer; seed = 17, workers = 1, trace_tol = 1e-6,
+        HomotopyContinuation.Geometry._recover_layer!(reports, layer; seed = 17, workers = 1, trace_tol = 1e-6,
             max_loops_no_progress = 15)
         @test only(reports).accepted
         @test degree(only(layer)) == 2
@@ -390,7 +390,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
 
         # :unconfirmed_infinity is NOT treated as a resolved path, and distinguishes
         # winding-1 / unconverged :max_steps infinities from converged higher-winding poles.
-        @test !HomotopyContinuation._resolved_path(:unconfirmed_infinity)
+        @test !HomotopyContinuation.Geometry._resolved_path(:unconfirmed_infinity)
         eg_w1 = HomotopyContinuation.EndgameResult(:at_infinity, ComplexF64[1e4], 1, 1e-4, NaN, 1e-5, 2000, :max_steps)
         eg_w3 = HomotopyContinuation.EndgameResult(:at_infinity, ComplexF64[1e4], 3, 1e-5, NaN, 1e-6, 2000, :max_steps)
         eg_bad = HomotopyContinuation.EndgameResult(:at_infinity, ComplexF64[1e4], 3, 0.5, NaN, 1e-2, 2000, :max_steps)
@@ -401,7 +401,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         # Clean intersect_witness_sets reports zero contradictions.
         Wc = witness_set(System([x^2 + y^2 - 1], [x, y]); dim = 1, seed = 17)
         Wl = witness_set(System([y], [x, y]); dim = 1, projective = false, seed = 17)
-        res = HomotopyContinuation._intersect_witness_sets_report(Wc, Wl; seed = 17)
+        res = HomotopyContinuation.Geometry._intersect_witness_sets_report(Wc, Wl; seed = 17)
         @test length(res.components) == 2
         @test isempty(res.contradictions)
         @test length(intersect_witness_sets(Wc, Wl; seed = 17)) == 2
@@ -438,21 +438,21 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @var x p
         F = System([x - p], [x], [p])
         H = ParameterHomotopy(InterpretedSystem(F), [1], [2])
-        opts = HC._RegenOpts(1, nothing, 1, true, false, 100, 64, 3, 1e-6, false, 2, false)
+        opts = HC.Geometry._RegenOpts(1, nothing, 1, true, false, 100, 64, 3, 1e-6, false, 2, false)
         # Identical starts force a collision. The first replacement fails the Hom2 probe.
         calls = Ref(0)
         check(w, x) = (calls[] += 1) != 3
         starts = [ComplexF64[1], ComplexF64[1]]
         info = (; stage = :u_regeneration, dimension = 0, leg = 1)
         reports = NamedTuple[]
-        ends, ok = HC.track_leg!(reports, HC._LegTracker(H, 1), starts, opts;
+        ends, ok = HC.Geometry.track_leg!(reports, HC.Geometry._LegTracker(H, 1), starts, opts;
             info, key = nothing, to_start = (_, x) -> x, to_ambient = (_, x) -> x, check)
         @test calls[] == 4 && !ok
         @test only(ends) ≈ [2]
         @test only(reports).probe_failed == [1]
         @test !only(only(reports).retries).result.certified
         @test path_accounting(only(reports)).failed == 1
-        @test only(HC._stage_replay_handles(1, only(reports))).reason === :probe_failed
+        @test only(HC.Geometry._stage_replay_handles(1, only(reports))).reason === :probe_failed
         failed = NumericalIrreducibleDecomposition(F, WitnessSet[], WitnessSet[], reports, UInt64(1))
         @test any(e -> e.reason === :probe_failed && e.indices == [1] &&
             e.outcome === :unresolved, diagnose(failed).events)
@@ -461,14 +461,14 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @var y
         S = System([x - 1], [x, y])
         L = LinearSubspace(ComplexF64[0 1], ComplexF64[0])
-        systems = HC._StepSystems(:u_regeneration, S, y - 2)
+        systems = HC.Geometry._StepSystems(:u_regeneration, S, y - 2)
         empty!(reports)
-        HC.intersect_with_hypersurface!(reports, systems, L, [ComplexF64[1, 0], ComplexF64[1, 0]],
+        HC.Geometry.intersect_with_hypersurface!(reports, systems, L, [ComplexF64[1, 0], ComplexF64[1, 0]],
             Random.Xoshiro(1), opts)
         @test count(r -> r.stage === :u_regeneration && r.leg == 1, reports) == 2
         @test only(filter(r -> r.stage === :retry_slice, reports)).failed_report == 1
         @test first(reports).collisions == [1, 2]
-        @test length(HC._stage_replay_handles(1, first(reports))) == 2
+        @test length(HC.Geometry._stage_replay_handles(1, first(reports))) == 2
         D = NumericalIrreducibleDecomposition(S, WitnessSet[], WitnessSet[], reports, UInt64(1))
         events = diagnose(D).events
         @test all(e -> e.report != 1, events)
@@ -486,11 +486,11 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         S = System([x^2 + y^2 - 4], vars)
         L = LinearSubspace(ComplexF64[0 0 1; 1 2 0], ComplexF64[3, 1])
         pts = solutions(solve(System([expressions(S); x + 2y - 1; z - 3], vars); progress = false))
-        opts = HC._RegenOpts(1, nothing, 1, true, false, 100, 64, 3, 1e-6, false, 5, true)
+        opts = HC.Geometry._RegenOpts(1, nothing, 1, true, false, 100, 64, 3, 1e-6, false, 5, true)
         for (method, legs) in ((:u_regeneration, [1, 2, 3]), (:regeneration, [1, 2, 1]))
             reports = NamedTuple[]
-            systems = HC._StepSystems(method, S, x * y - 1)
-            ends = HC.intersect_with_hypersurface!(reports, systems, L, pts, HC.Random.Xoshiro(1), opts)
+            systems = HC.Geometry._StepSystems(method, S, x * y - 1)
+            ends = HC.Geometry.intersect_with_hypersurface!(reports, systems, L, pts, HC.Random.Xoshiro(1), opts)
             @test length(ends) == 4
             @test all(q -> length(q) == 3 && q[3] ≈ 3 && q[1] * q[2] ≈ 1 && q[1]^2 + q[2]^2 ≈ 4, ends)
             @test [r.leg for r in reports] == legs
@@ -591,7 +591,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
 
         L = LinearSubspace([0 0 1], [1])
         support = System([(x-1)*(y+1), (y-1)*(x+1), (x-1)*(y-1)], [x, y, z])
-        Q = HC._witness_square(support, L, false)
+        Q = HC.Geometry._witness_square(support, L, false)
         @test haskey(Q.solver_cache, :evaluator)
         G = HC.Slices.evaluator(Q)
         check_program(G, v)
@@ -601,7 +601,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test is_certified(hi) && HC._certificate_relation(hi, c) === :same
 
         # Combining the x terms rounds the coefficient. Certify the stored polynomial.
-        B = HC._witness_square(System([x, y, 0.1x], [x, y, z]), L, false)
+        B = HC.Geometry._witness_square(System([x, y, 0.1x], [x, y, z]), L, false)
         @test !haskey(B.solver_cache, :evaluator)
         d = HC.ComplexDF64.(v)
         u, w = similar(d), similar(d)
@@ -612,8 +612,8 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
 
         base = System([x^5 + y - x*z, z], [x, y, z])
         for method in (:u_regeneration, :regeneration)
-            S = HC._StepSystems(method, base, y^3 + x*z - 1)
-            H = HC.set_up_homotopy_system(S)
+            S = HC.Geometry._StepSystems(method, base, y^3 + x*z - 1)
+            H = HC.Geometry.set_up_homotopy_system(S)
             t = ComplexF64.(1:nparameters(H))
             check_program(H, isnothing(S.u) ? v : [v; 2im], t)
         end
@@ -669,7 +669,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         Fs4 = HomotopyContinuation.Slices.build_slice_system(F4, 1)
         p0 = HomotopyContinuation.Slices.subspace_to_params(L)
         b_idx = 3:3
-        pri4 = HomotopyContinuation._parallel_trace_cache(F4, W4, L; seed = UInt64(17), workers = 1)
+        pri4 = HomotopyContinuation.Geometry._parallel_trace_cache(F4, W4, L; seed = UInt64(17), workers = 1)
         @test HomotopyContinuation.Monodromy.partition_trace_error(pri4, [1, 3]) < 1e-12 # primary alone is fooled!
         sec4 = Ref{Any}(nothing)
         get_sec4() = isnothing(sec4[]) ? (sec4[] = HomotopyContinuation.Monodromy.tilted_traces(Fs4, W4, p0, b_idx, 17, 1)) : sec4[]
@@ -690,7 +690,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         pair = System([(x^2 - y) * ((x - 5)^2 - y)], [x, y])
         Wp = [ComplexF64[1, 1], ComplexF64[-1, 1], ComplexF64[6, 1], ComplexF64[4, 1]]
         Fsp = HomotopyContinuation.Slices.build_slice_system(pair, 1)
-        prip = HomotopyContinuation._parallel_trace_cache(pair, Wp, L; seed = UInt64(17), workers = 1)
+        prip = HomotopyContinuation.Geometry._parallel_trace_cache(pair, Wp, L; seed = UInt64(17), workers = 1)
         secp = Ref{Any}(nothing)
         get_secp() = isnothing(secp[]) ? (secp[] = HomotopyContinuation.Monodromy.tilted_traces(Fsp, Wp, p0, b_idx, 17, 1)) : secp[]
         thrp = Ref{Any}(nothing)

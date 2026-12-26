@@ -192,6 +192,25 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         crit = ed_critical_points(System([x^2+y^2-1],[x,y]), [2,0])
         @test sort([real(p[1]) for p in crit.real_points]) ≈ [-1,1]
     end
+
+    @testset "Geometry Submodule Isolation" begin
+        HC = HomotopyContinuation
+        @test HC.Geometry isa Module
+        @test parentmodule(WitnessSet) === HC.Geometry
+        @test parentmodule(NumericalIrreducibleDecomposition) === HC.Geometry
+        @test parentmodule(PseudoWitnessSet) === HC.Geometry
+        @test parentmodule(AuditReport) === HC.Geometry
+        @test parentmodule(NewtonPolytopeResult) === HC.Geometry
+        @test parentmodule(Implicitization) === HC.Geometry
+        @test parentmodule(nid) === HC.Geometry
+        @test parentmodule(witness_set) === HC.Geometry
+        # Private Geometry internals stay encapsulated inside HC.Geometry
+        for priv in (:_checked_set, :_LegTracker, :_StepSystems, :_witness_square,
+                     :_dd_rrqr_nullspace, :_two_approx_corank, :_hull_query_normal, :_pw_with)
+            @test isdefined(HC.Geometry, priv)
+            @test !isdefined(HC, priv)
+        end
+    end
 end
 
 end

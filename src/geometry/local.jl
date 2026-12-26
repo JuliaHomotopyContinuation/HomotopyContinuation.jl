@@ -226,6 +226,7 @@ the jet monomials), `dual` (kernel of the Macaulay matrix in the divided-power b
 `point` and `variables`.
 """
 @named_result LocalAlgebra
+export LocalAlgebra
 
 """
     local_algebra(F, point; max_order=6, rtol=1e-10, max_entries=10^7,
@@ -367,7 +368,7 @@ cannot certify that the circle encloses only one critical value.
 """
 function local_branches(F, point::AbstractVector; radius::Real, neighborhood::Real,
     steps::Int = 16, seed::Integer = 0,
-    threading::Bool = true, workers::Int = _default_workers(threading),
+    threading::Bool = true, workers::Int = default_workers(threading),
     checkpoints = nothing, checkpoint_revision::Int = 1, batch_size::Int = 64)
     sys = reduced_support(_geometry_system(F))
     m, n = size(sys)
@@ -421,6 +422,7 @@ Result of [`local_branches`](@ref). Fields: `points` (the local fiber), `permuta
 `point`, `radius` and `neighborhood`.
 """
 @named_result LocalBranches
+export LocalBranches
 
 Base.show(io::IO, B::LocalBranches) = print(io, "LocalBranches(",
     Printing.count_string(length(B.cycles), "branch"), ")")

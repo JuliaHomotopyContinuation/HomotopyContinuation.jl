@@ -21,5 +21,5 @@
     L = LinearSubspace([0.0 1.0 0.0], [-1.0])
     P = [ComplexF64[0,-1,1]]
     y = ComplexF64[0,1,1]
-    @test !HC._ends_at_on_new_chart(S, S, L, P, y, Random.Xoshiro(1), 1)
+    @test !HC.Geometry._ends_at_on_new_chart(S, S, L, P, y, Random.Xoshiro(1), 1)
 end

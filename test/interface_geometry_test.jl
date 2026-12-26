@@ -79,7 +79,7 @@ end
         starts = [ComplexF64[1, cispi(2j/n)] for j in 0:n-1]
         W = witness_set(System([y^n-1], [x, y]), L, starts)
         for workers in (1, 2)
-            move(near) = HC._transport_membership(W, M, near, 1e-8, UInt64(17), workers,
+            move(near) = HC.Geometry._transport_membership(W, M, near, 1e-8, UInt64(17), workers,
                 nothing, 1, :auto)
             points, ok, hit = move(_ -> false)
             @test ok && !hit && length(points) == n
@@ -108,8 +108,8 @@ end
         for i in (1, 2, 4, 5)
             seed = UInt64(5)
             L = rand_subspace(P[i]; codim = 1, real = false, rng = Random.Xoshiro(seed))
-            fresh = HC._transport_records_impl(W, L, seed, workers, nothing, 1, :auto)
-            reused = HC._membership_records!(cache, W, L, seed, workers)
+            fresh = HC.Geometry._transport_records_impl(W, L, seed, workers, nothing, 1, :auto)
+            reused = HC.Geometry._membership_records!(cache, W, L, seed, workers)
             @test isequal(fields.(fresh), fields.(reused))
         end
     end
@@ -126,29 +126,29 @@ end
     W = witness_set(F, L, [[-1, 1], [1, 1]])
     P = [ComplexF64[t, t^2] for t in ((2i-65)/128 for i in 1:64)]
     @test all(membership(P, W; threading = false))
-    batch = HC._MembershipBatch(W)
-    @test all(p -> HC._membership_status(W, p, batch) === :member, P)
+    batch = HC.Geometry._MembershipBatch(W)
+    @test all(p -> HC.Geometry._membership_status(W, p, batch) === :member, P)
     @test !isnothing(batch.proof) && isnothing(batch.pool[])
     @test isnothing(batch.trace)
     # A supplied subset cannot use the degree bound. Repeating an omitted
     # witness must not turn an inconclusive answer into a negative one.
     U = witness_set(F, L, [[1, 1]])
-    @test isnothing(HC._membership_proof(U, UInt64(0)))
+    @test isnothing(HC.Geometry._membership_proof(U, UInt64(0)))
     @test all(ismissing, membership([[-1, 1], [-1, 1]], U))
     W.points[2] .= W.points[1]
-    @test isnothing(HC._membership_proof(W, UInt64(0)))
+    @test isnothing(HC.Geometry._membership_proof(W, UInt64(0)))
 
     # Three witnesses do not attain the degree bound of four for these equations.
     G = System([y-x^2, z-x*y], [x, y, z])
     starts = [ComplexF64[a, a^2, 1] for a in (cispi(2k/3) for k in 0:2)]
     T = witness_set(G, LinearSubspace([0 0 1], [1]), starts)
-    @test isnothing(HC._membership_proof(T, UInt64(0)))
+    @test isnothing(HC.Geometry._membership_proof(T, UInt64(0)))
     @test membership([[2, 4, 8], [2, 4, 9]], T) == [true, false]
 
     # The supplied witness represents only the line in either form.
     for f in (y*(y-x^2), y^2 - x^2*y)
         line = witness_set(System([f], [x, y]), LinearSubspace([1 0], [1]), [[1, 0]])
-        @test isnothing(HC._membership_proof(line, UInt64(0)))
+        @test isnothing(HC.Geometry._membership_proof(line, UInt64(0)))
         @test membership([[2, 0], [2, 4]], line; workers = 1) == [true, false]
     end
 

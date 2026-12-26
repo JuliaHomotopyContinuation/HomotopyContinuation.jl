@@ -54,7 +54,7 @@ move_slice(W::WitnessSet, L::LinearSubspace; kwargs...) = _move_slice(W, L, true
 
 Base.@nospecializeinfer function _move_slice(W::WitnessSet, L::LinearSubspace, require_all::Bool;
     seed::Integer = 0,
-    threading::Bool = true, workers::Int = _default_workers(threading),
+    threading::Bool = true, workers::Int = default_workers(threading),
     @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
     certify_overdetermined::Bool = isnothing(W.square),
     @nospecialize(progress = nothing), @nospecialize(show_progress = nothing))
@@ -173,7 +173,7 @@ function _membership_proof(W::WitnessSet, seed::UInt64)
         length(W.support) == dim(W.slice) && ModelKit.is_polynomial(W.system) &&
         W.system == W.support || return nothing
     F = W.support
-    degree(W) == _checked_bezout_product(degrees(F)) || return nothing
+    degree(W) == checked_bezout_product(degrees(F)) || return nothing
     G, p = Slices.slice_equations(F, W.slice)
     cache = certify_cache(G)
     # Recheck the current points and slice. Both contain mutable arrays.
@@ -217,14 +217,14 @@ end
 
 function _membership_solver(H, workers)
     options, retrack, _, endgame, deflation, detours =
-        _resolve_solve_options(H, :all, :default, nothing, nothing, :none, :auto, nothing, :default)
-    pool = _build_solver_pool(H, options, retrack, :all, :none, endgame, workers)
+        resolve_solve_options(H, :all, :default, nothing, nothing, :none, :auto, nothing, :default)
+    pool = build_solver_pool(H, options, retrack, :all, :none, endgame, workers)
     (; H, pool, options, retrack, endgame, deflation, detours)
 end
 
 function _membership_move(solver, starts, workers)
     (; H, pool, options, retrack, endgame, deflation, detours) = solver
-    _solve_core(H, starts; targets = :all, profile = :default, options, retrack,
+    solve_core(H, starts; targets = :all, profile = :default, options, retrack,
         verify = :all, certify = :none, endgame, deflation, detours, expected = nothing,
         rtol = 1e-6, workers, pool)
 end
@@ -244,7 +244,7 @@ function _membership_records!(cache, W, L, seed, workers, intrinsic = :auto)
     ext = H isa ExtrinsicSubspaceHomotopy
     starts = ext ? W.points : _Point[start_coordinates(H, p) for p in W.points]
     R = _membership_move(cache[], starts, workers)
-    ext ? R.records : _ambient_result(R, H, L, :none, :default; starts = W.points).records
+    ext ? R.records : ambient_result(R, H, L, :none, :default; starts = W.points).records
 end
 
 function _membership_chunk!(regular, solver, coords, ci, chk, @nospecialize(near), tol)
@@ -299,7 +299,7 @@ Base.@nospecializeinfer @noinline function _transport_membership(W::WitnessSet, 
 
     # A linear pair can require a new chart. Large shifts can change the coordinate system.
     records = if !isnothing(cache) && !(is_linear(W.slice) && is_linear(L)) &&
-            !_large_subspace_shift(W.slice, L)
+            !large_subspace_shift(W.slice, L)
         _membership_records!(cache, W, L, seed, workers, intrinsic)
     else
         _transport_records_impl(W, L, seed, workers, checkpoints, checkpoint_revision, intrinsic)
@@ -354,7 +354,7 @@ end
 Base.@nospecializeinfer function _membership_status(W::WitnessSet, @nospecialize(x::AbstractVector),
     @nospecialize(cache = nothing), comparison = nothing;
     assume_complete::Bool = false, tol::Real = 1e-8, seed::Integer = 0,
-    threading::Bool = true, workers::Int = _default_workers(threading),
+    threading::Bool = true, workers::Int = default_workers(threading),
     @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1)
     length(x) == ambient_dim(W) || throw(DimensionMismatch("invalid point dimension"))
     tol_f = Float64(tol)
@@ -492,7 +492,7 @@ function _membership_answer(x, W::WitnessSet, cache = nothing;
             throw(ArgumentError("expected finite nonnegative tolerances"))
         (a, b)
     end
-    status = _membership_status(W, x, cache, comparison; workers = _worker_count(workers, threading), kwargs...)
+    status = _membership_status(W, x, cache, comparison; workers = worker_count(workers, threading), kwargs...)
     status === :inconclusive ? missing : status === :member
 end
 function membership(xs::AbstractVector{<:AbstractVector}, W::Union{WitnessSet,NumericalIrreducibleDecomposition};
@@ -587,7 +587,7 @@ function membership(x::AbstractVector{<:Number}, D::NumericalIrreducibleDecompos
 end
 function _membership_answer(x, D::NumericalIrreducibleDecomposition, caches = nothing;
         workers = nothing, threading = nothing, kwargs...)
-    status, hits, undecided = _locate(D, x, caches; workers = _worker_count(workers, threading), kwargs...)
+    status, hits, undecided = _locate(D, x, caches; workers = worker_count(workers, threading), kwargs...)
     if undecided > 0
         @warn "the membership test is inconclusive for $(Printing.count_string(undecided, "component"))"
     elseif status === :inconclusive
@@ -856,7 +856,7 @@ Base.@nospecializeinfer function decompose(D::NumericalIrreducibleDecomposition;
         certify_overdetermined::Bool = false)
     progress = Progress.option(progress, show_progress)
     mlnp = isnothing(max_loops_no_progress) ? -1 : max_loops_no_progress
-    _decompose_entry(D, progress, _worker_count(workers, threading), checkpoints,
+    _decompose_entry(D, progress, worker_count(workers, threading), checkpoints,
         checkpoint_revision, certified_tracking, retry, recover, conjugation,
         Float64(trace_tol), mlnp, certify_overdetermined)
 end
@@ -907,9 +907,9 @@ Base.@nospecializeinfer function decompose(sets::Union{WitnessSet,AbstractVector
     conjugation::Bool = true, trace_tol::Real = 1e-6,
     max_loops_no_progress::Union{Nothing,Int} = nothing, certify_overdetermined::Bool = false)
     progress = Progress.option(progress, show_progress)
-    nw = _worker_count(workers, threading)
+    nw = worker_count(workers, threading)
     mlnp = isnothing(max_loops_no_progress) ? -1 : max_loops_no_progress
-    s = UInt64(_solve_seed(seed, checkpoints))
+    s = UInt64(solve_seed(seed, checkpoints))
     tol = Float64(trace_tol)
     function split_one(W)
         D = NumericalIrreducibleDecomposition(W.system, [W], WitnessSet[], NamedTuple[], s)
@@ -1036,10 +1036,10 @@ Base.@nospecializeinfer function numerical_irreducible_decomposition(F;
     max_trials_u_homotopy::Int = MAX_TRIALS_U_HOMOTOPY, warning::Bool = true,
     @nospecialize(projective::Union{Bool,Symbol} = :auto),
     @nospecialize(monodromy_options = (;)), @nospecialize(show_monodromy_progress = nothing), kwargs...)
-    _no_more_keywords(:nid, numerical_irreducible_decomposition, kwargs)
-    seed = _solve_seed(seed, checkpoints)
+    no_more_keywords(:nid, numerical_irreducible_decomposition, kwargs)
+    seed = solve_seed(seed, checkpoints)
     progress_opt = Progress.option(progress, show_progress)
-    nw = _worker_count(workers, threading)
+    nw = worker_count(workers, threading)
     method = something(method, _default_nid_method(; dimensions, start_system, endgame_options))
     if sorted !== true
         isnothing(order) || throw(ArgumentError("use either sorted or order"))

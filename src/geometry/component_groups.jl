@@ -199,7 +199,7 @@ function _certify_layer(W, expected; generators = nothing, loops = nothing, nloo
     end
     F = _component_slice_system(W)
     if length(W.support) > dim(W.slice)
-        S_od, _, _ = _syzygy_row_basis(ModelKit.exact_system(F))
+        S_od, _, _ = syzygy_row_basis(ModelKit.exact_system(F))
         isnothing(S_od) && return result(:unsupported, :nonsquare_slice)
     end
     G = certify_monodromy_group(F, W.points, routes; workers, checkpoints,

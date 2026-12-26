@@ -124,7 +124,7 @@ function _interval_excludes_zero(H::System, certs::AbstractVector; slice = nothi
         X = if !isnothing(c.arb_enclosure)
             c.arb_enclosure
         else
-            _cball_to_acb!(AcbRefVector(n; prec = 192), c.enclosure, mag)
+            cball_to_acb!(AcbRefVector(n; prec = 192), c.enclosure, mag)
         end
         prec = precision(first(X))
         ModelKit.setprecision!(I_acb, prec)

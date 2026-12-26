@@ -2,7 +2,7 @@
     HC = HomotopyContinuation
     @var x y p
     F = System([x^8 - p, y^8 - 1], [x, y], [p])
-    tracker(workers) = HC._LegTracker(ParameterHomotopy(F, [1], [im]), workers)
+    tracker(workers) = HC.Geometry._LegTracker(ParameterHomotopy(F, [1], [im]), workers)
     starts = [ComplexF64[cispi(i / 4), cispi(j / 4)] for i in 0:7 for j in 0:7]
     target = [ComplexF64[a * cispi(1 / 16), b] for (a, b) in starts]
     unchanged(_, x) = x
@@ -11,7 +11,7 @@
         opts = (; batch_size, checkpoints, checkpoint_revision = 1)
         info = (; stage = :u_regeneration, dimension = 0, leg = 2)
         reports = NamedTuple[]
-        ends, ok = HC.track_leg!(reports, T, xs, opts; info, key = nothing,
+        ends, ok = HC.Geometry.track_leg!(reports, T, xs, opts; info, key = nothing,
             to_start, to_ambient, check, fail_fast)
         ends, ok, only(reports)
     end
@@ -27,9 +27,9 @@
         @test T.workers[1].homotopy !== T.workers[2].homotopy
     end
     ids = vcat(2:2:64, 1:2:57)
-    HC._set_leg_scale!(T, starts)
-    reference = HC._leg_boundaries(T, starts, 1:64, Ref{Any}(nothing))
-    subset = HC._leg_boundaries(T, starts, ids, Ref{Any}(nothing))
+    HC.Geometry._set_leg_scale!(T, starts)
+    reference = HC.Geometry._leg_boundaries(T, starts, 1:64, Ref{Any}(nothing))
+    subset = HC.Geometry._leg_boundaries(T, starts, ids, Ref{Any}(nothing))
     @test all(is_success, subset)
     @test all(i -> subset[i].x ≈ reference[ids[i]].x, eachindex(ids))
     for (workers, width) in ((1, 2), (1, 3), (2, 4), (2, 6), (1, 13), (2, 64))
@@ -44,30 +44,30 @@
     V = LinearSubspace(ComplexF64[0 1], ComplexF64[1])
     W = LinearSubspace(ComplexF64[0 1], ComplexF64[im])
     G = System([x^8 - y], [x, y])
-    geodesic = HC._leg_geodesic(HC.Slices.evaluator(G), V, W, 17)
-    ends, ok, _ = run_leg(HC._LegTracker(geodesic, 2), starts[1:8:end], 8;
+    geodesic = HC.Geometry._leg_geodesic(HC.Slices.evaluator(G), V, W, 17)
+    ends, ok, _ = run_leg(HC.Geometry._LegTracker(geodesic, 2), starts[1:8:end], 8;
         to_start = HC.start_coordinates, to_ambient = HC.target_extrinsic)
     @test ok && all(isapprox.(ends, [ComplexF64[z[1], im] for z in target[1:8:end]]))
 
     # A least-squares correction alone cannot validate all rows.
     over = System([x^8 - p, y^8 - 1, x^8 - p + y^8 - 1], [x, y], [p])
-    T_over = HC._LegTracker(ParameterHomotopy(over, [1], [im]), 1)
-    @test isnothing(HC._leg_boundaries(T_over, starts, 1:8, Ref{Any}(nothing)))
+    T_over = HC.Geometry._LegTracker(ParameterHomotopy(over, [1], [im]), 1)
+    @test isnothing(HC.Geometry._leg_boundaries(T_over, starts, 1:8, Ref{Any}(nothing)))
 
     # A bad start can converge to a regular root. Test its correction before moving.
     xs = deepcopy(starts[1:8])
     xs[3][1] += 1e-4
     T = tracker(1)
-    HC._set_leg_scale!(T, xs)
+    HC.Geometry._set_leg_scale!(T, xs)
     ws = Ref{Any}(nothing)
-    @test isnothing(HC._leg_boundaries(T, xs, 1:1, ws))
+    @test isnothing(HC.Geometry._leg_boundaries(T, xs, 1:1, ws))
     # Do not keep a cached width when the final batch is smaller.
     for (n, width) in ((7, 4), (3, 2), (2, 2), (4, 4), (8, 8), (6, 4))
-        paths = HC._leg_boundaries(T, xs, 1:n, ws)
+        paths = HC.Geometry._leg_boundaries(T, xs, 1:n, ws)
         @test HC._width(only(ws[])) == width
         @test findall(!is_success, paths) == (n < 3 ? Int[] : [3])
     end
-    paths = HC._leg_boundaries(T, xs, 1:8, ws)
+    paths = HC.Geometry._leg_boundaries(T, xs, 1:8, ws)
     @test findall(!is_success, paths) == [3]
     @test is_invalid_startvalue(paths[3])
     ends, ok, report = run_leg(T, xs, 8)

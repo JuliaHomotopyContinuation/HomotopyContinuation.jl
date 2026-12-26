@@ -45,11 +45,11 @@ using Test, HomotopyContinuation, LinearAlgebra, Random
         @test dim_info.consistent
 
         # Regression for M2 numericalNullity bugs (multi-scale full rank + near-zero matrix)
-        r1, _, _ = HomotopyContinuation._robust_numerical_rank(Diagonal(ComplexF64[100.0, 1e-4, 1e-4]))
+        r1, _, _ = HomotopyContinuation.Geometry._robust_numerical_rank(Diagonal(ComplexF64[100.0, 1e-4, 1e-4]))
         @test r1 == 3
-        r2, _, _ = HomotopyContinuation._robust_numerical_rank(1e-16 * ones(ComplexF64, 3, 3))
+        r2, _, _ = HomotopyContinuation.Geometry._robust_numerical_rank(1e-16 * ones(ComplexF64, 3, 3))
         @test r2 == 0
-        r3, _, _ = HomotopyContinuation._robust_numerical_rank(Diagonal(ComplexF64[100.0, 1e-4, 1e-15]))
+        r3, _, _ = HomotopyContinuation.Geometry._robust_numerical_rank(Diagonal(ComplexF64[100.0, 1e-4, 1e-15]))
         @test r3 == 2
 
         # Defective secant variety: symmetric 3x3 rank <= 2 matrices (sigma_2(nu_2(P^2)))

@@ -51,7 +51,7 @@ return the pseudo-witness set on the new slice. The slice keeps the product form
 """
 function move_slice(PW::PseudoWitnessSet, M::LinearSubspace, fiber_slice::LinearSubspace = PW.fiber_slice;
         seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading), tol::Real = 1e-8)
+        threading::Bool = true, workers::Int = default_workers(threading), tol::Real = 1e-8)
     ambient_dim(M) == target_dim(PW) && codim(M) == PW.image_dim ||
         throw(DimensionMismatch("expected an image slice of codimension $(PW.image_dim) in ℂ^$(target_dim(PW))"))
     codim(fiber_slice) == PW.fiber_dim ||
@@ -103,7 +103,7 @@ end
 _ProductSlices(PW::PseudoWitnessSet, rng) = _ProductSlices(PW.map, _product_slice_system(PW, rng),
     source_dim(PW.map), target_dim(PW), PW.image_dim, PW.fiber_dim)
 
-_slice_system(fam::_ProductSlices, F_orig, rng) = fam.system
+slice_system(fam::_ProductSlices, F_orig, rng) = fam.system
 slice_trace_indices(fam::_ProductSlices) = (fam.d * fam.m + 1):(fam.d * (fam.m + 1))
 function slice_sample(fam::_ProductSlices, scale, rng)
     p_im = Slices.subspace_to_params(Slices.sample_scaled_subspace(fam.m, fam.d, scale, rng))
@@ -203,7 +203,7 @@ function _subset_certification(C, lifts::Vector{_Point})
         k = findfirst(c -> LinearAlgebra.norm(c.solution - x, Inf) <=
             1e-6 * max(1.0, LinearAlgebra.norm(x, Inf)), certs)
         isnothing(k) && return nothing
-        push!(out, _reindex_certificate(certs[k], length(out) + 1))
+        push!(out, reindex_certificate(certs[k], length(out) + 1))
     end
     CertificationResult(out, collect(eachindex(out)), Tuple{Int,Int}[])
 end
@@ -240,7 +240,7 @@ Returns a vector of pseudo-witness sets, one per component, with trace status
 `:heuristic_complete`, `:trace_union` or `:inconclusive`.
 """
 function decompose(PW::PseudoWitnessSet; seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading),
+        threading::Bool = true, workers::Int = default_workers(threading),
         trace_tol::Real = 1e-8, max_loops_no_progress::Union{Nothing,Int} = nothing,
         conjugation::Bool = true, retry::Bool = true, recover::Bool = retry,
         @nospecialize(checkpoints = nothing),
@@ -450,7 +450,7 @@ Returns the components as pseudo-witness sets, see [`slice_pseudo_witness`](@ref
 """
 function intersect_hypersurface(PW::PseudoWitnessSet, h; variables = _target_variables(PW),
         seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading), tol::Real = 1e-7, kwargs...)
+        threading::Bool = true, workers::Int = default_workers(threading), tol::Real = 1e-7, kwargs...)
     isnothing(variables) && throw(ArgumentError("pass the target coordinates as `variables`"))
     slice_pseudo_witness(PW, h, variables; seed, workers, tol, kwargs...).components
 end
