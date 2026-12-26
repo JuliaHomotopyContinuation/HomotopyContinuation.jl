@@ -87,10 +87,13 @@ import Preferences
 
 # Keep the browser settings in the build projects. Preferences records these
 # choices in Julia's cache key. A direct include has no package UUID.
+const _UMBRELLA_UUID = Base.UUID("f213a82b-91d6-5c5d-acf7-10f1c761b327")
 function _build_option(key::String, default)
     root = Base.moduleroot(@__MODULE__)
     Base.PkgId(root).uuid === nothing && return default
-    Preferences.load_preference(root, key, default)
+    val = Preferences.load_preference(root, key, nothing)
+    val !== nothing && return val
+    Preferences.load_preference(_UMBRELLA_UUID, key, default)
 end
 
 const WASM_PROFILE = _build_option("wasm_profile", "native")::String

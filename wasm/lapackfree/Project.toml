@@ -6,3 +6,6 @@ HomotopyContinuation = {path = "../.."}
 
 [preferences.HomotopyContinuation]
 lapack = false
+
+[preferences.ModelKit]
+lapack = false

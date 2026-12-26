@@ -10,3 +10,6 @@ WasmBuilder = {path = "../build/deps/WasmBuilder"}
 
 [preferences.HomotopyContinuation]
 wasm_profile = "float64"
+
+[preferences.ModelKit]
+wasm_profile = "float64"

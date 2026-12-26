@@ -3,7 +3,7 @@ module Slices
 import LinearAlgebra
 import Random
 
-using ..ModelKit: ModelKit, System, InterpretedSystem, Expression, Variable,
+using ModelKit: ModelKit, System, InterpretedSystem, Expression, Variable,
     ComplexDF64, variables, nvariables, expressions, exponents_coefficients,
     is_homogeneous, certification_system, worker_system, quick_evaluator
 

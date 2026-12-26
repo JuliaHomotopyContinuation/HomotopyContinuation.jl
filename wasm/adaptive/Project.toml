@@ -10,3 +10,6 @@ WasmBuilder = {path = "../build/deps/WasmBuilder"}
 
 [preferences.HomotopyContinuation]
 wasm_profile = "adaptive"
+
+[preferences.ModelKit]
+wasm_profile = "adaptive"

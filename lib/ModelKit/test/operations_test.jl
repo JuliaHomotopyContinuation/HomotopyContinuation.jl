@@ -75,7 +75,7 @@ end
 
 @testset "Double-double products preserve both scalar limbs" begin
     mk = ModelKit
-    C = HomotopyContinuation.ComplexDF64
+    C = ModelKit.ComplexDF64
     samples = (C(complex(-0.0, 0.0)), C(complex(0.0, -0.0)),
         C(1 + 2im) + C(3 - 4im) * 1e-18,
         C(-2 + 5im) + C(1 + 2im) * 1e-19,
@@ -98,7 +98,7 @@ end
     # Error relative to the magnitude of the terms must stay at double-double level (~u²),
     # including when the result cancels.
     setprecision(BigFloat, 256) do
-        C = HomotopyContinuation.ComplexDF64
+        C = ModelKit.ComplexDF64
         bg(z) = Complex(BigFloat(real(z)), BigFloat(imag(z)))
         r() = C(randn(ComplexF64)) + C(randn(ComplexF64)) * 1e-17
         err(v, ref, scale) = Float64(abs(bg(v) - ref) / scale)
@@ -122,7 +122,7 @@ end
     # Error relative to the magnitude of the terms must stay at quad-double level (~u⁴),
     # including when the result cancels.
     setprecision(BigFloat, 512) do
-        C = HomotopyContinuation.ComplexQD
+        C = ModelKit.ComplexQD
         bg(z) = Complex(BigFloat(real(z)), BigFloat(imag(z)))
         r() = C(randn(ComplexF64)) + C(randn(ComplexF64)) * 1e-17 + C(randn(ComplexF64)) * 1e-34 +
               C(randn(ComplexF64)) * 1e-51

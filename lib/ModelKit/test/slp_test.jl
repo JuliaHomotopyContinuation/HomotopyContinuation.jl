@@ -69,7 +69,7 @@
         @var x[1:48] p[1:2]
         s = System([x[i]^2 + x[i+1]^2 + x[i+2]^2 - p[1]*p[2] for i = 1:3:46], x, p)
         f = InterpretedSystem(s)
-        g = HomotopyContinuation.worker_system(f)
+        g = ModelKit.worker_system(f)
         program = f.cache.f64.eval.fused
         @test program !== nothing
         @test f.cache.f64.eval.sequence.has_param_stage
@@ -207,10 +207,10 @@
     @testset "Quad-double Jacobian reuses the instruction tape" begin
         @var x y p
         f = InterpretedSystem(System([x^2 + p*y, x*y - p^2], [x, y], [p]))
-        point = HomotopyContinuation.ComplexQD[2, 3]
-        params = HomotopyContinuation.ComplexQD[5]
+        point = ModelKit.ComplexQD[2, 3]
+        params = ModelKit.ComplexQD[5]
         u = similar(point)
-        J = zeros(HomotopyContinuation.ComplexQD, 2, 2)
+        J = zeros(ModelKit.ComplexQD, 2, 2)
         function repeat_jacobian!(u, J, f, point, params)
             evaluate_and_jacobian!(u, J, f, point, params)
             @allocated evaluate_and_jacobian!(u, J, f, point, params)
@@ -465,7 +465,7 @@
 
         for (label, eqs) in (("poly", poly_eqs), ("transcendental", trans_eqs))
             F = InterpretedSystem(System(eqs, x, p))
-            for (E, rtol) in ((ComplexF64, 1e-12), (HomotopyContinuation.ComplexDF64, 1e-26), (HomotopyContinuation.ComplexQD, 1e-54))
+            for (E, rtol) in ((ComplexF64, 1e-12), (ModelKit.ComplexDF64, 1e-26), (ModelKit.ComplexQD, 1e-54))
                 for pmode in (:scalar, :linear, :curved)
                     tx_full = TaylorVector{4}(E, 3)
                     tx_full.data .= E.(randn(rng, ComplexF64, 4, 3))
@@ -597,40 +597,6 @@
         end
     end
 
-    @testset "Batch predictor keeps lower coefficients for product inputs" begin
-        @var x[1:4] p[1:3]
-        shared = p[1] * x[1] + p[2] * x[2]
-        tail = x[3] * p[3] - x[4] * p[1]
-        f = InterpretedSystem(System([shared + tail, shared * x[4] + tail,
-            p[1] * x[2] * x[3] * x[4] - shared, p[3] * x[1] - tail], x, p))
-        hc = HomotopyContinuation
-        V = ModelKit.ComplexVec8
-        H = ParameterHomotopy(f, ComplexF64[1, 2, 3], ComplexF64[2, 3, 5])
-        W = hc.BatchWorkspace(H)
-        rng = Random.Xoshiro(762)
-        sample() = ModelKit._pack_cvec(ntuple(_ -> randn(rng, ComplexF64), 8))
-        ref = TaylorVector{4}(V, 4)
-        for _ = 1:3
-            X = [sample() for _ = 1:3, _ = 1:4]
-            W.tp_lin.data .= [sample() for _ = 1:2, _ = 1:3]
-            for (k, tx) in enumerate((W.tx1, W.tx2, W.tx3))
-                tx.data .= X[1:k, :]
-                hc.batch_taylor!(W, H, Val(k), tx; incremental = k > 1)
-                # The public tape still returns the complete series on demand.
-                taylor!(ref, Val(k), f, tx, W.tp_lin; incremental = k > 1)
-                @test isequal(W.u8, ref.data[k + 1, :])
-            end
-        end
-        tape = f.cache.predictor
-        @test tape === ModelKit._predictor_tape(f.cache)
-        @test tape !== ModelKit.taylor_tape(ModelKit.tapes(f.cache, Vector{V}))
-        for (k, pass) in enumerate((tape.lin_k1_mixed, tape.lin_k2, tape.lin_k3))
-            n = length(ModelKit._LIN_PASS_SPECS[k])
-            @test any(i -> n < i.code <= 2n, pass)
-            @test any(i -> i.code <= n, pass)
-        end
-    end
-
     @testset "Incremental Taylor passes on curved polynomial paths" begin
         @var x[1:4] p[1:4]
         f = System([(x[1] + p[1])^3 + 3x[2] - p[2], p[2] * x[1] * x[2],
@@ -720,7 +686,7 @@
         ]
         for eqs in (poly_eqs, trans_eqs)
             F = InterpretedSystem(System(eqs, x, p))
-            for (E, rtol) in ((ComplexF64, 1e-13), (HomotopyContinuation.ComplexDF64, 1e-26), (HomotopyContinuation.ComplexQD, 1e-54))
+            for (E, rtol) in ((ComplexF64, 1e-13), (ModelKit.ComplexDF64, 1e-26), (ModelKit.ComplexQD, 1e-54))
                 x0 = E.(randn(rng, ComplexF64, 3) .+ 0.5)
                 x1 = E.(randn(rng, ComplexF64, 3) .* 0.1)
                 x2 = E.(randn(rng, ComplexF64, 3) .* 0.1)
@@ -825,7 +791,7 @@
         @test J_int ≈ J_raw rtol = 1e-13
 
         # Exact rational equivalence in certification_system
-        Fcert = HomotopyContinuation.certification_system(F_int)
+        Fcert = ModelKit.certification_system(F_int)
         @test Fcert isa InterpretedSystem
         @test all(c -> c isa Union{Integer,Rational,Complex{<:Integer},Complex{<:Rational}},
                   Fcert.eval_ComplexF64.sequence.constants)
@@ -965,7 +931,7 @@
             ref_k2 = acb_taylor_oracle(IH, x_base[1:2, :], t_lin, p_arg; max_k = 2)
             ref_k3 = acb_taylor_oracle(IH, x_base[1:3, :], t_lin, p_arg; max_k = 3)
 
-            for (T, tol) in ((ComplexF64, 1e-12), (HomotopyContinuation.ComplexDF64, 1e-27), (HomotopyContinuation.ComplexQD, 1e-56))
+            for (T, tol) in ((ComplexF64, 1e-12), (ModelKit.ComplexDF64, 1e-27), (ModelKit.ComplexQD, 1e-56))
                 tx1 = TaylorVector{1}(T.(x_base[1:1, :]))
                 tx2 = TaylorVector{2}(T.(x_base[1:2, :]))
                 tx3 = TaylorVector{3}(T.(x_base[1:3, :]))

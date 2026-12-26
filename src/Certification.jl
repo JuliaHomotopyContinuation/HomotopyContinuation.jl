@@ -7,13 +7,13 @@ import LinearAlgebra
 import Random
 import Serialization
 
-using ..ModelKit: ModelKit, System, InterpretedSystem, WASM_BUILD,
+using ModelKit: ModelKit, System, InterpretedSystem, WASM_BUILD,
     ComplexDF64, ComplexQD, BALL_U, up, l1,
     CDisk, DDDisk, abs_up, dd_abs_down, disk_dist_up, disk_dist_down,
     disk_mag, dddisk_mag,
     degrees, monomials, nparameters, nvariables, parameters, variable_groups,
     certification_system
-import ..ModelKit: is_real, worker_system
+import ModelKit: is_real, worker_system
 
 using ..LA: LA, SplitLU, SplitDDQR, SolverLU, LU_SPLIT,
     factorize!, inv_matrix!, with_single_blas_thread

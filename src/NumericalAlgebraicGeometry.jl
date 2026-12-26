@@ -6,14 +6,14 @@ using Arblib: Acb, AcbRefVector
 import LinearAlgebra
 import Random
 
-using ..ModelKit: ModelKit, AbstractHomotopy, Basic, CDisk, ComplexDF64,
+using ModelKit: ModelKit, AbstractHomotopy, Basic, CDisk, ComplexDF64,
     Expression, InterpretedSystem, Symbolic, System, Variable,
     quick_evaluator, with_exact_program, abs_down, certification_system,
     coefficients, degrees, denominator, disk_mag, expand,
     exponents_coefficients, expression, expressions, is_homogeneous, is_real,
     monomials, parameters, subs, unique_variable, variable_groups,
     worker_system, @var
-import ..ModelKit: degree, nparameters, nvariables, variables
+import ModelKit: degree, nparameters, nvariables, variables
 
 using ..LA: LA, SolverDDLA, SplitDDLU, SplitDDQR, factorize!, with_single_blas_thread
 using ..Printing: Printing, @named_result

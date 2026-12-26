@@ -134,7 +134,7 @@
 
         X = Dict([a0₀, b₀] .=> rand.())
 
-        @test HomotopyContinuation.evaluate(constraints, X) isa Vector{Float64}
+        @test ModelKit.evaluate(constraints, X) isa Vector{Float64}
     end
 
     @testset "evaluate - Issue #511" begin
@@ -424,7 +424,7 @@
 end
 
 @testset "Access to the expression graph is type stable" begin
-    M = HomotopyContinuation.ModelKit
+    M = ModelKit
     # A captured variable that is assigned twice made each access 100 times slower.
     for f in (M._add_terms_in, M._mul_factors_in)
         @test isconcretetype(only(Base.return_types(f, (M.DAGArena, Int32, Int32))))
@@ -432,21 +432,21 @@ end
 end
 
 @testset "exact_system and the fast program of the Jacobian" begin
-    M = HomotopyContinuation.ModelKit
+    M = ModelKit
     @var x y
     F = System([x^3 * y + 2 // 3 * x * y - 1, (x + y)^2 - 5])
     @test M.exact_system(F) === F
     G = System([0.5x^3 * y + (0.1 + 2im) * x * y, (x + 0.3y)^2 - 5])
     E = M.exact_system(G)
     @test E != G && M.exact_system(E) === E
-    H = HomotopyContinuation.quick_evaluator(G)
+    H = ModelKit.quick_evaluator(G)
     @test H.system === G && H.certification_system.system == E
     v = randn(ComplexF64, 2)
     for K in (F, G)
         u1, u2 = zeros(ComplexF64, 2), zeros(ComplexF64, 2)
         U1, U2 = zeros(ComplexF64, 2, 2), zeros(ComplexF64, 2, 2)
         M.evaluate_and_jacobian!(u1, U1, InterpretedSystem(K), v)
-        M.evaluate_and_jacobian!(u2, U2, HomotopyContinuation.quick_evaluator(K), v)
+        M.evaluate_and_jacobian!(u2, U2, ModelKit.quick_evaluator(K), v)
         @test u1 ≈ u2 && U1 ≈ U2
     end
 end
@@ -534,29 +534,8 @@ end
     @test arena_stats() == before
 end
 
-@testset "Equivalent system rewrites keep the projective chart" begin
-    @var x y
-    original = System([x^2 - y^2], [x, y])
-    c = ComplexF64[0.125, 0.375]
-    F = HomotopyContinuation.Slices.charted_system(original, c)
-    rows = copy(expressions(F))
-    @test_throws ArgumentError push!(F, y)
-    @test_throws ArgumentError append!(F, [x, y])
-    @test expressions(F) == rows
-    for G in (copy(F), optimize(F), exact_system(F))
-        @test G !== F
-        @test G([2, 2]) == F([2, 2])
-        @test G._chart[].system == original
-        @test length(G._chart[].system) + 1 == length(G)
-        @test G._chart[].system !== F._chart[].system
-        @test G._chart[].coefficients == c
-        @test G._chart[].coefficients !== F._chart[].coefficients
-    end
-end
-
 @testset "ModelKit is self-contained (no parent back-imports)" begin
-    M = HomotopyContinuation.ModelKit
-    src_dir = joinpath(@__DIR__, "..", "..", "src")
+    src_dir = joinpath(@__DIR__, "..", "src")
     mk_files = vcat([joinpath(src_dir, "ModelKit.jl")],
         sort(filter(f -> endswith(f, ".jl"), readdir(joinpath(src_dir, "model_kit"); join = true))))
     for path in mk_files
@@ -564,13 +543,4 @@ end
             @test !occursin(r"^\s*(?:import|using)\s+\.\.", line)
         end
     end
-    @test HomotopyContinuation.is_real === M.is_real
-    @test HomotopyContinuation.worker_system === M.worker_system
-    @test HomotopyContinuation.certification_system === M.certification_system
-    @test HomotopyContinuation.quick_evaluator === M.quick_evaluator
-    @test HomotopyContinuation.with_exact_program === M.with_exact_program
-    @test HomotopyContinuation.WASM_PROFILE === M.WASM_PROFILE
-    @test HomotopyContinuation.WASM_BUILD === M.WASM_BUILD
-    @test HomotopyContinuation.EXTENDED_TRACKING === M.EXTENDED_TRACKING
-    @test HomotopyContinuation.USE_LAPACK === M.USE_LAPACK
 end

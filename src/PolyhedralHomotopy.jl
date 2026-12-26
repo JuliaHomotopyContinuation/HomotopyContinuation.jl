@@ -5,7 +5,7 @@ import MixedSubdivisions: MixedSubdivisions, mixed_volume
 using MultiFloats: Float64x2
 import Random
 
-using ..ModelKit: ModelKit, ComplexDF64, ComplexQD
+using ModelKit: ModelKit, ComplexDF64, ComplexQD
 using ..LA: LA, SolverLU, factorize!, with_single_blas_thread, schur_layout,
     solver_lu, batch_eval_system
 using ..Printing: Printing

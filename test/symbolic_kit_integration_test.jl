@@ -1274,3 +1274,36 @@ import Arblib, Serialization
         end
     end
 end
+
+@testset "Equivalent system rewrites keep the projective chart" begin
+    @var x y
+    original = System([x^2 - y^2], [x, y])
+    c = ComplexF64[0.125, 0.375]
+    F = HomotopyContinuation.Slices.charted_system(original, c)
+    rows = copy(expressions(F))
+    @test_throws ArgumentError push!(F, y)
+    @test_throws ArgumentError append!(F, [x, y])
+    @test expressions(F) == rows
+    for G in (copy(F), optimize(F), exact_system(F))
+        @test G !== F
+        @test G([2, 2]) == F([2, 2])
+        @test G._chart[].system == original
+        @test length(G._chart[].system) + 1 == length(G)
+        @test G._chart[].system !== F._chart[].system
+        @test G._chart[].coefficients == c
+        @test G._chart[].coefficients !== F._chart[].coefficients
+    end
+end
+
+@testset "HomotopyContinuation re-exports ModelKit bindings identically" begin
+    M = HomotopyContinuation.ModelKit
+    @test HomotopyContinuation.is_real === M.is_real
+    @test HomotopyContinuation.worker_system === M.worker_system
+    @test HomotopyContinuation.certification_system === M.certification_system
+    @test HomotopyContinuation.quick_evaluator === M.quick_evaluator
+    @test HomotopyContinuation.with_exact_program === M.with_exact_program
+    @test HomotopyContinuation.WASM_PROFILE === M.WASM_PROFILE
+    @test HomotopyContinuation.WASM_BUILD === M.WASM_BUILD
+    @test HomotopyContinuation.EXTENDED_TRACKING === M.EXTENDED_TRACKING
+    @test HomotopyContinuation.USE_LAPACK === M.USE_LAPACK
+end

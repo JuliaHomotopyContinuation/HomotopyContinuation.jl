@@ -149,7 +149,7 @@ module _HomotopyProtocolTest
     HomotopyContinuation.batch_eval_target(H::GeneralInterpretedHomotopy) = H.H_int
     @inline function HomotopyContinuation.set_batch_chord!(W::HomotopyContinuation.BatchWorkspace, ::GeneralInterpretedHomotopy,
             ca::Float64, cb::Float64, ::Bool)
-        W.dt8[] = HomotopyContinuation.ComplexVec8(ComplexF64(cb - ca))
+        W.dt8[] = ModelKit.ComplexVec8(ComplexF64(cb - ca))
         nothing
     end
     @inline function HomotopyContinuation.pack_batch_homotopy!(W::HomotopyContinuation.BatchWorkspace, ::GeneralInterpretedHomotopy,
@@ -158,7 +158,7 @@ module _HomotopyProtocolTest
         d = ca - cb
         re = ntuple(w -> @inbounds(is_chord ? (cb + r_buf[w] * d) : r_buf[w]), Val(8))
         im = ntuple(_ -> 0.0, Val(8))
-        W.t8[] = HomotopyContinuation.ComplexVec8(re, im)
+        W.t8[] = ModelKit.ComplexVec8(re, im)
         nothing
     end
     @inline function HomotopyContinuation.batch_eval_and_jac!(W::HomotopyContinuation.BatchWorkspace, H::GeneralInterpretedHomotopy)

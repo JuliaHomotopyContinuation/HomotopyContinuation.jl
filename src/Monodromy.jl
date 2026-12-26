@@ -4,7 +4,7 @@ import Arblib
 import LinearAlgebra
 import Random
 
-using ..ModelKit: ModelKit, AbstractHomotopy, System, InterpretedSystem,
+using ModelKit: ModelKit, AbstractHomotopy, System, InterpretedSystem,
     Symbolic, Homotopy, InstructionSequence, DirectionalEvaluator,
     ComplexDF64, CDisk, DDDisk, up, disk_dist_up,
     variables, parameters, nvariables, nparameters, degrees, degree,

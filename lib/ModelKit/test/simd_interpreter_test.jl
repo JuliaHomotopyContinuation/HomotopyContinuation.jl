@@ -90,7 +90,7 @@
         full = ModelKit.taylor_tape(C.simd2)
         @test full !== C.predictor2 && full.lin_k2 !== plan.k2
         @test size(full.tape, 1) == ModelKit.TAYLOR_MAX_ORDER + 1
-        worker = HomotopyContinuation.worker_system(F)
+        worker = ModelKit.worker_system(F)
         fresh = ModelKit._predictor_tape(worker.cache, ModelKit.ComplexVec4)
         @test fresh.tape !== C.predictor4.tape
         @test fresh.pred_scalars !== C.predictor4.pred_scalars

@@ -9,9 +9,9 @@ export @polyvar
 import Random
 
 # Layer 0: Self-contained symbolic DAG & expression-evaluation kernel
-include("ModelKit.jl")
-import .ModelKit: is_real, worker_system, certification_system
-using .ModelKit
+import ModelKit
+import ModelKit: is_real, worker_system, certification_system
+using ModelKit
 # Tools for the work on the expression graph stay in the module ModelKit.
 const _MODEL_KIT_ONLY = (
     :Symbolic, :DAGBuilder, :DirectionalEvaluator, Symbol("let_var!"), :definitions,
@@ -24,7 +24,7 @@ const _MODEL_KIT_ONLY = (
 for name in names(ModelKit)
     name in _MODEL_KIT_ONLY || @eval export $name
 end
-using .ModelKit: WASM_PROFILE, WASM_BUILD, EXTENDED_TRACKING, USE_LAPACK,
+using ModelKit: WASM_PROFILE, WASM_BUILD, EXTENDED_TRACKING, USE_LAPACK,
     quick_evaluator, with_exact_program,
     ComplexDF64, ComplexQD,
     BALL_U, up, down, ddup, l1, rot_i,

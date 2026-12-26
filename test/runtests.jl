@@ -15,11 +15,11 @@ const V2_SHARDS = [
 
 const TEST_SHARDS = Pair{String,Vector{String}}[
     "model_kit" => [
-        "model_kit/symbolic_test.jl",
-        "model_kit/operations_test.jl",
-        "model_kit/e2e_test.jl",
-        "model_kit/slp_test.jl",
-        "simd_interpreter_test.jl",
+        "../lib/ModelKit/test/symbolic_test.jl",
+        "../lib/ModelKit/test/operations_test.jl",
+        "../lib/ModelKit/test/e2e_test.jl",
+        "../lib/ModelKit/test/slp_test.jl",
+        "../lib/ModelKit/test/simd_interpreter_test.jl",
     ],
     "symbolic_la" => [
         "linear_algebra_test.jl",
@@ -156,7 +156,7 @@ end
 
 const _selected_files = _select_test_files(get(ENV, "HC_TESTSET", "all"))
 
-let mk_files = filter(f -> startswith(f, "model_kit/"), _selected_files)
+let mk_files = filter(f -> startswith(f, "../lib/ModelKit/test/"), _selected_files)
     if !isempty(mk_files)
         @testset "ModelKit" begin
             for f in mk_files
@@ -167,6 +167,6 @@ let mk_files = filter(f -> startswith(f, "model_kit/"), _selected_files)
 end
 
 for f in _selected_files
-    startswith(f, "model_kit/") && continue
+    startswith(f, "../lib/ModelKit/test/") && continue
     include(f)
 end
