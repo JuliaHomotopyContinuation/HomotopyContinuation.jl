@@ -17,7 +17,7 @@
     @var u v w
     HC = HomotopyContinuation
     F = System([u], [u,v,w])
-    S = HC._charted_system(F, ComplexF64[0,0,1])
+    S = HC.Slices.charted_system(F, ComplexF64[0,0,1])
     L = LinearSubspace([0.0 1.0 0.0], [-1.0])
     P = [ComplexF64[0,-1,1]]
     y = ComplexF64[0,1,1]

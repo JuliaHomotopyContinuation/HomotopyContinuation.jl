@@ -4,7 +4,7 @@
     L = LinearSubspace([1 0], [0])
     # Put the pole at the first trace sample. Only one of the two points
     # on the initial slice is supplied.
-    _, translated, _, _ = HC._trace_parameters(HC._subspace_to_params(L), 3:3,
+    _, translated, _, _ = HC.Slices.trace_parameters(HC.Slices.subspace_to_params(L), 3:3,
         Random.Xoshiro(0), 0.2)
     c = ComplexF64(translated[3])
     F = System([(x - c)*y^2 - 1], [x, y])
@@ -110,7 +110,7 @@ end
     # An additional equation can exclude a root of a square projection.
     extra = System([Q, x-1], [x,y])
     q = System([Q], [x,y])
-    square = HomotopyContinuation._sliced_system(q, L)
+    square = HomotopyContinuation.Slices.sliced_system(q, L)
     restricted = HomotopyContinuation._checked_set(extra, extra, L, both[1:1]; square)
     @test isnothing(HomotopyContinuation._recovered_witness(restricted, both; workers = 1))
     rational = System([Q/(x+1)], [x,y])
@@ -142,8 +142,8 @@ end
 
     # A stalled search changes the offset without rescaling its normal.
     sampler = HomotopyContinuation.Monodromy._SliceSampler(2, 1, 1.0)
-    a = HomotopyContinuation._call_param_sampler(sampler, Random.Xoshiro(17), ComplexF64[])
-    b = HomotopyContinuation._call_param_sampler(sampler, Random.Xoshiro(17), ComplexF64[]; scale_mult = 4.0)
+    a = HomotopyContinuation.Monodromy.call_param_sampler(sampler, Random.Xoshiro(17), ComplexF64[])
+    b = HomotopyContinuation.Monodromy.call_param_sampler(sampler, Random.Xoshiro(17), ComplexF64[]; scale_mult = 4.0)
     @test a[1:2] == b[1:2]
     @test 4a[3] == b[3]
 end

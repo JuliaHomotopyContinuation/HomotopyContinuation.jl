@@ -142,12 +142,12 @@ function _gauss_newton_stage!(st::DeflationStage, z::Vector{ComplexF64},
         _equilibrate_system!(Je, ue, sc, st, z_cur, col_floor)
 
         Δ_eq = try
-            _least_squares_solve(_least_squares_factor(Je), ue)
+            LA.least_squares_solve(LA.least_squares_factor(Je), ue)
         catch
             nothing
         end
         if Δ_eq === nothing || !all(isfinite, Δ_eq)
-            Fsvd = _svd(Je)
+            Fsvd = LA.svd(Je)
             (isempty(Fsvd.S) || !isfinite(Fsvd.S[1]) || Fsvd.S[1] == 0.0) &&
                 return (false, z_cur, Inf)
             μ = clamp(1e-2 * sum(abs2, ue), 1e-24, 1e-6)
@@ -292,16 +292,16 @@ function _try_bordered_minor_deflation!(cache::DeflationCache, st::DeflationStag
     _equilibrate_system!(Je, nothing, sc, st, z, col_floor, rm)
 
     # Select well-conditioned r × r pivot block (I_piv, K_piv) via column-pivoted QR
-    F_col = _dense_qr(Je, LinearAlgebra.ColumnNorm())
+    F_col = LA.dense_qr(Je, LinearAlgebra.ColumnNorm())
     p_col = F_col.p
     K_piv = p_col[1:r]
     K_rem = p_col[(r + 1):N]
-    F_row = _dense_qr(Matrix(transpose(Je[:, K_piv])), LinearAlgebra.ColumnNorm())
+    F_row = LA.dense_qr(Matrix(transpose(Je[:, K_piv])), LinearAlgebra.ColumnNorm())
     p_row = F_row.p
     I_piv = p_row[1:r]
     I_rem = p_row[(r + 1):M]
     # Verify pivot block is nonsingular
-    sv_piv = _svdvals(Je[I_piv, K_piv])
+    sv_piv = LA.svdvals(Je[I_piv, K_piv])
     (!isempty(sv_piv) && sv_piv[1] > 0 && sv_piv[end] > corank_tol * sv_piv[1]) || return nothing
 
     old_vars = ModelKit.variables(st.sys)
@@ -633,7 +633,7 @@ function deflate_singular!(cache::DeflationCache, x₀::AbstractVector;
         Je = Matrix{ComplexF64}(undef, M_cur, N_cur)
         sc = Vector{Float64}(undef, N_cur)
         _equilibrate_system!(Je, nothing, sc, st, z, col_floor)
-        Fsvd = _svd(Je)
+        Fsvd = LA.svd(Je)
         basis = _generic_nullspace_basis(Fsvd, sc, d)
         basis === nothing && return DeflationResult(false, nothing, x0, stage + 1, Inf, coranks, nothing)
         v₀, h_all, _ = basis

@@ -32,7 +32,7 @@ function _ToricCellDupCache(H::ToricHomotopy)
         zeros(ComplexDF64, n),
         zeros(ComplexDF64, n),
         ones(Float64, n),
-        _probe_phases(n),
+        probe_phases(n),
     )
 end
 
@@ -186,15 +186,15 @@ function _toric_gauged_duplicates!(
             scale_ab = 0.0
             for j = 1:n
                 Δe = cell_e[j, cb] - cell_e[j, ca]
-                zb_in_a = _ldexp_complex(zb[j], Δe)
-                za_in_b = _ldexp_complex(za[j], -Δe)
+                zb_in_a = ldexp_complex(zb[j], Δe)
+                za_in_b = ldexp_complex(za[j], -Δe)
                 dj_a = abs(zb_in_a - za[j]) / wa[j]
                 dj_a > da && (da = dj_a)
-                sb_a = _ldexp_exact(wb[j], Δe) / wa[j]
+                sb_a = ldexp_exact(wb[j], Δe) / wa[j]
                 sb_a > scale_ba && (scale_ba = sb_a)
                 dj_b = abs(za_in_b - zb[j]) / wb[j]
                 dj_b > db && (db = dj_b)
-                sa_b = _ldexp_exact(wa[j], -Δe) / wb[j]
+                sa_b = ldexp_exact(wa[j], -Δe) / wb[j]
                 sa_b > scale_ab && (scale_ab = sa_b)
             end
             r_b_in_a = eb.r₋ * scale_ba
@@ -233,7 +233,7 @@ function _retrack_toric_path!(
 )
     set_active_start!(T.homotopy, x0)
     copyto!(T.s, scale)
-    pr = _track_segment(T, x0; from = 1.0, to = 0.0)
+    pr = track_segment(T, x0; from = 1.0, to = 0.0)
     push!(r.attempts, pr)
     if is_success(pr)
         r.status = :success
@@ -254,7 +254,7 @@ function _retrack_toric_path!(
         δ_im = clamp(max(c_chk - c_star, 0.02), 5e-4, 0.15)
         for sgn in (1.0, -1.0)
             set_active_start!(T.homotopy, x0)
-            res_det = _try_local_bypass(T, x_chk, c_chk, c_star, sgn * δ_im, 0.0;
+            res_det = try_local_bypass(T, x_chk, c_chk, c_star, sgn * δ_im, 0.0;
                 max_chords = detours.max_chords)
             if res_det !== nothing
                 pr_d, _ = res_det
@@ -272,7 +272,7 @@ function _retrack_toric_path!(
 end
 
 @noinline function _unscale_toric_qd!(r::PathResult, ec::AbstractVector{Int})
-    y_qd = _ldexp_vec(r.x_ext::Vector{ComplexQD}, ec)
+    y_qd = ldexp_vec(r.x_ext::Vector{ComplexQD}, ec)
     @inbounds for j = 1:length(y_qd)
         r.x[j] = ComplexF64(y_qd[j])
     end
@@ -281,7 +281,7 @@ end
 end
 
 # 106-bit ComplexDF64 polish in each cell's O(1) z-gauge (when |e_cell| >= 16 or x_ext !== nothing),
-# followed by bit-exact `_ldexp_vec` unscaling into shared y-coordinates (skipped for cells
+# followed by bit-exact `ldexp_vec` unscaling into shared y-coordinates (skipped for cells
 # in `skip_unscale_cells` that carry their binary gauge into Stage 2).
 function _polish_and_unscale_toric_records!(
     records::Vector{PathResult},
@@ -333,154 +333,14 @@ function _polish_and_unscale_toric_records!(
                     end
                 end
             end
-            pt_dd = skip_unscale ? z_dd : _ldexp_vec(z_dd, ec)
+            pt_dd = skip_unscale ? z_dd : ldexp_vec(z_dd, ec)
             @inbounds for j = 1:n; r.x[j] = ComplexF64(pt_dd[j]); end
             if r.x_ext !== nothing || max_e >= 28
                 r.x_ext = pt_dd
             end
         elseif max_e > 0 && !skip_unscale
-            _ldexp_vec!(r.x, ec)
+            ldexp_vec!(r.x, ec)
         end
     end
     nothing
-end
-
-# Unified Stage-1 driver for `ToricHomotopy`:
-# - `!H1.has_cell_gauge`: delegates directly to `_solve_core` (zero overhead on unit-torus systems).
-# - `H1.has_cell_gauge`: multi-worker 8-wide SIMD `first_pass`, isometric cell-local Kantorovich
-#   duplicate/convergence detection + `retrack` (with complex detours), 106-bit DD cell polish,
-#   and bit-exact `_ldexp_vec` unscaling into shared `y`-coordinates of `H1.F_generic(y) = 0`.
-Base.@nospecializeinfer function _solve_toric_stage1(
-    H1::ToricHomotopy,
-    @nospecialize(starts::AbstractVector);
-    profile::Symbol,
-    @nospecialize(options::TrackerOptions),
-    @nospecialize(retrack),
-    detours::DetourOptions,
-    rtol::Float64,
-    workers::Int,
-    @nospecialize(pool = nothing),
-    @nospecialize(batches = nothing),
-    @nospecialize(skip_unscale_cells::Union{Nothing,BitVector} = nothing),
-)
-    _solve_toric_stage1_impl(H1, starts, profile, options, retrack, detours, rtol, workers,
-        pool, batches, skip_unscale_cells)
-end
-
-Base.@nospecializeinfer @noinline function _solve_toric_stage1_impl(
-    H1::ToricHomotopy,
-    @nospecialize(starts::AbstractVector),
-    profile::Symbol,
-    @nospecialize(options::TrackerOptions),
-    @nospecialize(retrack),
-    detours::DetourOptions,
-    rtol::Float64,
-    workers::Int,
-    @nospecialize(pool),
-    @nospecialize(batches),
-    @nospecialize(skip_unscale_cells),
-)
-    if !H1.has_cell_gauge
-        return _solve_core(H1, starts; targets = :regular, profile, options, retrack,
-            verify = :none, certify = :none, endgame = nothing, detours,
-            expected = length(starts), rtol, workers, pool, batches)
-    end
-    N = length(starts)
-    seconds = Dict{Symbol,Float64}(:first => 0.0, :retrack => 0.0, :verify => 0.0,
-        :endgame => 0.0, :certify => 0.0)
-    if N == 0
-        return Result(PathResult[], Vector{Int}[], Int[], 0, Int[], seconds,
-            nothing, nothing, SingularCluster[], :none, :regular)
-    end
-
-    n_sys = H1.table.n
-    nw = max(1, min(workers, Threads.nthreads(:default), N))
-    if pool === nothing
-        homotopy_lu(H1, n_sys, n_sys)
-        scale = compute_scale!(zeros(Float64, n_sys), starts)
-        H1_op = solver_homotopy(H1)
-        Hs = nw == 1 ? [H1_op] : [k == 1 ? H1_op : solver_homotopy(worker_homotopy(H1)) for k = 1:nw]
-        Ws_ref = Ref{Any}(nothing)
-        Ts_first = nothing
-        Ts_retrack = nothing
-    else
-        scale = compute_scale!(pool.scale_buf, starts)
-        Hs = nw == length(pool.Hs) ? pool.Hs : view(pool.Hs, 1:nw)
-        Ws_ref = pool.Ws_ref
-        Ts_first = pool.Ts_first
-        Ts_retrack = pool.Ts_retrack
-    end
-
-    records = first_pass(Hs, starts, options, 0.0, seconds, false; scale, Ws_ref, Ts_pool = Ts_first, batches)
-
-    t_ret0 = time()
-    dc = _ToricCellDupCache(H1)
-    conflicts, unsure = _toric_gauged_duplicates!(records, H1, dc)
-    retracked = Int[]
-    for (s_idx, opts_r) in enumerate(retrack)
-        need_set = Set{Int}()
-        for r in records
-            is_nonsingular(r) || push!(need_set, r.start)
-        end
-        for cl in conflicts
-            for pid in cl; push!(need_set, pid); end
-        end
-        for pid in unsure; push!(need_set, pid); end
-        isempty(need_set) && break
-        need = sort!(collect(need_set))
-        push!(retracked, length(need))
-        n_w_ret = min(nw, length(need))
-        Ts_stage = if Ts_retrack !== nothing && s_idx <= length(Ts_retrack) &&
-                length(Ts_retrack[s_idx]) >= n_w_ret
-            Ts_retrack[s_idx]
-        else
-            [Tracker(Hs[k]; options = opts_r) for k = 1:n_w_ret]
-        end
-        each_path(view(Ts_stage, 1:n_w_ret), length(need)) do Tw, k
-            pid = need[k]
-            _retrack_toric_path!(Tw, records[pid], starts[pid], s_idx + 1, detours, scale)
-        end
-        conflicts, unsure = _toric_gauged_duplicates!(records, H1, dc)
-    end
-    _polish_and_unscale_toric_records!(records, H1, dc; skip_unscale_cells)
-    seconds[:retrack] += time() - t_ret0
-
-    Result(records, conflicts, unsure, N, retracked, seconds,
-        nothing, nothing, SingularCluster[], :none, :regular)
-end
-
-# Direct `solve(H::ToricHomotopy, starts; ...)` override so callers of
-# `H, starts = polyhedral_start_system(F); R = solve(H, starts)` automatically get
-# unscaled shared-`y` solutions satisfying `H.F_generic(y) == 0` (even when `H.has_cell_gauge`).
-Base.@nospecializeinfer function _solve_homotopy(H::ToricHomotopy, @nospecialize(starts::AbstractVector);
-        targets::Symbol = :regular, profile::Symbol = :default,
-        @nospecialize(options::Union{Nothing,TrackerOptions} = nothing),
-        @nospecialize(retrack = nothing),
-        verify::Symbol = :none, @nospecialize(certify::Union{Nothing,Symbol} = nothing),
-        @nospecialize(endgame::Union{Nothing,EndgameOptions,Symbol} = nothing),
-        @nospecialize(deflation::Union{Nothing,DeflationOptions} = nothing),
-        @nospecialize(detours::Union{Symbol,DetourOptions} = :default),
-        @nospecialize(expected::Union{Nothing,Int} = length(starts)),
-        rtol::Float64 = 1e-6, workers::Int = 1)
-    _solve_homotopy_toric_impl(H, starts, targets, profile, options, retrack, verify,
-        certify, endgame, deflation, detours, expected, rtol, workers)
-end
-
-Base.@nospecializeinfer @noinline function _solve_homotopy_toric_impl(H::ToricHomotopy,
-        @nospecialize(starts::AbstractVector), targets::Symbol, profile::Symbol,
-        @nospecialize(options), @nospecialize(retrack), verify::Symbol,
-        @nospecialize(certify), @nospecialize(endgame), @nospecialize(deflation),
-        @nospecialize(detours), @nospecialize(expected), rtol::Float64, workers::Int)
-    opts_eff, retrack_eff, cert_eff, eg_eff, def_eff, det_eff =
-        _resolve_solve_options(H, targets, profile, options, retrack, certify, endgame,
-            deflation, detours)
-    if !H.has_cell_gauge
-        return _solve_core(H, starts; targets, profile, options = opts_eff, retrack = retrack_eff,
-            verify, certify = cert_eff, endgame = eg_eff, deflation = def_eff, detours = det_eff,
-            expected, rtol, workers)
-    end
-    R = _solve_toric_stage1(H, starts; profile, options = opts_eff, retrack = retrack_eff,
-        detours = det_eff, rtol, workers)
-    cert_eff === :none && return R
-    _recertify_on_original(R, H.F_generic, nothing; certify = cert_eff, workers, rtol)
 end

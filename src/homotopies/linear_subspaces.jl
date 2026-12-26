@@ -152,7 +152,7 @@ function LinearSubspace(A::AbstractMatrix{<:Number}, b::AbstractVector{<:Number}
     Ac = Matrix{T}(A)
     bc = Vector{T}(b)
     # Full QR of A' (n × c): Q_full[:, 1:c] spans range(A'), Q_full[:, (c+1):n] spans ker(A)
-    Fqr = _dense_qr(Matrix{T}(Ac'))
+    Fqr = LA.dense_qr(Matrix{T}(Ac'))
     R = Fqr.R
     rmin = minimum(i -> abs(R[i, i]), 1:c)
     rmax = maximum(i -> abs(R[i, i]), 1:c)
@@ -171,7 +171,7 @@ function LinearSubspace(A::AbstractMatrix{<:Number}, b::AbstractVector{<:Number}
     Q1 = Q_full[:, 1:c]
     Y = Q_full[:, (c + 1):n]
     A_orth = Matrix{T}(Q1')
-    b_orth = Vector{T}(_solve_adjoint_upper(R, bc))
+    b_orth = Vector{T}(LA.solve_adjoint_upper(R, bc))
     u0 = Q1 * b_orth
     LinearSubspace{T}(
         ExtrinsicDescription{T}(A_orth, b_orth),
@@ -212,7 +212,7 @@ function intrinsic_subspace(
         )
     end
     Yc = Matrix{T}(Y)
-    Fqr = _dense_qr(Yc)
+    Fqr = LA.dense_qr(Yc)
     R = Fqr.R
     rmin = minimum(i -> abs(R[i, i]), 1:k)
     rmax = maximum(i -> abs(R[i, i]), 1:k)
@@ -311,7 +311,7 @@ function Base.show(io::IO, L::LinearSubspace{T}) where {T}
     print(io, "LinearSubspace{", T, "}(dim=", dim(L), ", codim=", codim(L),
         ", ambient=", ambient_dim(L), is_linear(L) ? ", linear" : "", ")")
 end
-Base.show(io::IO, ::MIME"text/plain", L::LinearSubspace) = _print_block(io) do io
+Base.show(io::IO, ::MIME"text/plain", L::LinearSubspace) = Printing.block(io) do io
     k = dim(L)
     println(io, k, "-dimensional ", is_linear(L) ? "linear" : "affine", " subspace {x | A x = b} of ",
         eltype(L) <: Real ? "ℝ" : "ℂ", "^", ambient_dim(L), ":")
@@ -319,13 +319,13 @@ Base.show(io::IO, ::MIME"text/plain", L::LinearSubspace) = _print_block(io) do i
 end
 Base.show(io::IO, d::ExtrinsicDescription) =
     print(io, "ExtrinsicDescription(", size(d.A, 1), " equations in ", size(d.A, 2), " variables)")
-Base.show(io::IO, ::MIME"text/plain", d::ExtrinsicDescription) = _print_block(io) do io
+Base.show(io::IO, ::MIME"text/plain", d::ExtrinsicDescription) = Printing.block(io) do io
     println(io, "ExtrinsicDescription {x | A x = b}:")
     _show_named_arrays(io, :A => d.A, :b => d.b)
 end
 Base.show(io::IO, d::IntrinsicDescription) =
     print(io, "IntrinsicDescription(dimension ", size(d.Y, 2), " in ", size(d.Y, 1), " variables)")
-Base.show(io::IO, ::MIME"text/plain", d::IntrinsicDescription) = _print_block(io) do io
+Base.show(io::IO, ::MIME"text/plain", d::IntrinsicDescription) = Printing.block(io) do io
     println(io, "IntrinsicDescription {Y v + u0}:")
     _show_named_arrays(io, :Y => d.Y, :u0 => d.u0)
 end
@@ -407,7 +407,7 @@ function rand_subspace(
     xv = Vector{T}(x)
     c == 0 && return LinearSubspace(zeros(T, 0, n), zeros(T, 0))
     if affine
-        Fqr = _dense_qr(randn(rng, T, n, c))
+        Fqr = LA.dense_qr(randn(rng, T, n, c))
         Q1 = Fqr.Q * Matrix{T}(LinearAlgebra.I, n, c)
         A = Matrix{T}(Q1')
         b = A * xv
@@ -422,7 +422,7 @@ function rand_subspace(
     M = Matrix{T}(undef, n, n)
     M[:, 1] .= xv ./ nx
     M[:, 2:n] .= randn(rng, T, n, n - 1)
-    Fqr = _dense_qr(M)
+    Fqr = LA.dense_qr(M)
     Q_full = Fqr.Q * Matrix{T}(LinearAlgebra.I, n, n)
     A = Matrix{T}(Q_full[:, (n - c + 1):n]')
     LinearSubspace(A, zeros(T, c))
@@ -476,7 +476,7 @@ function Base.intersect(L1::LinearSubspace{T1}, L2::LinearSubspace{T2};
     A_st = vcat(Matrix{T}(L1.A), Matrix{T}(L2.A))
     b_st = vcat(Vector{T}(L1.b), Vector{T}(L2.b))
     isempty(b_st) && return LinearSubspace(zeros(T, 0, n), zeros(T, 0))
-    sv = _svd(A_st; full = true)
+    sv = LA.svd(A_st; full = true)
     σmax = isempty(sv.S) ? 0.0 : sv.S[1]
     r = count(s -> s > tol * max(σmax, 1.0), sv.S)
     # Check consistency on left-nullspace rows U[:, (r+1):end]
@@ -540,7 +540,7 @@ function _resolve_small_angles!(Σ, MV, Q_cos, BV, U, V)
     k < 2 && return
     block = @view MV[:, 1:k]
     maximum(abs, block) <= 8eps() && return
-    R = _svd(block).V[:, k:-1:1]
+    R = LA.svd(block).V[:, k:-1:1]
     for X in (Q_cos, BV, MV, U, V)
         isnothing(X) && continue
         cols = @view X[:, 1:k]
@@ -572,7 +572,7 @@ function grassmannian_svd(A::AbstractMatrix{T1}, B::AbstractMatrix{T2}) where {T
         return GrassmannSVD{T}(zeros(T, N, 0), zeros(T, N, 0), Float64[],
             zeros(T, 0, 0), zeros(T, 0, 0))
     end
-    F_svd = _svd(Ac' * Bc)
+    F_svd = LA.svd(Ac' * Bc)
     U = Matrix{T}(F_svd.U)
     Σ = Vector{Float64}(F_svd.S)
     V = Matrix{T}(F_svd.V)
@@ -677,10 +677,10 @@ function _grassmannian_svd!(
         try
             LinearAlgebra.svd!(M_pp)
         catch
-            _svd(Ac' * Bc)
+            LA.svd(Ac' * Bc)
         end
     else
-        _svd(M_pp)
+        LA.svd(M_pp)
     end
     U = F_svd.U
     Σ = F_svd.S

@@ -205,9 +205,9 @@ The system `F` restricted to the linear subspace `L`. The same as `F ∩ L`, but
 separately.
 """
 slice(F, L::LinearSubspace) = Slice(F, L)
-Base.show(io::IO, S::Slice) = print(io, "Slice(", _count_string(size(S.system, 1), "equation"), " in ",
-    _count_string(size(S.system, 2), "variable"), ", ", S.subspace, ")")
-Base.show(io::IO, m::MIME"text/plain", S::Slice) = _print_block(io) do io
+Base.show(io::IO, S::Slice) = print(io, "Slice(", Printing.count_string(size(S.system, 1), "equation"), " in ",
+    Printing.count_string(size(S.system, 2), "variable"), ", ", S.subspace, ")")
+Base.show(io::IO, m::MIME"text/plain", S::Slice) = Printing.block(io) do io
     println(io, "Slice of the system")
     show(io, m, S.system)
     println(io, "\nwith the")
@@ -257,11 +257,11 @@ _slice_system(F) = _unwrap_modelkit_system(F)
 
 Return the system with the equations of `F` and the linear equations of `L`.
 """
-Base.intersect(F::Union{System,InterpretedSystem}, L::LinearSubspace) = _sliced_system(_slice_system(F), L)
+Base.intersect(F::Union{System,InterpretedSystem}, L::LinearSubspace) = Slices.sliced_system(_slice_system(F), L)
 Base.intersect(L::LinearSubspace, F::Union{System,InterpretedSystem}) = F ∩ L
 is_real(S::Slice) = is_real(_slice_system(S.system)) && isreal(S.subspace.A) && isreal(S.subspace.b)
 certify(S::Slice, points; kwargs...) =
-    certify(_sliced_system(_slice_system(S.system), S.subspace), points; kwargs...)
+    certify(Slices.sliced_system(_slice_system(S.system), S.subspace), points; kwargs...)
 
 (S::Solver)(starts; kwargs...) = solve(S, starts; kwargs...)
 solve(S::Solver, R::Result; kwargs...) = solve(S, solutions(R); kwargs...)

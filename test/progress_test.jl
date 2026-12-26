@@ -29,10 +29,10 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test solutions.(components(R)) == solutions.(components(D))
         @test any(e -> e.kind === :checkpoint && e.source === :reused, events)
         @test any(e -> e.kind === :loop && e.resumed, events)
-        @test HomotopyContinuation._observer() === nothing
+        @test HomotopyContinuation.Progress.observer() === nothing
         @test_throws ArgumentError nid(F; opts..., max_paths = 1)
         @test last(events).kind == :stopped
-        @test HomotopyContinuation._observer() === nothing
+        @test HomotopyContinuation.Progress.observer() === nothing
         @test_throws ArgumentError nid(F; progress = :bad)
         @test_throws ArgumentError TerminalProgress(interval = -1)
     end
@@ -115,7 +115,7 @@ using Test, HomotopyContinuation
         @test count(e -> e.kind === :finish, events) == 1
         @test last(events).kind === :finish
         @test issorted(getproperty.(events, :elapsed))
-        @test isnothing(HomotopyContinuation._observer())
+        @test isnothing(HomotopyContinuation.Progress.observer())
     end
     @testset "Standard solve with and without checkpoints" begin
         opts = (; start_system = :total_degree, tearing = :none, seed = 43, workers = 2,
@@ -171,8 +171,8 @@ using Test, HomotopyContinuation
         @test occursin("Phase time:", panel)
 
         # A summary cannot say how many pairs overlap.
-        HomotopyContinuation._with_progress(live, :certification, F, nothing; mode = :solve) do
-            HomotopyContinuation._solve_stage(:certification, 3)
+        HomotopyContinuation.Progress.with(live, :certification, F, nothing; mode = :solve) do
+            HomotopyContinuation.Progress.solve_stage(:certification, 3)
             CertificationSummary(3, 0, 0, 3, 0, true, 0, 0)
         end
         panel = last(split(String(take!(io)), " /  done"))
@@ -260,11 +260,11 @@ using Test, HomotopyContinuation
         empty!(events)
         @test_throws ArgumentError solve(G; workers = 0, progress = observe)
         @test last(events).kind === :stopped
-        @test isnothing(HomotopyContinuation._observer())
+        @test isnothing(HomotopyContinuation.Progress.observer())
         io = IOBuffer()
         @test_throws ArgumentError monodromy_solve(G; progress = io)
         @test occursin("Stopped (ArgumentError)", String(take!(io)))
-        @test isnothing(HomotopyContinuation._observer())
+        @test isnothing(HomotopyContinuation.Progress.observer())
     end
 end
 end

@@ -4,7 +4,7 @@
 function _finish_solver_progress(R::Result)
     cert = R.certification
     c = _result_counts(R)
-    _progress(:finish; status = is_complete(R) ? :complete : :incomplete,
+    Progress.emit(:finish; status = is_complete(R) ? :complete : :incomplete,
         paths = length(R.records), regular = c.nonsingular, singular = c.singular,
         real_regular = c.real_nonsingular, real_singular = c.real_singular,
         infinite = nat_infinity(R), failed = nfailed(R), excess = nexcess_solutions(R),
@@ -16,7 +16,7 @@ function _finish_solver_progress(R::Result)
 end
 
 function _finish_solver_progress(C::CertificationResult)
-    _progress(:finish; status = :finished, certified = ncertified(C), real = nreal_certified(C),
+    Progress.emit(:finish; status = :finished, certified = ncertified(C), real = nreal_certified(C),
         nonreal = ncomplex_certified(C), distinct_nonreal = ndistinct_complex_certified(C),
         failed = length(C.certificates) - ncertified(C), distinct = ndistinct_certified(C),
         distinct_real = ndistinct_real_certified(C), undecided = length(C.undecided),
@@ -25,90 +25,30 @@ function _finish_solver_progress(C::CertificationResult)
 end
 
 function _finish_solver_progress(C::CertificationSummary)
-    _progress(:finish; status = :finished, certified = C.certified, real = C.real,
+    Progress.emit(:finish; status = :finished, certified = C.certified, real = C.real,
         nonreal = C.nonreal, distinct_nonreal = C.distinct_nonreal,
         failed = C.failed, distinct = C.distinct, distinct_real = C.distinct_real,
         undecided = C.undecided, spilled = C.spilled, file_bytes = C.file_bytes)
     C
 end
 
-struct _SolveProgress <: _ProgressMode end
-_register_progress_mode!(:solve, _SolveProgress())
+struct _SolveProgress <: Progress.Mode end
+Progress.register_mode!(:solve, _SolveProgress())
 
-_progress_finish(::_SolveProgress, ::Symbol, D) = _finish_solver_progress(D)
-function _progress_stage(::_SolveProgress, p)
+Progress.finish(::_SolveProgress, ::Symbol, D) = _finish_solver_progress(D)
+function Progress.stage(::_SolveProgress, p)
     p.finished && return "done"
     p.phase === :none ? "preparing" :
         p.phase === :parameters ? "solving for parameters" :
-        p.phase === :certification ? "certifying" : _label(p.phase)
+        p.phase === :certification ? "certifying" : Progress.label(p.phase)
 end
-_update_mode_panel!(::_SolveProgress, p, e, width::Int) = _update_solver_panel!(p, e, width)
-_render_mode_lines!(::_SolveProgress, add, p, e, width::Int) = _solver_lines!(add, p, e, width)
+Progress.update_panel!(::_SolveProgress, p, e, width::Int) = _update_solver_panel!(p, e, width)
+Progress.render_lines!(::_SolveProgress, add, p, e, width::Int) = _solver_lines!(add, p, e, width)
 
 function _finish_solver_progress(rs::AbstractVector)
-    _progress(:finish; status = :finished, outputs = length(rs))
+    Progress.emit(:finish; status = :finished, outputs = length(rs))
     rs
 end
-
-# Running counts that v2 showed below its progress bars.
-const _PROGRESS_COUNTS = (:regular, :real_regular, :singular, :real_singular, :certified,
-    :real_certified, :failed, :paths, :results)
-
-struct _PathProgress
-    observer::_ProgressObserver
-    stage::Symbol
-    total::Int
-    done::Threads.Atomic{Int}
-    lock::ReentrantLock
-    reported::Base.RefValue{Int}
-    counts::NTuple{9,Threads.Atomic{Int}}
-end
-
-function _path_progress(stage, total)
-    observer = _observer()
-    (isnothing(observer) || observer.mode === :monodromy ||
-        (total <= 1 && stage !== :base_fiber) ||
-        (stage === :certification && observer.mode !== :solve) ||
-        observer.estimate.scope === :leg) && return nothing
-    _PathProgress(observer, stage, total, Threads.Atomic{Int}(0), ReentrantLock(), Ref(0),
-        ntuple(_ -> Threads.Atomic{Int}(0), length(_PROGRESS_COUNTS)))
-end
-
-_count_snapshot(c::_PathProgress) =
-    NamedTuple{_PROGRESS_COUNTS}(ntuple(i -> c.counts[i][], length(_PROGRESS_COUNTS)))
-
-_advance_paths!(::Nothing, n = 1; kwargs...) = nothing
-Base.@nospecializeinfer @noinline function _advance_paths_active!(c::_PathProgress, n::Int)
-    n > 0 || return
-    old = Threads.atomic_add!(c.done, n)
-    # Bound callback volume and serialize observations in completion order.
-    step = _progress_stride(c.total)
-    div(old, step) == div(old+n, step) && return
-    trylock(c.lock) || return
-    try
-        done = c.done[]
-        c.reported[] < done < c.total || return
-        c.reported[] = done
-        _emit_progress(c.observer, :batch; stage = c.stage, done, total = c.total, leg = 1,
-            legs = 1, counts = _count_snapshot(c))
-    finally
-        unlock(c.lock)
-    end
-end
-function _advance_paths!(c::_PathProgress, n = 1; kwargs...)
-    for (k, v) in kwargs
-        i = findfirst(==(k), _PROGRESS_COUNTS)
-        i === nothing || iszero(v) || Threads.atomic_add!(c.counts[i], Int(v))
-    end
-    Base.inferencebarrier(_advance_paths_active!)(c, Int(n))
-end
-
-# Emit the final counts of a stage. The batch counter skips the last update.
-function _finish_paths!(c::_PathProgress)
-    _emit_progress(c.observer, :batch; stage = c.stage, done = c.total, total = c.total,
-        leg = 1, legs = 1, counts = _count_snapshot(c))
-end
-_finish_paths!(::Nothing) = nothing
 
 # Regular and singular endpoints of finished records, and how many are real.
 function _outcome_counts(records, indices)
@@ -124,11 +64,6 @@ function _outcome_counts(records, indices)
         end
     end
     (; regular, real_regular, singular, real_singular)
-end
-
-function _solve_stage(stage, total)
-    _observing(:solve) && _progress(:stage; stage, total)
-    nothing
 end
 
 # The counts a stage reports. Other stages keep their values.
@@ -179,11 +114,11 @@ function _update_solver_panel!(p, e, width)
             _phase_description(p) * " done" : ""
     elseif k === :retry
         p.retries += 1
-        return "Retry: " * _label(e.action)
+        return "Retry: " * Progress.label(e.action)
     elseif k === :finish
         p.finished = true
         p.final = e
-        return _progress_log(_solver_values(p))
+        return Progress.log(_solver_values(p))
     end
     ""
 end
@@ -192,15 +127,15 @@ _certify_only(p) = p.method == "certification"
 
 function _phase_description(p)
     n = p.total
-    p.phase === :tracking && return "Tracking $n $(_plural("path", n))..."
-    p.phase === :endgame && return "Endgame $n $(_plural("path", n))..."
+    p.phase === :tracking && return "Tracking $n $(Printing.plural("path", n))..."
+    p.phase === :endgame && return "Endgame $n $(Printing.plural("path", n))..."
     if p.phase === :certification
         get(p.counts, :iterator, 0) == 1 && return "Certifying iterator:"
-        return "Certifying $n $(_plural("solution", n))..."
+        return "Certifying $n $(Printing.plural("solution", n))..."
     end
-    p.phase === :parameters && return "Solving for $n $(_plural("parameter set", n))..."
+    p.phase === :parameters && return "Solving for $n $(Printing.plural("parameter set", n))..."
     p.phase === :none && return _certify_only(p) ? "Certifying..." : "Preparing..."
-    uppercasefirst(_label(p.phase)) * " $n..."
+    uppercasefirst(Progress.label(p.phase)) * " $n..."
 end
 
 _count(p, key) = get(p.counts, key, 0)
@@ -271,22 +206,14 @@ function _solver_values(p)
         f !== nothing && f.unsure > 0 && push!(vals, "# unsure endpoints" => string(f.unsure))
         f !== nothing && f.failed > 0 && push!(vals, "# failed paths" => string(f.failed))
     end
-    _extra_values!(vals, p)
+    Progress.extra_values!(vals, p)
 end
 
 function _solver_lines!(add, p, e, width)
-    _progress_meter!(add, p, e, width, _phase_description(p))
-    _progress_values!(add, _solver_values(p))
+    Progress.meter!(add, p, e, width, _phase_description(p))
+    Progress.values!(add, _solver_values(p))
     f = p.final
     if f !== nothing && haskey(f, :status) && f.status === :incomplete
         add("The result is incomplete, see is_complete and path_results", "33")
     end
-end
-
-function _throughput(done, elapsed, unit)
-    elapsed >= 0.1 && done > 0 || return ""
-    rate = done / elapsed
-    value = rate < 10 ? round(rate; digits = 1) :
-        rate >= typemax(Int) ? round(rate; sigdigits = 4) : round(Int, rate)
-    "Average   $value $unit/s"
 end

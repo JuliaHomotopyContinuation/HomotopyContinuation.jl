@@ -171,7 +171,7 @@ function build(path = joinpath(@__DIR__, "../build", HomotopyContinuation.WASM_P
            joinpath(dirname(path), "LICENSE-MultiFloats"); force = true)
     end
     # Use the same bit order in the JS adapter and the raw module tests.
-    write(joinpath(dirname(path), "routes.txt"), join(HomotopyContinuation._ENDGAME_ROUTES, "\n") * "\n")
+    write(joinpath(dirname(path), "routes.txt"), join(HomotopyContinuation.ENDGAME_ROUTES, "\n") * "\n")
     write(joinpath(dirname(path), "fields.txt"),
           join(info_names, " ") * "\n" *
           join(field_names, " ") * "\n")

@@ -1,13 +1,13 @@
 # The observer belongs to the outermost call. A path worker may run on another
 # task, so pass the counter to it explicitly and publish after endpoint matching.
 _proof_mode(mode) = mode === :certified_tracking || mode === :certified_monodromy
-_observing_proofs() = (o = _observer(); !isnothing(o) && _proof_mode(o.mode))
-_proof_stage(stage) = _observing_proofs() && _progress(:stage; stage)
+_observing_proofs() = (o = Progress.observer(); !isnothing(o) && _proof_mode(o.mode))
+_proof_stage(stage) = _observing_proofs() && Progress.emit(:stage; stage)
 
 function _base_progress(d)
     _observing_proofs() || return nothing
-    counter = _path_progress(:base_fiber, d)
-    _progress_batch(:base_fiber, 0, d)
+    counter = Progress.path_progress(:base_fiber, d)
+    Progress.batch(:base_fiber, 0, d)
     counter
 end
 
@@ -23,7 +23,7 @@ function _add_proof(c, r::CertifiedPathResult, matched = false)
 end
 
 mutable struct _ProofCounter
-    observer::_ProgressObserver
+    observer::Progress.Observer
     total::Int
     leg::Int
     legs::Int
@@ -33,8 +33,8 @@ end
 function _proof_counter(total, leg = 1, legs = 1)
     _observing_proofs() || return nothing
     counts = _EMPTY_PROOF_COUNTS
-    _progress(:batch; stage = :certified_paths, done = 0, total, leg, legs, counts)
-    _ProofCounter(_observer(), total, leg, legs, counts)
+    Progress.emit(:batch; stage = :certified_paths, done = 0, total, leg, legs, counts)
+    _ProofCounter(Progress.observer(), total, leg, legs, counts)
 end
 
 function _proof_completed!(counter::_ProofCounter, result, matched = false)
@@ -43,8 +43,8 @@ function _proof_completed!(counter::_ProofCounter, result, matched = false)
     lock(counter.observer.lock) do
         counts = counter.counts = _add_proof(counter.counts, result, matched)
         done, total = counts.paths, counter.total
-        if done == total || done % _progress_stride(total) == 0
-            _emit_progress(counter.observer, :batch; stage = :certified_paths,
+        if done == total || done % Progress.stride(total) == 0
+            Progress.emit_to(counter.observer, :batch; stage = :certified_paths,
                 done, total, counter.leg, counter.legs, counts)
         end
     end
@@ -57,7 +57,7 @@ function _finish_proof_progress(r::Union{CertifiedPathResult,Vector{CertifiedPat
     counts = foldl(_add_proof, records; init = _EMPTY_PROOF_COUNTS)
     status = counts.certified == counts.paths ? :certified : :incomplete
     code = status === :certified ? status : first(p.return_code for p in records if !p.certified)
-    _progress(:finish; status, counts..., return_code = code)
+    Progress.emit(:finish; status, counts..., return_code = code)
     r
 end
 
@@ -81,7 +81,7 @@ function _finish_proof_progress(r::Union{CertifiedMonodromyLoop,CertifiedMonodro
         inferred += loop.inferred_last_root != 0
         counts = _loop_counts(loop, counts)
     end
-    _progress(:finish; status = r.certified ? :certified : :incomplete, return_code = code,
+    Progress.emit(:finish; status = r.certified ? :certified : :incomplete, return_code = code,
         counts..., loops, certified_loops, inferred)
     r
 end
@@ -89,14 +89,14 @@ end
 function _finish_proof_progress(r::CertifiedPaths)
     # Checkpointed batches verify each leg before advancing to the next.
     paths = length(r.boxes)
-    _progress(:finish; status = :certified, return_code = :certified, paths,
+    Progress.emit(:finish; status = :certified, return_code = :certified, paths,
         certified = paths, failed = 0, cancelled = 0)
     r
 end
 
 function _update_proof_panel!(p, e)
     if e.kind === :stage
-        p.stage = _label(e.stage)
+        p.stage = Progress.label(e.stage)
         p.phase = e.stage
     elseif e.kind === :step
         p.stage = "segment $(e.leg) of $(e.legs)"
@@ -119,7 +119,7 @@ function _update_proof_panel!(p, e)
                 p.counts[:certified] = e.done
             end
         end
-        e.done == e.total && return _progress_title(p) * "   $(e.done)/$(e.total)"
+        e.done == e.total && return Progress.title(p) * "   $(e.done)/$(e.total)"
     elseif e.kind === :retry
         p.retries += 1
     elseif e.kind === :finish
@@ -127,7 +127,7 @@ function _update_proof_panel!(p, e)
         p.final = e
         p.warning = e.status !== :certified
         p.done = p.total = e.paths
-        return _progress_title(p) * "   " * _progress_log(_proof_values(p))
+        return Progress.title(p) * "   " * Progress.log(_proof_values(p))
     end
     ""
 end
@@ -146,13 +146,13 @@ function _proof_values(p)
         for (key, label) in ((:failed, "# failed paths"), (:cancelled, "# cancelled paths"))
             get(counts, key, 0) > 0 && push!(vals, label => string(counts[key]))
         end
-        p.finished && p.warning && push!(vals, "First failure" => _label(f.return_code))
+        p.finished && p.warning && push!(vals, "First failure" => Progress.label(f.return_code))
     end
     if p.mode === :certified_tracking && (p.finished || p.phase in (:step, :certified_paths)) &&
             haskey(counts, :steps)
         push!(vals, "Steps (accepted / rejected)" => "$(counts[:steps]) / $(counts[:rejections])")
     end
-    _extra_values!(vals, p)
+    Progress.extra_values!(vals, p)
 end
 
 function _proof_lines!(add, p, e, width)
@@ -161,26 +161,26 @@ function _proof_lines!(add, p, e, width)
         title = final ? "Paths processed" : p.phase === :base_fiber ? "Checking roots" :
             p.phase === :step ? "Segment progress" :
             haskey(p.counts, :steps) ? "Tracking paths" : "Checking paths"
-        _progress_meter!(add, p, e, width, title * "..."; show_counts = final || p.phase !== :step)
+        Progress.meter!(add, p, e, width, title * "..."; show_counts = final || p.phase !== :step)
     else
-        add("Time: " * _v2_time(e.elapsed))
+        add("Time: " * Progress.v2_time(e.elapsed))
     end
-    _progress_values!(add, _proof_values(p))
+    Progress.values!(add, _proof_values(p))
 end
 
-struct _ProofProgress <: _ProgressMode end
-_register_progress_mode!(:certified_tracking, _ProofProgress())
-_register_progress_mode!(:certified_monodromy, _ProofProgress())
+struct _ProofProgress <: Progress.Mode end
+Progress.register_mode!(:certified_tracking, _ProofProgress())
+Progress.register_mode!(:certified_monodromy, _ProofProgress())
 
-function _progress_start_event(::_ProofProgress, mode::Symbol, method::Symbol, F, seed)
-    m, n = size(_extract_modelkit_system(F))
-    _progress(:start; mode, method, equations = m, variables = n, seed)
+function Progress.start_event(::_ProofProgress, mode::Symbol, method::Symbol, F, seed)
+    m, n = size(Slices.extract_modelkit_system(F))
+    Progress.emit(:start; mode, method, equations = m, variables = n, seed)
 end
-_progress_finish(::_ProofProgress, ::Symbol, D) = _finish_proof_progress(D)
-function _progress_stage(::_ProofProgress, p)
+Progress.finish(::_ProofProgress, ::Symbol, D) = _finish_proof_progress(D)
+function Progress.stage(::_ProofProgress, p)
     p.warning && return "incomplete"
     p.finished && return "done"
     isempty(p.stage) ? "preparing" : p.stage
 end
-_update_mode_panel!(::_ProofProgress, p, e, ::Int) = _update_proof_panel!(p, e)
-_render_mode_lines!(::_ProofProgress, add, p, e, width::Int) = _proof_lines!(add, p, e, width)
+Progress.update_panel!(::_ProofProgress, p, e, ::Int) = _update_proof_panel!(p, e)
+Progress.render_lines!(::_ProofProgress, add, p, e, width::Int) = _proof_lines!(add, p, e, width)

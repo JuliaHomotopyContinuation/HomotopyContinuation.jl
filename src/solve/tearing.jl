@@ -5,7 +5,7 @@
 # Fast zero-false-negative pre-filter: a polynomial equation with no `defs` where every
 # variable occurrence has exponent >= 2 cannot possibly admit a linear pivot `a * x_j + b = 0`.
 function _expr_has_linear_var_cand(id::Int32, var_ids::Set{Int32})::Bool
-    nd = ModelKit._node(id)
+    nd = ModelKit.dag_node(id)
     k = nd.kind
     k === ModelKit.NK_VAR && return id in var_ids
     (k === ModelKit.NK_NUM || k === ModelKit.NK_CONST) && return false
@@ -38,9 +38,9 @@ function _independent_bilinear_eliminations(torn::ModelKit.TornSystem)
     unused = Set(v.expr_id for v in torn.system.variables)
     for e in torn.eliminations
         e.constant_pivot || return false
-        pivot = ModelKit._node(e.pivot.id).num
+        pivot = ModelKit.dag_node(e.pivot.id).num
         (ModelKit.lit_isone(pivot) || ModelKit.lit_isminusone(pivot)) || return false
-        rhs = ModelKit._node(e.rhs.id)
+        rhs = ModelKit.dag_node(e.rhs.id)
         rhs.kind === ModelKit.NK_MUL && length(rhs.mul_factors) == 2 || return false
         (ModelKit.lit_isone(rhs.num) || ModelKit.lit_isminusone(rhs.num)) || return false
         for (id, exponent) in rhs.mul_factors
@@ -208,9 +208,9 @@ function _assemble_lifted_boxes!(
         wj = W_uniq[j]
         (isfinite(kj) && isfinite(wj)) || return false
         m_x = real_full ? complex(real(wj.m), 0.0) : wj.m
-        r_w = up(_disk_dist_up(wj.m, m_x) + wj.r)
-        dk = _disk_dist_up(kj.m, m_x)
-        dk_c = real_full ? _disk_dist_up(conj(kj.m), m_x) : 0.0
+        r_w = up(disk_dist_up(wj.m, m_x) + wj.r)
+        dk = disk_dist_up(kj.m, m_x)
+        dk_c = real_full ? disk_dist_up(conj(kj.m), m_x) : 0.0
         r_k = up(max(dk, dk_c) + kj.r)
         r_x = up(max(r_w, r_k) * (1.0 + 1e-7) + floatmin(Float64))
         isfinite(r_x) || return false

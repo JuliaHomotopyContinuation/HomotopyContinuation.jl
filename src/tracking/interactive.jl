@@ -145,7 +145,7 @@ function path_table(io::IO, info::PathInfo)
         _PRECISION_NAMES[min(info.precision[i], 2) + 1]] for i in eachindex(info.accepted)]
     highlight(i, j) = j == 1 ? (info.accepted[i] ? :green : :red) :
         j == 5 && info.precision[i] > 0 ? :blue : nothing
-    _box_table(io, ["", "t", "Δt", "|x|", "precision"], rows;
+    Printing.box_table(io, ["", "t", "Δt", "|x|", "precision"], rows;
         align = [:center, :right, :right, :right, :center], highlight)
 end
 
@@ -156,13 +156,13 @@ end
 function Base.show(io::IO, ::MIME"text/plain", info::PathInfo)
     r = info.result
     println(io, "PathInfo:")
-    _print_fieldname(io, "# return code", r.status)
-    _print_fieldname(io, "# steps (✓/✗)",
+    Printing.fieldname(io, "# return code", r.status)
+    Printing.fieldname(io, "# steps (✓/✗)",
         "$(length(info.accepted)) ( $(count(info.accepted)) / $(count(!, info.accepted)) )")
-    _print_fieldname(io, "# factorizations", r.factorizations)
-    _print_fieldname(io, "# ldivs", r.solves)
+    Printing.fieldname(io, "# factorizations", r.factorizations)
+    Printing.fieldname(io, "# ldivs", r.solves)
     ext = count(>(0), info.precision)
-    ext > 0 && _print_fieldname(io, "# extended precision steps", ext)
+    ext > 0 && Printing.fieldname(io, "# extended precision steps", ext)
     isempty(info.accepted) || path_table(io, info)
 end
 

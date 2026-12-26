@@ -135,8 +135,8 @@ function _local_algebra(F, point::AbstractVector; max_order::Int = 6,
     # tighten to `1e-18` only if the point is exact/DD-accurate (`r_pt <= 1e-55`, safely
     # below even 4th-order vanishing of a Float64 ~1e-12 endgame approximation).
     eff_rtol = if use_dd && isnothing(rtol)
-        spec_chk = _row_scale_spec(sys)
-        r_pt = _dd_scaled_residual(spec_chk, ComplexDF64.(point),
+        spec_chk = Slices.row_scale_spec(sys)
+        r_pt = Slices.dd_scaled_residual(spec_chk, ComplexDF64.(point),
             Vector{ComplexDF64}(undef, size(sys, 1)))
         r_pt <= 1e-55 ? 1e-18 : 1e-10
     else
@@ -165,16 +165,16 @@ function _local_algebra(F, point::AbstractVector; max_order::Int = 6,
             last_sv_gap = rr.sv_gap
         else
             if isnothing(M2)
-                F_svd = _svd(M1; full = size(M1, 1) < size(M1, 2))
+                F_svd = LA.svd(M1; full = size(M1, 1) < size(M1, 2))
                 s1 = F_svd.S
                 rk = isempty(s1) || s1[1] == 0.0 ? 0 : count(v -> v > eff_rtol * s1[1], s1)
                 last_sv_gap = (0 < rk < length(s1)) ? (s1[rk] / max(s1[rk + 1], 1e-300)) :
                     (rk == 0 ? 1.0 : Inf)
                 dual = Matrix(F_svd.V[:, (rk + 1):end])
             else
-                F_svd1 = _svd(M1; full = size(M1, 1) < size(M1, 2))
+                F_svd1 = LA.svd(M1; full = size(M1, 1) < size(M1, 2))
                 s1 = F_svd1.S
-                s2 = _svdvals(M2)
+                s2 = LA.svdvals(M2)
                 scale = max(isempty(s1) ? 0.0 : s1[1], isempty(s2) ? 0.0 : s2[1])
                 klen = min(length(s1), length(s2))
                 rk = 0
@@ -214,7 +214,7 @@ function _local_algebra(F, point::AbstractVector; max_order::Int = 6,
 end
 
 local_algebra(W::WitnessSet, i::Int = 1; kwargs...) =
-    local_algebra(_sliced_system(W.system, W.slice), W.points[i]; kwargs...)
+    local_algebra(Slices.sliced_system(W.system, W.slice), W.points[i]; kwargs...)
 
 """
     LocalAlgebra
@@ -256,9 +256,9 @@ local_algebra(W).multiplicity # 2
 """
 function local_algebra(W::WitnessSet, point::AbstractVector; seed::Integer = 0, kwargs...)
     point in W || throw(ArgumentError("the point is not on the variety of the witness set"))
-    point = _on_chart(W, point)
+    point = Slices.on_chart(W, point)
     L = rand_subspace(_Point(point); codim = dim(W), real = false, rng = Random.Xoshiro(UInt64(seed)))
-    local_algebra(_sliced_system(W.system, L), point; kwargs...)
+    local_algebra(Slices.sliced_system(W.system, L), point; kwargs...)
 end
 function local_algebra(F, point::AbstractVector; kwargs...)
     r = _local_algebra(F, point; kwargs...)
@@ -298,8 +298,8 @@ _superscript(e::Integer) = map(c -> "⁰¹²³⁴⁵⁶⁷⁸⁹"[nextind("⁰¹
 function _coefficient_string(c::Complex)
     c ≈ 1 && return ""
     c ≈ -1 && return "-"
-    r = abs(imag(c)) <= 1e-8 * abs(c) ? _num(real(c)) :
-        "(" * _num(real(c)) * (imag(c) < 0 ? " - " : " + ") * _num(abs(imag(c))) * "im)"
+    r = abs(imag(c)) <= 1e-8 * abs(c) ? Printing.num(real(c)) :
+        "(" * Printing.num(real(c)) * (imag(c) < 0 ? " - " : " + ") * Printing.num(abs(imag(c))) * "im)"
     r * "·"
 end
 
@@ -321,22 +321,22 @@ Base.show(io::IO, A::LocalAlgebra) = print(io, "LocalAlgebra(",
     ", :", A.status, ")")
 
 function Base.show(io::IO, ::MIME"text/plain", A::LocalAlgebra)
-    _print_block(io) do io
-        _print_header(io, "Local algebra at " * _point_string(A.point))
+    Printing.block(io) do io
+        Printing.header(io, "Local algebra at " * Printing.point_string(A.point))
         if A.status === :numerically_stable
             println(io, "• multiplicity: ", A.multiplicity, " (isolated)")
         elseif A.status === :non_isolated_early
-            _println_warning(io, "• not isolated: the dual space exceeds mult_bound")
+            Printing.warnln(io, "• not isolated: the dual space exceeds mult_bound")
         else
-            _println_warning(io, "• truncated: the dimensions did not stabilize up to order " *
+            Printing.warnln(io, "• truncated: the dimensions did not stabilize up to order " *
                 string(length(A.dimensions) - 1))
         end
         println(io, "• Hilbert function: ", join(A.hilbert, ", "))
         println(io, "• dual space dimension by order: ", join(A.dimensions, ", "))
         isfinite(A.sv_gap) && println(io, "• singular value gap: ",
-            A.sv_gap >= 1e200 ? "exact" : _num(A.sv_gap))
+            A.sv_gap >= 1e200 ? "exact" : Printing.num(A.sv_gap))
         k = size(A.dual, 2)
-        println(io, "• dual basis (∂ᵃ/a!), ", _count_string(k, "functional"), ":")
+        println(io, "• dual basis (∂ᵃ/a!), ", Printing.count_string(k, "functional"), ":")
         B = _echelon_dual(A.dual)
         rows = sort(collect(1:size(B, 1)); by = i -> begin
             nz = findall(!iszero, B[i, :])
@@ -390,11 +390,11 @@ function local_branches(F, point::AbstractVector; radius::Real, neighborhood::Re
     opts = (; workers, batch_size, revision = checkpoint_revision)
     store = isnothing(checkpoints) ? MemoryCheckpoints() : checkpoints
     run = checkpointed_certify_paths(store, family, xs, path; opts...)
-    prob = _prepare_certified_problem(family)
-    ok, _, base = _certify_disjoint_base_fiber(prob, xs, Any[first(path)]; workers)
+    prob = CertifiedPathTracking.prepare_certified_problem(family)
+    ok, _, base = CertifiedPathTracking.certify_disjoint_base_fiber(prob, xs, Any[first(path)]; workers)
     ok || throw(ArgumentError("cannot separate local witnesses"))
     ws = CertifiedTrackerWorkspace(prob)
-    perm = [_match_end_box_to_base(ws, b, base, Any[first(path)], 1024) for b in run.boxes]
+    perm = [CertifiedPathTracking.match_end_box_to_base(ws, b, base, Any[first(path)], 1024) for b in run.boxes]
     sort(perm) == collect(eachindex(xs)) || throw(ArgumentError("the local fiber did not close"))
     cycles = Vector{Int}[]
     seen = falses(length(xs))
@@ -423,16 +423,16 @@ Result of [`local_branches`](@ref). Fields: `points` (the local fiber), `permuta
 @named_result LocalBranches
 
 Base.show(io::IO, B::LocalBranches) = print(io, "LocalBranches(",
-    _count_string(length(B.cycles), "branch"), ")")
+    Printing.count_string(length(B.cycles), "branch"), ")")
 
 function Base.show(io::IO, ::MIME"text/plain", B::LocalBranches)
-    _print_block(io) do io
-        _print_header(io, "Local branches at " * _point_string(B.point))
-        println(io, "• ", _count_string(length(B.cycles), "local branch"), " through ",
-            _count_string(length(B.points), "local fiber point"))
+    Printing.block(io) do io
+        Printing.header(io, "Local branches at " * Printing.point_string(B.point))
+        println(io, "• ", Printing.count_string(length(B.cycles), "local branch"), " through ",
+            Printing.count_string(length(B.points), "local fiber point"))
         lens = sort(length.(B.cycles); rev = true)
         println(io, "• cycle lengths (winding numbers): ", join(lens, ", "))
         println(io, "• loop of radius ", B.radius, ", fiber within distance ", B.neighborhood)
-        print(io, "• monodromy permutation: ", _short_list(B.permutation; max = 20))
+        print(io, "• monodromy permutation: ", Printing.short_list(B.permutation; max = 20))
     end
 end

@@ -92,8 +92,8 @@ function certify_path(
     save_tubes::Bool = false,
     progress = :auto, show_progress = nothing,
 )
-    option = _progress_option(progress, show_progress)
-    _with_progress(option, :certified_tracking, F, nothing; mode = :certified_tracking) do
+    option = Progress.option(progress, show_progress)
+    Progress.with(option, :certified_tracking, F, nothing; mode = :certified_tracking) do
         _check_preconditioner(preconditioner)
         prob = _prepare_certified_problem(F; projective = projective)
         length(x0) == prob.n || throw(DimensionMismatch(
@@ -102,7 +102,7 @@ function certify_path(
         ws = CertifiedTrackerWorkspace(prob)
         _track_certified_path!(ws, x0, segs;
             preconditioner, max_steps, max_precision, min_step, initial_step, save_tubes,
-            report_steps = _observing(:certified_tracking))
+            report_steps = Progress.observing(:certified_tracking))
     end
 end
 
@@ -130,7 +130,7 @@ function certify_paths(
     F,
     starts::AbstractVector{<:AbstractVector},
     waypoints::AbstractVector;
-    threading::Bool = true, workers::Int = _default_workers(threading),
+    threading::Bool = true, workers::Int = default_workers(threading),
     projective::Bool = false,
     preconditioner::Symbol = :taylor1,
     max_steps::Int = 50_000,
@@ -140,8 +140,8 @@ function certify_paths(
     save_tubes::Bool = false,
     progress = :auto, show_progress = nothing,
 )
-    option = _progress_option(progress, show_progress)
-    _with_progress(option, :certified_tracking, F, nothing; mode = :certified_tracking) do
+    option = Progress.option(progress, show_progress)
+    Progress.with(option, :certified_tracking, F, nothing; mode = :certified_tracking) do
         _check_preconditioner(preconditioner)
         isempty(starts) && return CertifiedPathResult[]
         prob = _prepare_certified_problem(F; projective = projective)
@@ -249,9 +249,9 @@ function _certify_disjoint_base_fiber(
             excess_flags[i] = true
         end
         ok_flags[i] = ok && _proves_path_rows(prob, b)
-        _advance_paths!(base_progress)
+        Progress.advance_paths!(base_progress)
     end
-    _finish_paths!(base_progress)
+    Progress.finish_paths!(base_progress)
 
     if any(excess_flags)
         return (false, :excess_solution, boxes)
@@ -411,7 +411,7 @@ function certify_monodromy_loop(
     fiber::AbstractVector{<:AbstractVector},
     loop_waypoints::AbstractVector;
     complete_proper_fiber::Bool = false,
-    threading::Bool = true, workers::Int = _default_workers(threading),
+    threading::Bool = true, workers::Int = default_workers(threading),
     projective::Bool = false,
     preconditioner::Symbol = :taylor1,
     max_steps::Int = 50_000,
@@ -421,8 +421,8 @@ function certify_monodromy_loop(
     save_tubes::Bool = false,
     progress = :auto, show_progress = nothing,
 )
-    option = _progress_option(progress, show_progress)
-    _with_progress(option, :certified_monodromy, F, nothing; mode = :certified_monodromy) do
+    option = Progress.option(progress, show_progress)
+    Progress.with(option, :certified_monodromy, F, nothing; mode = :certified_monodromy) do
         _check_preconditioner(preconditioner)
         d = length(fiber)
         d >= 1 || throw(ArgumentError("fiber must contain at least one root"))
@@ -914,10 +914,10 @@ function certify_monodromy_group(
     F,
     fiber::AbstractVector{<:AbstractVector},
     loops::AbstractVector;
-    checkpoints::Union{Nothing,_CheckpointDestination} = nothing,
+    checkpoints::Union{Nothing,Checkpoints.Destination} = nothing,
     checkpoint_revision::Int = 1,
     complete_proper_fiber::Bool = false,
-    threading::Bool = true, workers::Int = _default_workers(threading),
+    threading::Bool = true, workers::Int = default_workers(threading),
     projective::Bool = false,
     preconditioner::Symbol = :taylor1,
     max_steps::Int = 50_000,
@@ -927,8 +927,8 @@ function certify_monodromy_group(
     save_tubes::Bool = false,
     progress = :auto, show_progress = nothing,
 )
-    option = _progress_option(progress, show_progress)
-    _with_progress(option, :certified_monodromy, F, nothing; mode = :certified_monodromy) do
+    option = Progress.option(progress, show_progress)
+    Progress.with(option, :certified_monodromy, F, nothing; mode = :certified_monodromy) do
         _certify_monodromy_group(F, fiber, loops; checkpoints, checkpoint_revision,
             complete_proper_fiber, workers, projective, preconditioner, max_steps,
             max_precision, min_step, initial_step, save_tubes)
@@ -967,7 +967,7 @@ function _certify_monodromy_group(F, fiber, loops; checkpoints, checkpoint_revis
     settings = (; complete_proper_fiber, preconditioner, max_steps, max_precision,
         min_step, initial_step, save_tubes)
     problem_id = isnothing(checkpoints) ? nothing :
-        _checkpoint_hash((_checkpoint_hash(_extract_modelkit_system(F)), fiber, projective, settings))
+        Checkpoints.content_hash((Checkpoints.content_hash(Slices.extract_modelkit_system(F)), fiber, projective, settings))
     ws = isnothing(checkpoints) ? nothing : CertifiedTrackerWorkspace(prob)
     for (li, segs) in enumerate(all_segs)
         run = _ -> _certify_monodromy_loop_compiled(prob, fiber, base_boxes, segs;
@@ -992,7 +992,7 @@ function _certify_monodromy_group(F, fiber, loops; checkpoints, checkpoint_revis
             lr = try
                 c = checkpoint!(run, checkpoints, :certified_loop, (problem_id, norm_loops[li]);
                     validate, revision = checkpoint_revision)
-                _observing(:certified_monodromy) && _progress(:checkpoint; stage = :certified_loop, c.source)
+                Progress.observing(:certified_monodromy) && Progress.emit(:checkpoint; stage = :certified_loop, c.source)
                 checkpoint_value(c)
             catch err
                 # Preserve the ordinary failure result, but never save a failed loop.
@@ -1044,7 +1044,7 @@ end
         return a
     end
     t_dd = is_end ? seg.t1 : seg.t0
-    ModelKit._arb_from_dd_exact(t_dd, prec)
+    ModelKit.arb_from_dd_exact(t_dd, prec)
 end
 
 # Compute a tight, rigorous Arb enclosure of `τ ∈ [(t_lo - t0)/h, (t_hi - t0)/h]` at precision `prec`.
@@ -1129,7 +1129,7 @@ end
 )
     if seg.tm_arb === nothing
         d_out = _enclose_tube_subinterval_disk(seg, t_lo, t_hi, coord, prec)
-        return ModelKit._acb_from_exact(d_out, prec)
+        return ModelKit.acb_from_exact(d_out, prec)
     end
     tm_a = seg.tm_arb::Vector{TaylorModel3{Acb}}
     r_a = seg.tube_radius_arb::Vector{Arblib.Arb}
@@ -1266,7 +1266,7 @@ function separate_pair_at(
     t_cur = if t isa Arblib.Arb
         a = Arblib.Arb(prec = max(prec, precision(t))); Arblib.set!(a, t); a
     elseif t isa Float64x2
-        ModelKit._arb_from_dd_exact(t, prec)
+        ModelKit.arb_from_dd_exact(t, prec)
     else
         a = Arblib.Arb(prec = prec); Arblib.set!(a, Float64(t)); a
     end
@@ -1456,8 +1456,8 @@ function _compute_asymmetric_trace_defect(
         end
     end
 
-    δ1_a = ModelKit._acb_from_exact(δ1, prec)
-    δ2_a = ModelKit._acb_from_exact(δ2, prec)
+    δ1_a = ModelKit.acb_from_exact(δ1, prec)
+    δ2_a = ModelKit.acb_from_exact(δ2, prec)
     inv_δ1 = Acb(prec = prec); Arblib.inv!(inv_δ1, δ1_a)
     inv_δ2 = Acb(prec = prec); Arblib.inv!(inv_δ2, δ2_a)
 
@@ -1545,11 +1545,11 @@ end
 function _certified_tilted_traces(prob, points, boxes, p, b_indices, scale, δ1, δ2, seed, workers)
     # Sampling another orientation must not change the sequence of monodromy loops.
     rng = Random.Xoshiro(UInt64(seed) ⊻ 0x8db43fa23ce913b7)
-    L = _sample_scaled_subspace(prob.n, length(b_indices), scale, rng)
+    L = Slices.sample_scaled_subspace(prob.n, length(b_indices), scale, rng)
     # Move a quarter of the way to a random slice. Both row frames are
     # orthonormal, so σ_min((1-t)A + tB) ≥ 1 - 2t ≥ 1/2 along the move.
     # This changes the orientation without a long trip to a distant fiber.
-    target = _subspace_to_params(L)
+    target = Slices.subspace_to_params(L)
     q = Any[(3 * p[j] + _to_exact_complex_rat(target[j])) / 4 for j in eachindex(p)]
     moved = _certify_paths_compiled(prob, points, [_make_exact_segment(p, q)];
         workers, start_boxes = boxes)
@@ -1627,7 +1627,7 @@ function certify_parallel_trace(
     direction::AbstractVector;
     δ1::Number = 0.13 + 0.17im,
     δ2::Number = -0.19 + 0.11im,
-    threading::Bool = true, workers::Int = _default_workers(threading),
+    threading::Bool = true, workers::Int = default_workers(threading),
     projective::Bool = false,
     preconditioner::Symbol = :taylor1,
     max_steps::Int = 50_000,
@@ -1702,7 +1702,7 @@ function certify_parallel_trace(
     direction::Union{Nothing,AbstractVector} = nothing,
     δ1::Number = 0.13 + 0.17im,
     δ2::Number = -0.19 + 0.11im,
-    threading::Bool = true, workers::Int = _default_workers(threading),
+    threading::Bool = true, workers::Int = default_workers(threading),
     projective::Bool = false,
     preconditioner::Symbol = :taylor1,
     max_steps::Int = 50_000,
@@ -1710,8 +1710,8 @@ function certify_parallel_trace(
 )
     c = codim(L0)
     n = ambient_dim(L0)
-    F_slice = _build_slice_system(F_orig, c)
-    p0 = _subspace_to_params(L0)
+    F_slice = Slices.build_slice_system(F_orig, c)
+    p0 = Slices.subspace_to_params(L0)
     b_scale = max(1.0, LinearAlgebra.norm(L0.b))
     dir_b = if direction === nothing
         # Deterministic complex generic direction in b-space (never purely real/axis-aligned)

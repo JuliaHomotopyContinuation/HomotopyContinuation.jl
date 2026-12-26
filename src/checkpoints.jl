@@ -1,8 +1,15 @@
+module Checkpoints
+
 # A checkpoint is a completed mathematical stage, independent of tracker workspaces.
+import Arblib
 import Mmap
 import MultiFloats
 import Serialization
 import SHA
+
+using ..ModelKit: ModelKit
+using ..Printing: Printing
+using ..Progress: Progress
 
 export CheckpointStore, MemoryCheckpoints, DirectoryCheckpoints, Checkpoint,
     CheckpointRejected, checkpoint!, checkpoint_value
@@ -217,7 +224,7 @@ Base.@nospecializeinfer @noinline _checkpoint_hash(@nospecialize(value)) =
 
 function _checkpoint_key(stage, revision, inputs, parents)
     # Bump the format for incompatible changes to the record or its interpretation.
-    env = (:hc_checkpoint_v3, VERSION, Sys.MACHINE, pkgversion(@__MODULE__),
+    env = (:hc_checkpoint_v3, VERSION, Sys.MACHINE, pkgversion(parentmodule(@__MODULE__)),
         pkgversion(Arblib), pkgversion(MultiFloats))
     _checkpoint_hash((env, stage, revision, inputs, map(p -> p.id, parents)))
 end
@@ -292,7 +299,7 @@ function _checkpoint_hash(F::ModelKit.System)
     seen = Dict{Int32,String}()
     function fingerprint(id)
         haskey(seen, id) && return seen[id]
-        node = ModelKit._node(id)
+        node = ModelKit.dag_node(id)
         k = node.kind
         data = if k === ModelKit.NK_ADD || k === ModelKit.NK_MUL
             children = k === ModelKit.NK_ADD ? node.add_terms : node.mul_factors
@@ -361,6 +368,21 @@ Base.@nospecializeinfer @noinline function _geometry_stage(@nospecialize(f),
     isnothing(store) && return f()
     c = checkpoint!(_ -> f(), store, name, inputs;
         validate = (result, _) -> validate(result), revision)
-    _progress(:checkpoint; stage = name, c.source)
+    Progress.emit(:checkpoint; stage = name, c.source)
     checkpoint_value(c)
 end
+
+Base.show(io::IO, c::MemoryCheckpoints) = print(io, "MemoryCheckpoints(",
+    Printing.count_string(length(c.records), "record"), ")")
+Base.show(io::IO, c::DirectoryCheckpoints) = print(io, "DirectoryCheckpoints(", repr(c.path), ")")
+Base.show(io::IO, e::CheckpointRejected) = showerror(io, e)
+
+# Clean unexported module API (no `_` prefixes across module boundaries)
+const Destination = _CheckpointDestination
+const store = _checkpoint_store
+const content_hash = _checkpoint_hash
+const open_rolling = _open_rolling
+const save_rolling! = _save_rolling!
+const geometry_stage = _geometry_stage
+
+end # module Checkpoints

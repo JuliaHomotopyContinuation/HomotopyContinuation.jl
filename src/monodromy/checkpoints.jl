@@ -78,11 +78,11 @@ Base.@nospecializeinfer @noinline function _discovery_progress_active(@nospecial
     opts.stopping === :rounds && (skip = (skip..., :stopping))
     opts.conjugation || (skip = (skip..., :conjugation))
     settings = _saved_fields(opts, _arc_mesh(opts.graph) ? skip : (skip..., :edges_per_pair))
-    spec = (_checkpoint_hash(_extract_modelkit_system(F)), context, settings,
+    spec = (Checkpoints.content_hash(Slices.extract_modelkit_system(F)), context, settings,
         G.graph_kind, G.nodes[1].p, G.nodes[1].pool.points, length(workers))
     # Older checkpoints can contain a two-leg loop chosen by numerical
     # sampling alone. Do not restore it if parameter scaling is unsafe.
-    log, data = _open_rolling(opts.checkpoints, :monodromy_solve, spec,
+    log, data = Checkpoints.open_rolling(opts.checkpoints, :monodromy_solve, spec,
         d -> d.graph.homogeneous_p == G.homogeneous_p && _valid_discovery(d))
     if !isnothing(data)
         _restore_fields!(G, data.graph)
@@ -115,7 +115,7 @@ _checkpoint_due(s) = !isnothing(s) && s.stats.tracked_paths != s.saved_paths[] &
     time() - s.saved_at[] >= s.interval
 
 Base.@nospecializeinfer @noinline function _save_discovery_active!(@nospecialize(s), @nospecialize(petals))
-    _save_rolling!(s.log, _discovery_snapshot(s, petals), _valid_discovery)
+    Checkpoints.save_rolling!(s.log, _discovery_snapshot(s, petals), _valid_discovery)
     s.writes[] += 1
     s.saved_paths[] = s.stats.tracked_paths
     s.saved_at[] = time()
@@ -131,11 +131,11 @@ end
 Base.@nospecializeinfer @noinline function _trace_samples_active(@nospecialize(f), @nospecialize(store),
         @nospecialize(F), @nospecialize(points), @nospecialize(params), @nospecialize(mode),
         @nospecialize(seed), @nospecialize(workers), @nospecialize(tol), @nospecialize(revision), mirror::Bool)
-    inputs = (_checkpoint_hash(_extract_modelkit_system(F)), points, params, mode, seed, workers, tol)
+    inputs = (Checkpoints.content_hash(Slices.extract_modelkit_system(F)), points, params, mode, seed, workers, tol)
     validate = (pair, _) -> length(pair) == 2 && length(pair[1]) == length(points) &&
         (isnothing(pair[2]) ? mirror && all(is_success, pair[1]) : length(pair[2]) == length(points))
     c = checkpoint!(_ -> f(), store, :trace_samples, inputs; validate, revision)
-    _progress(:checkpoint; stage = :trace_samples, c.source)
+    Progress.emit(:checkpoint; stage = :trace_samples, c.source)
     checkpoint_value(c), c.id
 end
 
@@ -158,12 +158,12 @@ end
 Base.@nospecializeinfer @noinline function _resume_partition_active(@nospecialize(store), @nospecialize(trace_id),
         @nospecialize(parent), @nospecialize(rng), @nospecialize(workers), @nospecialize(pool),
         @nospecialize(anchor), samples::Int, @nospecialize(extra))
-    log, data = _open_rolling(store, :partition, trace_id,
+    log, data = Checkpoints.open_rolling(store, :partition, trace_id,
         d -> length(d.parent) == length(parent) && _valid_partition(d) &&
             get(d, :samples, 2length(parent)) == samples &&
             isnothing(get(d, :anchor, nothing)) == isnothing(anchor))
     isnothing(data) && return (log, 0, 0, samples, 0)
-    _progress(:checkpoint; stage = :partition, source = :reused)
+    Progress.emit(:checkpoint; stage = :partition, source = :reused)
     copyto!(parent, data.parent)
     isnothing(anchor) || append!(anchor, data.anchor)
     copy!(rng, data.rng)
@@ -200,8 +200,8 @@ Base.@nospecializeinfer @noinline function _save_partition_active!(@nospecialize
     # then needs the count even if it never reads the second trace again.
     orientation_paths > 0 && (value = (; value..., orientation_paths))
     isnothing(extra) || (value = (; value..., extra))
-    _save_rolling!(log, value, _valid_partition)
-    _progress(:checkpoint; stage = :partition, source = :computed)
+    Checkpoints.save_rolling!(log, value, _valid_partition)
+    Progress.emit(:checkpoint; stage = :partition, source = :computed)
 end
 
 Base.@nospecializeinfer function _save_partition!(@nospecialize(log), @nospecialize(parent), @nospecialize(rng),

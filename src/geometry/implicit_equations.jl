@@ -136,7 +136,7 @@ function _sample_image_points(PW::PseudoWitnessSet, count::Int, rng::Random.Abst
     S_param, _, _ = _build_projected_param_system(PW.support, PW.map, PW.source_dim,
         PW.fiber_slice, d, rng)
     F_param = InterpretedSystem(S_param)
-    p0 = _subspace_to_params(PW.image_slice)
+    p0 = Slices.subspace_to_params(PW.image_slice)
     # Use median (NOT maximum!) norm so a single near-infinity image point never ratchets
     # all sampling slices out toward infinity (which collapses samples onto points at ∞).
     img_norms = sort!(Float64[LinearAlgebra.norm(y, Inf) for y in PW.images])
@@ -147,14 +147,14 @@ function _sample_image_points(PW::PseudoWitnessSet, count::Int, rng::Random.Abst
     for r_idx in 1:n_rounds
         length(pts) >= count && break
         sc_r = med_scale * scale_schedule[mod1(r_idx, length(scale_schedule))]
-        L_new = _sample_scaled_subspace(m, d, sc_r, rng)
-        p_new = _subspace_to_params(L_new)
+        L_new = Slices.sample_scaled_subspace(m, d, sc_r, rng)
+        p_new = Slices.subspace_to_params(L_new)
         R = solve(ParameterHomotopy(F_param, p0, p_new), reps;
             targets = :regular, verify = :none, certify = :none, endgame = nothing,
             workers, progress = nothing)
         moved = _Point[r.x for r in R.records if is_nonsingular(r)]
         isempty(moved) && continue
-        ref = _refine_dd_batch(F_param, moved, ComplexDF64.(p_new), workers)
+        ref = Slices.refine_dd_batch(F_param, moved, ComplexDF64.(p_new), workers)
         for x_dd in ref
             _off_map_poles(PW.map, x_dd; tol = 1e-12) || continue
             y = ComplexF64.(PW.map(x_dd))
@@ -289,7 +289,7 @@ function numerical_hilbert_function(target, d::Int;
         end
     end
 
-    F_svd = _svd(A_svd; full = true)
+    F_svd = LA.svd(A_svd; full = true)
     S = F_svd.S
     # Robust rank cutoff (largest-gap + noise-floor guard!)
     rank_est, _, best_gap = _robust_numerical_rank(A_svd; rtol, gap_ratio)
@@ -646,12 +646,12 @@ image), `result` (an [`ImplicitEquationsResult`](@ref)), `table` (the
 @named_result Implicitization
 
 Base.show(io::IO, I::Implicitization) = print(io, "Implicitization(",
-    _count_string(length(I.equations), "equation"), ")")
+    Printing.count_string(length(I.equations), "equation"), ")")
 
 function Base.show(io::IO, ::MIME"text/plain", I::Implicitization)
-    _print_block(io) do io
+    Printing.block(io) do io
         n = length(I.equations)
-        _print_header(io, "Implicitization with $n $(_plural("equation", n))")
+        Printing.header(io, "Implicitization with $n $(Printing.plural("equation", n))")
         for (k, f) in enumerate(I.equations)
             s = string(f)
             textwidth(s) > 200 && (s = first(s, 197) * "…")
@@ -660,11 +660,11 @@ function Base.show(io::IO, ::MIME"text/plain", I::Implicitization)
         r = I.result
         println(io, "• coefficients: ", r.exact_mode === :none ? "floating point" : string(r.exact_mode))
         line = "• verified at " * string(r.n_verification_points) * " points (max residual " *
-            string(_num(r.max_verification_residual)) * ")"
-        r.verified ? println(io, line) : _println_warning(io, "• not " * line[3:end])
+            string(Printing.num(r.max_verification_residual)) * ")"
+        r.verified ? println(io, line) : Printing.warnln(io, "• not " * line[3:end])
         T = I.table
         println(io, "• interpolation in degree ", T.degree, ": ", size(T.exponents, 2),
-            " monomials, singular value gap ", _num(T.gap_ratio))
+            " monomials, singular value gap ", Printing.num(T.gap_ratio))
         print(io, "• Newton polytope: ", isnothing(I.polytope) ? "not used" : sprint(show, I.polytope))
     end
 end

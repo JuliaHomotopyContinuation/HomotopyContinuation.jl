@@ -851,8 +851,8 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
         # Item 4: :mixed_dd endpoint handoff centered on x0_dd & !handoff_ok escalation (no hang!)
         F_close2 = System([(u - v) * (u - v - 1 // big(10)^12)], [u, v])
         L0_c2 = LinearSubspace(ComplexF64[1.0 1.0], ComplexF64[b0_16])
-        F_c2_slice = HomotopyContinuation._build_slice_system(F_close2, 1)
-        p0_c2 = HomotopyContinuation._subspace_to_params(L0_c2)
+        F_c2_slice = HomotopyContinuation.Slices.build_slice_system(F_close2, 1)
+        p0_c2 = HomotopyContinuation.Slices.subspace_to_params(L0_c2)
         p1_c2 = copy(p0_c2); p1_c2[3] += 15.0 + 18.0im
         r_c2 = certify_path(F_c2_slice, ComplexF64[b0_16 / 2, b0_16 / 2], p0_c2, p1_c2; max_steps = 40)
         @test r_c2.certified
@@ -873,10 +873,10 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
 
         # Item 6: Zero heap allocations in _try_step_cd_fast! hot path
         d_alloc = load_algpath_json(joinpath(ALGPATH_DATA_DIR, "deg3-n4-l3.json"))
-        prob_a = HomotopyContinuation._prepare_certified_problem(d_alloc.F; projective = false)
+        prob_a = HomotopyContinuation.CertifiedPathTracking.prepare_certified_problem(d_alloc.F; projective = false)
         ws_a = HomotopyContinuation.CertifiedTrackerWorkspace(prob_a)
-        seg_a = HomotopyContinuation._make_exact_segment(d_alloc.path[1], d_alloc.path[2])
-        ok_a0, box_a0, _, _ = HomotopyContinuation._certify_point_box!(ws_a, 0, d_alloc.fiber[1], seg_a.p0_exact)
+        seg_a = HomotopyContinuation.CertifiedPathTracking.make_exact_segment(d_alloc.path[1], d_alloc.path[2])
+        ok_a0, box_a0, _, _ = HomotopyContinuation.CertifiedPathTracking.certify_point_box!(ws_a, 0, d_alloc.fiber[1], seg_a.p0_exact)
         @test ok_a0
         copyto!(ws_a.r_core, box_a0.radius)
         copyto!(ws_a.r_uniq, box_a0.uniqueness_radius)

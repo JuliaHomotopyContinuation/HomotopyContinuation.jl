@@ -231,7 +231,7 @@ function _build_chart_system_with_degs(S::ModelKit.System, spec::ChartSpec)
 
     function clear_id(id::Int32)
         haskey(memo, id) && return memo[id]
-        nd = ModelKit._node(id)
+        nd = ModelKit.dag_node(id)
         res = if nd.kind === ModelKit.NK_VAR
             j = get(var_id_idx, id, 0)
             if j > 0
@@ -246,10 +246,10 @@ function _build_chart_system_with_degs(S::ModelKit.System, spec::ChartSpec)
                     (c, d)
                 end
             else
-                (ModelKit._expr_from_id(id), copy(zero_deg))
+                (ModelKit.expr_from_id(id), copy(zero_deg))
             end
         elseif nd.kind === ModelKit.NK_NUM || nd.kind === ModelKit.NK_CONST
-            (ModelKit._expr_from_id(id), copy(zero_deg))
+            (ModelKit.expr_from_id(id), copy(zero_deg))
         elseif nd.kind === ModelKit.NK_ADD
             parts = Tuple{ModelKit.Expression,Vector{Int}}[]
             if !ModelKit.lit_iszero(nd.num)
@@ -469,7 +469,7 @@ function _solve_chart_templates(H::AbstractHomotopy)
     raw = unwrap_homotopy(H)
     raw isa ParameterHomotopy{ModelKit.InterpretedSystem} || return ChartTemplateDict()
     S = raw.F.system
-    arena = ModelKit._current_arena()
+    arena = ModelKit.current_arena()
     arena === ModelKit.ARENA || return ChartTemplateDict()
     generation = lock(arena.lock) do
         arena.nnodes
@@ -485,7 +485,7 @@ function _solve_chart_templates(H::AbstractHomotopy)
 end
 
 @inline function _chart_arena_gen()::Int
-    arena = ModelKit._current_arena()
+    arena = ModelKit.current_arena()
     arena === ModelKit.ARENA || return -1
     lock(arena.lock) do
         arena.nnodes
@@ -516,7 +516,7 @@ function make_chart_bundle(S::ModelKit.System, H_orig::AbstractHomotopy,
             res = _build_chart_system_with_degs(S, spec)
             res === nothing && return nothing
             cs, degs = res
-            F_c = _quick_evaluator(cs)
+            F_c = quick_evaluator(cs)
             make_lu(F_c, size(F_c, 1), size(F_c, 2))
             _record_chart_arena_growth!(S, templates, g0)
             ChartTemplate(spec, cs, degs, F_c, is_real_system(F_c, nothing), ReentrantLock(),
@@ -528,7 +528,7 @@ function make_chart_bundle(S::ModelKit.System, H_orig::AbstractHomotopy,
         res = _build_chart_system_with_degs(S, spec)
         res === nothing && return nothing
         csys, degs = res
-        Fw = _quick_evaluator(csys)
+        Fw = quick_evaluator(csys)
     end
     Hc = chart_homotopy(H_orig, spec, Fw, degs)
     Hc === nothing && return nothing

@@ -70,7 +70,7 @@ using Test, HomotopyContinuation, LinearAlgebra
         stopped = monodromy_solve(F, first(starts), P; opts...,
             stop_callback = (_, _, s) -> s.tracked_paths >= 3)
         @test stopped.status == :callback_stop
-        entry = HomotopyContinuation._read_rolling(store, only(keys(store.records)))
+        entry = HomotopyContinuation.Checkpoints._read_rolling(store, only(keys(store.records)))
         pool = only(entry.value.nodes).pool
         @test pool.n == 1 && all(z -> length(z) == 1, pool.points)
         @test !hasproperty(pool, :class_index)

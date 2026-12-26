@@ -60,7 +60,8 @@ end
     @test parentmodule(HomotopyContinuation.ToricStartPoint) === PH
     @test parentmodule(HomotopyContinuation.PolyhedralStartSolutionsIterator) === PH
     @test HomotopyContinuation.PolyhedralTracker === HomotopyContinuation.Solver{HomotopyContinuation.ToricHomotopy}
-    @test HomotopyContinuation.polyhedral === PH.polyhedral
+    @test parentmodule(HomotopyContinuation.polyhedral_start_system) === PH
+    @test !isdefined(PH, :Solver)
     @var x y
     F = System([x^2 + y - 2, x + y^2 - 2], [x, y])
     H, _ = polyhedral_start_system(F; seed = 3)

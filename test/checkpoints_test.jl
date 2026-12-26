@@ -1,7 +1,7 @@
 using HomotopyContinuation, Test
 
 struct InterruptedCheckpointWrite end
-function HomotopyContinuation.Serialization.serialize(s::HomotopyContinuation.Serialization.AbstractSerializer,
+function HomotopyContinuation.Checkpoints.Serialization.serialize(s::HomotopyContinuation.Checkpoints.Serialization.AbstractSerializer,
     ::InterruptedCheckpointWrite)
     write(s.io, UInt8[1, 2, 3])
     throw(InterruptException())
@@ -34,23 +34,23 @@ end
         # A rolling write must not allocate the encoded record in memory.
         # Warm the writer and reader before measuring allocations.
         valid = v -> !isempty(v)
-        log, _ = HomotopyContinuation._open_rolling(path, :test_stream, 1, valid)
+        log, _ = HomotopyContinuation.Checkpoints.open_rolling(path, :test_stream, 1, valid)
         v = fill(UInt8(42), 8 * 1024 * 1024)
-        HomotopyContinuation._save_rolling!(log, v, valid)
-        key = HomotopyContinuation._checkpoint_hash((log.key, 1))
-        @test HomotopyContinuation._read_rolling(log.store, key).value == v
-        @test (@allocated HomotopyContinuation._save_rolling!(log, v, valid)) < length(v) ÷ 2
-        @test (@allocated HomotopyContinuation._read_rolling(log.store, key)) < 2 * length(v)
+        HomotopyContinuation.Checkpoints.save_rolling!(log, v, valid)
+        key = HomotopyContinuation.Checkpoints.content_hash((log.key, 1))
+        @test HomotopyContinuation.Checkpoints._read_rolling(log.store, key).value == v
+        @test (@allocated HomotopyContinuation.Checkpoints.save_rolling!(log, v, valid)) < length(v) ÷ 2
+        @test (@allocated HomotopyContinuation.Checkpoints._read_rolling(log.store, key)) < 2 * length(v)
         # Check compatibility with the earlier checksum and payload format.
-        bytes = HomotopyContinuation._checkpoint_bytes((; generation = 1, value = v))
-        @test HomotopyContinuation.read_checkpoint(log.store, key) == vcat(HomotopyContinuation._checkpoint_digest(key, bytes), bytes)
-        older = HomotopyContinuation._checkpoint_bytes((; generation = 3, value = UInt8[7]))
-        HomotopyContinuation.write_checkpoint!(log.store, key, vcat(HomotopyContinuation._checkpoint_digest(key, older), older))
-        resumed, value = HomotopyContinuation._open_rolling(path, :test_stream, 1, valid)
+        bytes = HomotopyContinuation.Checkpoints._checkpoint_bytes((; generation = 1, value = v))
+        @test HomotopyContinuation.read_checkpoint(log.store, key) == vcat(HomotopyContinuation.Checkpoints._checkpoint_digest(key, bytes), bytes)
+        older = HomotopyContinuation.Checkpoints._checkpoint_bytes((; generation = 3, value = UInt8[7]))
+        HomotopyContinuation.write_checkpoint!(log.store, key, vcat(HomotopyContinuation.Checkpoints._checkpoint_digest(key, older), older))
+        resumed, value = HomotopyContinuation.Checkpoints.open_rolling(path, :test_stream, 1, valid)
         @test resumed.generation == 3 && value == UInt8[7]
         # Never pass corrupted bytes to Julia's deserializer.
         write(joinpath(path, key * ".hc"), fill(0xff, 4096))
-        fallback, value = HomotopyContinuation._open_rolling(path, :test_stream, 1, valid)
+        fallback, value = HomotopyContinuation.Checkpoints.open_rolling(path, :test_stream, 1, valid)
         @test fallback.generation == 2 && value == v
     end
 end
@@ -170,10 +170,10 @@ end
     # Swap the order of the certified paths. Their starts no longer match the anchors.
     key = last(retry.history).key
     data = HomotopyContinuation.read_checkpoint(store, key)
-    batch = HomotopyContinuation.Serialization.deserialize(IOBuffer(data[33:end]))
+    batch = HomotopyContinuation.Checkpoints.Serialization.deserialize(IOBuffer(data[33:end]))
     reverse!(batch.results)
-    bytes = HomotopyContinuation._checkpoint_bytes(batch)
-    HomotopyContinuation.write_checkpoint!(store, key, vcat(HomotopyContinuation._checkpoint_digest(key, bytes), bytes))
+    bytes = HomotopyContinuation.Checkpoints._checkpoint_bytes(batch)
+    HomotopyContinuation.write_checkpoint!(store, key, vcat(HomotopyContinuation.Checkpoints._checkpoint_digest(key, bytes), bytes))
     fixed = track_roots([1, 4, 9])
     @test [h.source for h in fixed.history] == [:reused, :repaired]
     @test [real(b.center[1]) for b in fixed.boxes] ≈ [3, -3]

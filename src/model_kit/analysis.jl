@@ -131,3 +131,58 @@ function analyze_sequence(seq::InstructionSequence)
     instructions, _, n = _to_ssa_instructions(seq)
     _analyze_ssa(seq, instructions, Int(n))
 end
+
+# Bound the number of expanded polynomial terms of `sys` up to `cap + 1` without expanding.
+function estimate_expanded_terms(sys::System, cap::Int)
+    eqs = isempty(definitions(sys)) ? expressions(sys) : inline_defs(sys)
+    memo = Dict{Int32,Int}()
+    function est(id::Int32)::Int
+        haskey(memo, id) && return memo[id]
+        nd = _node(id)
+        val = if nd.kind === NK_VAR || nd.kind === NK_NUM || nd.kind === NK_CONST
+            1
+        elseif nd.kind === NK_ADD
+            s = lit_iszero(nd.num) ? 0 : 1
+            for (tid, _) in nd.add_terms
+                s += est(tid)
+                s > cap && (s = cap + 1; break)
+            end
+            max(1, s)
+        elseif nd.kind === NK_MUL
+            p = 1
+            for (bid, bexp) in nd.mul_factors
+                eb = est(bid)
+                e = Int(bexp)
+                t = if e <= 0 || eb <= 1
+                    1
+                elseif e == 1
+                    eb
+                else
+                    b = Int128(1)
+                    k = min(e, eb - 1)
+                    for r = 1:k
+                        b = div(b * (eb + e - r), r)
+                        if b > cap
+                            b = Int128(cap + 1)
+                            break
+                        end
+                    end
+                    Int(b)
+                end
+                p = min(cap + 1, Int(min(Int128(cap + 1), Int128(p) * Int128(t))))
+                p > cap && break
+            end
+            p
+        else
+            cap + 1
+        end
+        memo[id] = val
+        val
+    end
+    tot = 0
+    for e in eqs
+        tot += est(e.id)
+        tot > cap && return cap + 1
+    end
+    tot
+end

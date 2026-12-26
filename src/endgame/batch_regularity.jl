@@ -128,7 +128,7 @@ function _regular_condition_mask!(Ew, W, pending, lo, m)
         ((eq_ok_mask >> (w - 1)) & 1) == 0 && continue
         W.lu8.nonsingular[w] || continue
         try_extract_lane!(Ew.cond_lu, W.lu8, w) || continue
-        κ = _condest_1norm_with_anorm!(Ew.cond_lu, W.s_buf[w], n, n, Ew.c_v, Ew.c_ξ, Ew.c_x)
+        κ = LA.condest_1norm_with_anorm!(Ew.cond_lu, W.s_buf[w], n, n, Ew.c_v, Ew.c_ξ, Ew.c_x)
         W.r_buf[w] = κ
         if isfinite(κ) && κ < limit
             active_mask |= 1 << (w - 1)

@@ -222,4 +222,38 @@ include("./model_kit/interpreted_system.jl")
 include("./model_kit/affine_composition.jl")
 include("./model_kit/interpreted_homotopy.jl")
 
+# Package-internal ModelKit API (unexported; non-underscore bindings used across submodules)
+const disk_dist_up = _disk_dist_up
+const disk_dist_down = _disk_dist_down
+const quick_evaluator = _quick_evaluator
+const with_exact_program = _with_exact_program
+const dag_node = _node
+const expr_from_id = _expr_from_id
+const current_arena = _current_arena
+const mp_variables = _mp_variables
+const XCONSTS_DD = _XCONSTS_DD
+const finish_instruction_sequence! = _finish_instruction_sequence!
+const arb_from_dd_exact = _arb_from_dd_exact
+const acb_from_exact = _acb_from_exact
+const acb_sub = _acb_sub
+const set_acb_dd! = _set_acb_dd!
+const set_acb_real_const! = _set_acb_real_const!
+const tm_copy = _tm_copy
+const tm_inv = _tm_inv
+const tm_mul = _tm_mul
+const tm_mag = _tm_mag
+const appended_evaluator = _appended_evaluator
+const affine_evaluator = _affine_evaluator
+const arc_predict! = _arc_predict!
+const predictor_tape = _predictor_tape
+const extract_jacobian! = _extract_jacobian!
+const matches_parameter_degrees = _matches_parameter_degrees
+const dd_sum = _dd_sum
+const dd_prod_add = _dd_prod_add
+const dd_start = _dd_start
+const dd_finish = _dd_finish
+const vdiv = _vdiv
+const vneg = _vneg
+const pack_cvec = _pack_cvec
+
 end # module

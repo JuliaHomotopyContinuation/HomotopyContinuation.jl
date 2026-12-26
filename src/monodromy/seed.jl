@@ -165,7 +165,7 @@ function _is_homogeneous_in_parameters(F::ModelKit.InterpretedSystem, rng::Rando
     end
     # Small terms can fall below the tolerance at both samples. A phase
     # twist is safe only when every term in each equation scales together.
-    any(>=(1), degs) && ModelKit._matches_parameter_degrees(F.system, degs)
+    any(>=(1), degs) && ModelKit.matches_parameter_degrees(F.system, degs)
 end
 _is_homogeneous_in_parameters(F, rng::Random.AbstractRNG) = false
 
@@ -283,7 +283,7 @@ end
 function _damped_lm_step!(try_step, J::Matrix{ComplexF64}, u::Vector{ComplexF64},
         nrm::Float64, regs)
     for reg in regs
-        Δ, ok, _, _ = _damped_svd_solve(J, u; tol = 1e-11, reg)
+        Δ, ok, _, _ = LA.damped_svd_solve(J, u; tol = 1e-11, reg)
         ok || continue
         α = 1.0
         while α >= 1.0 / 32.0
@@ -393,7 +393,7 @@ function _find_smooth_variety_point(
             rn = LinearAlgebra.norm(@view Je[i, :])
             rn > 0.0 && (Je[i, :] ./= rn)
         end
-        sv = _svdvals(Je)
+        sv = LA.svdvals(Je)
         isempty(sv) && continue
         rk = count(s -> s > 1e-8 * sv[1], sv)
         if rk == expected_rank
@@ -447,7 +447,7 @@ function _polish_and_verify_pair(
         end
     end
     # Check Jacobian conditioning directly via SVD (runs once per candidate start pair)
-    sv = _svdvals(cc.U)
+    sv = LA.svdvals(cc.U)
     (!isempty(sv) && isfinite(sv[1]) && sv[end] > 0.0 && sv[1] / sv[end] < cond_cap) ||
         return nothing
     if strict_cert
@@ -512,7 +512,7 @@ function _start_pair_tier1(
             rp[r] = u[i]
         end
         all(isfinite, rp) || continue
-        Δps, ok, _, rk = _damped_svd_solve(Ap, rp; tol = 1e-11)
+        Δps, ok, _, rk = LA.damped_svd_solve(Ap, rp; tol = 1e-11)
         (ok && rk > 0) || continue
         # Check linear consistency `Ap * Δps ≈ rp` (handles mp > k or dependent rows in I_p!)
         res_lin = LinearAlgebra.norm(Ap * Δps .- rp)
@@ -650,7 +650,7 @@ function _start_pair_tier3(
             end
             retarget_homotopy!(H, p_start, p_target)
             set_scale!(T, [x_init])
-            r = _track_segment(T, x_init)
+            r = track_segment(T, x_init)
             is_success(r) || continue
             res = _polish_and_verify_pair(F, r.x, p0, cc; cond_cap = 1e13, strict_cert = is_over)
             res === nothing || return res
@@ -701,7 +701,7 @@ function start_pair(
         throw(DimensionMismatch(
             "expected $k prior parameters, got $(length(prior_parameters))"))
     end
-    F_int = F isa ModelKit.InterpretedSystem ? F : ModelKit._interpreted(F)
+    F_int = F isa ModelKit.InterpretedSystem ? F : ModelKit.InterpretedSystem(F)
     scale_p = prior_parameters === nothing ? ones(Float64, k) : _param_scales(prior_parameters)
     cc = certify_cache(F_int)
     ana = ModelKit.analyze_system(F_int.system)
@@ -749,7 +749,7 @@ function _needs_base_recentering(
             cert = certify_endpoint!(cc, x, p0, i; level = :mild, pre_refined = true)
             is_certified(cert) || return true
             ModelKit.evaluate_and_jacobian!(cc.u, cc.U, F_int, x, p0)
-            sv = _svdvals(cc.U)
+            sv = LA.svdvals(cc.U)
             if isempty(sv) || sv[end] == 0.0 || sv[1] / sv[end] > 1e8
                 return true
             end

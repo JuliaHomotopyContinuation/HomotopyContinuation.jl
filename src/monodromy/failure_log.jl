@@ -45,7 +45,7 @@ function _failure_diagnostics(H, r)
     H_raw = unwrap_homotopy(H)
     p = H_raw isa ParameterHomotopy ? (unwrap_segment(seg)::SegmentState).pt : nothing
     κ = if all(isfinite, J)
-        _cond2(J)
+        LA.cond2(J)
     else
         NaN
     end

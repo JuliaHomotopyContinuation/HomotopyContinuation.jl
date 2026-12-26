@@ -298,7 +298,7 @@ end
 Base.size(it::PolyhedralStartSolutionsIterator) = (it.total,)
 Base.show(io::IO, it::PolyhedralStartSolutionsIterator) =
     print(io, "PolyhedralStartSolutionsIterator() with ", it.total, " start ",
-        _plural("solution", it.total))
+        Printing.plural("solution", it.total))
 Base.show(io::IO, ::MIME"text/plain", it::PolyhedralStartSolutionsIterator) = show(io, it)
 Base.length(it::PolyhedralStartSolutionsIterator) = it.total
 Base.IndexStyle(::Type{PolyhedralStartSolutionsIterator}) = IndexLinear()
@@ -306,7 +306,7 @@ Base.IndexStyle(::Type{PolyhedralStartSolutionsIterator}) = IndexLinear()
 # Fast signed integer power of a general nonzero complex number (no conj assumption)
 @inline function _signed_pow(z::ComplexF64, e::Int32)
     e == 0 && return ComplexF64(1.0, 0.0)
-    e > 0 ? _td_pow(z, Int(e)) : inv(_td_pow(z, -Int(e)))
+    e > 0 ? td_pow(z, Int(e)) : inv(td_pow(z, -Int(e)))
 end
 
 @noinline function _binomial_phases_big!(y::Vector{ComplexF64}, cell::_ToricCellSolver, rem0::Int)

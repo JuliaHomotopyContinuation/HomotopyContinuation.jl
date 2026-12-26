@@ -12,7 +12,7 @@ function _extract_rational_denom_exprs(S::ModelKit.System)
     function visit(id::Int32)::Bool
         cached = get(dep_cache, id, nothing)
         cached !== nothing && return cached
-        nd = ModelKit._node(id)
+        nd = ModelKit.dag_node(id)
         k = nd.kind
         dep = false
         if k === ModelKit.NK_VAR
@@ -34,7 +34,7 @@ function _extract_rational_denom_exprs(S::ModelKit.System)
             bdep = visit(nd.aux)
             edep = visit(nd.aux2)
             dep = bdep || edep
-            en = ModelKit._node(nd.aux2)
+            en = ModelKit.dag_node(nd.aux2)
             if bdep && en.kind === ModelKit.NK_NUM && real(en.num) < 0 && !(nd.aux in denom_set)
                 push!(denom_set, nd.aux)
                 push!(denom_ids, nd.aux)
@@ -49,7 +49,7 @@ function _extract_rational_denom_exprs(S::ModelKit.System)
     for ex in eqs
         visit(ex.id)
     end
-    ModelKit.Expression[ModelKit._expr_from_id(id) for id in denom_ids]
+    ModelKit.Expression[ModelKit.expr_from_id(id) for id in denom_ids]
 end
 
 struct SystemGeometry

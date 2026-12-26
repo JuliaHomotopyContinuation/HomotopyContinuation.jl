@@ -105,7 +105,7 @@ function independent_rows(a, off, n, d)
             rows[i, j] /= scale
         end
     end
-    d == 1 || HomotopyContinuation._numerical_rank(rows; atol = 1e-14) == d
+    d == 1 || HomotopyContinuation.LA.numerical_rank(rows; atol = 1e-14) == d
 end
 
 function bind!(model, off)

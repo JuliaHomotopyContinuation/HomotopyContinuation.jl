@@ -86,17 +86,17 @@ starts. This does not establish that the starts exhaust the fiber. Prior path
 certificates are trusted on reuse. For independent tracking repeat from leg 1.
 """
 function checkpointed_certify_paths(
-    store::_CheckpointDestination, F, starts::AbstractVector{<:AbstractVector}, waypoints::AbstractVector;
+    store::Checkpoints.Destination, F, starts::AbstractVector{<:AbstractVector}, waypoints::AbstractVector;
     batch_size::Int = 64, restart_from::Union{Nothing,Int} = nothing,
-    threading::Bool = true, workers::Int = _default_workers(threading),
+    threading::Bool = true, workers::Int = default_workers(threading),
     revision::Integer = 1, leg_options::AbstractDict = Dict(),
     retry::Bool = true,
     preconditioner::Symbol = :taylor1, max_steps::Int = 50_000, max_precision::Int = 1024,
     min_step::Float64 = 1e-14, initial_step::Float64 = 0.25,
     progress = :auto, show_progress = nothing,
 )
-    option = _progress_option(progress, show_progress)
-    _with_progress(option, :certified_tracking, F, nothing; mode = :certified_tracking) do
+    option = Progress.option(progress, show_progress)
+    Progress.with(option, :certified_tracking, F, nothing; mode = :certified_tracking) do
         _checkpointed_certify_paths(store, F, starts, waypoints; batch_size, restart_from,
             workers, revision, leg_options, retry, preconditioner, max_steps,
             max_precision, min_step, initial_step)
@@ -106,8 +106,8 @@ end
 function _checkpointed_certify_paths(store, F, starts, waypoints; batch_size, restart_from,
         workers, revision, leg_options, retry, preconditioner, max_steps,
         max_precision, min_step, initial_step)
-    store = _checkpoint_store(store)
-    sys = _extract_modelkit_system(F)
+    store = Checkpoints.store(store)
+    sys = Slices.extract_modelkit_system(F)
     m, n = size(sys)
     m == n && n > 0 || throw(ArgumentError("expected a nonempty square system"))
     isempty(starts) && throw(ArgumentError("an empty start set cannot establish a fiber"))
@@ -127,7 +127,7 @@ function _checkpointed_certify_paths(store, F, starts, waypoints; batch_size, re
     ok, code, initial = _certify_disjoint_base_fiber(prob, starts, first(segments).p0_exact;
         workers, max_precision = first(options).max_precision)
     ok || throw(ArgumentError("cannot certify distinct starts ($code)"))
-    system_id = _checkpoint_hash(sys)
+    system_id = Checkpoints.content_hash(sys)
     ws = CertifiedTrackerWorkspace(prob)
     ranges = collect(Iterators.partition(1:length(starts), batch_size))
     previous = Checkpoint[]
@@ -136,7 +136,7 @@ function _checkpointed_certify_paths(store, F, starts, waypoints; batch_size, re
     for (leg, seg) in enumerate(segments)
         dest = Vector{CertifiedBox}(undef, length(starts))
         current = Checkpoint[]
-        _progress_batch(:certified_paths, 0, length(starts); leg, legs = length(segments))
+        Progress.batch(:certified_paths, 0, length(starts); leg, legs = length(segments))
         for (k, indices) in enumerate(ranges)
             parents = leg == 1 ? () : (previous[k],)
             spec = (; system_id, leg, indices, from = seg.p0_exact, to = seg.p1_exact,
@@ -160,7 +160,7 @@ function _checkpointed_certify_paths(store, F, starts, waypoints; batch_size, re
                     retries = retry ? _retry_certified_paths!(results, prob, boxes, seg, input, workers) :
                         NamedTuple[]
                     for _ in retries
-                        _progress(:retry; action = :change_predictor)
+                        Progress.emit(:retry; action = :change_predictor)
                     end
                     (; input.leg, input.indices, results, retries)
                 end
@@ -169,8 +169,8 @@ function _checkpointed_certify_paths(store, F, starts, waypoints; batch_size, re
                 index, reason = failure[]
                 throw(CheckpointRejected(err.stage, err.key, merge(err.value, (; index, reason))))
             end
-            _progress(:checkpoint; stage = :certified_paths, c.source)
-            _progress_batch(:certified_paths, last(indices), length(starts); leg, legs = length(segments))
+            Progress.emit(:checkpoint; stage = :certified_paths, c.source)
+            Progress.batch(:certified_paths, last(indices), length(starts); leg, legs = length(segments))
             push!(current, c)
             push!(history, (; leg, indices, c.key, c.id, c.source, retries = attempts[]))
         end
@@ -189,10 +189,10 @@ one per start) and `history` (one entry per checkpointed batch and segment).
 @named_result CertifiedPaths
 
 Base.show(io::IO, C::CertifiedPaths) = print(io, "CertifiedPaths(",
-    _count_string(length(C.boxes), "certified path"), ")")
+    Printing.count_string(length(C.boxes), "certified path"), ")")
 
 function Base.show(io::IO, ::MIME"text/plain", C::CertifiedPaths)
-    _print_block(io) do io
+    Printing.block(io) do io
         println(io, "CertifiedPaths:")
         println(io, " • certified paths → ", length(C.boxes))
         nseg = isempty(C.history) ? 0 : maximum(h -> h.leg, C.history)

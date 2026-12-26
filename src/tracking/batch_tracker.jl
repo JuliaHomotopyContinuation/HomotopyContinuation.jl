@@ -26,7 +26,7 @@
         fill!(bbuf, z8)
         bbuf[j] = o8
         for k = j:-1:1
-            _batch_qr_apply_vec!(M, bbuf, k, m_eq, conj(τ[k]))
+            LA.batch_qr_apply_vec!(M, bbuf, k, m_eq, conj(τ[k]))
         end
         for w = 1:m_lanes
             ok_vec[w] || continue
@@ -131,7 +131,7 @@ end
         else
             _batch_det_newton_qr_simd_U8!(slots, batch_ids, blu, W.U8, ok_vec, m, W.n)
         end
-        _factor_batch_split!(blu)
+        LA.factor_batch_split!(blu)
         pr8, pi8, odd8 = _simd_det_split8(blu)
         blu_ok = blu.nonsingular
         @inbounds for w = 1:m
@@ -810,7 +810,7 @@ end
             F.xre[i] = raw_u[w, i]
             F.xim[i] = raw_u[wi, i]
         end
-        _ldiv_split_in_place!(F)
+        LA.ldiv_split_in_place!(F)
         @inbounds for i = 1:m_eq
             sx[i] = ComplexF64(F.xre[i], F.xim[i])
         end

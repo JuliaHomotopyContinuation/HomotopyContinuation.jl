@@ -73,8 +73,8 @@ function _start_solutions_name(starts)
     string(nameof(typeof(starts)))
 end
 
-Base.show(io::IO, ::MIME"text/plain", it::ResultIterator) = _print_block(io) do io
-    _print_header(io, "ResultIterator")
+Base.show(io::IO, ::MIME"text/plain", it::ResultIterator) = Printing.block(io) do io
+    Printing.header(io, "ResultIterator")
     println(io, "• start solutions: ", _start_solutions_name(it.starts))
     S = it.solver
     if hasproperty(S, :base_H)
@@ -84,7 +84,7 @@ Base.show(io::IO, ::MIME"text/plain", it::ResultIterator) = _print_block(io) do 
     isnothing(it.mask) || println(io, "• filtering bitmask")
     # Information that v2 did not have.
     n = length(it)
-    println(io, "• $n $(_plural("path", n))")
+    println(io, "• $n $(Printing.plural("path", n))")
     _show_solve_settings(io, it)
 end
 
@@ -293,15 +293,15 @@ end
 Base.show(io::IO, R::IteratorCertificationResult) = print(io, "IteratorCertificationResult(",
     ncertified(R.result), " certified of ", R.paths, " paths)")
 function Base.show(io::IO, ::MIME"text/plain", R::IteratorCertificationResult)
-    _print_block(io) do io
-        _print_header(io, "IteratorCertificationResult")
+    Printing.block(io) do io
+        Printing.header(io, "IteratorCertificationResult")
         println(io, "• start iterator length: ", R.starts)
         println(io, "• tracked paths: ", R.paths)
         c, r = ncertified(R.result), nreal_certified(R.result)
         println(io, "• individually certified: ", c, " ", _reality_counts(c, r, ncomplex_certified(R)))
         println(io, "• not certified: ", length(certificates(R.result)) - c)
         d, dr = ndistinct_certified(R.result), ndistinct_real_certified(R.result)
-        distinctness_proven(R) || _println_warning(io, "• distinctness not proven")
+        distinctness_proven(R) || Printing.warnln(io, "• distinctness not proven")
         bound = distinctness_proven(R) ? "" : "at most "
         print(io, "• distinct certified: ", bound, d, " ", _reality_counts(d, dr, ndistinct_complex_certified(R)))
     end

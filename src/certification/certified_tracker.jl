@@ -47,7 +47,7 @@ function _box_precision(b::CertifiedBox)
 end
 function Base.show(io::IO, b::CertifiedBox)
     print(io, "CertifiedBox(dim=", length(b.center), ", chart=", b.chart, ", ",
-        _box_precision(b), ", max radius=", _preview_number(maximum(b.radius; init = 0.0), 6), ")")
+        _box_precision(b), ", max radius=", Printing.preview_number(maximum(b.radius; init = 0.0), 6), ")")
 end
 
 """
@@ -144,7 +144,7 @@ end
     enc = Vector{Acb}(undef, n)
     uniq = Vector{Acb}(undef, n)
     @inbounds for i = 1:n
-        e = ModelKit._acb_from_exact(DDDisk(x_dd[i]), prec)
+        e = ModelKit.acb_from_exact(DDDisk(x_dd[i]), prec)
         r_mid_f = max(
             Float64(Arblib.radref(Arblib.realref(e)), Arblib.ArbRoundUp),
             Float64(Arblib.radref(Arblib.imagref(e)), Arblib.ArbRoundUp),
@@ -232,20 +232,20 @@ end
 
 # Unified canonical projective chart transition φ_{c_old -> c_new}(x) for CDisk, DDDisk, and Acb.
 function _map_chart(x::Vector{B}, c_old::Int, c_new::Int) where {B}
-    c_old == c_new && return B[ModelKit._tm_copy(xi) for xi in x]
+    c_old == c_new && return B[ModelKit.tm_copy(xi) for xi in x]
     n = length(x)
     out = Vector{B}(undef, n)
     denom_idx = c_new == 0 ? c_old : c_new
-    inv_d = ModelKit._tm_inv(x[denom_idx])
+    inv_d = ModelKit.tm_inv(x[denom_idx])
     @inbounds for k = 1:n
         if c_old == 0 || c_new == 0
-            out[k] = k == denom_idx ? inv_d : ModelKit._tm_mul(x[k], inv_d)
+            out[k] = k == denom_idx ? inv_d : ModelKit.tm_mul(x[k], inv_d)
         elseif k == c_new
-            out[k] = ModelKit._tm_mul(x[c_old], inv_d)
+            out[k] = ModelKit.tm_mul(x[c_old], inv_d)
         elseif k == c_old
             out[k] = inv_d
         else
-            out[k] = ModelKit._tm_mul(x[k], inv_d)
+            out[k] = ModelKit.tm_mul(x[k], inv_d)
         end
     end
     out
@@ -353,7 +353,7 @@ struct _CertifiedProblem
     is_overdetermined::Bool
     rows_proven::Bool
     row_basis::Vector{Int}
-    row_relations::Vector{_SparseRow}
+    row_relations::Vector{SparseRow}
     is_polynomial::Bool
     projective::Bool
     charts::Vector{_ChartSystem}
@@ -382,7 +382,7 @@ function _build_projective_chart_systems(F_exact::ModelKit.System)
 end
 
 function _prepare_certified_problem(F_in; projective::Bool = false)
-    F_raw = _extract_modelkit_system(F_in)
+    F_raw = Slices.extract_modelkit_system(F_in)
     m, n = size(F_raw)
     m >= n || throw(ArgumentError("certified path tracking requires m ≥ n equations (got $m × $n)"))
     k = ModelKit.nparameters(F_raw)
@@ -390,8 +390,8 @@ function _prepare_certified_problem(F_in; projective::Bool = false)
     is_poly = ModelKit.is_polynomial(F_orig_exact)
     projective && !is_poly && throw(ArgumentError("projective=true requires a polynomial system"))
     is_od = m > n
-    S, rels, global_proven = is_od && is_poly ? _syzygy_row_basis(F_orig_exact) :
-                             (collect(1:n), _SparseRow[], true)
+    S, rels, global_proven = is_od && is_poly ? syzygy_row_basis(F_orig_exact) :
+                             (collect(1:n), SparseRow[], true)
     S_eff = something(S, collect(1:n))
     F_sq_exact = is_od ? ModelKit.sub_system(F_orig_exact, S_eff) : F_orig_exact
     charts = projective ? _build_projective_chart_systems(F_sq_exact) :
@@ -409,7 +409,7 @@ function _proves_path_rows(prob::_CertifiedProblem, box::CertifiedBox)
     (isempty(prob.row_relations) || box.chart != 0) && return false
     prec = box.center_arb === nothing ? 192 : max(192, precision(box.center_arb[1]))
     enc, _ = _box_as_arb(box, prec)
-    _proves_row_rank(prob.row_relations, prob.row_basis, enc, prob.m_orig, prob.n)
+    proves_row_rank(prob.row_relations, prob.row_basis, enc, prob.m_orig, prob.n)
 end
 
 ###############################################################################
@@ -543,7 +543,7 @@ mutable struct CertifiedTrackerWorkspace
     chart_ws::Vector{_ChartWorkspace}
     # Float64 predictor & LA buffers
     lu_f64::SplitLU
-    inverse_block::Union{Nothing,_InverseBlock}
+    inverse_block::Union{Nothing,LA.InverseBlock}
     u_f64::Vector{ComplexF64}
     J0_f64::Matrix{ComplexF64}
     Js_f64::Matrix{ComplexF64}
@@ -624,7 +624,7 @@ function CertifiedTrackerWorkspace(prob::_CertifiedProblem)
     J_pt_cd = zeros(CDisk, n, n)
     CertifiedTrackerWorkspace(
         prob, n, k, chart_ws,
-        SplitLU(n), _inverse_block(n),
+        SplitLU(n), LA.inverse_block(n),
         zeros(ComplexF64, n), zeros(ComplexF64, n, n), zeros(ComplexF64, n, n),
         zeros(ComplexF64, n, n), zeros(ComplexF64, n, n), zeros(ComplexF64, n, n),
         zeros(ComplexF64, n, n), zeros(ComplexF64, n, n),
@@ -1002,8 +1002,8 @@ end
     one_m_t = Acb(prec = prec); Arblib.sub!(one_m_t, one_acb, t_acb)
     tmp1 = Acb(prec = prec); tmp2 = Acb(prec = prec)
     for j = 1:k
-        Arblib.mul!(tmp1, one_m_t, ModelKit._acb_from_exact(seg.p0_exact[j], prec))
-        Arblib.mul!(tmp2, t_acb, ModelKit._acb_from_exact(seg.p1_exact[j], prec))
+        Arblib.mul!(tmp1, one_m_t, ModelKit.acb_from_exact(seg.p0_exact[j], prec))
+        Arblib.mul!(tmp2, t_acb, ModelKit.acb_from_exact(seg.p1_exact[j], prec))
         Arblib.add!(dst[j], tmp1, tmp2)
     end
     dst
@@ -1018,8 +1018,8 @@ end
     h_acb = Acb(prec = prec); Arblib.set!(Arblib.realref(h_acb), h_arb)
     z = Acb(prec = prec)
     for j = 1:k
-        p0_a = ModelKit._acb_from_exact(seg.p0_exact[j], prec)
-        p1_a = ModelKit._acb_from_exact(seg.p1_exact[j], prec)
+        p0_a = ModelKit.acb_from_exact(seg.p0_exact[j], prec)
+        p1_a = ModelKit.acb_from_exact(seg.p1_exact[j], prec)
         dp_a = Acb(prec = prec); Arblib.sub!(dp_a, p1_a, p0_a)
         c0 = Acb(prec = prec)
         t1 = Acb(prec = prec); Arblib.mul!(t1, one_m_t, p0_a)
@@ -1189,7 +1189,7 @@ function _point_krawczyk_cd!(
     ModelKit.evaluate_and_jacobian!(ws.u_f64, ws.J0_f64, cw.sys_w, x0, p_f64)
     all(isfinite, ws.J0_f64) || return nothing
     factorize!(ws.lu_f64, ws.J0_f64)
-    _invert_split_lu!(ws.A0_f64, ws.lu_f64, ws.rhs_f64, ws.inverse_block) || return nothing
+    LA.invert_split_lu!(ws.A0_f64, ws.lu_f64, ws.rhs_f64, ws.inverse_block) || return nothing
 
     for use_dd_res in (false, true)
         if !use_dd_res
@@ -1250,7 +1250,7 @@ end
     ModelKit.evaluate_and_jacobian!(dd.u, dd.J0, cw.sys_w, x0, dd.p_tmp)
     all(isfinite, dd.J0) || return nothing
     factorize!(dd.lu, dd.J0)
-    _invert_split_lu!(dd.A0, dd.lu, dd.rhs) || return nothing
+    LA.invert_split_lu!(dd.A0, dd.lu, dd.rhs) || return nothing
 
     @inbounds for i = 1:n; dd.x_pt[i] = DDDisk(x0[i]); end
     ModelKit.execute!(dd.f_pt, cw.I_F_pt_dd, dd.x_pt, p_dd)
@@ -1325,10 +1325,10 @@ end
     n, k = ws.n, ws.k
     _ensure_arb!(cw, prec)
     p_arb = AcbRefVector(k; prec = prec)
-    for j = 1:k; Arblib.set!(p_arb[j], ModelKit._acb_from_exact(p_exact[j], prec)); end
+    for j = 1:k; Arblib.set!(p_arb[j], ModelKit.acb_from_exact(p_exact[j], prec)); end
     x_mid = AcbRefMatrix(n, 1; prec = prec)
     for i = 1:n
-        Arblib.set!(x_mid[i, 1], ModelKit._acb_from_exact(x_in[i], prec))
+        Arblib.set!(x_mid[i, 1], ModelKit.acb_from_exact(x_in[i], prec))
         Arblib.get_mid!(x_mid[i, 1], x_mid[i, 1])
     end
     f_v = AcbRefMatrix(n, 1; prec = prec); Δ_v = AcbRefMatrix(n, 1; prec = prec)
@@ -1451,7 +1451,7 @@ function _verify_overdetermined_box!(
     ea, _ = _box_as_arb(box, prec)
     ea0 = _map_chart_arb(ea, box.chart, 0)
     x_v = AcbRefVector(n; prec = prec); for i = 1:n; Arblib.set!(x_v[i], ea0[i]); end
-    p_v = AcbRefVector(k; prec = prec); for j = 1:k; Arblib.set!(p_v[j], ModelKit._acb_from_exact(p_exact[j], prec)); end
+    p_v = AcbRefVector(k; prec = prec); for j = 1:k; Arblib.set!(p_v[j], ModelKit.acb_from_exact(p_exact[j], prec)); end
     out_a = AcbRefVector(m_orig; prec = prec)
     ModelKit.execute!(out_a, ws.orig_I_arb, x_v, p_v)
     for i = 1:m_orig
@@ -1538,7 +1538,7 @@ function _compute_unscaled_jet_f64!(
     all(isfinite, ws.J0_f64) || return (false, Inf)
     factorize!(ws.lu_f64, ws.J0_f64)
     LinearAlgebra.issuccess(ws.lu_f64) || return (false, Inf)
-    _invert_split_lu!(ws.A0_f64, ws.lu_f64, ws.rhs_f64, ws.inverse_block) || return (false, Inf)
+    LA.invert_split_lu!(ws.A0_f64, ws.lu_f64, ws.rhs_f64, ws.inverse_block) || return (false, Inf)
     _compute_taylor_jet!(cw.sys_w, ws.lu_f64, ws.tx_f64, ws.tp_f64, ws.rhs_f64,
         ws.v1_f64, ws.v2_f64, ws.v3_f64, x0, ws.p_tmp_f64, seg.dp_f64, nothing)
 end
@@ -1594,12 +1594,12 @@ const SECANT1_TAU = 2.0 * (sqrt(2.0) - 1.0)
     underflow = (n + 4) * floatmin(Float64)
     κ_max = 0.0; ρ_max = 0.0
     @inbounds for i = 1:n
-        yi = ModelKit._tm_mag(eval_tm_range_centered(AF[i], α))
+        yi = ModelKit.tm_mag(eval_tm_range_centered(AF[i], α))
         isfinite(yi) || return (false, Inf, Inf)
         y_vec[i] = yi
         s = 0.0
         for j = 1:n
-            s = muladd(ModelKit._tm_mag(eval_tm_range_centered(M[i, j], α)), r[j], s)
+            s = muladd(ModelKit.tm_mag(eval_tm_range_centered(M[i, j], α)), r[j], s)
         end
         qi = fma(s, rad_scale, underflow)
         isfinite(qi) || return (false, Inf, Inf)
@@ -1650,11 +1650,11 @@ end
     case1 = true; case2 = true
     max_ρ0 = 0.0; max_y0_rel = 0.0
     @inbounds for i = 1:n
-        y0 = ModelKit._tm_mag(AF[i].c0)
+        y0 = ModelKit.tm_mag(AF[i].c0)
         ws.y0_vec[i] = y0
         s = 0.0
         for j = 1:n
-            s = muladd(ModelKit._tm_mag(M[i, j].c0), r[j], s)
+            s = muladd(ModelKit.tm_mag(M[i, j].c0), r[j], s)
         end
         q0 = fma(s, rad_scale, underflow)
         ws.q0_vec[i] = q0
@@ -1712,7 +1712,7 @@ function _fallback_refine_cd!(
     ModelKit.evaluate_and_jacobian!(ws.u_f64, ws.J0_f64, cw.sys_w, y, p_f64)
     all(isfinite, ws.J0_f64) || return false
     factorize!(ws.lu_f64, ws.J0_f64)
-    _invert_split_lu!(ws.A0_f64, ws.lu_f64, ws.rhs_f64, ws.inverse_block) || return false
+    LA.invert_split_lu!(ws.A0_f64, ws.lu_f64, ws.rhs_f64, ws.inverse_block) || return false
 
     @inbounds for i = 1:n; ws.x_pt_cd[i] = CDisk(y[i]); end
     ModelKit.execute!(ws.f_pt_cd, cw.I_F_pt_cd, ws.x_pt_cd, p_cd)
@@ -1788,7 +1788,7 @@ function _build_precond_A1_f64!(ws::CertifiedTrackerWorkspace, precond::Symbol)
         end
         if all(isfinite, ws.Js_f64)
             factorize!(ws.lu_f64, ws.Js_f64)
-            if _invert_split_lu!(ws.As_f64, ws.lu_f64, ws.rhs_f64, ws.inverse_block)
+            if LA.invert_split_lu!(ws.As_f64, ws.lu_f64, ws.rhs_f64, ws.inverse_block)
                 inv_τ = 1.0 / τs
                 @inbounds for idx in eachindex(ws.A1_f64)
                     ws.A1_f64[idx] = (ws.As_f64[idx] - ws.A0_f64[idx]) * inv_τ
@@ -1967,7 +1967,7 @@ end
     ok_jet || return (:escalate, 0.0, h, Inf, Inf)
     @inbounds for idx in eachindex(ws.J0_f64); ws.J0_f64[idx] = ComplexF64(dd.J0[idx]); end
     factorize!(ws.lu_f64, ws.J0_f64)
-    _invert_split_lu!(ws.A0_f64, ws.lu_f64, ws.rhs_f64, ws.inverse_block) || return (:escalate, 0.0, h, Inf, Inf)
+    LA.invert_split_lu!(ws.A0_f64, ws.lu_f64, ws.rhs_f64, ws.inverse_block) || return (:escalate, 0.0, h, Inf, Inf)
     _fill_param_tm!(dd.P_tm, seg, t_dd, h)
     _fill_param_tm!(ws.P_tm_cd, seg, t_dd, h)
     zd = zero(DDDisk); zc = zero(CDisk)
@@ -2007,7 +2007,7 @@ end
     dd = _ensure_dd_work!(ws)
     ok_jet, h = _compute_jet_dd!(ws, cw, seg, x0_dd, t_dd, h_in)
     ok_jet || return (:escalate, 0.0, h, Inf, Inf)
-    _invert_split_lu!(dd.A0, dd.lu, dd.rhs) || return (:escalate, 0.0, h, Inf, Inf)
+    LA.invert_split_lu!(dd.A0, dd.lu, dd.rhs) || return (:escalate, 0.0, h, Inf, Inf)
     _fill_param_tm!(dd.P_tm, seg, t_dd, h)
     zd = zero(DDDisk)
     @inbounds for i = 1:n
@@ -2481,7 +2481,7 @@ end
     z_mid_rad = Arblib.Mag(); shift_m = Arblib.Mag(); k_end = Arblib.Mag()
     for i = 1:n
         xb = eval_tm_at(X_pt[i], α_eval); af_e = eval_tm_at(AF_tm[i], α_eval)
-        z_k = ModelKit._acb_sub(xb, af_e)
+        z_k = ModelKit.acb_sub(xb, af_e)
         xm = copy(z_k); Arblib.get_mid!(xm, xm); new_x_mid[i] = xm
         _acb_max_rad_mag!(z_mid_rad, z_k)
         Arblib.zero!(row_m)
@@ -2491,7 +2491,7 @@ end
         end
         Arblib.add!(k_end, row_m, z_mid_rad)
         new_r_core[i] = _arb_mag_to_arb_up(k_end, prec)
-        diff_x = ModelKit._acb_sub(xm, xb)
+        diff_x = ModelKit.acb_sub(xm, xb)
         Arblib.get!(re_m, Arblib.realref(diff_x)); Arblib.get!(im_m, Arblib.imagref(diff_x))
         Arblib.max!(shift_m, re_m, im_m)
         u_diff = Arblib.Arb(prec = prec); Arblib.sub!(u_diff, st.r_tube[i], _arb_mag_to_arb_up(shift_m, prec))
@@ -2765,7 +2765,7 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
            (!all(isfinite, box.center) || any(i -> box.uniqueness_radius[i] <= box.radius[i], 1:n)))
             prec_b = box.center_arb !== nothing ? max(128, precision(box.center_arb[1])) :
                      (arb_st !== nothing ? arb_st.prec : 128)
-            t_a = arb_st !== nothing ? copy(arb_st.t_arb) : ModelKit._arb_from_dd_exact(cur_t_dd, prec_b)
+            t_a = arb_st !== nothing ? copy(arb_st.t_arb) : ModelKit.arb_from_dd_exact(cur_t_dd, prec_b)
             h_a = arb_st !== nothing ? copy(arb_st.h_arb) : (let a = Arblib.Arb(prec = prec_b); Arblib.set!(a, cur_h); a end)
             arb_st = _arb_state_from_box(box, prec_b, t_a, h_a, arb_st, box.chart == prev_chart)
             tier = :arb
@@ -2813,14 +2813,14 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
 
     function _escalate_to_arb!(seg::_ExactSegment, t_dd::Float64x2, h_cur::Float64, target_prec::Int)
         prec_a = max(128, target_prec)
-        t_a = ModelKit._arb_from_dd_exact(t_dd, prec_a)
+        t_a = ModelKit.arb_from_dd_exact(t_dd, prec_a)
         h_a = Arblib.Arb(prec = prec_a); Arblib.set!(h_a, max(h_cur, 1e-12))
         xm = Vector{Acb}(undef, n); rc = Vector{Arblib.Arb}(undef, n)
         ru = Vector{Arblib.Arb}(undef, n); rt = Vector{Arblib.Arb}(undef, n)
         r_mid_m = Arblib.Mag()
         for i = 1:n
-            xm_raw = tier === :cdisk ? ModelKit._acb_from_exact(x0_f64[i], prec_a) :
-                                       ModelKit._acb_from_exact(DDDisk(x0_dd[i]), prec_a)
+            xm_raw = tier === :cdisk ? ModelKit.acb_from_exact(x0_f64[i], prec_a) :
+                                       ModelKit.acb_from_exact(DDDisk(x0_dd[i]), prec_a)
             _acb_max_rad_mag!(r_mid_m, xm_raw)
             r_mid_f = Float64(r_mid_m, Arblib.ArbRoundUp)
             xm[i] = copy(xm_raw); Arblib.get_mid!(xm[i], xm[i])
@@ -2906,7 +2906,7 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
         while true
             if report_steps
                 position = tier === :arb ? Float64(arb_st.t_arb) : Float64(t_dd)
-                _progress(:step; leg = seg_idx, legs = nseg, position,
+                Progress.emit(:step; leg = seg_idx, legs = nseg, position,
                     steps = total_steps, rejections = total_rejections)
             end
             cancel !== nothing && cancel[] && return _fail(:cancelled)
@@ -2943,7 +2943,7 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
                         tmp_a = Arblib.Arb(prec = st.prec); Arblib.set!(tmp_a, t_hi)
                         t_rem = Arblib.Arb(prec = st.prec); Arblib.sub!(t_rem, st.t_arb, tmp_a)
                         t_lo = Float64(t_rem)
-                        t_check = Arblib.Arb(prec = st.prec); ModelKit._set_acb_dd!(t_check, t_hi, t_lo, st.prec)
+                        t_check = Arblib.Arb(prec = st.prec); ModelKit.set_acb_dd!(t_check, t_hi, t_lo, st.prec)
                         if Bool(Arblib.equal(t_check, st.t_arb))
                             m_up = Arblib.Mag(); m_lo = Arblib.Mag()
                             cand_dd = Vector{ComplexDF64}(undef, n); cand_f64 = Vector{ComplexF64}(undef, n)
@@ -2956,7 +2956,7 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
                                 Arblib.set!(tmp_a, im_hi); im_rem = Arblib.Arb(prec = st.prec); Arblib.sub!(im_rem, Arblib.imagref(st.x_mid[i]), tmp_a)
                                 cand_dd[i] = ComplexDF64(_dd_hl(re_hi, Float64(re_rem)), _dd_hl(im_hi, Float64(im_rem)))
                                 cand_f64[i] = ComplexF64(re_hi, im_hi)
-                                diff_a = ModelKit._acb_sub(st.x_mid[i], ModelKit._acb_from_exact(DDDisk(cand_dd[i]), st.prec))
+                                diff_a = ModelKit.acb_sub(st.x_mid[i], ModelKit.acb_from_exact(DDDisk(cand_dd[i]), st.prec))
                                 Arblib.get!(m_up, diff_a); dd_err = Float64(m_up, Arblib.ArbRoundUp)
                                 Arblib.get!(m_up, st.r_core[i]); rc_f = Float64(m_up, Arblib.ArbRoundUp)
                                 Arblib.get_mag_lower!(m_lo, st.r_uniq[i]); ru_f = Float64(Arblib.Arf(m_lo), RoundDown)

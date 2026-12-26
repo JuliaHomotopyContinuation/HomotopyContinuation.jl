@@ -1,10 +1,6 @@
 # Shared slice-system, homogeneous chart, row-scaling, DD polish, and parallel-trace helpers
 # used across Core, CertifiedPathTracking, Monodromy, and Geometry.
 
-export orbits
-
-function orbits end
-
 function _extract_modelkit_system(F)
     F isa ModelKit.System && return F
     F isa ModelKit.InterpretedSystem && return F.system
@@ -61,7 +57,7 @@ _equation_rows(sys::ModelKit.System) = ModelKit.inline_defs(_original_system(sys
 function _projective_system(F, projective, seed, target_parameters = nothing)
     projective === :auto || projective isa Bool ||
         throw(ArgumentError("projective must be true, false or :auto"))
-    sys = _specialize_parameters(_slice_system(F), target_parameters)
+    sys = specialize_parameters(slice_system(F), target_parameters)
     (projective === false || _is_charted(sys)) && return sys
     projective === :auto && (isempty(sys.expressions) || nvariables(sys) <= 1) && return sys
     homogeneous = ModelKit.is_polynomial(sys) && is_homogeneous(sys)
@@ -123,7 +119,7 @@ function _params_to_subspace(p::Vector{ComplexF64}, c::Int, n::Int)
 end
 
 # The evaluators of a system are built once. Each call returns a copy with its own buffers.
-_evaluator(F::ModelKit.System) = _shared_evaluator(() -> _quick_evaluator(F), F, :evaluator)
+_evaluator(F::ModelKit.System) = _shared_evaluator(() -> quick_evaluator(F), F, :evaluator)
 function _shared_evaluator(build, F::ModelKit.System, key::Symbol)
     base = ModelKit.solver_cache!(F, key) do
         G = build()
@@ -158,8 +154,8 @@ function _build_slice_system(
     else
         nothing
     end
-    isnothing(p_fixed) || return _build_extrinsic_target_system(F_base, c, p_fixed)
-    _shared_evaluator(() -> _build_extrinsic_target_system(F_base, c, nothing), F_base, Symbol(:slice_, c))
+    isnothing(p_fixed) || return build_extrinsic_target_system(F_base, c, p_fixed)
+    _shared_evaluator(() -> build_extrinsic_target_system(F_base, c, nothing), F_base, Symbol(:slice_, c))
 end
 
 # Sample an orthonormal `LinearSubspace` of codimension `c` in `ℂⁿ` whose offset vector `b`
@@ -171,7 +167,7 @@ function _sample_scaled_subspace(
     rng::Random.AbstractRNG,
 )
     A_raw = randn(rng, ComplexF64, c, n)
-    Fqr = _dense_qr(Matrix(A_raw'))
+    Fqr = LA.dense_qr(Matrix(A_raw'))
     Q_full = Fqr.Q * Matrix{ComplexF64}(LinearAlgebra.I, n, n)
     Q1 = Q_full[:, 1:c]
     Y = Q_full[:, (c + 1):n]
@@ -181,7 +177,7 @@ function _sample_scaled_subspace(
     LinearSubspace{ComplexF64}(
         ExtrinsicDescription{ComplexF64}(A_orth, b_orth),
         IntrinsicDescription{ComplexF64}(Y, u0),
-        _make_projective_frame(Y, u0),
+        make_projective_frame(Y, u0),
     )
 end
 
@@ -356,7 +352,7 @@ function _row_scale_spec(support::System, L::LinearSubspace)
 end
 
 _row_terms(sys::System) = something(ModelKit.solver_cache!(sys, :row_terms) do
-    ModelKit.is_polynomial(sys) && _estimate_expanded_terms(sys, 20_000) <= 20_000 || return Some(nothing)
+    ModelKit.is_polynomial(sys) && ModelKit.estimate_expanded_terms(sys, 20_000) <= 20_000 || return Some(nothing)
     vars = variables(sys)
     try
         Some(Tuple{Matrix{Int},Vector{Float64}}[

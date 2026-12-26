@@ -29,4 +29,44 @@ include("la/batch_tri_schur_lu.jl")
 include("la/batch_banded_lu.jl")
 include("la/batch_qr.jl")
 
+# Package-internal LA API (unexported; non-underscore bindings used across submodules)
+const svd = _svd
+const svd! = _svd!
+const svdvals = _svdvals
+const svdvals! = _svdvals!
+const cond2 = _cond2
+const nullspace = _nullspace
+const numerical_rank = _numerical_rank
+const SVDWorkspace = _SVDWorkspace
+const get_svd_workspace = _get_svd_workspace
+const damped_svd_solve = _damped_svd_solve
+const dense_qr = _dense_qr
+const least_squares_factor = _least_squares_factor
+const least_squares_solve = _least_squares_solve
+const dense_lu = _dense_lu
+const dense_lu! = _dense_lu!
+const dense_det = _dense_det
+const dense_inv = _dense_inv
+const solve_adjoint_upper = _solve_adjoint_upper
+const dense_cholesky! = _dense_cholesky!
+const dense_solve = _dense_solve
+const blas_guard_enter! = _blas_guard_enter!
+const blas_guard_exit! = _blas_guard_exit!
+const InverseBlock = _InverseBlock
+const inverse_block = _inverse_block
+const inverse_columns! = _inverse_columns!
+const invert_split_lu! = _invert_split_lu!
+const condest_1norm_with_anorm! = _condest_1norm_with_anorm!
+const ext_get = _ext_get
+const qr_apply_vec! = _qr_apply_vec!
+const batch_qr_apply_vec! = _batch_qr_apply_vec!
+const factor_batch_split! = _factor_batch_split!
+const factor_schur_tape! = _factor_schur_tape!
+const factor_block_schur_tape! = _factor_block_schur_tape!
+const factor_const_row_tape! = _factor_const_row_tape!
+const factor_tri_schur_tape! = _factor_tri_schur_tape!
+const factor_banded_tape! = _factor_banded_tape!
+const factorize_batch_qr_inplace! = _factorize_batch_qr_inplace!
+const ldiv_split_in_place! = _ldiv_split_in_place!
+
 end # module LA
