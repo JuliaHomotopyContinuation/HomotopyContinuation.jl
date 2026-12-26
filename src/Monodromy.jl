@@ -5,10 +5,10 @@ import LinearAlgebra
 import Random
 
 using ..ModelKit: ModelKit, AbstractHomotopy, System, InterpretedSystem,
-    Symbolic, Homotopy, InstructionSequence, DirectionalEvaluator,
-    ComplexDF64, CDisk, DDDisk, up, disk_dist_up,
+    Symbolic, InstructionSequence, DirectionalEvaluator,
+    ComplexDF64, CDisk, up, disk_dist_up,
     variables, parameters, nvariables, nparameters, degrees, degree,
-    coefficients, evaluate, is_real, certification_system, worker_system
+    coefficients, is_real, certification_system, worker_system
 
 using ..LA: LA, SolverDDLA, SplitDDQR, factorize!, with_single_blas_thread
 using ..Printing: Printing, @named_result
@@ -18,10 +18,10 @@ using ..Checkpoints: Checkpoints, CheckpointStore, DirectoryCheckpoints,
 using ..Certification: Certification, CERTIFY_MAX_PRECISION,
     CertificationResult, CertificationSummary, CertifyCache, DuplicateCache,
     NewtonEstimate, PackedKDTree, SolutionCertificate, WEYL_A,
-    acb_mid_to_qd, arb_certify!, ball_krawczyk!, ball_krawczyk_matrix!,
+    acb_mid_to_qd, arb_certify!, ball_krawczyk_matrix!,
     certifiable, certificate_relation, certificates, certify_cache,
     certify_endpoint!, dd_residual!, disjoint, distinct_classes,
-    distinctness_proven, inside, is_certified, is_complex, is_converged,
+    distinctness_proven, is_certified, is_complex, is_converged,
     is_real_cert_system, jacobian_lu!, kd_collect_all!, kd_enc_coord,
     kd_find_first, kd_gather_cert!, kd_gather_scaled!, kd_insert_id!,
     kd_is_finite_enc, kd_vec_coord, ncertified, ndistinct_certified,
@@ -32,7 +32,7 @@ using ..Slices: Slices
 
 using ..CertifiedPathTracking: CertifiedPathTracking,
     CertifiedBox, CertifiedTraceResult, CertifiedTrackerWorkspace,
-    boxes_disjoint, certify_parallel_trace, certify_paths
+    boxes_disjoint, certify_parallel_trace
 import ..CertifiedPathTracking: certify_monodromy_group
 
 using ..HomotopyContinuation:
@@ -40,7 +40,7 @@ using ..HomotopyContinuation:
     BatchWorkspace, ExtPoint,
     ExtrinsicSubspaceHomotopy, GroupActions, LinearSubspace, MAX_LEVEL,
     ParameterHomotopy, PathResult, Result,
-    SegmentState, Slice, SymmetryGroup, Tracker,
+    SegmentState, SymmetryGroup, Tracker,
     TrackerOptions, TrackerResult, UniquePoints,
     BlockPermAction, STRICT_RULES, StartSystemInput, TornPlan,
     batch_group, batch_width, chart_scaling, chart_starts,
@@ -55,9 +55,9 @@ using ..HomotopyContinuation:
     worker_count,
     accuracy, add!, affine, ambient_dim,
     batch_track_chunk!, can_batch_track,
-    codim, compose, compute_scale!, cond, default_retrack, dim,
+    codim, compute_scale!, cond, default_retrack, dim,
     distance, each_chunk,
-    each_path, endgame, extrinsic, failed, first_pass_options, fixed, geodesic,
+    each_path, endgame, extrinsic, failed, first_pass_options,
     homotopy_eval_and_jac!, homotopy_lu, init_batch_homotopy!, intrinsic,
     is_linear, is_nonsingular,
     linear_subspace_homotopy, make_segment,

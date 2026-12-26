@@ -194,7 +194,7 @@ computes the preceding batch for the first time.
 ### What the checks establish
 
 1. HomotopyContinuation certifies the starting roots and proves that their boxes are disjoint.
-2. The [path driver](../src/certification/checkpointed_paths.jl) requires one
+2. The [path driver](../src/certified_path_tracking/checkpointed_paths.jl) requires one
    successful certified path per start. At each join, one root enclosure
    must lie inside the other box's uniqueness region for the same system.
 3. HomotopyContinuation certifies each endpoint again at the specified parameter value.

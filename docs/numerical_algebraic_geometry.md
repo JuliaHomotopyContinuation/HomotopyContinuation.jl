@@ -65,7 +65,7 @@ commit. The [five example systems](../benchmarks/nag/examples.jl) run without th
 | Track and finish paths | [Precision changes](../src/tracking/precision_ladder.jl), [power series](../src/endgame/power_series.jl), [Cauchy endgame](../src/endgame/cauchy.jl), charts and deflation. | Bertini has adaptive multiprecision and both endgames. [v2](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/endgame_tracker.jl) uses valuations and Hermite extrapolation. Keep each endpoint classification separate. |
 | Move a slice | [Intrinsic and extrinsic subspace homotopies](../src/homotopies/subspace_homotopies.jl) track points between specified slices. | Bertini provides sampling and membership. [v2 witness sets](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/witness_set.jl) bind the system, slice and points. HomotopyContinuation needs that persistent representation. |
 | Find and split witness sets | [Slice monodromy](../src/monodromy/linear_subspace.jl) can expand a seed and partition supplied points. | Bertini generates supersets, removes excess points and partitions the result. [v2](https://www.juliahomotopycontinuation.org/guides/nid/) combines regeneration and decomposition. HomotopyContinuation needs the generation and filtering stages. |
-| Verify results | [Krawczyk boxes](../src/certification/krawczyk.jl), [path enclosures](../src/certification/certified_tracker.jl), [permutations and trace bounds](../src/certification/certified_monodromy.jl). | A root box concerns a particular system. An enclosed path concerns a particular start. Neither gives the number of components. |
+| Verify results | [Krawczyk boxes](../src/certification/krawczyk.jl), [path enclosures](../src/certified_path_tracking/certified_tracker.jl), [permutations and trace bounds](../src/certified_path_tracking/certified_monodromy.jl). | A root box concerns a particular system. An enclosed path concerns a particular start. Neither gives the number of components. |
 
 The existing [11-component benchmark](../benchmarks/harness/monodromy_bench.jl)
 constructs the surface and curve witnesses analytically. It checks the partitions
@@ -125,7 +125,7 @@ empty set. A failed computation must have a different result from both cases.
 **Start radii.** On Cyclic-5, the target coefficients have unit
 magnitude. A random phase must preserve this property. With Julia 1.12.6
 and seeds 7 and 17, computing the magnitude after rotation gave some
-radii of 0.9999999999999999. The [polyhedral solver](../src/start_systems/polyhedral.jl)
+radii of 0.9999999999999999. The [polyhedral solver](../src/polyhedral/polyhedral.jl)
 now uses the logarithms of the magnitudes before rotation. For an added
 constant it uses the actual rounded and bounded exponent. The
 [regression test](../test/start_systems_test.jl) checks every cell at both seeds.

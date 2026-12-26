@@ -37,7 +37,6 @@ const svdvals! = _svdvals!
 const cond2 = _cond2
 const nullspace = _nullspace
 const numerical_rank = _numerical_rank
-const SVDWorkspace = _SVDWorkspace
 const get_svd_workspace = _get_svd_workspace
 const damped_svd_solve = _damped_svd_solve
 const dense_qr = _dense_qr

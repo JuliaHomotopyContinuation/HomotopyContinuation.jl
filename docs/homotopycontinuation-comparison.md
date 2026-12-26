@@ -131,7 +131,7 @@ Pkg.add(PackageSpec(url = "https://github.com/saschatimme/MixedSubdivisions.jl.g
                     rev = "67889741ede7d7c86cf53a35dec955cd8d067bb3"))
 ```
 
-[Polyhedral starts](../src/start_systems/polyhedral.jl) use 64-bit lifting
+[Polyhedral starts](../src/polyhedral/polyhedral.jl) use 64-bit lifting
 heights. Use `HomotopyContinuation.polyhedral_start_system(F; rng = Random.Xoshiro(17))` with
 `using Random` to supply a generator. Supply only one of `rng` and `seed`.
 The same generator supplies all attempts. The cell order fixes the path
@@ -198,7 +198,7 @@ F = System([x^2 - p, x^2 - p + (p - 1)*(p - 2)], [x], [p])
 certify_path(F, [1.0], [1.0], [2.0]).certified   # Observed true. Expected false.
 ```
 
-HomotopyContinuation returned `:certified` in three steps. It [tracks a square combination](../src/certification/certified_tracker.jl#L542-L567) and checks the original equations at the [start](../src/certification/certified_tracker.jl#L3502-L3506) and [end](../src/certification/certified_tracker.jl#L4395-L4406). Exact checks at both ends would still miss this failure.
+HomotopyContinuation returned `:certified` in three steps. It [tracks a square combination](../src/certified_path_tracking/certified_tracker.jl#L542-L567) and checks the original equations at the [start](../src/certified_path_tracking/certified_tracker.jl#L3502-L3506) and [end](../src/certified_path_tracking/certified_tracker.jl#L4395-L4406). Exact checks at both ends would still miss this failure.
 
 **Recommended correction.** Identify the equations that each certificate covers. Report a candidate as unverified when only the square system has a proof. Require a proof for every original equation along a certified path. For example, an exact identity can show that the extra equations follow from the square equations. Retain the numerical filters to reject excess roots. Add both examples to the [endpoint tests](../test/overdetermined_test.jl#L55-L71) and [path tests](../test/certified_tracking_test.jl#L659-L663). Check all consumers of these results, including monodromy and witness sets.
 
@@ -213,7 +213,7 @@ The tables compare tasks. A different function name alone does not count as a mi
 | Symbolic equations, parameters, derivatives, Jacobians and Taylor series | Available. Both packages have interpreted and compiled evaluators. HomotopyContinuation adds expression graphs, shared definitions and directional derivatives. | Review · [HomotopyContinuation ModelKit](../src/ModelKit.jl) · [v2 systems](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/systems/) |
 | Pass an expression vector directly to `solve` | Wrap the vector in `System` first. The direct call failed in HomotopyContinuation. Both packages accept a system. HomotopyContinuation also has a constructor for MultivariatePolynomials. | Run · [constructors](../src/model_kit/system.jl#L100-L175) · [v2 inputs](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/solve.jl#L71-L115) |
 | Use total degree or a polyhedral start system | Available. Each method returned −2 and 2 for `x² − 4` in both packages. | Run · [HomotopyContinuation start selection](../src/start_systems/auto_solve.jl#L590-L629) · [v2 starts](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/start_systems/) |
-| Use variable groups, mixed volume, torus restrictions and path counts | Available. HomotopyContinuation can select a variable partition and a start system automatically. It can compute mixed cells with multiple threads. | Review · [start tests](../test/start_systems_test.jl#L107) · [mixed cells](../src/start_systems/polyhedral.jl#L55-L81) |
+| Use variable groups, mixed volume, torus restrictions and path counts | Available. HomotopyContinuation can select a variable partition and a start system automatically. It can compute mixed cells with multiple threads. | Review · [start tests](../test/start_systems_test.jl#L107) · [mixed cells](../src/polyhedral/polyhedral.jl#L55-L81) |
 | Solve homogeneous equations directly in projective space | Available. As in v2, `solve`, `nid`, `witness_set` and `monodromy_solve` use a random affine chart for homogeneous equations. | Run · [dimension check](../src/start_systems/scaling.jl#L141-L151) · [v2 charts](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/total_degree.jl#L48-L114) |
 | Move a linear slice | Available with intrinsic, extrinsic and projective coordinates. HomotopyContinuation also uses projective charts in the endgame. This does not supply an automatic chart for the preceding input. | Review · [slice tests](../test/overdetermined_test.jl#L238-L264) · [v2 homotopies](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/homotopies/) |
 | Supply a start system, target system and start points | Partial. v2 accepts `solve(G, F, starts)`. HomotopyContinuation returned the same roots for this example with `CoefficientHomotopy(InterpretedSystem(F), InterpretedSystem(G))`. The target comes first. | Run · [HomotopyContinuation constructor](../src/start_systems/coefficient_homotopy.jl#L24-L69) · [v2 constructor](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/solve.jl#L311-L355) |
@@ -236,7 +236,7 @@ The tables compare tasks. A different function name alone does not count as a mi
 
 Other interface gaps include [system composition, fixed parameters and mixed evaluation](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/systems/), [solution and parameter files, and point searches](https://www.juliahomotopycontinuation.org/HomotopyContinuation.jl/stable/misc/). v2 also has a [SemialgebraicSets adapter](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/semialgebraic_sets.jl). HomotopyContinuation has no equivalent public adapter.
 
-HomotopyContinuation has additional functions for [certified paths, permutations, groups and strand separation](../src/certification/certified_monodromy.jl). The square path test returned `:certified`. A root certificate alone gives no proof of the path. A numerical trace check alone gives no proof of completeness. The [trace result](../src/certification/certified_monodromy.jl#L1362-L1373) distinguishes these cases.
+HomotopyContinuation has additional functions for [certified paths, permutations, groups and strand separation](../src/certified_path_tracking/certified_monodromy.jl). The square path test returned `:certified`. A root certificate alone gives no proof of the path. A numerical trace check alone gives no proof of completeness. The [trace result](../src/certified_path_tracking/certified_monodromy.jl#L1362-L1373) distinguishes these cases.
 
 ## 3. Positive-dimensional solution sets
 
@@ -250,7 +250,7 @@ The separate `sascha/nag-research` worktree adds `WitnessSet`, `nid`, regenerati
 |---|---|---|
 | Use `c = x² + y² − 9`. Solve `c(x + y − 3) = c(x − y − 1) = 0`. | One curve of degree 2 and one point of degree 1 | Same with `:slices` and `:u_regeneration`. The curve had status `:heuristic_complete`. |
 | Test membership in the circle at (3, 0) and (2, 1). | True, false | `:member`, `:inconclusive` with both methods. A negative decision needs sufficient coverage. The second result leaves membership open. Now the passed trace test decides it: `:nonmember`. |
-| Decompose `x² + y² − z = 0` and `x/(y − 1) + y + z − 1 = 0`. | One curve of degree 4 | `nid` rejected the rational equation. The input check in `src/geometry/witness.jl` requires polynomials. |
+| Decompose `x² + y² − z = 0` and `x/(y − 1) + y + z − 1 = 0`. | One curve of degree 4 | `nid` rejected the rational equation. The input check in `src/numerical_algebraic_geometry/witness.jl` requires polynomials. |
 | Find the projective points of `x² − y² = 0`. | `solve` with total degree found two points. | `projective_nid` returned two components of dimension 0 and degree 1. Direct `solve` still rejected the input. |
 
 The research worktree contains two useful records from earlier runs. I checked the files and counted the rows. I did not repeat these runs.

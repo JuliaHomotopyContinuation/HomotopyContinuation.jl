@@ -63,7 +63,7 @@ const maybe_tear_system = _maybe_tear_system
 const lift_point_dd = _lift_point_dd
 const lift_certificates = _lift_certificates
 
-# 6. Symmetry & projective chart-start helpers
+# 5. Symmetry & projective chart-start helpers
 const BlockPermAction = _BlockPermAction
 const normalize_symmetry = _normalize_symmetry
 const point_distance = _point_distance
@@ -75,7 +75,7 @@ const projective_input = _projective_input
 const projective_patch_info = _projective_patch_info
 const real_representative = _real_representative
 
-# 7. Solve options, pools & dispatch hooks
+# 6. Solve options, pools & dispatch hooks
 const default_workers = _default_workers
 const worker_count = _worker_count
 const no_more_keywords = _no_more_keywords

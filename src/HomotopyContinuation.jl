@@ -179,7 +179,7 @@ export orbits
 function orbits end
 
 # Shared slice-system, projective chart, row-scaling, DD polish & parallel-trace module
-include("Slices.jl")
+include("slices.jl")
 using .Slices: Slices
 
 # Layer 2: Polyhedral start-system submodule (isolates MixedSubdivisions)

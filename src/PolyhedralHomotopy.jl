@@ -6,7 +6,7 @@ using MultiFloats: Float64x2
 import Random
 
 using ..ModelKit: ModelKit, ComplexDF64, ComplexQD
-using ..LA: LA, SolverLU, factorize!, with_single_blas_thread, schur_layout,
+using ..LA: SolverLU, factorize!, schur_layout,
     solver_lu, batch_eval_system
 using ..Printing: Printing
 using ..Certification: probe_phases, probe_phase, wnorm, NewtonEstimate,
@@ -16,8 +16,8 @@ using ..HomotopyContinuation:
     AbstractHomotopy, ChordSegment, make_chord_segment, chord_c_omc_dc,
     set_remaining!, Extended, DDResidualBuf, BatchWorkspace, HomotopyBatch,
     init_batch_work!, batch_work, batch_lanes, BATCH_MAX_DENSE_N,
-    HomotopySliceSystem, solver_homotopy, unwrap_homotopy, worker_system,
-    Tracker, TrackerOptions, TrackerResult, track_segment, try_local_bypass,
+    HomotopySliceSystem, worker_system,
+    Tracker, TrackerOptions, track_segment, try_local_bypass,
     DetourOptions, PathResult, is_nonsingular, is_success,
     StartSystemBundle, StartSystemInput, TorusScaling, identity_torus_scaling,
     compute_torus_scaling, build_scaled_system, extract_polynomial_support,
@@ -37,10 +37,10 @@ import ..HomotopyContinuation: compute_scale!,
     batch_eval_and_jac!, batch_taylor!, has_reuse_homotopy_eval,
     supports_extended_precision
 
-include("start_systems/binomial_hnf.jl")
-include("start_systems/toric_homotopy.jl")
-include("start_systems/toric_stage1.jl")
-include("start_systems/polyhedral.jl")
+include("polyhedral/binomial_hnf.jl")
+include("polyhedral/toric_homotopy.jl")
+include("polyhedral/toric_stage1.jl")
+include("polyhedral/polyhedral.jl")
 
 function count_mixed_volume(supports; workers::Int = 1)
     use_threads = workers > 1 && Threads.nthreads(:default) > 1

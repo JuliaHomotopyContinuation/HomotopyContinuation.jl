@@ -25,15 +25,15 @@ using ..Slices: Slices
 
 using ..HomotopyContinuation:
     LinearSubspace, ambient_dim, codim, dim,
-    Tracker, Result, each_path, default_workers, certify
+    Result, each_path, default_workers, certify
 
 import ..HomotopyContinuation: orbits
 
-include("certification/certified_tracker.jl")
-include("certification/certified_monodromy.jl")
-include("certification/checkpointed_paths.jl")
-include("certification/progress.jl")
-include("certification/displays.jl")
+include("certified_path_tracking/certified_tracker.jl")
+include("certified_path_tracking/certified_monodromy.jl")
+include("certified_path_tracking/checkpointed_paths.jl")
+include("certified_path_tracking/progress.jl")
+include("certified_path_tracking/displays.jl")
 
 # Clean unexported module API (no `_` prefixes across module boundaries)
 const CertifiedPartitionTraces = _CertifiedPartitionTraces
