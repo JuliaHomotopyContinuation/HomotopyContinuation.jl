@@ -129,10 +129,6 @@ Base.show(io::IO, ::MIME"text/plain", s::RepairStep) =
 
 ## Options, caches and checkpoint stores
 
-Base.show(io::IO, o::MonodromyOptions) = print(io, "MonodromyOptions(graph = :", o.graph,
-    ", stopping = :", o.stopping, ")")
-Base.show(io::IO, ::MIME"text/plain", o::MonodromyOptions) =
-    _print_block(io -> _print_fieldnames(io, o; title = "MonodromyOptions"), io)
 Base.show(io::IO, ::MIME"text/plain", o::DeflationOptions) =
     _print_block(io -> _print_fieldnames(io, o; title = "DeflationOptions"), io)
 Base.show(io::IO, ::MIME"text/plain", o::DetourOptions) =

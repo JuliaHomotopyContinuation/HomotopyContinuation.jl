@@ -396,6 +396,7 @@ points of each irreducible component), `verified` (trace test passed), `trace_er
 certified tracking adds `trace_statuses`.
 """
 @named_result MonodromyDecomposition
+export MonodromyDecomposition
 
 Base.show(io::IO, M::MonodromyDecomposition) = print(io, "MonodromyDecomposition(",
     _count_string(length(M.components), "component"), ")")

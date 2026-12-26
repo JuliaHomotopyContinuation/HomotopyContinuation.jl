@@ -170,7 +170,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         rng = Random.Xoshiro(17)
         pa = HomotopyContinuation._subspace_to_params(HomotopyContinuation._sample_scaled_subspace(2, 1, 2.0, rng))
         pb = HomotopyContinuation._subspace_to_params(HomotopyContinuation._sample_scaled_subspace(2, 1, 2.0, rng))
-        cert = HomotopyContinuation._build_merge_certifier(F_slice, W4, p0, 1)
+        cert = HomotopyContinuation.Monodromy._build_merge_certifier(F_slice, W4, p0, 1)
         @test !isnothing(cert)
         parent = collect(1:4)
         closed = falses(4)
@@ -178,7 +178,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         mloops = NamedTuple[]
         stats = Dict(:certified_merge_paths => 0, :unverified_merges => 0, :rejected_jumps => 0)
         forged_jump = [3, 2, 1, 4] # illegal swap between parabola 1 and parabola 2!
-        accepted = HomotopyContinuation._verify_and_apply_merges!(parent, closed, forged_jump,
+        accepted = HomotopyContinuation.Monodromy._verify_and_apply_merges!(parent, closed, forged_jump,
             [p0, pa, pb, p0], forged_jump, W4, nothing, (), () -> cert, mloops, uncert, stats, 1;
             verify_merges = :certified)
         @test !accepted
@@ -207,12 +207,12 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test only(audit(D).cards).merges === :certified_subsystem
         # Two of the original equations are enough.
         W = only(components(D))
-        rows = H._regular_rows(F, 2, W.points)
+        rows = H.Monodromy._regular_rows(F, 2, W.points)
         @test length(rows) == 2
         # No single equation is regular at both points.
         G = System([x, x + y * z, y * z * (y - z)], [x, y, z])
-        @test H._regular_rows(System([x * y, x * z], [x, y, z]), 1, [ComplexF64[0, 0, 1], ComplexF64[0, 1, 0]]) === nothing
-        C = H._integer_combinations(G, 2)
+        @test H.Monodromy._regular_rows(System([x * y, x * z], [x, y, z]), 1, [ComplexF64[0, 0, 1], ComplexF64[0, 1, 0]]) === nothing
+        C = H.Monodromy._integer_combinations(G, 2)
         @test length(C) == 2 && ModelKit.exact_system(System(C, [x, y, z])) == System(C, [x, y, z])
     end
 
@@ -282,7 +282,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         W = only(regeneration(System([(a - 1)^2, a - 1], [a, b]); sorted = :randomized))
         @test dim(W) == 1 && degree(W) == 1
         # A failed path does not spoil the other paths of a loop.
-        valid = H._is_valid_active_injection
+        valid = H.Monodromy._is_valid_active_injection
         @test valid([2, 0, 1], falses(3); partial = true) && !valid([2, 0, 1], falses(3); partial = false)
         @test !valid([2, 2, 1], falses(3); partial = true)
         # The intersection fills up missing points.
@@ -679,7 +679,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         is_ver4 = falses(4)
         comp_err4 = Dict{Int,Float64}()
         uncert4 = falses(4)
-        unions4 = HomotopyContinuation._combine_trace_orbits!(parent4, is_ver4, comp_err4, uncert4,
+        unions4 = HomotopyContinuation.Monodromy._combine_trace_orbits!(parent4, is_ver4, comp_err4, uncert4,
             pri4, get_sec4, get_thr4, 1e-6)
         @test length(unions4) == 1
         @test only(unions4).indices == [1, 2, 3, 4]
@@ -699,7 +699,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         is_verp = falses(4)
         comp_errp = Dict{Int,Float64}()
         uncertp = falses(4)
-        unionsp = HomotopyContinuation._combine_trace_orbits!(parentp, is_verp, comp_errp, uncertp,
+        unionsp = HomotopyContinuation.Monodromy._combine_trace_orbits!(parentp, is_verp, comp_errp, uncertp,
             prip, get_secp, get_thrp, 1e-6)
         @test sort([u.indices for u in unionsp]; by = first) == [[1, 2], [3, 4]]
         @test all(is_verp) && all(uncertp)

@@ -4,69 +4,6 @@ export WitnessSet, NumericalIrreducibleDecomposition, witness_set, witness_super
 
 const _Point = Vector{ComplexF64}
 
-# As in v2, homogeneous equations define a variety in projective space. All computations use a
-# random affine chart: the last equation is cᵀx = 1. `_chart` returns the system without this
-# equation and the vector c.
-_chart(sys::System) = sys._chart[]
-_is_charted(sys::System) = !isnothing(_chart(sys))
-function _original_system(sys::System)
-    chart = _chart(sys)
-    isnothing(chart) && return sys
-    length(chart.system) + 1 == length(sys) || throw(ArgumentError(
-        "the equations of the projective witness changed. Create a new witness set."))
-    chart.system
-end
-function _charted_system(sys::System, c::Vector{ComplexF64})
-    # The caller can still add equations to sys after the chart has been fixed.
-    original = copy(sys)
-    vars = variables(original)
-    S = System([ModelKit.inline_defs(original); sum(c[i] * vars[i] for i in eachindex(vars)) - 1], vars)
-    S._chart[] = (; system = original, coefficients = c)
-    S
-end
-# A system with other equations `rows` on the same chart as `sys`.
-_replace_equations(sys::System, rows) = _is_charted(sys) ?
-    _charted_system(System(rows, variables(sys)), _chart(sys).coefficients) : System(rows, variables(sys))
-# The rows of a system without the equation of the chart.
-_equation_rows(sys::System) = ModelKit.inline_defs(_original_system(sys))
-
-# The system for the geometric algorithms: on a chart if the variety is projective.
-function _projective_system(F, projective, seed, target_parameters = nothing)
-    projective === :auto || projective isa Bool ||
-        throw(ArgumentError("projective must be true, false or :auto"))
-    sys = _specialize_parameters(_slice_system(F), target_parameters)
-    (projective === false || _is_charted(sys)) && return sys
-    projective === :auto && (isempty(sys.expressions) || nvariables(sys) <= 1) && return sys
-    homogeneous = ModelKit.is_polynomial(sys) && is_homogeneous(sys)
-    projective === :auto && !homogeneous && return sys
-    groups = ModelKit.variable_groups(sys)
-    isnothing(groups) || length(groups) == 1 || throw(ArgumentError("the variety lies in a product of " *
-        "projective spaces. Use projective_nid(F; groups) or projective_witness_sets, or " *
-        "`projective = false` for the affine cone"))
-    homogeneous || throw(ArgumentError("expected homogeneous polynomial equations"))
-    _charted_system(sys, LinearAlgebra.normalize(randn(_chart_rng(seed), ComplexF64, nvariables(sys))))
-end
-# The equation of the chart is one more equation. It is never mixed with the others.
-function _chart_options(sys::System, max_codim, fixed_rows)
-    max_codim = something(max_codim, typemax(Int))
-    max_codim >= 0 || throw(ArgumentError("negative maximum codimension"))
-    _is_charted(sys) || return Int(max_codim), fixed_rows
-    max_codim == typemax(Int) ? typemax(Int) : Int(max_codim) + 1, max(fixed_rows, 1)
-end
-
-# The representative of a projective point on the chart, or `nothing` if it is not on the chart.
-function _on_chart(sys::System, x::AbstractVector)
-    _is_charted(sys) || return x
-    c = _chart(sys).coefficients
-    length(x) == length(c) || throw(DimensionMismatch("invalid point dimension"))
-    all(iszero, x) && throw(ArgumentError("the zero vector is not a point in projective space"))
-    a = sum(c[i] * x[i] for i in eachindex(c))
-    abs(a) <= eps() * LinearAlgebra.norm(c) * LinearAlgebra.norm(x) ? nothing : x ./ a
-end
-function _check_on_chart(sys::System, x::AbstractVector)
-    y = _on_chart(sys, x)
-    isnothing(y) ? throw(ArgumentError("a point is not on the affine chart. Use another seed")) : y
-end
 _on_chart(W, x::AbstractVector) = _on_chart(W.system, x)
 
 _require_affine(W, name) = _is_charted(W.system) && throw(ArgumentError(
@@ -360,14 +297,6 @@ function reduced_support(F)
     end
     System(unique(rows), variables(sys))
 end
-
-# A slice with constant terms cuts the affine cone.
-function _projective_slice_system(F, L::LinearSubspace, projective, seed, target_parameters)
-    is_linear(L) || (projective === true ? _affine_slice_error() : (projective = false))
-    _projective_system(F, projective, seed, target_parameters)
-end
-_affine_slice_error() = throw(ArgumentError("the variety is projective. Use a linear subspace " *
-    "without constant terms"))
 
 # Residual check with the scale of each row for many points.
 struct _OnSystemChecker

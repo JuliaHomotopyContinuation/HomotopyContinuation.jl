@@ -59,11 +59,11 @@
         @test HomotopyContinuation._insert_certificate!(A,b)[2] == :undecided
         @test length(A) == 2 && !distinctness_proven(A)
         pool = HomotopyContinuation.FiberPool(1, ComplexF64[])
-        HomotopyContinuation._insert_pool_point!(pool, a.solution, a, HomotopyContinuation.NewtonEstimate(0.,0.,0.,Inf), 0, 0)
-        @test first(HomotopyContinuation._compare_certified!(pool, 1, b, nothing)) == :undecided
+        HomotopyContinuation.Monodromy._insert_pool_point!(pool, a.solution, a, HomotopyContinuation.NewtonEstimate(0.,0.,0.,Inf), 0, 0)
+        @test first(HomotopyContinuation.Monodromy._compare_certified!(pool, 1, b, nothing)) == :undecided
         # A failed attempt at higher precision must preserve the open question.
         singular = HomotopyContinuation.certify_cache(InterpretedSystem(System([x^2], [x])))
-        @test first(HomotopyContinuation._compare_certified!(pool, 1, b, singular)) == :undecided
+        @test first(HomotopyContinuation.Monodromy._compare_certified!(pool, 1, b, singular)) == :undecided
     end
 end
 

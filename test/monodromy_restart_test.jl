@@ -62,18 +62,18 @@ end
     key = only(keys(store.records))
     entry = HomotopyContinuation._read_rolling(store, key)
     saved = entry.value
-    petals = HomotopyContinuation._saved_petals(saved)
+    petals = HomotopyContinuation.Monodromy._saved_petals(saved)
     first_loop = only(petals)
     @test first_loop.next_oid == 3 && first_loop.n_ok == 2
     # A legacy checkpoint with an unsafe phase twist must not override
     # the current system's parameter degree check.
     unsafe = (; saved..., graph = (; saved.graph..., homogeneous_p = true),
-        petal = HomotopyContinuation._make_petal(1, base, MonodromyOptions(; opts...), copy(saved.rng), true, 0))
+        petal = HomotopyContinuation.Monodromy._make_petal(1, base, MonodromyOptions(; opts...), copy(saved.rng), true, 0))
     HomotopyContinuation._write_snapshot(store, key, (; entry.generation, value = unsafe))
     cold = monodromy_solve(F, starts, base; opts..., stop_callback = (_, _, _) -> true)
     @test cold.statistics.tracked_paths == 0
 
-    next_loop(n, initial) = HomotopyContinuation._next_petal!(petals, n, initial,
+    next_loop(n, initial) = HomotopyContinuation.Monodromy._next_petal!(petals, n, initial,
         base, MonodromyOptions(; opts...), saved.rng, false)
     @test isnothing(next_loop(2, 1)) # no work in flight
     first_loop.inflight = 1
@@ -92,12 +92,12 @@ end
     graph = (; saved.graph..., round_start_best_orbits = 1)
     only(saved.nodes).pool.discovered_via[2] = first_loop.id
     state = (; graph, saved.nodes, petals, saved.stats, saved.rng, saved.trace_rng, saved.workers)
-    @test !HomotopyContinuation._valid_discovery(state)
+    @test !HomotopyContinuation.Monodromy._valid_discovery(state)
     first_loop.inflight = 0
     second.next_oid = 4
-    @test !HomotopyContinuation._valid_discovery(state)
+    @test !HomotopyContinuation.Monodromy._valid_discovery(state)
     second.next_oid = 1
-    @test HomotopyContinuation._valid_discovery(state)
+    @test HomotopyContinuation.Monodromy._valid_discovery(state)
     HomotopyContinuation._write_snapshot(store, key, (; entry.generation, value = state))
     resumed = monodromy_solve(F, starts, base; opts...)
     @test resumed.status == :heuristic_stop

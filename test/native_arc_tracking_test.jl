@@ -38,7 +38,7 @@ using Test, HomotopyContinuation, HomotopyContinuation.ModelKit
         for (c,d) in ((1.,0.), (1.,0.625))
             T = Tracker(H)
             W = HomotopyContinuation.BatchWorkspace(H)
-            sink = HomotopyContinuation.MonodromyBatchSink(Vector{TrackerResult}(undef,m))
+            sink = HomotopyContinuation.Monodromy.MonodromyBatchSink(Vector{TrackerResult}(undef,m))
             HomotopyContinuation.batch_track_chunk!(W,T,sink,starts,1:m,c,d,T.options.max_steps,false)
             for k=1:m
                 rs = track(T, starts[k]; from=c,to=d)
@@ -62,14 +62,14 @@ end
     H = ParameterHomotopy(F, a, b; path=:arc)
     raw = track(Tracker(H; options), ComplexF64[1])
     @test raw.status === :step_size_too_small
-    worker(opts) = only(HomotopyContinuation._make_monodromy_workers(F, a, opts, opts, false,
+    worker(opts) = only(HomotopyContinuation.Monodromy._make_monodromy_workers(F, a, opts, opts, false,
         1, nothing, false; arc=true))
     for cap in (:float64, :double_double)
         w = worker(HomotopyContinuation.with_options(options; max_precision=cap))
         @test w.can_batch_fast
         for m in (1, 2, 4, 8), strict in (false, true)
             starts = [ComplexF64[isodd(i) ? 1 : -1] for i in 1:m]
-            @test HomotopyContinuation._worker_track_chunk!(w, starts, a, b, strict) == m
+            @test HomotopyContinuation.Monodromy._worker_track_chunk!(w, starts, a, b, strict) == m
             for i in 1:m
                 r = w.sink.results[i]
                 if cap === :float64
@@ -85,7 +85,7 @@ end
     # A limit that rules out the very first step also blocks the retry.
     # Record one retry and keep the original diagnostics.
     w = worker(HomotopyContinuation.with_options(options; min_step=2.0))
-    @test_logs (:debug, "monodromy_precision_retry") min_level=Base.CoreLogging.Debug HomotopyContinuation._worker_track_chunk!(
+    @test_logs (:debug, "monodromy_precision_retry") min_level=Base.CoreLogging.Debug HomotopyContinuation.Monodromy._worker_track_chunk!(
         w, [ComplexF64[1]], a, b, false, 2.0)
     @test w.sink.results[1].status === :step_size_too_small
     @test w.sink.results[1].t == 0.0
@@ -146,7 +146,7 @@ end
     W = HC.BatchWorkspace(H)
     T = Tracker(H)
     opts = T.options
-    sink = HC.MonodromyBatchSink(Vector{TrackerResult}(undef, 8))
+    sink = HC.Monodromy.MonodromyBatchSink(Vector{TrackerResult}(undef, 8))
     starts = [ComplexF64[isodd(i) ? -1 : 1, i <= 2 ? -2 : 2] for i in 1:4]
     for m in 1:4
         A = HC._batch_buffers(W, m, opts)

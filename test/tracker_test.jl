@@ -563,7 +563,7 @@ end
     for path in (:linear, :arc)
         Hpath = ParameterHomotopy(F, [1.0], [4.0]; path, bend = path === :arc ? 0.125 : 0.0)
         T = Tracker(Hpath; options = opts)
-        sink = HC.MonodromyBatchSink(Vector{TrackerResult}(undef, length(starts)))
+        sink = HC.Monodromy.MonodromyBatchSink(Vector{TrackerResult}(undef, length(starts)))
         HC.batch_track_chunk!(HC.BatchWorkspace(Hpath), T, sink, starts,
             eachindex(starts), 1.0, 0.0, opts.max_steps, false)
         @test !is_success(sink.results[4])

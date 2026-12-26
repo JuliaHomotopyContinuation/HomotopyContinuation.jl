@@ -6,7 +6,7 @@
         @var x y a b
         F = System([x^2 - 1 - a, y^2 - b * x], [x, y], [a, b])
         # The value of a is zero up to rounding
-        @test HC._param_scales([1e-16, 1.0]) == [1, 1]
+        @test HC.Monodromy._param_scales([1e-16, 1.0]) == [1, 1]
         for seed in 1:3
             @test nsolutions(monodromy_solve(F, [[1.0, 1.0]], [1e-16, 1.0]; seed, opts...)) == 4
         end

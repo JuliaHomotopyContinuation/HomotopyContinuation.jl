@@ -507,12 +507,12 @@
             pool.scale, pool.scale_init, cc, dc, solution(singular_path), nothing,
             pool.p; pre_refined = false,
         )
-        verdict, id, _ = HC._commit_candidate!(pool, candidate, 0, cc, Int[])
-        repeated, same_id, _ = HC._commit_candidate!(pool, candidate, 0, cc, Int[])
+        verdict, id, _ = HC.Monodromy._commit_candidate!(pool, candidate, 0, cc, Int[])
+        repeated, same_id, _ = HC.Monodromy._commit_candidate!(pool, candidate, 0, cc, Int[])
 
         # v3 creates a regular record for the certified point. The original
         # path keeps its singular flag and winding number from the endgame.
-        representative = only(HC._monodromy_records(pool.points))
+        representative = only(HC.Monodromy._monodromy_records(pool.points))
         cert = only(pool.certs)
         added = verdict === :new && is_certified(cert)
         duplicate = repeated === :duplicate && same_id == id

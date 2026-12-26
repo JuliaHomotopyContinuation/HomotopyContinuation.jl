@@ -4,7 +4,7 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, Random, Test
     base = ComplexF64[1, 2im]
     opts = HomotopyContinuation.MonodromyOptions(graph = :petal, workers = 1, seed = 17)
     for homogeneous in (false, true), stagnant in (0, 3)
-        default = HomotopyContinuation._make_petal(2, base, opts, Xoshiro(17), homogeneous, stagnant)
+        default = HomotopyContinuation.Monodromy._make_petal(2, base, opts, Xoshiro(17), homogeneous, stagnant)
         fixed = HomotopyContinuation._make_petal_with_sampler(2, base, nothing, Xoshiro(17), homogeneous, stagnant)
         @test default.legs == fixed.legs
         @test length(fixed.legs) == (homogeneous ? 2 : 3)
@@ -12,16 +12,16 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, Random, Test
         @test last(fixed.legs)[2] === base
         if !homogeneous
             rng = Xoshiro(17)
-            scale = stagnant == 0 ? 1.0 : HomotopyContinuation._STAGNANT_SCALES[stagnant]
-            a = HomotopyContinuation._default_param_sampler(rng, base; scale_mult = scale)
-            b = HomotopyContinuation._default_param_sampler(rng, base; scale_mult = scale)
+            scale = stagnant == 0 ? 1.0 : HomotopyContinuation.Monodromy._STAGNANT_SCALES[stagnant]
+            a = HomotopyContinuation.Monodromy._default_param_sampler(rng, base; scale_mult = scale)
+            b = HomotopyContinuation.Monodromy._default_param_sampler(rng, base; scale_mult = scale)
             @test fixed.legs == [(base, a), (a, b), (b, base)]
         end
     end
     for sampler in ((rng, p) -> 2p, rng -> 2base, () -> 2base)
         custom = HomotopyContinuation.MonodromyOptions(graph = :petal, workers = 1, seed = 17,
                                        parameter_sampler = sampler)
-        loop = HomotopyContinuation._make_petal(2, base, custom, Xoshiro(17), false, 1)
+        loop = HomotopyContinuation.Monodromy._make_petal(2, base, custom, Xoshiro(17), false, 1)
         @test loop.legs == [(base, 2base), (2base, 2base), (2base, base)]
     end
 end
@@ -42,7 +42,7 @@ end
             if mode === :certified
                 @test_throws ArgumentError HomotopyContinuation._commit_numerical_candidate!(pool, c, 1, buf)
             end
-            status, id, n_arb = HomotopyContinuation._commit_candidate!(pool, c, 1, cc, buf)
+            status, id, n_arb = HomotopyContinuation.Monodromy._commit_candidate!(pool, c, 1, cc, buf)
             @test status === (repeat ? :duplicate : :new)
             @test id == i
             @test n_arb == 0
@@ -62,7 +62,7 @@ end
     for (point, expected) in ((1, :new), (-1, :duplicate))
         candidate = HomotopyContinuation._prepare_candidate(:kantorovich, :mild, false, false,
             pool.scale, pool.scale_init, nothing, dc, ComplexF64[point], nothing, params)
-        @test HomotopyContinuation._commit_candidate!(pool, candidate, 1, nothing, Int[], comparison) ==
+        @test HomotopyContinuation.Monodromy._commit_candidate!(pool, candidate, 1, nothing, Int[], comparison) ==
             (expected, 1, 0)
     end
     @test length(pool) == 1

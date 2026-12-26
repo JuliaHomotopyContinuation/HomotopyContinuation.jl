@@ -6,7 +6,7 @@ using HomotopyContinuation, Test
     mktempdir() do dir
         path = joinpath(dir, "bad.tsv")
         write(path, "unrelated data\n")
-        @test_throws ArgumentError HomotopyContinuation._init_failure_log(path)
+        @test_throws ArgumentError HomotopyContinuation.Monodromy._init_failure_log(path)
         @test read(path, String) == "unrelated data\n"
     end
 
