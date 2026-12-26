@@ -1,0 +1,107 @@
+name: Quality
+
+on:
+  push:
+    branches:
+      - 'main'
+    paths:
+      - '.github/workflows/Quality.yml'
+      - 'Project.toml'
+      - 'src/**'
+      - 'ext/**'
+      - 'test/**'
+      - 'lib/**'
+  pull_request:
+    branches:
+      - 'main'
+    paths:
+      - '.github/workflows/Quality.yml'
+      - 'Project.toml'
+      - 'src/**'
+      - 'ext/**'
+      - 'test/**'
+      - 'lib/**'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
+
+env:
+  JULIA_NUM_THREADS: '1'
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+
+jobs:
+  contracts:
+    name: Contracts (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: write
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: HomotopyContinuation
+            dir: test/quality
+            contracts: 'aqua explicit_imports invalidations'
+          - package: ModelKit
+            dir: lib/ModelKit/test/quality
+            contracts: 'aqua explicit_imports'
+          - package: HomotopyContinuationCore
+            dir: lib/HomotopyContinuationCore/test/quality
+            contracts: 'aqua explicit_imports'
+          - package: PolyhedralHomotopy
+            dir: lib/PolyhedralHomotopy/test/quality
+            contracts: 'aqua explicit_imports'
+          - package: CertifiedPathTracking
+            dir: lib/CertifiedPathTracking/test/quality
+            contracts: 'aqua explicit_imports'
+          - package: MonodromyHomotopy
+            dir: lib/MonodromyHomotopy/test/quality
+            contracts: 'aqua explicit_imports'
+          - package: NumericalAlgebraicGeometry
+            dir: lib/NumericalAlgebraicGeometry/test/quality
+            contracts: 'aqua explicit_imports'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: julia-actions/setup-julia@v3
+        with:
+          show-versioninfo: true
+          version: '1'
+          arch: x64
+      - uses: julia-actions/cache@v3
+        with:
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=${{ github.job }};package=${{ matrix.package }}
+          include-matrix: false
+      - name: Set up quality test environment
+        run: julia --project=test/quality -e 'using Pkg; Pkg.instantiate()'
+      - name: Run ${{ matrix.package }} quality contracts
+        run: |
+          set -uo pipefail
+          pkg="${{ matrix.package }}"
+          dir="${{ matrix.dir }}"
+          {
+            echo "### Quality Contracts: \`${pkg}\`"
+            echo ""
+            echo "| Contract | Status | Duration |"
+            echo "| --- | --- | ---: |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          failed=0
+          for name in ${{ matrix.contracts }}; do
+            echo "::group::${pkg} / ${name}.jl"
+            start=$(date +%s)
+            if julia --project=test/quality --color=yes "${dir}/${name}.jl"; then
+              status="PASS"
+            else
+              status="FAIL"
+              failed=1
+            fi
+            elapsed=$(( $(date +%s) - start ))
+            echo "::endgroup::"
+            echo "| \`${name}\` | ${status} | ${elapsed}s |" >> "$GITHUB_STEP_SUMMARY"
+          done
+          exit "${failed}"

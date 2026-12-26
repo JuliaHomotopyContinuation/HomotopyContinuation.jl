@@ -4,8 +4,6 @@ export WitnessSet, NumericalIrreducibleDecomposition, witness_set, witness_super
 
 const _Point = Vector{ComplexF64}
 
-Slices.on_chart(W, x::AbstractVector) = Slices.on_chart(W.system, x)
-
 _require_affine(W, name) = Slices.is_charted(W.system) && throw(ArgumentError(
     "$name needs an affine variety. Use `projective = false` for the affine cone"))
 
@@ -52,6 +50,8 @@ struct WitnessSet
 end
 WitnessSet(sys, support, L, points, C::CertificationResult, coverage, trace_status) =
     WitnessSet(sys, support, L, points, C, coverage, trace_status, nothing)
+
+Slices.on_chart(W::WitnessSet, x::AbstractVector) = Slices.on_chart(W.system, x)
 
 _residual_witness(W::WitnessSet) = WitnessSet(W.system, W.support, W.slice, W.points,
     W.certification, W.coverage, W.trace_status, W.square, W.records, true)

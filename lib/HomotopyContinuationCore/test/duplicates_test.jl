@@ -41,10 +41,10 @@ end
     ρ = 2e-4
     for probes in (1, 2, 5)
         est = HomotopyContinuationCore.newton_estimate!(dc, z, nothing, w; probes, ρ)
-        δ = [ρ * w[i] * HomotopyContinuationCore.probe_phase(i, probes) for i in eachindex(z)]
+        δ = [ρ * w[i] * HomotopyContinuationCore.Certification.probe_phase(i, probes) for i in eachindex(z)]
         @test dc.y == z + δ
         @test dc.v == z - δ
-        @test HomotopyContinuationCore.is_converged(est)
+        @test HomotopyContinuationCore.Certification.is_converged(est)
     end
 end
 
@@ -79,11 +79,11 @@ end
         for d in (0.0, 2.0^-42)
             z = ComplexF64[1 + d, 1]
             est = HomotopyContinuationCore.newton_estimate!(dc, z, nothing, w)
-            @test HomotopyContinuationCore.is_converged(est)
+            @test HomotopyContinuationCore.Certification.is_converged(est)
             @test z == [1, 1]
             # Recompute the final correction with the last factorization.
             HomotopyContinuationCore.Certification.dd_update!(dc, z, nothing)
-            @test est.β == HomotopyContinuationCore.wnorm(dc.Δ, w) + 4 * eps() * HomotopyContinuationCore.wnorm(z, w)
+            @test est.β == HomotopyContinuationCore.Certification.wnorm(dc.Δ, w) + 4 * eps() * HomotopyContinuationCore.Certification.wnorm(z, w)
         end
     end
 end

@@ -7,23 +7,23 @@ import LinearAlgebra
 import Random
 
 using ModelKit: ModelKit, AbstractHomotopy, System, InterpretedSystem,
-    Symbolic, Homotopy, InstructionSequence, DirectionalEvaluator,
-    ComplexDF64, CDisk, DDDisk, up, disk_dist_up,
-    variables, parameters, nvariables, nparameters, degrees, degree,
-    coefficients, evaluate, is_real, certification_system, worker_system
+    Symbolic,
+    ComplexDF64, CDisk, up, disk_dist_up,
+    parameters, nvariables, nparameters, degrees,
+    is_real, certification_system, worker_system
 
 using HomotopyContinuationCore.LA: LA, SolverDDLA, SplitDDQR, factorize!, with_single_blas_thread
 using HomotopyContinuationCore.Printing: Printing, @named_result
 using HomotopyContinuationCore.Progress: Progress
-using HomotopyContinuationCore.Checkpoints: Checkpoints, CheckpointStore, DirectoryCheckpoints,
+using HomotopyContinuationCore.Checkpoints: Checkpoints, CheckpointStore,
     checkpoint!, checkpoint_value
 using HomotopyContinuationCore.Certification: Certification, CERTIFY_MAX_PRECISION,
     CertificationResult, CertificationSummary, CertifyCache, DuplicateCache,
     NewtonEstimate, PackedKDTree, SolutionCertificate, WEYL_A,
-    acb_mid_to_qd, arb_certify!, ball_krawczyk!, ball_krawczyk_matrix!,
-    certifiable, certificate_relation, certificates, certify_cache,
-    certify_endpoint!, dd_residual!, disjoint, distinct_classes,
-    distinctness_proven, inside, is_certified, is_complex, is_converged,
+    acb_mid_to_qd, arb_certify!, ball_krawczyk_matrix!,
+    certifiable, certificate_relation, certify_cache,
+    certify_endpoint!, dd_residual!, distinct_classes,
+    distinctness_proven, is_certified, is_converged,
     is_real_cert_system, jacobian_lu!, kd_collect_all!, kd_enc_coord,
     kd_find_first, kd_gather_cert!, kd_gather_scaled!, kd_insert_id!,
     kd_is_finite_enc, kd_vec_coord, ncertified, ndistinct_certified,
@@ -34,15 +34,15 @@ using HomotopyContinuationCore.Slices: Slices
 
 using CertifiedPathTracking: CertifiedPathTracking,
     CertifiedBox, CertifiedTraceResult, CertifiedTrackerWorkspace,
-    boxes_disjoint, certify_parallel_trace, certify_paths
+    boxes_disjoint, certify_parallel_trace
 import CertifiedPathTracking: certify_monodromy_group
 
 using HomotopyContinuationCore:
     AbstractBatchSink, AbstractSubspaceHomotopy, AutoStartSystem, BATCH_CHUNK, BATCH_W,
     BatchWorkspace, ExtPoint,
-    ExtrinsicSubspaceHomotopy, GroupActions, LinearSubspace, MAX_LEVEL,
-    ParameterHomotopy, PathResult, Result,
-    SegmentState, Slice, SymmetryGroup, TotalDegree, Tracker,
+    ExtrinsicSubspaceHomotopy, LinearSubspace, MAX_LEVEL,
+    ParameterHomotopy, PathResult,
+    SegmentState, SymmetryGroup, Tracker,
     TrackerOptions, TrackerResult, UniquePoints,
     BlockPermAction, STRICT_RULES, StartSystemInput, TornPlan,
     batch_group, batch_width, chart_scaling, chart_starts,
@@ -55,19 +55,19 @@ using HomotopyContinuationCore:
     safety_only, solve_options, torn_plan, track_segment,
     unwrap_interpreted_system, unwrap_modelkit_system,
     worker_count,
-    accuracy, add!, affine, ambient_dim,
+    add!, ambient_dim,
     batch_track_chunk!, can_batch_track,
-    codim, compose, compute_scale!, cond, default_retrack, dim,
-    distance, each_chunk,
-    each_path, endgame, extrinsic, failed, first_pass_options, fixed, geodesic,
+    codim, compute_scale!, default_retrack, dim,
+    each_chunk,
+    each_path, extrinsic, first_pass_options,
     homotopy_eval_and_jac!, homotopy_lu, init_batch_homotopy!, intrinsic,
     is_linear, is_nonsingular,
     linear_subspace_homotopy, make_segment,
-    newton, nonsingular,
+    nonsingular,
     rand_subspace, residual, retarget_homotopy!, retarget_subspaces!,
-    search_in_radius, set_scale!, set_segment!, singular, slice, solution,
-    solver, start_coordinates, start_solution, statistics, stats,
-    system, system_geometry, target_extrinsic, track,
+    search_in_radius, set_scale!, set_segment!, solution,
+    start_coordinates, stats,
+    system, system_geometry, target_extrinsic,
     unwrap_homotopy, unwrap_segment, with_options, worker_homotopy
 
 import HomotopyContinuationCore:

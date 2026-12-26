@@ -154,7 +154,8 @@ end
 end
 
 @testset "LU contract: ldiv_adjoint!, inv_matrix!, condest_1norm" begin
-    using HomotopyContinuationCore: SplitLU, factorize!, ldiv_adjoint!, inv_matrix!, condest_1norm
+    using HomotopyContinuationCore: SplitLU, factorize!, ldiv_adjoint!
+    using HomotopyContinuationCore.LA: inv_matrix!, condest_1norm
     rng = Random.MersenneTwister(42)
 
     for n in (1, 2, 3, 7, 12, 24)
@@ -204,7 +205,7 @@ end
             A = scale .* randn(rng, ComplexF64, n, n)
             HomotopyContinuationCore.factorize!(F, A)
             @test issuccess(F)
-            HomotopyContinuationCore.inv_matrix!(ref, F, e, dx)
+            HomotopyContinuationCore.LA.inv_matrix!(ref, F, e, dx)
             @test HomotopyContinuationCore.LA._invert_split_lu!(C, F, e, block)
             # 8-column batched and 1-column scalar solves both use `muladd`, which LLVM
             # may contract into FMA differently on x86_64 (~1 ULP).
@@ -226,12 +227,13 @@ end
     cert = HomotopyContinuationCore.certify_endpoint!(cache, z, nothing, 1; real_system = true, pre_refined = true)
     @test is_certified(cert) && cert.precision == 53
     ref = similar(cache.C)
-    HomotopyContinuationCore.inv_matrix!(ref, cache.LU, cache.e, cache.Δ)
+    HomotopyContinuationCore.LA.inv_matrix!(ref, cache.LU, cache.e, cache.Δ)
     @test isapprox(cache.C, ref; rtol = 1e-13, atol = 0.0)
 end
 
 @testset "SchurLU" begin
-    using HomotopyContinuationCore: SchurLU, SplitLU, make_lu, factorize!, ldiv_adjoint!, inv_matrix!, condest_1norm
+    using HomotopyContinuationCore: SchurLU, SplitLU, make_lu, factorize!, ldiv_adjoint!
+    using HomotopyContinuationCore.LA: inv_matrix!, condest_1norm
     rng = Random.MersenneTwister(123)
 
     # Permuted 3-block (3 rows, 2 local cols) system (n = 9)
@@ -308,7 +310,8 @@ end
 
 @testset "Structured LU: BlockSchurLU, BandedLU" begin
     using HomotopyContinuationCore: BlockSchurLU, BandedLU, SplitLU,
-                make_lu, factorize!, ldiv_adjoint!, inv_matrix!, condest_1norm
+                make_lu, factorize!, ldiv_adjoint!
+    using HomotopyContinuationCore.LA: inv_matrix!, condest_1norm
     rng = Random.MersenneTwister(31415)
 
     function check_lu_contract(lu, J, b)
@@ -970,7 +973,7 @@ end
     SolverExtLA = HomotopyContinuationCore.SolverExtLA
     SolverLU = HomotopyContinuationCore.SolverLU
     BatchQR = HomotopyContinuationCore.BatchQR
-    orth_residual = HomotopyContinuationCore.orth_residual
+    orth_residual = HomotopyContinuationCore.LA.orth_residual
     ComplexQD = HomotopyContinuationCore.ComplexQD
 
     @testset "SplitQR accuracy, adjoint duality, orth_res & zero allocs" begin
@@ -1028,7 +1031,7 @@ end
             x = zeros(ComplexF64, n)
             ldiv!(x, S, b_cons)
             @test norm(x - x_true) / norm(x_true) < 1e-13
-            κ_est = HomotopyContinuationCore.condest_1norm(S, A)
+            κ_est = HomotopyContinuationCore.LA.condest_1norm(S, A)
             @test isfinite(κ_est) && κ_est >= 1.0
         end
     end

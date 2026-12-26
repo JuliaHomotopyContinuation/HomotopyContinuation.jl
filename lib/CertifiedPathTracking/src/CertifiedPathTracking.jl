@@ -6,26 +6,26 @@ import LinearAlgebra
 using MultiFloats: Float64x2
 import Random
 
-using ModelKit: ModelKit, System, InterpretedSystem,
-    ComplexDF64, BALL_U, up, down, l1,
+using ModelKit: ModelKit,
+    ComplexDF64, BALL_U, up, down,
     CDisk, DDDisk, abs_up, abs_down, dd_abs_down,
     disk_mag, dddisk_mag, TaylorModel3,
     mul_01, eval_tm_range_centered, eval_tm_at, arb_tm_interpreter,
-    variables, parameters, variable_groups, worker_system
+    worker_system
 
 using HomotopyContinuationCore.LA: LA, SplitLU, SplitDDLU, factorize!
 using HomotopyContinuationCore.Printing: Printing, @named_result
-using HomotopyContinuationCore.Progress: Progress, TerminalProgress
+using HomotopyContinuationCore.Progress: Progress
 using HomotopyContinuationCore.Checkpoints: Checkpoints, Checkpoint, CheckpointRejected,
     checkpoint!, checkpoint_value
-using HomotopyContinuationCore.Certification: certificates, disjoint, inside, outer_ball,
+using HomotopyContinuationCore.Certification: outer_ball,
     overlapping_pairs, uf_find, uf_union!,
     SparseRow, proves_row_rank, syzygy_row_basis
 using HomotopyContinuationCore.Slices: Slices
 
 using HomotopyContinuationCore:
-    LinearSubspace, ambient_dim, codim, dim,
-    Tracker, Result, each_path, default_workers, certify
+    LinearSubspace, ambient_dim, codim,
+    each_path, default_workers
 
 import HomotopyContinuationCore: orbits
 

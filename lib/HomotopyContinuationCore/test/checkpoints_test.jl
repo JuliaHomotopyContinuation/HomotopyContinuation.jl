@@ -43,9 +43,9 @@ end
         @test (@allocated HomotopyContinuationCore.Checkpoints._read_rolling(log.store, key)) < 2 * length(v)
         # Check compatibility with the earlier checksum and payload format.
         bytes = HomotopyContinuationCore.Checkpoints._checkpoint_bytes((; generation = 1, value = v))
-        @test HomotopyContinuationCore.read_checkpoint(log.store, key) == vcat(HomotopyContinuationCore.Checkpoints._checkpoint_digest(key, bytes), bytes)
+        @test HomotopyContinuationCore.Checkpoints.read_checkpoint(log.store, key) == vcat(HomotopyContinuationCore.Checkpoints._checkpoint_digest(key, bytes), bytes)
         older = HomotopyContinuationCore.Checkpoints._checkpoint_bytes((; generation = 3, value = UInt8[7]))
-        HomotopyContinuationCore.write_checkpoint!(log.store, key, vcat(HomotopyContinuationCore.Checkpoints._checkpoint_digest(key, older), older))
+        HomotopyContinuationCore.Checkpoints.write_checkpoint!(log.store, key, vcat(HomotopyContinuationCore.Checkpoints._checkpoint_digest(key, older), older))
         resumed, value = HomotopyContinuationCore.Checkpoints._open_rolling(path, :test_stream, 1, valid)
         @test resumed.generation == 3 && value == UInt8[7]
         # Never pass corrupted bytes to Julia's deserializer.
@@ -98,7 +98,7 @@ end
             @test checkpoint_value(new) == -1
 
             # A valid record stored under the wrong key must fail the checksum.
-            HomotopyContinuationCore.write_checkpoint!(store, root.key, HomotopyContinuationCore.read_checkpoint(store, old.key))
+            HomotopyContinuationCore.Checkpoints.write_checkpoint!(store, root.key, HomotopyContinuationCore.Checkpoints.read_checkpoint(store, old.key))
             fixed = checkpoint!(sqrt, store, :root, 4; validate = (x, y) -> x^2 == y)
             @test fixed.source == :repaired && fixed.id == root.id
             again.payload[1] ⊻= 0x01

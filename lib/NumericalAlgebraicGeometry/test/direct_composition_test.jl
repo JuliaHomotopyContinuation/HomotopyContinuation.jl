@@ -36,7 +36,7 @@ const HC = HomotopyContinuationCore
     @test ncertified(certify(HomotopyContinuationCore.Slices._evaluator(Q), xs)) == length(xs)
     cc = HomotopyContinuationCore.certify_cache(spec.interp)
     @test is_certified(HomotopyContinuationCore.Certification._projected_certificate!(cc, first(xs), spec.p, projection.R, 1, false))
-    @test first(HomotopyContinuationCore.ball_krawczyk!(cc, first(xs), spec.p, false;
+    @test first(HomotopyContinuationCore.Certification.ball_krawczyk!(cc, first(xs), spec.p, false;
         residual = :double_double, S = projection.R))
 
     # The interval check must use the original rows only, even on a different slice.

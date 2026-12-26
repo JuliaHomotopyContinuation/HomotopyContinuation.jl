@@ -6,18 +6,18 @@ using Arblib: Acb, AcbRefVector
 import LinearAlgebra
 import Random
 
-using ModelKit: ModelKit, AbstractHomotopy, Basic, CDisk, ComplexDF64,
+using ModelKit: ModelKit, AbstractHomotopy, CDisk, ComplexDF64,
     Expression, InterpretedSystem, Symbolic, System, Variable,
     quick_evaluator, with_exact_program, abs_down, certification_system,
-    coefficients, degrees, denominator, disk_mag, expand,
-    exponents_coefficients, expression, expressions, is_homogeneous, is_real,
-    monomials, parameters, subs, unique_variable, variable_groups,
-    worker_system, @var
+    degrees, denominator, disk_mag,
+    exponents_coefficients, expressions, is_homogeneous, is_real,
+    subs, unique_variable,
+    worker_system
 import ModelKit: degree, nparameters, nvariables, variables
 
 using HomotopyContinuationCore.LA: LA, SolverDDLA, SplitDDLU, SplitDDQR, factorize!, with_single_blas_thread
 using HomotopyContinuationCore.Printing: Printing, @named_result
-using HomotopyContinuationCore.Progress: Progress, TerminalProgress
+using HomotopyContinuationCore.Progress: Progress
 using HomotopyContinuationCore.Checkpoints: Checkpoints, CheckpointRejected, MemoryCheckpoints
 using HomotopyContinuationCore.Certification: Certification, CertificationResult, CertifyCache,
     SolutionCertificate, cball_to_acb!, certificates, certify, certify_cache,
@@ -29,27 +29,27 @@ import HomotopyContinuationCore.Certification: ncertified, ndistinct_certified, 
 using HomotopyContinuationCore.Slices: Slices
 
 using CertifiedPathTracking: CertifiedPathTracking, CertifiedMonodromyGroup,
-    CertifiedPaths, CertifiedTrackerWorkspace, boxes_disjoint,
-    certify_monodromy_group, certify_path, certify_paths,
+    CertifiedPaths, CertifiedTrackerWorkspace,
+    certify_monodromy_group, certify_paths,
     checkpointed_certify_paths
 import CertifiedPathTracking: group_order
 
 using MonodromyHomotopy: MonodromyHomotopy,
-     LinearSlices, PartitionTraces, SliceFamily,
-    family_decompose_impl!, is_linear_component, monodromy_decompose!,
+    LinearSlices, SliceFamily,
+    family_decompose_impl!, is_linear_component,
     monodromy_decompose_dispatch!, monodromy_decompose_impl!, monodromy_solve,
-    partition_trace_error, partition_traces, partition_translate, permutations,
-    tilted_traces, trace_error
+    partition_trace_error, partition_traces, partition_translate,
+    tilted_traces
 import MonodromyHomotopy: call_param_sampler, slice_is_linear, slice_key,
     slice_loop_template, slice_sample, slice_trace_indices, slice_trace_point
 
 using HomotopyContinuationCore: HomotopyContinuationCore,
-    AbstractStartSystemAlgorithm, AutoStartSystem, MultiHomogeneous, TotalDegree,
+    AbstractStartSystemAlgorithm, TotalDegree,
     is_degree_bound_algorithm, resolve_start_algorithm,
     BATCH_W, Endgame,
     EndgameOptions, ExtrinsicSubspaceHomotopy, IntrinsicSubspaceHomotopy,
     LinearSubspace, ParameterHomotopy, PathResult, Result,
-    SingularCluster, Slice, Tracker,
+    SingularCluster, Tracker,
     TrackerOptions, TrackerResult,
     CheckedBatchSink, ambient_result, batch_group, build_solver_pool,
     check_start, checked_bezout_product, default_workers,
@@ -59,16 +59,16 @@ using HomotopyContinuationCore: HomotopyContinuationCore,
     replace_noise_scales!, resolve_solve_options,
     solve_core, solve_seed, specialize_parameters,
     track_first_batches!, track_segment, with_path_point, worker_count,
-    affine, at_infinity, can_batch_track, cauchy_endgame,
-    clusters, distance,
-    each_chunk, each_path, endgame, failed,
-    fixed, geodesic, initial_rung, intrinsic, is_at_infinity,
+    can_batch_track,
+    clusters,
+    each_chunk, each_path, endgame,
+    initial_rung, intrinsic, is_at_infinity,
     is_linear, is_nonsingular, is_success, linear_subspace_homotopy,
-    multiplicities, multiplicity, newton, nonsingular, nsolutions, orbits,
-    paths_to_track, rand_subspace, residual, retarget_homotopy!,
-    retarget_subspaces!, set_verdict!, singular, singular_clusters!, slice,
-    solution, solve, solver, solver_startsolutions, start_coordinates, steps, target_extrinsic,
-    target_system_and_params, total_degree, trace, track_endgame,
+    nsolutions, orbits,
+    paths_to_track, rand_subspace, retarget_homotopy!,
+    retarget_subspaces!, set_verdict!, singular_clusters!,
+    solution, solve, start_coordinates, target_extrinsic,
+    target_system_and_params, track_endgame,
     unwrap_homotopy, with_fields, worker_homotopy
 import HomotopyContinuationCore:
     add!, ambient_dim, certification, codim, dim, linear_subspace,

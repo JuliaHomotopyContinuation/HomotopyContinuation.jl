@@ -184,7 +184,7 @@ duplicates!
 DuplicateResult
 nclusters
 HomotopyContinuationCore.newton_estimate!
-HomotopyContinuationCore.newton_estimates!
+HomotopyContinuationCore.Certification.newton_estimates!
 HomotopyContinuationCore.NewtonEstimate
 HomotopyContinuationCore.find_duplicates
 ```

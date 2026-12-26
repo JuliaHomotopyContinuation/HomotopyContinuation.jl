@@ -236,7 +236,7 @@
         function combine(P, PT, tol, orbits)
             parent = collect(eachindex(P))
             for orbit in orbits, j in orbit
-                HC.HomotopyContinuationCore.uf_union!(parent, first(orbit), j)
+                HC.HomotopyContinuationCore.Certification.uf_union!(parent, first(orbit), j)
             end
             verified = falses(length(P))
             unproved = falses(length(P))
@@ -289,7 +289,7 @@
         # v2 joined them on the second swap. v3 keeps them closed. Open labels can merge.
         active = copy(parent)
         @test !swap!() && parent == eachindex(P) && HC.Monodromy._merge_numerical_loop!(active, jump, falses(length(P))) &&
-              HC.HomotopyContinuationCore.uf_find(active, l1) == HC.HomotopyContinuationCore.uf_find(active, l2)
+              HC.HomotopyContinuationCore.Certification.uf_find(active, l1) == HC.HomotopyContinuationCore.Certification.uf_find(active, l2)
     end
 
     @testset "trace_precheck!" begin

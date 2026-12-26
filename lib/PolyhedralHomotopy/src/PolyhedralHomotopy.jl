@@ -18,7 +18,7 @@ using HomotopyContinuationCore:
     set_remaining!, Extended, DDResidualBuf, BatchWorkspace, HomotopyBatch,
     init_batch_work!, batch_work, batch_lanes, BATCH_MAX_DENSE_N,
     HomotopySliceSystem, solver_homotopy, unwrap_homotopy, worker_system,
-    Tracker, TrackerOptions, TrackerResult, track_segment, try_local_bypass,
+    Tracker, TrackerOptions, track_segment, try_local_bypass,
     DetourOptions, PathResult, is_nonsingular, is_success,
     StartSystemBundle, StartSystemInput, TorusScaling, identity_torus_scaling,
     compute_torus_scaling, build_scaled_system, extract_polynomial_support,

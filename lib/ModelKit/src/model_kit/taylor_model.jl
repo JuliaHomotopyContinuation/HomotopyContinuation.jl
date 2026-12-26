@@ -604,6 +604,8 @@ for f in (:sqrt, :log, :asin, :acos, :atan, :asinh, :acosh, :atanh, :cbrt, :log1
     @eval Base.$f(a::TaylorModel3) = _notm_like(a)
 end
 Base.:^(a::TaylorModel3, ::Rational) = _notm_like(a)
+Base.:^(a::TaylorModel3, ::Arblib.ArbSeries) = _notm_like(a)
+Base.:^(a::TaylorModel3, ::Arblib.AcbSeries) = _notm_like(a)
 Base.:^(a::TaylorModel3, ::Number) = _notm_like(a)
 
 ###############################################################################

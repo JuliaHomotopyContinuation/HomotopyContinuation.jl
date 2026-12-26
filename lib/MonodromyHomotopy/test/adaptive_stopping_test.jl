@@ -155,7 +155,7 @@ end
         G.nodes[1].p[1] = 3
         @test first(MonodromyHomotopy._validation_decision!(G.validation, G, stats, 1000)) == :continue
         @test G.validation.anchor == 2 && G.validation.checks.mixed == 0
-        @test HomotopyContinuationCore.uf_find(G.validation.parent, 1000) == 1000
+        @test HomotopyContinuationCore.Certification.uf_find(G.validation.parent, 1000) == 1000
 
         # A refresh can give a slot a new edge ID and can change the
         # first neighbor of the newest node. Select the common anchor.

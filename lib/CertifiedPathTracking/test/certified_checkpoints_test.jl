@@ -59,11 +59,11 @@ end
     # A well-formed record with a valid digest can still be mathematically wrong.
     # Swap the order of the certified paths. Their starts no longer match the anchors.
     key = last(retry.history).key
-    data = HomotopyContinuationCore.read_checkpoint(store, key)
+    data = HomotopyContinuationCore.Checkpoints.read_checkpoint(store, key)
     batch = HomotopyContinuationCore.Certification.Serialization.deserialize(IOBuffer(data[33:end]))
     reverse!(batch.results)
     bytes = HomotopyContinuationCore.Checkpoints._checkpoint_bytes(batch)
-    HomotopyContinuationCore.write_checkpoint!(store, key, vcat(HomotopyContinuationCore.Checkpoints._checkpoint_digest(key, bytes), bytes))
+    HomotopyContinuationCore.Checkpoints.write_checkpoint!(store, key, vcat(HomotopyContinuationCore.Checkpoints._checkpoint_digest(key, bytes), bytes))
     fixed = track_roots([1, 4, 9])
     @test [h.source for h in fixed.history] == [:reused, :repaired]
     @test [real(b.center[1]) for b in fixed.boxes] ≈ [3, -3]

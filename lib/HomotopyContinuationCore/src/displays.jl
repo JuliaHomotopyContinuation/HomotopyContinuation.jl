@@ -90,8 +90,6 @@ Base.show(io::IO, ::Intrinsic) = print(io, "Intrinsic()")
 Base.show(io::IO, ::Extrinsic) = print(io, "Extrinsic()")
 Base.show(io::IO, g::SubspaceGeodesic) = print(io, "SubspaceGeodesic(", dim(g.V),
     " in ", ambient_dim(g.V), g.projective ? ", projective)" : ", affine)")
-Base.show(io::IO, X::TaylorVector{N}) where {N} =
-    print(io, "TaylorVector{", N, "}(", Printing.count_string(length(X), "coordinate"), ")")
 Base.show(io::IO, o::TrackerOptions) = print(io, "TrackerOptions(max_steps = ", o.max_steps,
     ", max_precision = :", o.max_precision, ")")
 Base.show(io::IO, o::EndgameOptions) = print(io, "EndgameOptions(method = :", o.method,

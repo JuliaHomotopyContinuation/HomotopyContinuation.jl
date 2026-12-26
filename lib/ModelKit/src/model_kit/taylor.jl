@@ -434,14 +434,14 @@ end
 
 # Shared O(K^2) transcendental recurrence templates (out-of-line so 18+ callers share one
 # compiled ODE loop per (T, Val{K}) with 0 B heap allocations)
-@noinline function _taylor_sqrt_tuple(::Val{K}, u::NTuple{N,R}) where {K,N,R}
+@noinline function _taylor_sqrt_tuple(::Val{K}, u::Tuple{R,Vararg{R,N}}) where {K,N,R}
     v0 = op_sqrt(@inbounds u[1])
     R2 = typeof(v0)
     v = Base.setindex(_tzero(R2, Val(K + 1)), v0, 1)
     K == 0 && return v
     d = op_add(v0, v0)
     for k = 1:K
-        s = k < N ? convert(R2, @inbounds(u[k + 1])) : zero(R2)
+        s = k <= N ? convert(R2, @inbounds(u[k + 1])) : zero(R2)
         for j = 1:(k - 1)
             s = op_submul(@inbounds(v[j + 1]), @inbounds(v[k - j + 1]), s)
         end
@@ -749,3 +749,6 @@ end
     _all_higher_zero(V, y) && return taylor_op_pow(V, x, y[0])
     taylor_op_exp(V, _taylor_op_invoke(taylor_op_mul, V, y, taylor_op_log(V, x)))
 end
+
+Base.show(io::IO, X::TaylorVector{N}) where {N} =
+    print(io, "TaylorVector{", N, "}(", length(X), " coordinate", length(X) == 1 ? "" : "s", ")")

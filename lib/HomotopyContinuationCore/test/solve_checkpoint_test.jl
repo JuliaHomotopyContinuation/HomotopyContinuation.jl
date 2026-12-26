@@ -8,9 +8,9 @@ mutable struct StopAfterWrite <: CheckpointStore
     stop::Int
 end
 struct TestStop <: Exception end
-HomotopyContinuationCore.read_checkpoint(s::StopAfterWrite, key::String) = HomotopyContinuationCore.read_checkpoint(s.directory, key)
-function HomotopyContinuationCore.write_checkpoint!(s::StopAfterWrite, key::String, bytes::Vector{UInt8})
-    HomotopyContinuationCore.write_checkpoint!(s.directory, key, bytes)
+HomotopyContinuationCore.Checkpoints.read_checkpoint(s::StopAfterWrite, key::String) = HomotopyContinuationCore.Checkpoints.read_checkpoint(s.directory, key)
+function HomotopyContinuationCore.Checkpoints.write_checkpoint!(s::StopAfterWrite, key::String, bytes::Vector{UInt8})
+    HomotopyContinuationCore.Checkpoints.write_checkpoint!(s.directory, key, bytes)
     push!(s.saved, key)
     length(s.saved) == s.stop && throw(TestStop())
 end
@@ -39,7 +39,7 @@ end
         @test last.saved == saved
         @test solutions(again) == solutions(R)
         # Discard one damaged endgame without repeating its neighbors.
-        HomotopyContinuationCore.write_checkpoint!(last.directory, saved[1], UInt8[0])
+        HomotopyContinuationCore.Checkpoints.write_checkpoint!(last.directory, saved[1], UInt8[0])
         repair = StopAfterWrite(DirectoryCheckpoints(dir), String[], 2)
         @test nregular(solve(F, TotalDegree(); opts..., checkpoints = repair)) == 19
         @test repair.saved == saved[1:1]

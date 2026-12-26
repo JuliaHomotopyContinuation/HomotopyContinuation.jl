@@ -8,15 +8,15 @@ import Random
 import Serialization
 
 using ModelKit: ModelKit, System, InterpretedSystem, WASM_BUILD,
-    ComplexDF64, ComplexQD, BALL_U, up, l1,
+    ComplexDF64, ComplexQD, BALL_U, up,
     CDisk, DDDisk, abs_up, dd_abs_down, disk_dist_up, disk_dist_down,
     disk_mag, dddisk_mag,
-    degrees, monomials, nparameters, nvariables, parameters, variable_groups,
+    degrees, nparameters, nvariables, parameters,
     certification_system
 import ModelKit: is_real, worker_system
 
 using ..LA: LA, SplitLU, SplitDDQR, SolverLU, LU_SPLIT,
-    factorize!, inv_matrix!, with_single_blas_thread
+    factorize!, inv_matrix!
 import ..LA: symbolic_system, batch_eval_system, batch_scaling, solver_lu
 
 using ..Printing: Printing

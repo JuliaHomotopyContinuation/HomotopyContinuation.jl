@@ -844,7 +844,7 @@ sample triggers a search for missing points. The returned decomposition
 stores the accepted sample. The input stays unchanged. Set `recover = false`
 to keep the original labels. Certified tracking never adds numerical points.
 Set `conjugation = false` to use ordinary loops and two trace translations
-for all numerical partitions. See [`monodromy_decompose!`](@ref).
+for all numerical partitions. See `monodromy_decompose!`.
 """
 Base.@nospecializeinfer function decompose(D::NumericalIrreducibleDecomposition;
         @nospecialize(progress = nothing), @nospecialize(show_progress = nothing),
@@ -998,7 +998,7 @@ Regeneration uses at most `max_trials_u_homotopy` (default 5) random slices for 
 intersection. `warning=false` hides the warning if some paths fail in the last attempt.
 
 The partition step can reuse complex conjugates for real systems.
-Pass `conjugation = false` to disable reuse. See [`monodromy_decompose!`](@ref).
+Pass `conjugation = false` to disable reuse. See `monodromy_decompose!`.
 
 HomotopyContinuation certifies the square subproblems and checks all residuals. Set
 `certify_overdetermined = true` to require a common-zero proof when a slice

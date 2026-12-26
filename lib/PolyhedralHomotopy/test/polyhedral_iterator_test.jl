@@ -51,7 +51,7 @@ end
     ρ = 2e-4
     for probes in (2, 3)
         PolyhedralHomotopy._toric_cell_newton_estimate!(tc, H, Int(H.cell_of_path[1]), zt, tc.w; probes, ρ)
-        δ = [ρ * tc.w[i] * HomotopyContinuationCore.probe_phase(i, probes) for i in eachindex(zt)]
+        δ = [ρ * tc.w[i] * HomotopyContinuationCore.Certification.probe_phase(i, probes) for i in eachindex(zt)]
         @test tc.y == zt + δ
         @test tc.v == zt - δ
     end

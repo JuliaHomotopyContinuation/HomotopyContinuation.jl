@@ -16,13 +16,13 @@ using MultiFloats: Float64x2, Float64x4
         exact_pert = inv(Complex{BigFloat}(real(z_big) + 9e305, imag(z_big)))
         @test abs(Complex{BigFloat}(real(inv_d.m), imag(inv_d.m)) - exact_pert) <= BigFloat(inv_d.r)
 
-        dd_big = HomotopyContinuation.HomotopyContinuationCore.DDDisk(real(z_big), 0.0, imag(z_big), 0.0, 1e306)
+        dd_big = HomotopyContinuation.ModelKit.DDDisk(real(z_big), 0.0, imag(z_big), 0.0, 1e306)
         inv_dd = inv(dd_big)
         @test isfinite(inv_dd.rh) && isfinite(inv_dd.rl) && isfinite(inv_dd.ih) && isfinite(inv_dd.il) && isfinite(inv_dd.r)
         dd_mid = Complex{BigFloat}(BigFloat(inv_dd.rh) + BigFloat(inv_dd.rl), BigFloat(inv_dd.ih) + BigFloat(inv_dd.il))
         @test abs(dd_mid - exact_inv) <= BigFloat(inv_dd.r)
 
-        b_big = HomotopyContinuation.HomotopyContinuationCore.DDDisk(real(z_big), 0.0, imag(z_big), 0.0, 1e306)
+        b_big = HomotopyContinuation.ModelKit.DDDisk(real(z_big), 0.0, imag(z_big), 0.0, 1e306)
         inv_b = inv(b_big)
         @test isfinite(inv_b.rh) && isfinite(inv_b.rl) && isfinite(inv_b.ih) && isfinite(inv_b.il) && isfinite(inv_b.r)
         b_mid = Complex{BigFloat}(BigFloat(inv_b.rh) + BigFloat(inv_b.rl), BigFloat(inv_b.ih) + BigFloat(inv_b.il))

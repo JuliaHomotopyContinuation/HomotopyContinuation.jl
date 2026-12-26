@@ -1,4 +1,5 @@
-using MonodromyHomotopy: retarget_subspaces!, SquaredSystem
+using MonodromyHomotopy: retarget_subspaces!
+using HomotopyContinuationCore: SquaredSystem
 @testset "Overdetermined Systems, Subspaces & Geodesic Monodromy (WP-OD1..OD5)" begin
 
     # ------------------------------------------------------------------

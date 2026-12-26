@@ -108,8 +108,8 @@ import Arblib, Serialization
         @test (@allocated ModelKit.execute!(ucb, Jcb, jc_b, xcb, p0)) == 0
 
         # 6. DDDisk (+ 0 B allocation check)
-        ev_ddb = ModelKit.interpreter(Vector{HomotopyContinuationCore.DDDisk}, P.eval_ComplexF64)
-        xddb = HomotopyContinuationCore.DDDisk.(x0); uddb = zeros(HomotopyContinuationCore.DDDisk, 2)
+        ev_ddb = ModelKit.interpreter(Vector{ModelKit.DDDisk}, P.eval_ComplexF64)
+        xddb = ModelKit.DDDisk.(x0); uddb = zeros(ModelKit.DDDisk, 2)
         ModelKit.execute!(uddb, ev_ddb, xddb, p0)
         for i = 1:2
             cb = HomotopyContinuationCore.CDisk(uddb[i])
@@ -239,8 +239,8 @@ import Arblib, Serialization
         @test (@allocated ModelKit.execute!(ucb, Jcb, jc_b, xcb, p0)) == 0
 
         # 6. DDDisk + 0 alloc (accurate to ~1e-28, compare against exact ComplexDF64/BigFloat!)
-        ev_ddb = ModelKit.interpreter(Vector{HomotopyContinuationCore.DDDisk}, P.eval_ComplexF64)
-        xddb = HomotopyContinuationCore.DDDisk.(x0); uddb = zeros(HomotopyContinuationCore.DDDisk, 3)
+        ev_ddb = ModelKit.interpreter(Vector{ModelKit.DDDisk}, P.eval_ComplexF64)
+        xddb = ModelKit.DDDisk.(x0); uddb = zeros(ModelKit.DDDisk, 3)
         ModelKit.execute!(uddb, ev_ddb, xddb, p0)
         for i = 1:3
             cb = HomotopyContinuationCore.CDisk(uddb[i])
@@ -1282,7 +1282,7 @@ end
     @test HomotopyContinuationCore.certification_system === M.certification_system
     @test HomotopyContinuationCore.quick_evaluator === M.quick_evaluator
     @test HomotopyContinuationCore.with_exact_program === M.with_exact_program
-    @test HomotopyContinuationCore.WASM_PROFILE === M.WASM_PROFILE
+    @test ModelKit.WASM_PROFILE === M.WASM_PROFILE
     @test HomotopyContinuationCore.WASM_BUILD === M.WASM_BUILD
     @test HomotopyContinuationCore.EXTENDED_TRACKING === M.EXTENDED_TRACKING
     @test HomotopyContinuationCore.USE_LAPACK === M.USE_LAPACK

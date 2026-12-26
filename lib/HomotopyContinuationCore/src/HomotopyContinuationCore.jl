@@ -2,14 +2,13 @@ module HomotopyContinuationCore
 
 using MultiFloats: Float64x2, Float64x4
 import Arblib
-using Arblib: Acb, AcbRefVector, AcbRefMatrix
+using Arblib: AcbRefVector
 import LinearAlgebra
 import Random
 
 # Layer 0: Self-contained symbolic DAG & expression-evaluation kernel
 import ModelKit
-import ModelKit: is_real, worker_system, certification_system
-using ModelKit
+import ModelKit: compose, is_real, worker_system, certification_system
 # Tools for the work on the expression graph stay in the module ModelKit.
 const _MODEL_KIT_ONLY = (
     :Symbolic, :DAGBuilder, :DirectionalEvaluator, Symbol("let_var!"), :definitions,
@@ -20,16 +19,18 @@ const _MODEL_KIT_ONLY = (
     :symbolic_gradient, :tear, :unique_variable, Symbol("vjp!"), :with_arena,
 )
 for name in names(ModelKit)
-    name in _MODEL_KIT_ONLY || @eval export $name
+    name in _MODEL_KIT_ONLY && continue
+    name === :ModelKit && continue
+    name in (:compose, :is_real) || @eval using ModelKit: $name
+    @eval export $name
 end
-using ModelKit: WASM_PROFILE, WASM_BUILD, EXTENDED_TRACKING, USE_LAPACK,
+using ModelKit: AbstractHomotopy, Expression, Homotopy, InterpretedHomotopy,
+    InterpretedSystem, Symbolic, System, Variable, expressions, nparameters,
+    nvariables, parameters, subs, variable_groups, variables,
+    WASM_BUILD, EXTENDED_TRACKING, USE_LAPACK,
     quick_evaluator, with_exact_program,
     ComplexDF64, ComplexQD,
-    BALL_U, up, down, ddup, l1, rot_i,
-    CDisk, DDDisk, NODISK, NODDDISK, abs_up, abs_down, dd_abs_up, dd_abs_down,
-    disk_dist_up, disk_dist_down, disk_mag, dddisk_mag, TaylorModel3,
-    mul_0_alpha, mul_01, mul_pm1, eval_tm_range, eval_tm_range_centered,
-    eval_tm_at, arb_tm_interpreter
+    up, CDisk, abs_up, abs_down, disk_dist_up
 
 # Layer 1a: Self-contained linear algebra kernels (dense/structured/SIMD/extended LU, QR, SVD)
 include("LA.jl")
@@ -45,19 +46,18 @@ using .LA:
     BLU_SPLIT, BLU_SCHUR, BLU_QR, BLU_BLOCK_SCHUR, BLU_CONST_ROW,
     BLU_TRI_SCHUR, BLU_BANDED, BLU_SLOT,
     SchurTapePlan, SchurTape, BlockSchurTapePlan, TriSchurTapePlan, BandedTapePlan,
-    schur_model, schur_layout, block_schur_layout, const_row_layout,
+    schur_layout, block_schur_layout, const_row_layout,
     tri_schur_layout, banded_layout,
-    make_lu, tracker_lu, inv_matrix!, condest_1norm!, condest_1norm, orth_residual,
+    make_lu, condest_1norm!,
     batch_factorize!, batch_ldiv!, try_extract_lane!, with_single_blas_thread
 
 # Layer 1b: Shared internal infrastructure (formatting, progress, checkpoints)
 include("printing.jl")
-using .Printing: Printing, NamedResult, @named_result
+using .Printing: Printing
 include("progress.jl")
 using .Progress
 export TerminalProgress
 include("checkpoints.jl")
-import .Checkpoints: read_checkpoint, write_checkpoint!
 using .Checkpoints
 export CheckpointStore, MemoryCheckpoints, DirectoryCheckpoints, Checkpoint,
     CheckpointRejected, checkpoint!, checkpoint_value
@@ -71,17 +71,15 @@ import .Certification:
     nreal_certified, ndistinct_real_certified, ncomplex_certified,
     ndistinct_complex_certified, distinctness_proven, duplicate_groups,
     distinct_certificates, distinct_solutions, nfailed, nnotcertified,
-    show_straight_line_program, solutions, kd_store_coord, kd_store_rad
+    show_straight_line_program, solutions
 using .Certification
 using .Certification: Certification,
     CERTIFY_MAX_PRECISION, CertifyCache, DuplicateCache, NewtonEstimate,
-    PackedKDTree, WEYL_A, WEYL_B, arb_certify!, ball_krawczyk!, ball_krawczyk_matrix!,
+    PackedKDTree, WEYL_A, WEYL_B, arb_certify!,
     certify_cache, certify_endpoint!, dd_residual!, disjoint, distinct_classes,
-    endpoint_weights, find_duplicates, inside, is_converged,
-    is_real_cert_system, is_real_system, jacobian_lu!, newton_estimate!, newton_estimates!, outer_ball,
-    overlapping_pairs, probe_phase, projection_coefficients,
-    projection_interval, refine!, sigma_reldiff, sigma_reldist, uf_find, uf_union!,
-    weighted_krawczyk_rows!, wnorm
+    endpoint_weights, find_duplicates, inside,
+    is_real_cert_system, is_real_system, jacobian_lu!, newton_estimate!, outer_ball,
+    sigma_reldiff, sigma_reldist
 export CertificationCache, CertificationResult, CertificationSummary,
     DistinctCertifiedSolutions, DuplicateResult, SolutionCertificate,
     add_solution!, certificate_index, certificates, certification_parameters,

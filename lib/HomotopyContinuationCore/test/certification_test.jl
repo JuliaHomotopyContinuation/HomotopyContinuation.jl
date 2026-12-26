@@ -35,7 +35,7 @@ using HomotopyContinuationCore: CDisk
     end
 
     @testset "DDDisk encloses exact results" begin
-        DDDisk = HomotopyContinuationCore.DDDisk
+        DDDisk = ModelKit.DDDisk
         rng = Random.MersenneTwister(11)
         setprecision(BigFloat, 512) do
             mid(b) = complex(big(b.rh) + big(b.rl), big(b.ih) + big(b.il))
@@ -67,7 +67,7 @@ using HomotopyContinuationCore: CDisk
                 @test inside(b, big(c) + 0im) && b.r ≤ 1e-31 * abs(c)
             end
         end
-        @test !isfinite(inv(HomotopyContinuationCore.DDDisk(1e-20, 0.0, 0.0, 0.0, 1.0)))
+        @test !isfinite(inv(ModelKit.DDDisk(1e-20, 0.0, 0.0, 0.0, 1.0)))
     end
 
     @testset "certify" begin
@@ -159,7 +159,7 @@ using HomotopyContinuationCore: CDisk
         @test !iszero(Arblib.imagref(W.r₀[1]))
         q = 1 + 1//big(2)^55 + 1//big(2)^91
         setprecision(BigFloat, 32) do
-            b = HomotopyContinuationCore.DDDisk(BigFloat(q; precision=512))
+            b = ModelKit.DDDisk(BigFloat(q; precision=512))
             @test abs(q - real(Q(b.rh)) - real(Q(b.rl))) ≤ b.r
         end
 
@@ -243,7 +243,7 @@ using HomotopyContinuationCore: CDisk
         # DDDisk enclosures for elementary functions: rigorous containment and DD precision
         setprecision(BigFloat, 256) do
             for z0 in (0.5 + 0.2im, -3.2 + 1.7im, 1e-8 - 2e-8im, 0.0 + 0.0im)
-                zdd = HomotopyContinuationCore.DDDisk(z0)
+                zdd = ModelKit.DDDisk(z0)
                 zb = Complex{BigFloat}(BigFloat(real(z0)), BigFloat(imag(z0)))
                 for f in (exp, sin, cos, sinh, cosh, tan, tanh)
                     b = f(zdd)
@@ -448,7 +448,7 @@ end
     for k in eachindex(c.J)
         c.J[k] = CDisk(randn(rng, ComplexF64), 1e-12)
     end
-    HomotopyContinuationCore.ball_krawczyk_matrix!(c)
+    HomotopyContinuationCore.Certification.ball_krawczyk_matrix!(c)
     for change in (false, true, false)
         for k in eachindex(c.J)
             c.J[k] = CDisk(c.J[k].m, rand(rng) * 1e-5)
@@ -457,7 +457,7 @@ end
         change && (c.J[end] = CDisk(nextfloat(real(c.J[end].m)) + 0im, c.J[end].r))
         HomotopyContinuationCore.Certification._widen_krawczyk_matrix!(c)
         stored = map(copy, (c.Mm, c.Mr, c.S, c.Ca, c.Jm, c.Jr))
-        HomotopyContinuationCore.ball_krawczyk_matrix!(c)
+        HomotopyContinuationCore.Certification.ball_krawczyk_matrix!(c)
         @test isequal(stored, (c.Mm, c.Mr, c.S, c.Ca, c.Jm, c.Jr))
     end
 end
@@ -480,7 +480,7 @@ end
                     c.J[k] = CDisk(c.J[k].m, 0.0)
                 end
             end
-            HomotopyContinuationCore.ball_krawczyk_matrix!(c)
+            HomotopyContinuationCore.Certification.ball_krawczyk_matrix!(c)
             A = big.(c.C)
             mid = A * [big(z.m) for z in c.J]
             rad = abs.(A) * [big(z.r) for z in c.J]
