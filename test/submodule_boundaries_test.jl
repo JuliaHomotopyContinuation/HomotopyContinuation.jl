@@ -17,7 +17,7 @@ const SUBMODULE_SPECS = [
     ("Progress", "progress.jl", ["progress.jl"], 3),
     ("Checkpoints", "checkpoints.jl", ["checkpoints.jl"], 4),
     ("Certification", "Certification.jl", ["certification/", "Certification.jl"], 5),
-    ("HomotopyContinuation", "HomotopyContinuation.jl", String[], 6),
+    ("HomotopyContinuation", "HomotopyContinuation.jl", ["core/", "HomotopyContinuation.jl", "precompile.jl"], 6),
     ("Slices", "slices.jl", ["slices.jl"], 7),
     ("PolyhedralHomotopy", "PolyhedralHomotopy.jl", ["polyhedral/", "PolyhedralHomotopy.jl"], 8),
     ("CertifiedPathTracking", "CertifiedPathTracking.jl", ["certified_path_tracking/", "CertifiedPathTracking.jl"], 9),
@@ -66,7 +66,7 @@ function _owner_module(relpath_src::String, active)
             end
         end
     end
-    "HomotopyContinuation"
+    error("Unowned source file in src/: $relpath_src")
 end
 
 function _all_jl_files(dir::String)

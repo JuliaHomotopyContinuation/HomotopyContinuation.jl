@@ -8,7 +8,7 @@ tolerance of 10⁻¹⁴.
 
 ## When the solver uses the index
 
-The [solver](../src/solve/pipeline.jl) already certifies endpoints in
+The [solver](../src/core/solve/pipeline.jl) already certifies endpoints in
 parallel. It then checks which endpoints represent the same root.
 For fewer than 1,024 entries, [the original method](../src/certification/krawczyk.jl)
 sorts projected intervals and checks overlapping pairs.

@@ -646,7 +646,7 @@ Base.@nospecializeinfer @noinline function _probe_endgame_posdim(@nospecialize(E
         corank_tol, eval_dd_ext!)
 end
 
-# Compatibility wrapper for `check_regular` (`src/endgame/regularity.jl`).
+# Compatibility wrapper for `check_regular` (`src/core/endgame/regularity.jl`).
 function _is_positive_dim_tangent(E::Endgame, y::AbstractVector{ComplexF64},
         sc::AbstractVector{Float64}, J_eq::AbstractMatrix{ComplexF64},
         J_ref::AbstractMatrix{ComplexF64}, ref_ok::Bool)

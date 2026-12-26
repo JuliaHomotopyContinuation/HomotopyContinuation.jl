@@ -6,7 +6,7 @@
 ##   `StreamingDistinctCertified`, `_indexed_classes`)
 ## - Monodromy `FiberPool` (`:certified` and `:kantorovich` modes,
 ##   plus O(log N) `_fast_match_orbit` and `_partition_match`)
-## - Default Euclidean `UniquePoints` (`src/solve/point_search.jl`)
+## - Default Euclidean `UniquePoints` (`src/core/solve/point_search.jl`)
 ##
 ## Key properties:
 ## - 32-byte packed `_KDNode` (2 nodes / 64-byte cache line; ~2.8 MB L2-hot

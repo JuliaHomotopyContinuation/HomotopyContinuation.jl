@@ -235,7 +235,7 @@ for the endgames.
 HomotopyContinuation uses the actual homotopy data and starts to identify tracking work.
 It uses the boundary points after retracking to identify endgames.
 A loaded batch supplies the same numerical evidence as the earlier run.
-The [solver](../src/solve/checkpoints.jl) still compares roots across
+The [solver](../src/core/solve/checkpoints.jl) still compares roots across
 batches, checks cycles and assembles the final certification result.
 It can reuse individual certificates. A restart can repeat setup,
 retracking, reverse checks, cluster analysis and final processing.
