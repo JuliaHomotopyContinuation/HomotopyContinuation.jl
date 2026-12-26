@@ -39,7 +39,7 @@ end
 
     # Supply exact permutations to isolate the stopping rule from tracking.
     function fixture(n, config=opts)
-        G = HomotopyContinuation._build_initial_graph(1, ComplexF64[im], config, Xoshiro(45);
+        G = HomotopyContinuation.Monodromy._build_initial_graph(1, ComplexF64[im], config, Xoshiro(45);
             pool_mode=:kantorovich, cert_level=:mild, auto_escalate_arb=false,
             F_cert=nothing, homogeneous_p=false, graph_kind=:arc_grid, protected_node=1)
         for node in G.nodes
@@ -56,7 +56,7 @@ end
         stats = HomotopyContinuation.MonodromyStatistics()
         function draw(i)
             G.nodes[last(G.active_node_ids)].p[1] = i
-            HomotopyContinuation._validation_decision!(G.validation, G, stats, n)
+            HomotopyContinuation.Monodromy._validation_decision!(G.validation, G, stats, n)
         end
         @test draw(1) == (:continue, true)
         G.round_start_best_orbits = n
@@ -150,10 +150,10 @@ end
         end
         omit!(G, 1000)
         # A non-fresh parameter must invalidate the old partition too.
-        @test first(HomotopyContinuation._validation_decision!(G.validation, G, stats, 1000)) == :continue
+        @test first(HomotopyContinuation.Monodromy._validation_decision!(G.validation, G, stats, 1000)) == :continue
         @test isempty(G.validation.parent)
         G.nodes[1].p[1] = 3
-        @test first(HomotopyContinuation._validation_decision!(G.validation, G, stats, 1000)) == :continue
+        @test first(HomotopyContinuation.Monodromy._validation_decision!(G.validation, G, stats, 1000)) == :continue
         @test G.validation.anchor == 2 && G.validation.checks.mixed == 0
         @test HomotopyContinuation.uf_find(G.validation.parent, 1000) == 1000
 
@@ -163,7 +163,7 @@ end
             edges_per_pair=5, max_active_nodes=3)
         G, stats, _ = fixture(1000, mesh)
         for k in 1:2
-            HomotopyContinuation._refresh_mesh!(G, ComplexF64[10+k], mesh)
+            HomotopyContinuation.Monodromy._refresh_mesh!(G, ComplexF64[10+k], mesh)
             newest = last(G.active_node_ids)
             G.nodes[newest].pool.orbit_rep_point = collect(1:1000)
             for e in G.edges
@@ -175,7 +175,7 @@ end
             left.fwd = circshift(collect(1:1000), 1)
             left.bwd = invperm(left.fwd)
             right.fwd[1:2] = [2,1]
-            @test first(HomotopyContinuation._validation_decision!(G.validation, G, stats, 1000)) ==
+            @test first(HomotopyContinuation.Monodromy._validation_decision!(G.validation, G, stats, 1000)) ==
                 (k == 1 ? :continue : :stop)
         end
 

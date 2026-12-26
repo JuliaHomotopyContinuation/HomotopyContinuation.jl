@@ -193,19 +193,24 @@ export CertifiedBox, CertifiedTubeSegment, CertifiedPathResult,
     CertifiedTraceResult, certify_parallel_trace, checkpointed_certify_paths
 
 # Layer 4: Parameterized & slice monodromy solver
-include("monodromy/options_and_result.jl")
-include("monodromy/classes.jl")
-include("monodromy/seed.jl")
-include("monodromy/fiber_pool.jl")
-include("monodromy/failure_log.jl")
-include("monodromy/graph_and_scheduler.jl")
-include("monodromy/checkpoints.jl")
-include("monodromy/slice_family.jl")
-include("monodromy/trace_partition.jl")
-include("monodromy/conjugate_partition.jl")
-include("monodromy/linear_subspace.jl")
-include("monodromy/driver_and_verify.jl")
-include("monodromy/progress.jl")
+include("Monodromy.jl")
+import .Monodromy: _call_param_sampler, _slice_is_linear, _slice_key,
+    _slice_loop_template, _slice_sample, _slice_trace_indices, _slice_trace_point
+using .Monodromy
+using .Monodromy: _LinearSlices, _PartitionTraces, _SliceFamily,
+    _family_decompose_impl!, _is_linear_component,
+    _monodromy_decompose!, _monodromy_decompose_dispatch!,
+    _partition_trace_error, _partition_traces, _partition_translate,
+    _tilted_traces,
+    # Used by wasm/src/
+    FiberPool, _prepare_candidate, _commit_numerical_candidate!,
+    _clear_pool!, _make_petal_with_sampler, _wnorm_diff
+export find_start_pair, verify_solution_completeness, monodromy_solve, start_pair,
+    MonodromyOptions, MonodromyStatistics, MonodromyResult,
+    block_permutation_classes, nclasses, nsolutions, norbits, orbit_representatives,
+    certification, permutations, trace_error, verify_completeness, monodromy_decompose!,
+    is_heuristic_stop, ndiscarded_uncertified, ncertified_distinct,
+    SymmetricGroup, independent_normal, weighted_normal
 
 # Layer 5: Numerical algebraic geometry (witness sets, NID, projections, implicitization)
 include("geometry/progress.jl")

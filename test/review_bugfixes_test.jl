@@ -301,12 +301,12 @@ using MultiFloats: Float64x2, Float64x4
         # Directly verify _refresh_mesh! preserves a real parameter node across Round 2+ refreshes
         o_rf = MonodromyOptions(graph = :arc_grid, max_active_nodes = 2, edges_per_pair = 3, conjugation = true)
         rng_rf = Xoshiro(11)
-        G_rf = HomotopyContinuation._build_initial_graph(1, ComplexF64[1.0 + 0.5im], o_rf, rng_rf;
+        G_rf = HomotopyContinuation.Monodromy._build_initial_graph(1, ComplexF64[1.0 + 0.5im], o_rf, rng_rf;
             pool_mode = :certified, cert_level = :mild, auto_escalate_arb = true,
             F_cert = InterpretedSystem(F_conj), homogeneous_p = false, graph_kind = :arc_grid, protected_node = 0)
         @test any(u -> G_rf.nodes[u].pool.real_system, G_rf.active_node_ids)
         for _ = 1:3
-            HomotopyContinuation._refresh_mesh!(G_rf, HomotopyContinuation._call_param_sampler(nothing, rng_rf, ComplexF64[1.0 + 0.5im]), o_rf)
+            HomotopyContinuation.Monodromy._refresh_mesh!(G_rf, HomotopyContinuation._call_param_sampler(nothing, rng_rf, ComplexF64[1.0 + 0.5im]), o_rf)
             @test any(u -> G_rf.nodes[u].pool.real_system, G_rf.active_node_ids)
         end
 

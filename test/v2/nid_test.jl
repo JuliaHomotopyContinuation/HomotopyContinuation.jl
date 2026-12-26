@@ -240,13 +240,13 @@
             end
             verified = falses(length(P))
             unproved = falses(length(P))
-            unions = HC._combine_trace_orbits!(parent, verified, Dict{Int,Float64}(),
+            unions = HC.Monodromy._combine_trace_orbits!(parent, verified, Dict{Int,Float64}(),
                 unproved, PT.primary, () -> PT.second, () -> PT.third, tol)
             # A numerical union has no certified path between its constituent orbits.
             sort([u.indices for u in unions]), verified, unproved
         end
         function split_group(PT, ids, tol)
-            HC._split_trace_group!(Vector{Int}[], ids, PT.primary, () -> PT.second, tol)
+            HC.Monodromy._split_trace_group!(Vector{Int}[], ids, PT.primary, () -> PT.second, tol)
         end
         # Two components, each split into several orbits.
         W, P, PT, tol = setup(circle * cubic, 0x2d4c1a73)
@@ -260,7 +260,7 @@
         # A zero trace alone does not establish minimality.
         AB = sort([A; B])
         @test split_group(PT, A, tol) == [A] && HC._partition_trace_error(PT.second, A) < tol
-        @test trace(AB) < tol && !isnothing(HC._trace_split(AB, PT.primary, () -> PT.second, tol))
+        @test trace(AB) < tol && !isnothing(HC.Monodromy._trace_split(AB, PT.primary, () -> PT.second, tol))
         @test Set(Set.(split_group(PT, AB, tol))) == Set([Set(A), Set(B)])
         mixed = [[A[1], B[1]], [A[2]; B[2:3]]]
         @test isempty(first(combine(P, PT, tol, mixed)))
@@ -284,18 +284,18 @@
         parent = collect(eachindex(P))
         jump = copy(parent)
         jump[l1], jump[l2] = l2, l1
-        swap!() = HC._merge_numerical_loop!(parent, jump, closed)
+        swap!() = HC.Monodromy._merge_numerical_loop!(parent, jump, closed)
         @test findall(closed) == sort([l1, l2]) && !swap!() && parent == eachindex(P)
         # v2 joined them on the second swap. v3 keeps them closed. Open labels can merge.
         active = copy(parent)
-        @test !swap!() && parent == eachindex(P) && HC._merge_numerical_loop!(active, jump, falses(length(P))) &&
+        @test !swap!() && parent == eachindex(P) && HC.Monodromy._merge_numerical_loop!(active, jump, falses(length(P))) &&
               HC.uf_find(active, l1) == HC.uf_find(active, l2)
     end
 
     @testset "trace_precheck!" begin
         @var x y
         F = System([(x^2 + y^2 - 1) * (y - x^3 + 2x - 1)])
-        _, opts = HC._monodromy_input(F, :slice; seed = 0x2d4c1a73, workers = 1)
+        _, opts = HC.Monodromy._monodromy_input(F, :slice; seed = 0x2d4c1a73, workers = 1)
         W = only(regeneration(F; show_progress = false, seed = opts.seed))
         P, L = solutions(W), linear_subspace(W)
         S = HC._slice_data(W, Random.Xoshiro(opts.seed))
@@ -303,10 +303,10 @@
         # v3 uses this polished trace before it runs a loop.
         precheck(Q) = HC._parallel_trace_error(S.F, Q, S.p0, b,
             Random.Xoshiro(opts.seed ⊻ 0x243f6a8885a308d3); workers = 1, polish = true)
-        full = HC._monodromy_solve_subspace(system(W), P, L; opts)
+        full = HC.Monodromy._monodromy_solve_subspace(system(W), P, L; opts)
         @test precheck(P) < opts.trace_tol && is_success(full) && full.statistics.tracked_paths == 0
         @test opts.trace_tol < precheck(P[1:3]) < Inf
-        @test let M = HC._monodromy_solve_subspace(system(W), P[1:3], L; opts)
+        @test let M = HC.Monodromy._monodromy_solve_subspace(system(W), P[1:3], L; opts)
             is_success(M) && M.statistics.tracked_paths > 0 && nresults(M) == length(P) == 5
         end
     end

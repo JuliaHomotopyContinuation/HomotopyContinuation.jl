@@ -141,7 +141,7 @@ end
     @test only(layer).coverage === :partial
 
     # A stalled search changes the offset without rescaling its normal.
-    sampler = HomotopyContinuation._SliceSampler(2, 1, 1.0)
+    sampler = HomotopyContinuation.Monodromy._SliceSampler(2, 1, 1.0)
     a = HomotopyContinuation._call_param_sampler(sampler, Random.Xoshiro(17), ComplexF64[])
     b = HomotopyContinuation._call_param_sampler(sampler, Random.Xoshiro(17), ComplexF64[]; scale_mult = 4.0)
     @test a[1:2] == b[1:2]

@@ -31,7 +31,7 @@ using Test, HomotopyContinuation
     @test_throws ArgumentError certify(allroots; workers = 1, threading = true)
     summary = certify(allroots; progress = false, summary = true)
     @test summary isa CertificationSummary && ndistinct_certified(summary) == 2
-    empty_result = HomotopyContinuation._empty_monodromy_result(allroots.system,
+    empty_result = HomotopyContinuation.Monodromy._empty_monodromy_result(allroots.system,
         ComplexF64[], :invalid_start, MonodromyOptions(), allroots.statistics, 1)
     @test isempty(certificates(certify(empty_result; progress = false)))
     @test ncertified(certify(empty_result; progress = false, summary = true)) == 0

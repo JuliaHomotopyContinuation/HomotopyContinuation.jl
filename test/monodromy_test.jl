@@ -76,7 +76,7 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         p_test = ComplexF64[1.1 + 0.2im, -0.6 + 0.5im, 0.3 - 0.9im, 0.8 + 0.4im]
         u_ad = zeros(ComplexF64, 2)
         Jp_ad = zeros(ComplexF64, 2, 4)
-        HomotopyContinuation._eval_and_param_jac!(u_ad, Jp_ad, F_ad, x_test, p_test)
+        HomotopyContinuation.Monodromy._eval_and_param_jac!(u_ad, Jp_ad, F_ad, x_test, p_test)
         h = 1e-6
         Jp_fd = zeros(ComplexF64, 2, 4)
         u_p = zeros(ComplexF64, 2); u_m = zeros(ComplexF64, 2)
@@ -137,7 +137,7 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         @test norm(F_underp(sp_up[1], sp_up[2])) < 1e-13
 
         # Tier 3: direct offset-homotopy fallback verification
-        sp_t3 = HomotopyContinuation._start_pair_tier3(F_nl, ones(2), Random.Xoshiro(29),
+        sp_t3 = HomotopyContinuation.Monodromy._start_pair_tier3(F_nl, ones(2), Random.Xoshiro(29),
             HomotopyContinuation.certify_cache(F_nl), 10)
         @test sp_t3 !== nothing
         @test norm(F_nl(sp_t3[1], sp_t3[2])) < 1e-12
@@ -350,13 +350,13 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         overlap = HomotopyContinuation.CertificationResult(wide, HomotopyContinuation.distinct_classes(wide)...)
         @test !distinctness_proven(overlap)
         stats = MonodromyStatistics()
-        refined = HomotopyContinuation._tighten_monodromy_pairs(overlap, R.system, parameters(R), stats)
+        refined = HomotopyContinuation.Monodromy._tighten_monodromy_pairs(overlap, R.system, parameters(R), stats)
         @test stats.arb_escalations == 2
         @test all(c -> c.precision >= 512, certificates(refined))
         @test distinctness_proven(refined) && ndistinct_certified(refined) == 2
         @test all(i -> HomotopyContinuation._certificate_relation(refined.certificates[i],
             original.certificates[i]) === :same, 1:2)
-        @test HomotopyContinuation._tighten_monodromy_pairs(refined, R.system, parameters(R), stats) === refined
+        @test HomotopyContinuation.Monodromy._tighten_monodromy_pairs(refined, R.system, parameters(R), stats) === refined
     end
 
     @testset "5. SymmetryGroup, block_symmetric_group, g(x,p) & Safe Orbit Expansion" begin
@@ -435,9 +435,9 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
              u1 * u2 * u3 - e3];
             variables = [u1, u2, u3], parameters = [e1, e2, e3]))
         G_s3 = block_symmetric_group([[1], [2], [3]])
-        @test !HomotopyContinuation._preserves_block_action([2, 3], G_s3)
-        @test HomotopyContinuation._preserves_block_action([1, 2, 3], G_s3)
-        @test HomotopyContinuation._preserves_block_action([1, 3], block_symmetric_group([[1, 2], [3, 4]]))
+        @test !HomotopyContinuation.Monodromy._preserves_block_action([2, 3], G_s3)
+        @test HomotopyContinuation.Monodromy._preserves_block_action([1, 2, 3], G_s3)
+        @test HomotopyContinuation.Monodromy._preserves_block_action([1, 3], block_symmetric_group([[1, 2], [3, 4]]))
         R_s3 = monodromy_solve(F_s3; symmetry = G_s3, expected_orbits = 1,
             workers = 1, seed = 41)
         @test is_complete(R_s3)
@@ -463,18 +463,18 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
             [a * x^2 + b * x * y + c * y^2 + d * x + e * y + f,
              b * x^2 + c * x * y + d * y^2 + e * x + f * y + a];
             variables = [x, y], parameters = [a, b, c, d, e, f]))
-        @test HomotopyContinuation._is_homogeneous_in_parameters(F_hom, Random.Xoshiro(1))
+        @test HomotopyContinuation.Monodromy._is_homogeneous_in_parameters(F_hom, Random.Xoshiro(1))
 
         # A small constant or a high power of a sampled variable can disappear
         # in floating point. Scaling the parameters still changes the roots.
         @var w
         for expr in (x^99 - a, x * a + 1e-20)
             mixed = InterpretedSystem(System([expr], [x], [a]))
-            @test !HomotopyContinuation._is_homogeneous_in_parameters(mixed, Random.Xoshiro(41))
+            @test !HomotopyContinuation.Monodromy._is_homogeneous_in_parameters(mixed, Random.Xoshiro(41))
         end
         shared = InterpretedSystem(System([w^2 + a * b, y - x];
             variables = [x, y], parameters = [a, b], defs = [w => a * x + b]))
-        @test HomotopyContinuation._is_homogeneous_in_parameters(shared, Random.Xoshiro(41))
+        @test HomotopyContinuation.Monodromy._is_homogeneous_in_parameters(shared, Random.Xoshiro(41))
 
         R_grid = monodromy_solve(F_hom; expected = 4, graph = :arc_grid,
             record_permutations = true, workers = 1, seed = 51)
@@ -497,22 +497,22 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
 
         @testset "New solutions without a recapture sample" begin
             HC = HomotopyContinuation
-            est = HC.SchnabelEstimator()
-            @test isnan(HC._update_schnabel!(est, 0, 3, 0, 0, 3))
-            @test HC._update_schnabel!(est, 8, 6, 3, 0, 9) == 16
-            @test HC._update_schnabel!(est, 0, 4, 0, 0, 12) == 16
-            @test HC._update_schnabel!(est, 0, 5, 0, 0, 17) == 17
-            @test HC._update_schnabel!(est, 5, 0, 0, 0, 18) == 18
+            est = HC.Monodromy.SchnabelEstimator()
+            @test isnan(HC.Monodromy._update_schnabel!(est, 0, 3, 0, 0, 3))
+            @test HC.Monodromy._update_schnabel!(est, 8, 6, 3, 0, 9) == 16
+            @test HC.Monodromy._update_schnabel!(est, 0, 4, 0, 0, 12) == 16
+            @test HC.Monodromy._update_schnabel!(est, 0, 5, 0, 0, 17) == 17
+            @test HC.Monodromy._update_schnabel!(est, 5, 0, 0, 0, 18) == 18
             @test est.count == 1 && est.total_R == 3
 
             # Use a one-batch window to force the last recaptures to expire.
-            est = HC.SchnabelEstimator(1)
+            est = HC.Monodromy.SchnabelEstimator(1)
             stats = MonodromyStatistics()
-            HC._record_schnabel_estimate!(est, stats, 8, 6, 3, 0, 9, 18)
+            HC.Monodromy._record_schnabel_estimate!(est, stats, 8, 6, 3, 0, 9, 18)
             @test stats.estimated_solutions == 32
-            HC._record_schnabel_estimate!(est, stats, 9, 10, 0, 0, 19, 38)
+            HC.Monodromy._record_schnabel_estimate!(est, stats, 9, 10, 0, 0, 19, 38)
             @test isnan(stats.estimated_solutions)
-            HC._record_schnabel_estimate!(est, stats, 19, 4, 4, 0, 19, 38)
+            HC.Monodromy._record_schnabel_estimate!(est, stats, 19, 4, 4, 0, 19, 38)
             @test stats.estimated_solutions == 38
         end
 
@@ -671,10 +671,28 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
     end
 
     @testset "8. Zero Internal Method Ambiguities" begin
-        ambs = Test.detect_ambiguities(HomotopyContinuation)
+        mods = (HomotopyContinuation, HomotopyContinuation.Monodromy)
+        ambs = Test.detect_ambiguities(mods...)
         internal_ambs = filter(ambs) do (m1, m2)
-            m1.module === HomotopyContinuation && m2.module === HomotopyContinuation
+            m1.module in mods && m2.module in mods
         end
         @test isempty(internal_ambs)
+    end
+
+    @testset "9. Monodromy Submodule Isolation" begin
+        HC = HomotopyContinuation
+        @test HC.Monodromy isa Module
+        @test parentmodule(MonodromyResult) === HC.Monodromy
+        @test parentmodule(MonodromyOptions) === HC.Monodromy
+        @test parentmodule(MonodromyStatistics) === HC.Monodromy
+        @test parentmodule(MonodromyDecomposition) === HC.Monodromy
+        @test parentmodule(monodromy_solve) === HC.Monodromy
+        @test parentmodule(start_pair) === HC.Monodromy
+        # Private Monodromy internals stay encapsulated inside HC.Monodromy
+        for priv in (:_build_initial_graph, :_validation_decision!, :SchnabelEstimator,
+                     :MonodromyBatchSink, :_tighten_monodromy_pairs, :_start_pair_tier3)
+            @test isdefined(HC.Monodromy, priv)
+            @test !isdefined(HC, priv)
+        end
     end
 end
