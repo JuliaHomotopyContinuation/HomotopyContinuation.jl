@@ -1,8 +1,6 @@
 # W-wide cross-path SIMD Householder QR factorization (`BatchQR{W}`) and
 # tagged wrapper for the same SIMD width (`BatchSolverLU{W}`).
 
-using .ModelKit: op_muladd
-
 @inline function _rmul_vec(a::ComplexVec{W}, d::NTuple{W,Float64}) where {W}
     ar, ai = a.r, a.i
     ComplexVec{W}(

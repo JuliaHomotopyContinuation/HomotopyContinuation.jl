@@ -605,7 +605,7 @@ end
                 r = rm_r[i]
                 append!(rv_t[r], tr_c); append!(rv_t[r], rm_c); sort!(unique!(rv_t[r]))
             end
-            spec_t = hc._build_tri_schur_spec(rv_t, n_t, tr_r, tr_c)
+            spec_t = hc.LA._build_tri_schur_spec(rv_t, n_t, tr_r, tr_c)
             @test spec_t !== nothing
             As_t = [zeros(ComplexF64, n_t, n_t) for _ in 1:8]
             for w in 1:8
@@ -677,7 +677,7 @@ end
             end
             F_bl = InterpretedSystem(System(beqs, bx, [bp]))
             sa_bl = ModelKit.analyze_system(F_bl.system)
-            spec_bl = hc._detect_block_schur(sa_bl.row_vars, sa_bl.col_rows, 15)
+            spec_bl = hc.LA._detect_block_schur(sa_bl.row_vars, sa_bl.col_rows, 15)
             @test spec_bl !== nothing
             Fbl = hc.BlockSchurLU(spec_bl, 15)
             FB_bl = hc.BatchBlockSchurLU{8}(spec_bl, 15)
@@ -708,7 +708,7 @@ end
                 push!(ceqs, cx[10 + j]^2 + cx[j] * cx[10 + mod1(j + 1, 6)] - cp)
             end
             F_cr = InterpretedSystem(System(ceqs, cx, [cp]))
-            spec_cr = hc._detect_const_row_schur(F_cr, 16)
+            spec_cr = hc.LA._detect_const_row_schur(F_cr, 16)
             @test spec_cr !== nothing
             Fcr = hc.ConstRowSchurLU(spec_cr)
             FB_cr = hc.BatchConstRowSchurLU{8}(spec_cr)
