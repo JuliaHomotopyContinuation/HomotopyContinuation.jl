@@ -416,7 +416,7 @@ mutable struct ChartBundle{T<:Tracker}
 end
 
 function ChartBundle(spec::ChartSpec, sys::ModelKit.System, F::ModelKit.InterpretedSystem,
-        H::AbstractSolverHomotopy, tracker::Tracker, cert_cache::Union{Nothing,CertifyCache},
+        H::AbstractHomotopy, tracker::Tracker, cert_cache::Union{Nothing,CertifyCache},
         real_system::Bool, boundary_cache::Dict{Vector{Int}, BoundaryProofCache},
         template::Union{Nothing,ChartTemplate})
     Hs = solver_homotopy(H)
@@ -433,7 +433,7 @@ end
 
 chart_homotopy(H::ParameterHomotopy, ::ChartSpec, F_chart::ModelKit.InterpretedSystem) =
     ParameterHomotopy(F_chart, H.p, H.q; path = H.path, bend = H.bend[])
-chart_homotopy(H::AbstractSolverHomotopy, spec::ChartSpec, F_chart::ModelKit.InterpretedSystem,
+chart_homotopy(H::AbstractHomotopy, spec::ChartSpec, F_chart::ModelKit.InterpretedSystem,
         ::Vector{Vector{Int}}) = chart_homotopy(H, spec, F_chart)
 @static if !WASM_BUILD
     function chart_homotopy(H::OpaqueHomotopy, spec::ChartSpec,
@@ -443,7 +443,7 @@ chart_homotopy(H::AbstractSolverHomotopy, spec::ChartSpec, F_chart::ModelKit.Int
     end
 end
 
-@inline homotopy_chart_spec(::AbstractSolverHomotopy, x::AbstractVector{ComplexF64},
+@inline homotopy_chart_spec(::AbstractHomotopy, x::AbstractVector{ComplexF64},
         σ::Vector{Float64}; v::Union{Nothing,Vector{Float64}} = nothing,
         min_scaled::Float64 = 1e3, allow_weighted::Bool = true) =
     choose_chart_spec(x, σ; v, min_scaled, allow_weighted)
@@ -464,7 +464,7 @@ const _CHART_TEMPLATE_LIMIT = 16
 # weights and scales) and the expression DAG used by the Horner lowering.
 # New interned nodes can change operation order when we rebuild a Jacobian.
 # Discard old templates when the parent arena grows. Do not retain local nodes.
-function _solve_chart_templates(H::AbstractSolverHomotopy)
+function _solve_chart_templates(H::AbstractHomotopy)
     WASM_BUILD && return nothing
     raw = unwrap_homotopy(H)
     raw isa ParameterHomotopy{ModelKit.InterpretedSystem} || return ChartTemplateDict()
@@ -505,7 +505,7 @@ end
     nothing
 end
 
-function make_chart_bundle(S::ModelKit.System, H_orig::AbstractSolverHomotopy,
+function make_chart_bundle(S::ModelKit.System, H_orig::AbstractHomotopy,
         spec::ChartSpec, base_opts::TrackerOptions; max_steps::Int = CHART_CONFIRM_BUDGET,
         templates::Union{Nothing,ChartTemplateDict} = nothing,
         real_sys::Union{Nothing,Bool} = nothing)

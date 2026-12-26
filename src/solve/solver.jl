@@ -19,7 +19,7 @@ mutable struct _SolverPool{T<:Tracker,R,V}
     scale_buf::Vector{Float64}
 end
 
-Base.@nospecializeinfer @noinline function _build_solver_pool(@nospecialize(H::AbstractSolverHomotopy),
+Base.@nospecializeinfer @noinline function _build_solver_pool(@nospecialize(H::AbstractHomotopy),
         @nospecialize(options::TrackerOptions), @nospecialize(retrack),
         verify::Symbol, certify::Symbol, @nospecialize(endgame::Union{Nothing,EndgameOptions}),
         workers::Int)
@@ -96,7 +96,7 @@ Set `seed` when you construct the solver. Each call to `solve(S)` or
 If the solver generates its starts, the result records the start system it
 selected, including when you use `:auto`.
 """
-mutable struct Solver{H<:AbstractSolverHomotopy,R,Tag}
+mutable struct Solver{H<:AbstractHomotopy,R,Tag}
     base_H::H
     targets::Symbol
     profile::Symbol

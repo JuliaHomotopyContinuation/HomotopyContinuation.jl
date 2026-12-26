@@ -1,6 +1,6 @@
 module _HomotopyProtocolTest
     using HomotopyContinuation, HomotopyContinuation.ModelKit
-    using HomotopyContinuation: ComplexDF64, ComplexQD, AbstractSolverHomotopy
+    using HomotopyContinuation: ComplexDF64, ComplexQD, AbstractHomotopy
 
     # General non-parameter homotopy H(x, c) = γ * c * G(x) + (1 - c) * F(x)
     # where c = 1 is the start system G(x) = 0 and c = 0 is the target system F(x) = 0.
@@ -11,7 +11,7 @@ module _HomotopyProtocolTest
         chord::Bool
     end
 
-    struct GeneralInterpretedHomotopy <: HomotopyContinuation.AbstractSolverHomotopy
+    struct GeneralInterpretedHomotopy <: HomotopyContinuation.AbstractHomotopy
         H_int::ModelKit.InterpretedHomotopy
         F_target::ModelKit.InterpretedSystem
         q_target::Union{Nothing,Vector{ComplexF64}}
@@ -172,32 +172,86 @@ module _HomotopyProtocolTest
     end
 
     # isbitstype custom homotopy + GC stress test (proves Ref/Ptr ABI + GC.@preserve safety)
-    struct IsBitsLinearQuad <: HomotopyContinuation.AbstractSolverHomotopy
+    struct IsBitsLinearQuad <: HomotopyContinuation.AbstractHomotopy
         target::Float64
         trigger_gc::Bool
     end
     Base.size(::IsBitsLinearQuad) = (1, 1)
-    HomotopyContinuation.make_segment(::IsBitsLinearQuad) = HomotopyContinuation.make_chord_segment()
-    function HomotopyContinuation.homotopy_eval!(u::Vector{E}, H::IsBitsLinearQuad,
-            S::HomotopyContinuation.ChordSegment, x::Vector{E}, at, B) where {E}
-        c, omc, _ = HomotopyContinuation._chord_c_omc_dc(E, S, at)
+    function HomotopyContinuation.homotopy_eval_t!(u::Vector{E}, H::IsBitsLinearQuad,
+            x::AbstractVector, c::E, omc::E, ::Nothing) where {E}
         u[1] = x[1]^2 - (c + omc * convert(E, H.target))
         nothing
     end
-    function HomotopyContinuation.homotopy_eval_and_jac!(u::Vector{E}, U::Matrix{E},
-            H::IsBitsLinearQuad, S::HomotopyContinuation.ChordSegment, x::Vector{E}, at, B) where {E}
+    function HomotopyContinuation.homotopy_eval_and_jac_t!(u::Vector{E}, U::Matrix{E},
+            H::IsBitsLinearQuad, x::AbstractVector, c::E, omc::E, ::Nothing) where {E}
         H.trigger_gc && GC.gc(false)
-        HomotopyContinuation.homotopy_eval!(u, H, S, x, at, B)
+        u[1] = x[1]^2 - (c + omc * convert(E, H.target))
         U[1, 1] = 2 * x[1]
         nothing
     end
-    HomotopyContinuation.homotopy_prepare_taylor!(::IsBitsLinearQuad,
-            ::HomotopyContinuation.ChordSegment, at, B) = nothing
-    function HomotopyContinuation.homotopy_taylor!(u::Vector{E}, ::Val{K}, H::IsBitsLinearQuad,
-            S::HomotopyContinuation.ChordSegment, tx, at, B; incremental = false) where {E,K}
-        _, _, dc = HomotopyContinuation._chord_c_omc_dc(E, S, at)
+    function HomotopyContinuation.homotopy_taylor_t!(u::Vector{E}, ::Val{K}, H::IsBitsLinearQuad,
+            tx, c::E, omc::E, dc::E, ::Nothing; incremental::Bool = false) where {E,K}
         u[1] = K == 1 ? -(convert(E, 1.0 - H.target)) * dc :
                K == 2 ? tx[1, 2]^2 : 2 * tx[1, 2] * tx[1, 3]
+        nothing
+    end
+
+    # Minimal generic-E AbstractHomotopy (NO batch_eval_target, NO manual DD/QD/SIMD!)
+    # H_i(x, c) = x_i^2 - (c + (1 - c) * a_i) = x_i^2 - c - omc * a_i
+    struct MinimalTier1Chord <: HomotopyContinuation.AbstractHomotopy
+        a::Vector{ComplexF64}
+    end
+    Base.size(H::MinimalTier1Chord) = (length(H.a), length(H.a))
+    HomotopyContinuation.worker_homotopy(H::MinimalTier1Chord) = H
+    function HomotopyContinuation.homotopy_eval_t!(u::Vector{E}, H::MinimalTier1Chord,
+            x::AbstractVector, c::E, omc::E, ::Nothing) where {E}
+        @inbounds for i in eachindex(u)
+            u[i] = x[i] * x[i] - c - omc * convert(E, H.a[i])
+        end
+        nothing
+    end
+    function HomotopyContinuation.homotopy_eval_and_jac_t!(u::Vector{E}, U::Matrix{E},
+            H::MinimalTier1Chord, x::AbstractVector, c::E, omc::E, ::Nothing) where {E}
+        fill!(U, zero(E))
+        @inbounds for i in eachindex(u)
+            xi = x[i]
+            u[i] = xi * xi - c - omc * convert(E, H.a[i])
+            U[i, i] = xi + xi
+        end
+        nothing
+    end
+    function HomotopyContinuation.homotopy_taylor_t!(u::Vector{E}, ::Val{K}, H::MinimalTier1Chord,
+            tx, c::E, omc::E, dc::E, ::Nothing; incremental::Bool = false) where {K,E}
+        @inbounds for i in eachindex(u)
+            if K == 1
+                u[i] = (convert(E, H.a[i]) - one(E)) * dc
+            elseif K == 2
+                x1 = tx[i, 2]
+                u[i] = x1 * x1
+            else
+                u[i] = (tx[i, 2] + tx[i, 2]) * tx[i, 3]
+            end
+        end
+        nothing
+    end
+
+    # Minimal generic-E AbstractHomotopy omitting optional homotopy_eval_t!
+    struct MinimalTier1NoRes <: HomotopyContinuation.AbstractHomotopy
+        target::Float64
+    end
+    Base.size(::MinimalTier1NoRes) = (1, 1)
+    HomotopyContinuation.worker_homotopy(H::MinimalTier1NoRes) = H
+    function HomotopyContinuation.homotopy_eval_and_jac_t!(u::Vector{E}, U::Matrix{E},
+            H::MinimalTier1NoRes, x::AbstractVector, c::E, omc::E, ::Nothing) where {E}
+        xi = x[1]
+        u[1] = xi * xi - c - omc * convert(E, H.target)
+        U[1, 1] = xi + xi
+        nothing
+    end
+    function HomotopyContinuation.homotopy_taylor_t!(u::Vector{E}, ::Val{K}, H::MinimalTier1NoRes,
+            tx, c::E, omc::E, dc::E, ::Nothing; incremental::Bool = false) where {K,E}
+        u[1] = K == 1 ? (convert(E, H.target) - one(E)) * dc :
+               K == 2 ? tx[1, 2] * tx[1, 2] : (tx[1, 2] + tx[1, 2]) * tx[1, 3]
         nothing
     end
 end
@@ -360,7 +414,7 @@ end
     end
 end
 
-@testset "AbstractSolverHomotopy protocol (GeneralInterpretedHomotopy)" begin
+@testset "AbstractHomotopy protocol (GeneralInterpretedHomotopy)" begin
     make_general_homotopy = _HomotopyProtocolTest.make_general_homotopy
 
     @testset "SIMD batch tracking + :full Krawczyk + workers=1 vs 4 determinism" begin
@@ -477,4 +531,132 @@ end
             @test abs(abs(cl.point[2]) - 1.0) < 1e-11
         end
     end
+end
+
+@testset "Generic-E AbstractHomotopy chord protocol & InterpretedHomotopyWrapper" begin
+    HC = HomotopyContinuation
+    # 1. Minimal Tier-1 custom homotopy with NO batch_eval_target gets automatic F64/DD/QD + 2/4/8-wide SIMD + chord Newton!
+    H1 = _HomotopyProtocolTest.MinimalTier1Chord(ComplexF64[4.0, 9.0, 16.0])
+    starts1 = [ComplexF64[a, b, c] for a in (-1.0, 1.0) for b in (-1.0, 1.0) for c in (-1.0, 1.0)]
+    @test HC.can_batch_track(H1, HC.DEFAULT_FIRST_PASS)
+    T1 = Tracker(H1)
+    r1 = track(T1, starts1[1])
+    @test is_success(r1) && abs.(solution(r1)) ≈ [2.0, 3.0, 4.0]
+    # Verify 0 B scalar F64/DD/QD + mixed-DD + SIMD 2/4/8 callbacks + packed chord Newton
+    function _tier1_scalar_pass(T, x, tx_f, D, tx_d, DR, Q, tx_q)
+        HomotopyContinuation.homotopy_eval_and_jac!(T.u, T.U, T.homotopy, T.seg, x, 0.4, nothing)
+        HomotopyContinuation.homotopy_eval!(T.u, T.homotopy, T.seg, x, 0.4, nothing; reuse_at = true)
+        HomotopyContinuation.homotopy_prepare_taylor!(T.homotopy, T.seg, 0.4, nothing)
+        HomotopyContinuation.homotopy_taylor!(T.u, Val(1), T.homotopy, T.seg, tx_f, 0.4, nothing)
+        HomotopyContinuation.homotopy_eval!(DR.u, T.homotopy, T.seg, DR.x, 0.4, DR)
+        HomotopyContinuation.homotopy_eval_and_jac!(D.u, D.U, T.homotopy, T.seg, D.x, 0.4, D)
+        HomotopyContinuation.homotopy_eval!(D.u, T.homotopy, T.seg, D.x, 0.4, D)
+        HomotopyContinuation.homotopy_taylor!(D.u, Val(1), T.homotopy, T.seg, tx_d, 0.4, D)
+        HomotopyContinuation.homotopy_eval_and_jac!(Q.u, Q.U, T.homotopy, T.seg, Q.x, 0.4, Q)
+        HomotopyContinuation.homotopy_eval!(Q.u, T.homotopy, T.seg, Q.x, 0.4, Q)
+        HomotopyContinuation.homotopy_taylor!(Q.u, Val(1), T.homotopy, T.seg, tx_q, 0.4, Q)
+        nothing
+    end
+    function _tier1_scalar_allocs(T, x)
+        HomotopyContinuation.set_segment!(T.seg, T.homotopy, 1.0, 0.0)
+        D = HomotopyContinuation.dd_buffer(T); D.x .= HomotopyContinuation.ComplexDF64.(x)
+        DR = HomotopyContinuation.dd_res_buffer(T); DR.x .= HomotopyContinuation.ComplexDF64.(x)
+        Q = HomotopyContinuation.qd_buffer(T); Q.x .= HomotopyContinuation.ComplexQD.(x)
+        if HomotopyContinuation.homotopy_is_linear_t(T.homotopy)
+            _tier1_scalar_pass(T, x, T.tx1, D, D.tx1, DR, Q, Q.tx1)
+            return @allocated _tier1_scalar_pass(T, x, T.tx1, D, D.tx1, DR, Q, Q.tx1)
+        else
+            _tier1_scalar_pass(T, x, T.tx, D, D.tx, DR, Q, Q.tx)
+            return @allocated _tier1_scalar_pass(T, x, T.tx, D, D.tx, DR, Q, Q.tx)
+        end
+    end
+    @test _tier1_scalar_allocs(T1, starts1[1]) == 0
+    function _tier1_batch_allocs(W)
+        H = W.homotopy
+        fill!(W.r_buf, 0.5)
+        HomotopyContinuation.set_batch_chord!(W, H, 1.0, 0.0, false)
+        HomotopyContinuation.pack_batch_homotopy!(W, H, 1.0, 0.0, false, true)
+        HomotopyContinuation.batch_eval_and_jac!(W, H)
+        HomotopyContinuation.batch_eval_chord!(W, true)
+        HomotopyContinuation.batch_taylor!(W, H, Val(1), W.tx1; incremental = false)
+        HomotopyContinuation.batch_taylor!(W, H, Val(2), W.tx2; incremental = true)
+        HomotopyContinuation.batch_taylor!(W, H, Val(3), W.tx3; incremental = true)
+        (
+            @allocated(HomotopyContinuation.pack_batch_homotopy!(W, H, 1.0, 0.0, false, true)),
+            @allocated(HomotopyContinuation.batch_eval_and_jac!(W, H)),
+            @allocated(HomotopyContinuation.batch_eval_chord!(W, true)),
+            @allocated(HomotopyContinuation.batch_taylor!(W, H, Val(3), W.tx3; incremental = true)),
+        )
+    end
+    for width in (2, 4, 8)
+        W = HC.BatchWorkspace(H1, Val(width))
+        @test W isa HC.BatchWorkspace{width}
+        @test W.vtable.eval_values != C_NULL
+        @test _tier1_batch_allocs(W) == (0, 0, 0, 0)
+    end
+    R1_w1 = solve(H1, starts1; certify = :none, workers = 1)
+    R1_w4 = solve(H1, starts1; certify = :none, workers = 4)
+    @test nregular(R1_w1) == 8 && nregular(R1_w4) == 8
+    @test [r.x for r in R1_w1.records] == [r.x for r in R1_w4.records]
+
+    # 2. Optional homotopy_eval_t! omitted -> eval_res == C_NULL, graceful fallback in F64
+    H_nores = _HomotopyProtocolTest.MinimalTier1NoRes(9.0)
+    T_nores = Tracker(H_nores; options = TrackerOptions(residual = :float64, max_precision = :float64))
+    @test T_nores.seg.f64.eval_res == C_NULL
+    @test !HC._chord_residual!(T_nores.u, T_nores.homotopy, T_nores.seg, ComplexF64[1.0], 0.5, nothing, false)
+    @test is_success(track(T_nores, ComplexF64[1.0])) && solution(track(T_nores, ComplexF64[1.0]))[1] ≈ 3.0
+    W_nores = HC.BatchWorkspace(H_nores, Val(8))
+    @test W_nores.vtable.eval_values == C_NULL
+
+    # 3. Packed SIMD chord Newton on refactored AbstractLinearBlendHomotopy (TotalDegree, MultiHomogeneous, Coefficient)
+    @var y1 y2
+    F_lb = InterpretedSystem(System([y1^2 + y2 - 3, y1 + y2^2 - 3], [y1, y2]))
+    H_td, _ = HC.total_degree_start_system(F_lb; seed = 1)
+    W_td = HC.BatchWorkspace(H_td, Val(8))
+    @test W_td.vtable.eval_values != C_NULL
+    function _chord_alloc(W)
+        fill!(W.r_buf, 0.5)
+        HC.pack_batch_homotopy!(W, W.homotopy, 1.0, 0.0, false, false)
+        HC.batch_eval_chord!(W, true)
+        @allocated HC.batch_eval_chord!(W, true)
+    end
+    @test _chord_alloc(W_td) == 0
+
+    # 4. First-class InterpretedHomotopyWrapper (nonlinear in t, parameterized, SIMD, charts, Krawczyk :full)
+    @var z1 z2 t a
+    # Nonlinear in t: at t=1 -> z1^3 - 1, z2^3 - 1; at t=0 -> z1^3 - 2z1 + z2 - a, z2^3 - z1 - 3z2 + 0.3
+    H_nl = Homotopy([
+        (1 - t^2) * (z1^3 - 2z1 + z2 - a) + t^2 * (z1^3 - 1),
+        (1 - t) * (z2^3 - z1 - 3z2 + 0.3) + t * (z2^3 - 1),
+    ], [z1, z2], t, [a])
+    IH_nl = InterpretedHomotopy(H_nl)
+    W_ih = HC.InterpretedHomotopyWrapper(IH_nl; parameters = [0.5])
+    @test occursin("InterpretedHomotopyWrapper", sprint(show, W_ih))
+    roots3 = [cis(2π * k / 3) for k = 0:2]
+    starts9 = [ComplexF64[u, v] for u in roots3 for v in roots3]
+
+    T_ih = Tracker(IH_nl; parameters = [0.5])
+    @test HC.unwrap_homotopy(T_ih.homotopy) isa HC.InterpretedHomotopyWrapper
+    @test typeof(T_ih) === typeof(T1)
+    @test _tier1_scalar_allocs(T_ih, starts9[1]) == 0
+    W_ih8 = HC.BatchWorkspace(W_ih, Val(8))
+    @test typeof(W_ih8) === HC.BatchWorkspace{8}
+    @test W_ih8.vtable.eval_values != C_NULL
+    @test _tier1_batch_allocs(W_ih8) == (0, 0, 0, 0)
+
+    R_ih1 = solve(IH_nl, starts9; parameters = [0.5], verify = :all, certify = :full, workers = 1)
+    R_ih4 = solve(IH_nl, starts9; parameters = [0.5], verify = :all, certify = :full, workers = 4)
+    @test is_complete(R_ih1) && nregular(R_ih1) == 9
+    @test ndistinct_certified(R_ih1.certification) == 9
+    @test [r.x for r in R_ih1.records] == [r.x for r in R_ih4.records]
+
+    # Projective chart infinity confirmation on InterpretedHomotopyWrapper
+    H_inf_sym = InterpretedHomotopy(Homotopy([
+        (1 - t) * (z1 + 2z2 - 1) + t * (z1^2 - 1),
+        (1 - t) * (2z1 - z2 + 3) + t * (z2^2 - 1),
+    ], [z1, z2], t))
+    starts4 = [ComplexF64[u, v] for u in (-1.0, 1.0) for v in (-1.0, 1.0)]
+    R_ih_inf = solve(H_inf_sym, starts4; certify = :full)
+    @test is_complete(R_ih_inf) && nregular(R_ih_inf) == 1 && nat_infinity(R_ih_inf) == 3
+    @test ndistinct_certified(R_ih_inf.certification) == 1
 end

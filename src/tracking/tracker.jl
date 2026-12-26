@@ -65,10 +65,10 @@ function dd_buffer(T::Tracker)
     T.dd_buf[] = Extended{ComplexDF64}(T.homotopy, length(T.u), length(T.x̂))
 end
 @static if WASM_BUILD && EXTENDED_TRACKING
-    @noinline _alloc_qd_buffer(H::AbstractSolverHomotopy, m::Int, n::Int)::_QDBuffer =
+    @noinline _alloc_qd_buffer(H::AbstractHomotopy, m::Int, n::Int)::_QDBuffer =
         Extended{ComplexQD}(H, m, n)
 else
-    @noinline _alloc_qd_buffer(H::AbstractSolverHomotopy, m::Int, n::Int)::Any =
+    @noinline _alloc_qd_buffer(H::AbstractHomotopy, m::Int, n::Int)::Any =
         Extended{ComplexQD}(H, m, n)
 end
 function qd_buffer(T::Tracker)
@@ -81,7 +81,7 @@ function qd_buffer(T::Tracker)
         T.qd_buf[] = Base.inferencebarrier(_alloc_qd_buffer)(T.homotopy, length(T.u), length(T.x̂))
     end
 end
-@noinline _refresh_qd_log_ratios!(Q::Extended, H::AbstractSolverHomotopy) =
+@noinline _refresh_qd_log_ratios!(Q::Extended, H::AbstractHomotopy) =
     (_update_ext_log_ratios!(Q.L, H); nothing)
 function _refresh_tracker_log_ratios!(T::Tracker)
     EXTENDED_TRACKING || return nothing
@@ -102,9 +102,9 @@ const MAX_LEVEL = (float64 = 0, double_double = 1, quad_double = 2)
 # the rung a path starts on
 initial_rung(o::TrackerOptions) = o.residual === :double_double ? F64_DD_RESIDUAL : F64
 
-Tracker(H::AbstractSolverHomotopy; options = TrackerOptions()) =
+Tracker(H::AbstractHomotopy; options = TrackerOptions()) =
     Tracker(H, options isa NamedTuple ? _tracker_options(; options...) : options, false)
-function Tracker(H::AbstractSolverHomotopy, options::TrackerOptions, boundary_forcing::Bool)
+function Tracker(H::AbstractHomotopy, options::TrackerOptions, boundary_forcing::Bool)
     H = solver_homotopy(H)
     if !EXTENDED_TRACKING && (options.residual !== :float64 || options.max_precision !== :float64)
         _extended_tracking_disabled()

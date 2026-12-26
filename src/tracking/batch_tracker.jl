@@ -482,7 +482,7 @@ function _probe_lane!(slot, A, lane, is_init, arm_only::Bool = false)
 end
 
 @noinline function _restore_scalar_tracker!(T_sc::Tracker, slot::BatchSlot,
-        H::AbstractSolverHomotopy, ca::Float64, cb::Float64; rung::Int = F64)
+        H::AbstractHomotopy, ca::Float64, cb::Float64; rung::Int = F64)
     set_active_path!(H, slot.path_idx)
     set_segment!(T_sc.seg, H, ca, cb)
     T_sc.rung[] = rung
@@ -1387,7 +1387,8 @@ Base.@nospecializeinfer function _fire_newton!(A::_BatchBuffers, W::BatchWorkspa
     # The slot backend handles chord corrections in _slot_newton!. For a
     # backend without a packed residual kernel the scalar driver takes over.
     packed_chord = W.m == n && !_slot_factors(A) &&
-        (A isa _ArcBatch || (_is_param_homotopy(A.homotopy) && A.F_sys !== nothing))
+        (A isa _ArcBatch || (_is_param_homotopy(A.homotopy) && A.F_sys !== nothing) ||
+         (!WASM_BUILD && A isa BatchWorkspace && A.vtable.eval_values != C_NULL))
     _pack_batch_x!(A, m, true)
     reused = UInt8(0)
     if _slot_factors(A)

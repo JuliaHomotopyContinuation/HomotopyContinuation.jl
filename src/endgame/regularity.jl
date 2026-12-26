@@ -256,7 +256,7 @@ EndgameResult(kind, x, winding, accuracy, cond, radius, steps, confirmation) =
     EndgameResult(kind, x, winding, accuracy, cond, radius, steps, confirmation, nothing)
 
 """
-    Endgame(H::AbstractSolverHomotopy, starts; options = TrackerOptions(), endgame = EndgameOptions())
+    Endgame(H::AbstractHomotopy, starts; options = TrackerOptions(), endgame = EndgameOptions())
 
 Endgame state for the homotopy `H` (trackers for the endgame segments and the finish
 attempt, the projective patch). `starts` sets the problem scale (see [`set_scale!`](@ref)).
@@ -336,7 +336,7 @@ _can_extend(E::Endgame) = EXTENDED_TRACKING && MAX_LEVEL[E.options.max_precision
 with_options(o::EndgameOptions; kw...) =
     EndgameOptions(; (f => getfield(o, f) for f in fieldnames(EndgameOptions))..., kw...)
 
-Base.@nospecializeinfer function Endgame(@nospecialize(H::AbstractSolverHomotopy), @nospecialize(starts);
+Base.@nospecializeinfer function Endgame(@nospecialize(H::AbstractHomotopy), @nospecialize(starts);
         @nospecialize(options::TrackerOptions = TrackerOptions()),
         endgame::EndgameOptions = EndgameOptions(), certify_level::Symbol = :none,
         scale::Union{Nothing,Vector{Float64}} = nothing,
@@ -344,7 +344,7 @@ Base.@nospecializeinfer function Endgame(@nospecialize(H::AbstractSolverHomotopy
     _make_endgame_impl(solver_homotopy(H), starts, options, endgame, certify_level, scale, chart_templates)
 end
 
-Base.@nospecializeinfer @noinline function _make_endgame_impl(H::AbstractSolverHomotopy,
+Base.@nospecializeinfer @noinline function _make_endgame_impl(H::AbstractHomotopy,
         @nospecialize(starts), @nospecialize(options::TrackerOptions),
         endgame::EndgameOptions, certify_level::Symbol,
         @nospecialize(scale::Union{Nothing,Vector{Float64}}),

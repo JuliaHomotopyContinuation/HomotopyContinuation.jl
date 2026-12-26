@@ -74,7 +74,7 @@ _on_slice(S::_StepSystems, k::Int) = _intrinsic_target_system(set_up_homotopy_sy
 struct _LegTracker
     workers::Vector{Endgame}
 end
-function _LegTracker(H::AbstractSolverHomotopy, workers::Int; retracking::Bool = false)
+function _LegTracker(H::AbstractHomotopy, workers::Int; retracking::Bool = false)
     profile = retracking ? :thorough : :default
     options, retries, _, endgame, _, _ = _resolve_solve_options(H, :all, profile, nothing, nothing,
         :none, :auto, nothing, :default)

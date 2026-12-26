@@ -150,13 +150,6 @@ end
 # 3. TotalDegreeHomotopy (F64, DD, QD, SIMD, Unweighted ℙ^n Chart)
 ##############################################################################
 
-mutable struct _TotalDegreeBatchBuf{T}
-    c8::T
-    omc8::T
-    dc8::T
-    tf8::ModelKit.TaylorVector{4,T}
-end
-
 """
     TotalDegreeHomotopy(F, degrees, γ; chart_spec = nothing)
 
@@ -168,14 +161,12 @@ diagonal start system directly in `O(n)` without a second `InterpretedSystem`, s
 SIMD batch tracking, `ComplexDF64`/`ComplexQD` rungs, and unweighted
 `ℙ^n` projective chart compactification.
 """
-mutable struct TotalDegreeHomotopy{S} <: AbstractLinearBlendHomotopy
+struct TotalDegreeHomotopy{S} <: AbstractLinearBlendHomotopy
     F::S
     degrees::Vector{Int}
     γ::Vector{ComplexF64}
     chart_spec::Union{Nothing,ChartSpec}
     jac_subset_F::Bool
-    tf_f64::ModelKit.TaylorVector{4,ComplexF64}
-    batch::Union{Nothing,_HomotopyBatch{_TotalDegreeBatchBuf}}
 end
 
 function _td_jac_subset_F(F, chart_spec::Union{Nothing,ChartSpec})
@@ -201,23 +192,20 @@ function TotalDegreeHomotopy(
     degs = Int[Int(d) for d in degrees]
     all(>=(1), degs) || throw(ArgumentError("All degrees must be ≥ 1, got $degs"))
     TotalDegreeHomotopy(F, degs, Vector{ComplexF64}(γ), chart_spec,
-        _td_jac_subset_F(F, chart_spec),
-        ModelKit.TaylorVector{4}(ComplexF64, n), nothing)
+        _td_jac_subset_F(F, chart_spec))
 end
 
 function worker_homotopy(H::TotalDegreeHomotopy)
-    n = length(H.degrees)
-    TotalDegreeHomotopy(worker_system(H.F), H.degrees, H.γ, H.chart_spec, H.jac_subset_F,
-        ModelKit.TaylorVector{4}(ComplexF64, n), nothing)
+    TotalDegreeHomotopy(worker_system(H.F), H.degrees, H.γ, H.chart_spec, H.jac_subset_F)
 end
 
-make_extended_aux(::Type{E}, H::TotalDegreeHomotopy) where {E} =
+make_homotopy_work(::Type{E}, H::TotalDegreeHomotopy) where {E} =
     ModelKit.TaylorVector{4}(E, length(H.degrees))
+@inline homotopy_work_type(::Type{E}, ::Type{<:TotalDegreeHomotopy}) where {E} =
+    ModelKit.TaylorVector{4,E}
 
 _is_chart_homotopy(H::TotalDegreeHomotopy) = H.chart_spec !== nothing
-@inline _blend_ext_aux(::Type{E}, ::TotalDegreeHomotopy, B) where {E} =
-    B.aux::ModelKit.TaylorVector{4,E}
-@inline _blend_tf(::TotalDegreeHomotopy, aux) = aux
+@inline _blend_tf(::TotalDegreeHomotopy, work) = work
 
 function homotopy_chart_spec(H::TotalDegreeHomotopy, x::AbstractVector{ComplexF64},
         σ::Vector{Float64}; v::Union{Nothing,Vector{Float64}} = nothing,
@@ -413,13 +401,6 @@ end
 @inline _blend_taylor!(u, ::Val{K}, H::TotalDegreeHomotopy, tf, tx, c0, omc0, c1, ::Any;
         incremental::Bool = false) where {K} =
     _td_blend_taylor!(u, Val(K), H, tf, tx.data, c0, omc0, c1)
-
-function init_batch_homotopy!(W::BatchWorkspace, H::TotalDegreeHomotopy)
-    _init_batch_work!(W, H, _TotalDegreeBatchBuf) do T
-        z = zero(T)
-        _TotalDegreeBatchBuf(z, z, z, ModelKit.TaylorVector{4}(T, length(H.degrees)))
-    end
-end
 
 ##############################################################################
 # 4. Exact Total Degrees, `bezout_number`, and `total_degree_start_system`

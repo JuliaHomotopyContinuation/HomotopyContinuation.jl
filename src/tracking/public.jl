@@ -174,7 +174,13 @@ function track!(T::Tracker, t₀::Number)
 end
 track(T::Tracker, r::TrackerResult, args...; kwargs...) = track(T, _resume_point(T, r), args...; kwargs...)
 
-Tracker(H::InterpretedHomotopy; kwargs...) = Tracker(H.homotopy; kwargs...)
+@static if WASM_BUILD
+    Tracker(H::InterpretedHomotopy; kwargs...) = Tracker(H.homotopy; kwargs...)
+else
+    Tracker(H::InterpretedHomotopy; parameters = ComplexF64[], options = TrackerOptions()) =
+        Tracker(InterpretedHomotopyWrapper(H; parameters);
+            options = options isa NamedTuple ? _tracker_options(; options...) : options)
+end
 
 function _retarget_tracker!(T, p, q)
     H = unwrap_homotopy(T.homotopy)

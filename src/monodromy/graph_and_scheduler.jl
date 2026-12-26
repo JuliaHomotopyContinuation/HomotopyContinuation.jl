@@ -749,7 +749,7 @@ function _emit_done!(sink::MonodromyBatchSink, k::Int, r::TrackerResult)
     nothing
 end
 
-mutable struct _MonodromyWorker{H<:AbstractSolverHomotopy,T<:Tracker,DC}
+mutable struct _MonodromyWorker{H<:AbstractHomotopy,T<:Tracker,DC}
     id::Int
     H::H
     T_fast::T
@@ -781,7 +781,7 @@ end
     need_sym::Bool,
     @nospecialize(comparison),
     seed::UInt64,
-) where {H<:AbstractSolverHomotopy}
+) where {H<:AbstractHomotopy}
     m_H, n_H = size(H1)
     # Warm cached structural LU / certification sequences once serially before spawning workers
     homotopy_lu(H1, m_H, n_H)
@@ -836,7 +836,7 @@ Base.@nospecializeinfer @noinline function _make_monodromy_workers(
     plan::Union{Nothing,_TornPlan},
     need_sym::Bool;
     @nospecialize(comparison = nothing),
-    @nospecialize(H_template::Union{Nothing,AbstractSolverHomotopy} = nothing),
+    @nospecialize(H_template::Union{Nothing,AbstractHomotopy} = nothing),
     seed::UInt64 = UInt64(1),
     arc::Bool = false,
 )
@@ -855,7 +855,7 @@ end
 # `2^{±30}` column scaling is preserved bit-for-bit while true zero coordinates inherit their
 # natural Jacobian scale `c_max / ‖J[:, j]‖₂`. Fast-path O(n) with zero evaluations whenever
 # `min(s) ≥ 1e-12 * max(s)`.
-function _repair_zero_coord_scale!(s::Vector{Float64}, T::Tracker, H::AbstractSolverHomotopy,
+function _repair_zero_coord_scale!(s::Vector{Float64}, T::Tracker, H::AbstractHomotopy,
         x1::AbstractVector)
     isempty(s) && return s
     smin = Inf
@@ -1904,7 +1904,7 @@ Base.@nospecializeinfer @noinline function _run_monodromy_loop!(
     @nospecialize(trace_rng = nothing),
     @nospecialize(checkpoint_system = F_core),
     @nospecialize(checkpoint_context = nothing),
-    @nospecialize(H_template::Union{Nothing,AbstractSolverHomotopy} = nothing),
+    @nospecialize(H_template::Union{Nothing,AbstractHomotopy} = nothing),
 )
     isnothing(opts.failure_log) || Base.inferencebarrier(_init_failure_log_pos)(opts.failure_log, _arc_mode(opts.graph))
     opts_fast = _monodromy_tracker_options(opts)

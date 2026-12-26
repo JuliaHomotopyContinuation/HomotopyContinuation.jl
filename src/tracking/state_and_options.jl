@@ -329,9 +329,9 @@ extended_lu(::Type{ComplexDF64}, m::Integer, n::Integer) =
 extended_lu(::Type{E}, m::Integer, n::Integer) where {E} =
     Int(m) > Int(n) ? SolverExtLA{E}(ExtendedQR{E}(m, n)) : SolverExtLA{E}(ExtendedLU{E}(n))
 extended_lu(::Type{E}, n::Integer) where {E} = extended_lu(E, n, n)
-_extended_log_ratios(::Type{E}, ::AbstractSolverHomotopy) where {E} = E[]
-_update_ext_log_ratios!(L::Vector{E}, ::AbstractSolverHomotopy) where {E} = L
-function Extended{E}(H::AbstractSolverHomotopy, m::Integer, n::Integer) where {E}
+_extended_log_ratios(::Type{E}, ::AbstractHomotopy) where {E} = E[]
+_update_ext_log_ratios!(L::Vector{E}, ::AbstractHomotopy) where {E} = L
+function Extended{E}(H::AbstractHomotopy, m::Integer, n::Integer) where {E}
     mi, ni = Int(m), Int(n)
     np = homotopy_param_dim(H)
     Extended(zeros(E, ni), zeros(E, ni), zeros(E, ni),
@@ -342,7 +342,7 @@ function Extended{E}(H::AbstractSolverHomotopy, m::Integer, n::Integer) where {E
         Ref((ComplexF64(NaN, NaN), ComplexF64(NaN, NaN), false, 0)),
         make_extended_aux(E, H), 0.0)
 end
-Extended{E}(H::AbstractSolverHomotopy, n::Integer) where {E} = Extended{E}(H, n, n)
+Extended{E}(H::AbstractHomotopy, n::Integer) where {E} = Extended{E}(H, n, n)
 
 # Hysteresis precision de-escalation parameters
 const DEESC_INITIAL = 8
@@ -648,12 +648,40 @@ mutable struct DDResidualBuf
     const aux::Any
     at_f64::Float64
 end
-function DDResidualBuf(H::AbstractSolverHomotopy, m::Integer, n::Integer)
+function DDResidualBuf(H::AbstractHomotopy, m::Integer, n::Integer)
     np = homotopy_param_dim(H)
     DDResidualBuf(zeros(ComplexDF64, Int(n)), zeros(ComplexDF64, np), zeros(ComplexDF64, Int(m)),
         _extended_log_ratios(ComplexDF64, H), make_extended_aux(ComplexDF64, H), 0.0)
 end
-DDResidualBuf(H::AbstractSolverHomotopy, n::Integer) = DDResidualBuf(H, n, n)
+DDResidualBuf(H::AbstractHomotopy, n::Integer) = DDResidualBuf(H, n, n)
+
+# Extended-precision & mixed-DD scalar bridges for `AbstractHomotopy` subtypes
+# implementing the generic-`E` `(c, omc, dc)` chord kernels.
+@inline homotopy_prepare_taylor!(::AbstractHomotopy, ::ChordSegment, at, ::Extended) = nothing
+function homotopy_eval!(u::Vector{ComplexDF64}, H::AbstractHomotopy, S::ChordSegment,
+        x::Vector{ComplexDF64}, at, B::DDResidualBuf; reuse_at::Bool = false)
+    cE, omcE, _ = _chord_c_omc_dc(ComplexDF64, S, at)
+    homotopy_eval_t!(u, H, x, cE, omcE, _as_work(ComplexDF64, H, B.aux))
+    nothing
+end
+function homotopy_eval_and_jac!(u::Vector{E}, U::Matrix{E}, H::AbstractHomotopy,
+        S::ChordSegment, x::Vector{E}, at, B::Extended{E}) where {E}
+    cE, omcE, _ = _chord_c_omc_dc(E, S, at)
+    homotopy_eval_and_jac_t!(u, U, H, x, cE, omcE, _as_work(E, H, B.aux))
+    nothing
+end
+function homotopy_eval!(u::Vector{E}, H::AbstractHomotopy, S::ChordSegment,
+        x::Vector{E}, at, B::Extended{E}; reuse_at::Bool = false) where {E}
+    cE, omcE, _ = _chord_c_omc_dc(E, S, at)
+    homotopy_eval_t!(u, H, x, cE, omcE, _as_work(E, H, B.aux))
+    nothing
+end
+function homotopy_taylor!(u::Vector{E}, ::Val{K}, H::AbstractHomotopy, S::ChordSegment,
+        tx, at, B::Extended{E}; incremental::Bool = false) where {K,E}
+    cE, omcE, dcE = _chord_c_omc_dc(E, S, at)
+    homotopy_taylor_t!(u, Val(K), H, tx, cE, omcE, dcE, _as_work(E, H, B.aux); incremental)
+    nothing
+end
 
 # Rungs of the precision ladder: Float64 (Jacobian, residual, LU, Taylor coefficients);
 # Float64 with the residual H(x, t) in double-double (mixed-precision iterative

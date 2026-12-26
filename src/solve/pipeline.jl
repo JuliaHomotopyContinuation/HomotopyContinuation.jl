@@ -272,7 +272,7 @@ starts, the default also permits disjoint products `z = ±x*y` of retained varia
 unit pivots when the maximum degree increases by at most 50% and at least two variables
 and 20% of the variables are removed. Pass `tearing = :none` to disable elimination.
 """
-Base.@nospecializeinfer function solve(@nospecialize(H::AbstractSolverHomotopy), @nospecialize(starts::AbstractVector);
+Base.@nospecializeinfer function solve(@nospecialize(H::AbstractHomotopy), @nospecialize(starts::AbstractVector);
         @nospecialize(progress = :auto), @nospecialize(show_progress = nothing),
         catch_interrupt::Bool = false, iterator_only::Bool = false,
         @nospecialize(bitmask = nothing), @nospecialize(stop_early_cb = nothing), kw...)
@@ -281,7 +281,7 @@ Base.@nospecializeinfer function solve(@nospecialize(H::AbstractSolverHomotopy),
         bitmask, stop_early_cb)
 end
 
-Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy_dict(@nospecialize(H::AbstractSolverHomotopy),
+Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy_dict(@nospecialize(H::AbstractHomotopy),
         @nospecialize(starts::AbstractVector), d::Dict{Symbol,Any})
     if H isa ParameterHomotopy
         _check_known_kwargs(_solve_homotopy, d, _SOLVE_HOMOTOPY_PARAM_KWS)
@@ -326,7 +326,7 @@ Base.@nospecializeinfer @noinline _stream_homotopy_dict(@nospecialize(H), @nospe
         @nospecialize(stop_early_cb), @nospecialize(bitmask), d::Dict{Symbol,Any}) =
     _stream_homotopy(H, starts, stop_early_cb; bitmask, pairs(d)...)
 
-Base.@nospecializeinfer @noinline function _solve_homotopy_entry(@nospecialize(H::AbstractSolverHomotopy),
+Base.@nospecializeinfer @noinline function _solve_homotopy_entry(@nospecialize(H::AbstractHomotopy),
         @nospecialize(starts_in::AbstractVector), d::Dict{Symbol,Any},
         @nospecialize(progress), catch_interrupt::Bool, iterator_only::Bool,
         @nospecialize(bitmask), @nospecialize(stop_early_cb))
@@ -411,7 +411,7 @@ Base.@nospecializeinfer @noinline function _solve_homotopy_param_impl(@nospecial
         expected, rtol, workers)
 end
 
-Base.@nospecializeinfer function _solve_homotopy(@nospecialize(H::AbstractSolverHomotopy),
+Base.@nospecializeinfer function _solve_homotopy(@nospecialize(H::AbstractHomotopy),
         @nospecialize(starts::AbstractVector);
         targets::Symbol = :isolated, profile::Symbol = :default,
         @nospecialize(options::Union{Nothing,TrackerOptions} = nothing),
@@ -426,7 +426,7 @@ Base.@nospecializeinfer function _solve_homotopy(@nospecialize(H::AbstractSolver
         certify, endgame, deflation, detours, expected, rtol, workers)
 end
 
-Base.@nospecializeinfer @noinline function _solve_homotopy_generic_impl(@nospecialize(H::AbstractSolverHomotopy),
+Base.@nospecializeinfer @noinline function _solve_homotopy_generic_impl(@nospecialize(H::AbstractHomotopy),
         @nospecialize(starts::AbstractVector), targets::Symbol, profile::Symbol,
         @nospecialize(options), @nospecialize(retrack), verify::Symbol,
         @nospecialize(certify), @nospecialize(endgame), @nospecialize(deflation),
@@ -548,7 +548,7 @@ function _ambient_result(R_in, H, target_subspace, certify, profile;
     with_fields(R_in; records = records_amb, conflicts, unsure, certification = cert_amb, clusters = clusters_amb)
 end
 
-Base.@nospecializeinfer function _solve_core(@nospecialize(H::AbstractSolverHomotopy), @nospecialize(starts::AbstractVector);
+Base.@nospecializeinfer function _solve_core(@nospecialize(H::AbstractHomotopy), @nospecialize(starts::AbstractVector);
         targets::Symbol = :isolated, profile::Symbol = :default,
         @nospecialize(options::TrackerOptions), @nospecialize(retrack),
         verify::Symbol, certify::Symbol,
@@ -564,11 +564,11 @@ Base.@nospecializeinfer function _solve_core(@nospecialize(H::AbstractSolverHomo
     end
 end
 
-Base.@nospecializeinfer @noinline function _make_worker_homotopies(@nospecialize(H::AbstractSolverHomotopy), n::Int)
+Base.@nospecializeinfer @noinline function _make_worker_homotopies(@nospecialize(H::AbstractHomotopy), n::Int)
     [k == 1 ? H : worker_homotopy(H) for k = 1:n]
 end
 
-Base.@nospecializeinfer @noinline function _solve_core_impl(H::AbstractSolverHomotopy,
+Base.@nospecializeinfer @noinline function _solve_core_impl(H::AbstractHomotopy,
         @nospecialize(starts::AbstractVector), targets::Symbol, profile::Symbol,
         @nospecialize(options::TrackerOptions), @nospecialize(retrack),
         verify::Symbol, certify::Symbol,

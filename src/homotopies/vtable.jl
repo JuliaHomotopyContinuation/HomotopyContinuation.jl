@@ -25,7 +25,7 @@
 const _TrackerHomotopy = ParameterHomotopy{ModelKit.InterpretedSystem}
 const _TrackerSeg      = SegmentState
 const _BatchVTable{N}  = Nothing
-@inline solver_homotopy(H::AbstractSolverHomotopy) = H
+@inline solver_homotopy(H::AbstractHomotopy) = H
 
 else # !WASM_BUILD
 
@@ -119,22 +119,22 @@ function (::_EvalJacTramp{H,S,E,B})(hp::Ptr{Cvoid}, sp::Ptr{Cvoid}, up::Ptr{Cvoi
     nothing
 end
 
-struct _EvalResTramp0{H,S,E} <: Function end
-function (::_EvalResTramp0{H,S,E})(hp::Ptr{Cvoid}, sp::Ptr{Cvoid}, up::Ptr{Cvoid},
-        xp::Ptr{Cvoid}, at_val::Float64, at_start::Bool, reuse::Bool)::Cvoid where {H,S,E}
+struct _EvalResTramp0{H,S,E,REUSE} <: Function end
+function (::_EvalResTramp0{H,S,E,REUSE})(hp::Ptr{Cvoid}, sp::Ptr{Cvoid}, up::Ptr{Cvoid},
+        xp::Ptr{Cvoid}, at_val::Float64, at_start::Bool, reuse::Bool)::Cvoid where {H,S,E,REUSE}
     h = _unbox_handle(H, hp)
     s = _unbox_handle(S, sp)
     u = unsafe_pointer_to_objref(up)::Vector{E}
     x = unsafe_pointer_to_objref(xp)::Vector{E}
     if at_start
         clk = StartTime(at_val)
-        if _has_reuse_homotopy_eval(h)
+        if REUSE
             homotopy_eval!(u, h, s, x, clk, nothing; reuse_at = reuse)
         else
             homotopy_eval!(u, h, s, x, clk, nothing)
         end
     else
-        if _has_reuse_homotopy_eval(h)
+        if REUSE
             homotopy_eval!(u, h, s, x, at_val, nothing; reuse_at = reuse)
         else
             homotopy_eval!(u, h, s, x, at_val, nothing)
@@ -143,10 +143,10 @@ function (::_EvalResTramp0{H,S,E})(hp::Ptr{Cvoid}, sp::Ptr{Cvoid}, up::Ptr{Cvoid
     nothing
 end
 
-struct _EvalResTramp{H,S,E,B} <: Function end
-function (::_EvalResTramp{H,S,E,B})(hp::Ptr{Cvoid}, sp::Ptr{Cvoid}, up::Ptr{Cvoid},
+struct _EvalResTramp{H,S,E,B,REUSE} <: Function end
+function (::_EvalResTramp{H,S,E,B,REUSE})(hp::Ptr{Cvoid}, sp::Ptr{Cvoid}, up::Ptr{Cvoid},
         xp::Ptr{Cvoid}, at_val::Float64, at_start::Bool, bp::Ptr{Cvoid},
-        reuse::Bool)::Cvoid where {H,S,E,B}
+        reuse::Bool)::Cvoid where {H,S,E,B,REUSE}
     h = _unbox_handle(H, hp)
     s = _unbox_handle(S, sp)
     u = unsafe_pointer_to_objref(up)::Vector{E}
@@ -154,13 +154,13 @@ function (::_EvalResTramp{H,S,E,B})(hp::Ptr{Cvoid}, sp::Ptr{Cvoid}, up::Ptr{Cvoi
     b = unsafe_pointer_to_objref(bp)::B
     if at_start
         clk = StartTime(at_val)
-        if _has_reuse_homotopy_eval(h)
+        if REUSE
             homotopy_eval!(u, h, s, x, clk, b; reuse_at = reuse)
         else
             homotopy_eval!(u, h, s, x, clk, b)
         end
     else
-        if _has_reuse_homotopy_eval(h)
+        if REUSE
             homotopy_eval!(u, h, s, x, at_val, b; reuse_at = reuse)
         else
             homotopy_eval!(u, h, s, x, at_val, b)
@@ -258,15 +258,17 @@ end
     end
 end
 
-@generated function _eval_res_ptr(::Type{H}, ::Type{S}, ::Type{E}, ::Type{Nothing}) where {H,S,E}
+@generated function _eval_res_ptr(::Type{H}, ::Type{S}, ::Type{E}, ::Type{Nothing},
+        ::Val{REUSE}) where {H,S,E,REUSE}
     quote
-        @cfunction($(_EvalResTramp0{H,S,E}()), Cvoid,
+        @cfunction($(_EvalResTramp0{H,S,E,REUSE}()), Cvoid,
             (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Float64, Bool, Bool))
     end
 end
-@generated function _eval_res_ptr(::Type{H}, ::Type{S}, ::Type{E}, ::Type{B}) where {H,S,E,B}
+@generated function _eval_res_ptr(::Type{H}, ::Type{S}, ::Type{E}, ::Type{B},
+        ::Val{REUSE}) where {H,S,E,B,REUSE}
     quote
-        @cfunction($(_EvalResTramp{H,S,E,B}()), Cvoid,
+        @cfunction($(_EvalResTramp{H,S,E,B,REUSE}()), Cvoid,
             (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Float64, Bool, Ptr{Cvoid}, Bool))
     end
 end
@@ -316,28 +318,44 @@ end
     end
 end
 
-# Runtime method-availability check (called once per `(H, S, E, B)` rung, never in hot loops)
-function _has_eval_res_method(::Type{H}, ::Type{S}, ::Type{E}, ::Type{B}) where {H,S,E,B}
-    hasmethod(homotopy_eval!, Tuple{Vector{E},H,S,Vector{E},Float64,B})
+function _is_default_chord_eval(m::Method)
+    u = Base.unwrap_unionall(m.sig)
+    length(u.parameters) >= 4 && u.parameters[3] === AbstractHomotopy && u.parameters[4] === ChordSegment
 end
 
-function _build_scalar_vtable(::Type{H}, ::Type{S}, ::Type{E}, ::Type{B}, linear::Bool) where {H,S,E,B}
-    res_ptr = _has_eval_res_method(H, S, E, B) ? _eval_res_ptr(H, S, E, B) : C_NULL
+# Runtime method-availability check (called once per `(H, S, E, B)` rung, never in hot loops)
+function _has_eval_res_method(::Type{H}, ::Type{S}, ::Type{E}, ::Type{B},
+        ::Type{WK} = Any) where {H,S,E,B,WK}
+    if _has_chord_kernel(H)
+        return hasmethod(homotopy_eval_t!, Tuple{Vector{E},H,Vector{E},E,E,WK})
+    end
+    ms = methods(homotopy_eval!, Tuple{Vector{E},H,S,Vector{E},Float64,B})
+    S === ChordSegment ? any(!_is_default_chord_eval, ms) : !isempty(ms)
+end
+
+function _build_scalar_vtable(::Type{H}, ::Type{S}, ::Type{E}, ::Type{B}, linear::Bool,
+        reuse::Bool, ::Type{WK} = Any) where {H,S,E,B,WK}
+    res_ptr = if _has_eval_res_method(H, S, E, B, WK)
+        reuse ? _eval_res_ptr(H, S, E, B, Val(true)) : _eval_res_ptr(H, S, E, B, Val(false))
+    else
+        C_NULL
+    end
     tptrs = linear ? _taylor_ptrs(H, S, E, B, Val(true)) : _taylor_ptrs(H, S, E, B, Val(false))
     _ScalarVTable{E,B}(_eval_jac_ptr(H, S, E, B), res_ptr, _prep_taylor_ptr(H, S, B), tptrs)
 end
 
-function _build_mixed_res_ptr(::Type{H}, ::Type{S}) where {H,S}
-    _has_eval_res_method(H, S, ComplexDF64, DDResidualBuf) ?
-        _eval_res_ptr(H, S, ComplexDF64, DDResidualBuf) : C_NULL
+function _build_mixed_res_ptr(::Type{H}, ::Type{S}, reuse::Bool, ::Type{WK} = Any) where {H,S,WK}
+    _has_eval_res_method(H, S, ComplexDF64, DDResidualBuf, WK) || return C_NULL
+    reuse ? _eval_res_ptr(H, S, ComplexDF64, DDResidualBuf, Val(true)) :
+            _eval_res_ptr(H, S, ComplexDF64, DDResidualBuf, Val(false))
 end
 
 function _has_custom_active_path(::Type{H}) where {H}
-    any(m -> m.sig != Tuple{typeof(set_active_path!),AbstractSolverHomotopy,Int},
+    any(m -> m.sig != Tuple{typeof(set_active_path!),AbstractHomotopy,Int},
         methods(set_active_path!, Tuple{H,Int}))
 end
 function _has_custom_active_start(::Type{H}) where {H}
-    any(m -> m.sig != Tuple{typeof(set_active_start!),AbstractSolverHomotopy,Any},
+    any(m -> m.sig != Tuple{typeof(set_active_start!),AbstractHomotopy,Any},
         methods(set_active_start!, Tuple{H,Any}))
 end
 
@@ -345,15 +363,15 @@ end
 # OpaqueHomotopy & OpaqueSegment
 # ---------------------------------------------------------------------------
 @doc """
-    OpaqueHomotopy(H::AbstractSolverHomotopy)
+    OpaqueHomotopy(H::AbstractHomotopy)
 
-Type-erased wrapper around any `AbstractSolverHomotopy` using native `@cfunction`
+Type-erased wrapper around any [`AbstractHomotopy`](@ref) using native `@cfunction`
 vtables. Every concrete homotopy compiles its own specialized, zero-allocation evaluation
 and Taylor callbacks while `Tracker`, `Endgame`, `ChartBundle`, `HomotopySliceSystem`,
 `_SolverPool`, and `solve` compile once and never recompile for new or composed homotopies.
 """
-mutable struct OpaqueHomotopy <: AbstractSolverHomotopy
-    const inner::AbstractSolverHomotopy
+mutable struct OpaqueHomotopy <: AbstractHomotopy
+    const inner::AbstractHomotopy
     const inner_ref::Any
     const inner_ptr::Ptr{Cvoid}
     const dims::Tuple{Int,Int}
@@ -379,7 +397,7 @@ mutable struct OpaqueHomotopy <: AbstractSolverHomotopy
     const supports_narrow_batch::Bool
 end
 
-function OpaqueHomotopy(H::T) where {T<:AbstractSolverHomotopy}
+function OpaqueHomotopy(H::T) where {T<:AbstractHomotopy}
     H isa OpaqueHomotopy && return H
     href, hptr = _box_handle(H)
     bend_ref = (H isa ParameterHomotopy && H.path === :arc) ? H.bend : nothing
@@ -418,7 +436,7 @@ const AnonymousHomotopy = OpaqueHomotopy
 const _TrackerHomotopy = OpaqueHomotopy
 
 @inline solver_homotopy(H::OpaqueHomotopy) = H
-@inline solver_homotopy(H::AbstractSolverHomotopy) = OpaqueHomotopy(H)
+@inline solver_homotopy(H::AbstractHomotopy) = OpaqueHomotopy(H)
 @inline unwrap_homotopy(H::OpaqueHomotopy) = H.inner
 
 Base.show(io::IO, H::OpaqueHomotopy) =
@@ -521,14 +539,15 @@ const _TrackerSeg = OpaqueSegment
 _probe_inputs(H::OpaqueHomotopy, S::OpaqueSegment) = _probe_inputs(H.inner, S.inner)
 
 function make_segment(H::OpaqueHomotopy)::OpaqueSegment
-    _make_opaque_segment(H.inner, H.base_linear_t)
+    _make_opaque_segment(H.inner, H.base_linear_t, H.has_reuse)
 end
-function _make_opaque_segment(H::HT, linear::Bool) where {HT<:AbstractSolverHomotopy}
+function _make_opaque_segment(H::HT, linear::Bool, reuse::Bool) where {HT<:AbstractHomotopy}
     S = make_segment(H)
     ST = typeof(S)
     sref, sptr = _box_handle(S)
     ops = _make_segment_ops(HT, ST)
-    f64 = _build_scalar_vtable(HT, ST, ComplexF64, Nothing, linear)
+    wk_type = S isa ChordSegment ? typeof(S.work) : Nothing
+    f64 = _build_scalar_vtable(HT, ST, ComplexF64, Nothing, linear, reuse, wk_type)
     null3 = (C_NULL, C_NULL, C_NULL)
     OpaqueSegment(segment_endpoints(S), S, sref, sptr, S isa SegmentState, linear,
         ops, f64, null3, false, C_NULL, nothing, null3, nothing, null3)
@@ -545,7 +564,7 @@ end
     S.seg = (ca_c, cb_c)
     S
 end
-@inline function set_segment!(S::OpaqueSegment, H::AbstractSolverHomotopy, ca::Number, cb::Number)
+@inline function set_segment!(S::OpaqueSegment, H::AbstractHomotopy, ca::Number, cb::Number)
     set_segment!(S.inner, H, ca, cb)
     S.seg = (ComplexF64(ca), ComplexF64(cb))
     S
@@ -558,40 +577,42 @@ end
         H.inner_ptr, S.inner_ptr, at_val, at_start)
     S
 end
-@inline function set_remaining!(S::OpaqueSegment, H::AbstractSolverHomotopy, at)
+@inline function set_remaining!(S::OpaqueSegment, H::AbstractHomotopy, at)
     set_remaining!(S.inner, H, at)
     S
 end
 
 # Lazy rung vtable getters
 @inline _vtable(S::OpaqueSegment, ::OpaqueHomotopy, ::Nothing) = S.f64
-@noinline function _init_dd_vtable!(S::OpaqueSegment, H::OpaqueHomotopy)::_ScalarVTable{ComplexDF64,_DDBuffer}
-    vt = _build_scalar_vtable(typeof(H.inner), typeof(S.inner), ComplexDF64, _DDBuffer, S.f64_taylor_is_linear)
+@noinline function _init_dd_vtable!(S::OpaqueSegment, H::OpaqueHomotopy, B::_DDBuffer)::_ScalarVTable{ComplexDF64,_DDBuffer}
+    vt = _build_scalar_vtable(typeof(H.inner), typeof(S.inner), ComplexDF64, _DDBuffer,
+        S.f64_taylor_is_linear, H.has_reuse, typeof(B.aux))
     S.dd = vt
     vt
 end
-@inline function _vtable(S::OpaqueSegment, H::OpaqueHomotopy, ::_DDBuffer)::_ScalarVTable{ComplexDF64,_DDBuffer}
+@inline function _vtable(S::OpaqueSegment, H::OpaqueHomotopy, B::_DDBuffer)::_ScalarVTable{ComplexDF64,_DDBuffer}
     vt = S.dd
-    vt === nothing ? _init_dd_vtable!(S, H) : vt
+    vt === nothing ? _init_dd_vtable!(S, H, B) : vt
 end
-@noinline function _init_qd_vtable!(S::OpaqueSegment, H::OpaqueHomotopy)::_ScalarVTable{ComplexQD,_QDBuffer}
-    vt = _build_scalar_vtable(typeof(H.inner), typeof(S.inner), ComplexQD, _QDBuffer, S.f64_taylor_is_linear)
+@noinline function _init_qd_vtable!(S::OpaqueSegment, H::OpaqueHomotopy, B::_QDBuffer)::_ScalarVTable{ComplexQD,_QDBuffer}
+    vt = _build_scalar_vtable(typeof(H.inner), typeof(S.inner), ComplexQD, _QDBuffer,
+        S.f64_taylor_is_linear, H.has_reuse, typeof(B.aux))
     S.qd = vt
     vt
 end
-@inline function _vtable(S::OpaqueSegment, H::OpaqueHomotopy, ::_QDBuffer)::_ScalarVTable{ComplexQD,_QDBuffer}
+@inline function _vtable(S::OpaqueSegment, H::OpaqueHomotopy, B::_QDBuffer)::_ScalarVTable{ComplexQD,_QDBuffer}
     vt = S.qd
-    vt === nothing ? _init_qd_vtable!(S, H) : vt
+    vt === nothing ? _init_qd_vtable!(S, H, B) : vt
 end
 
-@noinline function _init_mixed_res!(S::OpaqueSegment, H::OpaqueHomotopy)::Ptr{Cvoid}
-    ptr = _build_mixed_res_ptr(typeof(H.inner), typeof(S.inner))
+@noinline function _init_mixed_res!(S::OpaqueSegment, H::OpaqueHomotopy, B::DDResidualBuf)::Ptr{Cvoid}
+    ptr = _build_mixed_res_ptr(typeof(H.inner), typeof(S.inner), H.has_reuse, typeof(B.aux))
     S.mixed_res = ptr
     S.mixed_init = true
     ptr
 end
-@inline function _mixed_res_ptr(S::OpaqueSegment, H::OpaqueHomotopy)::Ptr{Cvoid}
-    S.mixed_init ? S.mixed_res : _init_mixed_res!(S, H)
+@inline function _mixed_res_ptr(S::OpaqueSegment, H::OpaqueHomotopy, B::DDResidualBuf)::Ptr{Cvoid}
+    S.mixed_init ? S.mixed_res : _init_mixed_res!(S, H, B)
 end
 
 @noinline function _init_taylor_full!(S::OpaqueSegment, H::OpaqueHomotopy, ::Type{E},
@@ -667,7 +688,7 @@ end
 end
 @inline function _chord_residual!(u::Vector{ComplexDF64}, H::OpaqueHomotopy, S::OpaqueSegment,
         x::Vector{ComplexDF64}, at, B::DDResidualBuf, reuse_at::Bool)
-    ptr = _mixed_res_ptr(S, H)
+    ptr = _mixed_res_ptr(S, H, B)
     ptr == C_NULL && return false
     at_val, at_start = _split_time(at)
     GC.@preserve H S u x B ccall(ptr, Cvoid,
