@@ -21,7 +21,7 @@
         for n in 1:14, scale in (1.0, 1e-200, 1e200)
             A = scale .* randn(rng, ComplexF64, n, n)
             F = factorize!(SplitLU(n), A)
-            G = HomotopyContinuation._factorize_loop!(SplitLU(n), A)
+            G = HomotopyContinuation.LA._factorize_loop!(SplitLU(n), A)
             @test issuccess(F) && issuccess(G)
             @test F.ipiv == G.ipiv
             # Unrolled and `@simd` loop kernels both use `muladd`, which LLVM may
@@ -34,7 +34,7 @@
             b = A * randn(rng, ComplexF64, n)
             G.xre .= real.(b)
             G.xim .= imag.(b)
-            HomotopyContinuation._ldiv_loop_inplace!(G)
+            HomotopyContinuation.LA._ldiv_loop_inplace!(G)
             # Both kernels evaluate the same operations via `muladd`, which LLVM may
             # contract into FMA differently across unrolled vs. `@simd` codegen on x86_64.
             @test isapprox(ldiv!(b, F, b), complex.(G.xre, G.xim); rtol = 1e-13, atol = 0.0)
@@ -46,7 +46,7 @@
         for n in (15, 16, 17, 26, 35, 48), scale in (1.0, 1e-200, 1e200)
             A = scale .* randn(rng, ComplexF64, n, n)
             F = factorize!(SplitLU(n), A)
-            G = HomotopyContinuation._factorize_loop!(SplitLU(n), A)
+            G = HomotopyContinuation.LA._factorize_loop!(SplitLU(n), A)
             @test issuccess(F) && issuccess(G)
             @test F.ipiv == G.ipiv
             @test isapprox(tril(F.re, -1), tril(G.re, -1); rtol = 1e-13, atol = 0.0) &&
@@ -102,7 +102,7 @@
         for zero_cols in ((), (5,), (6,), (5, 6), (n,))
             A = randn(ComplexF64, n, n)
             A[:, collect(zero_cols)] .= 0
-            F, G = factorize!(SplitLU(n), A), HomotopyContinuation._factorize_loop!(SplitLU(n), A)
+            F, G = factorize!(SplitLU(n), A), HomotopyContinuation.LA._factorize_loop!(SplitLU(n), A)
             @test isapprox(tril(F.re, -1), tril(G.re, -1); rtol = 1e-13, atol = 0.0) &&
                   isapprox(tril(F.im, -1), tril(G.im, -1); rtol = 1e-13, atol = 0.0) &&
                   isapprox(triu(F.re), triu(G.re); rtol = 1e-13, atol = 0.0) &&
@@ -192,7 +192,7 @@ end
     rng = Random.Xoshiro(899)
     inverse_allocations(C, F, block) = @allocated HomotopyContinuation._inverse_columns!(C, F, block)
     @test HC._inverse_block(7) === nothing
-    @test HC._inverse_block(HC.LAPACK_INV_MIN) === nothing
+    @test HC._inverse_block(HC.LA.LAPACK_INV_MIN) === nothing
     @test_throws DimensionMismatch HC._inverse_columns!(zeros(ComplexF64, 8, 8),
         HC.SplitLU(8), HC._inverse_block(9))
     for n in (8, 9, 15, 16, 31, 63)
@@ -538,7 +538,7 @@ end
             end
             A8 = [ModelKit._pack_cvec(ntuple(w -> As[w][i, j], 8)) for i = 1:n, j = 1:n]
             copyto!(G.M, A8)
-            HomotopyContinuation._factorize_batch_split_inplace!(G)
+            HomotopyContinuation.LA._factorize_batch_split_inplace!(G)
             batch_factorize!(F, A8)
             @test F.ipiv[1, 2] == 3
             @test F.ipiv[2, 1] == 1
@@ -747,7 +747,7 @@ end
 
     @testset "Extract a fallback lane into a previously factored workspace" begin
         hc = HomotopyContinuation
-        for n in (9, 3 * cld(hc.LAPACK_LU_MIN, 3))
+        for n in (9, 3 * cld(hc.LA.LAPACK_LU_MIN, 3))
             groups = [(3i-2, 3i-1, 3i, 3i-2, 3i-1) for i in 1:n÷3]
             layout = (groups, collect(3:3:n))
             src = BatchSchurLU{8}(layout)
@@ -772,7 +772,7 @@ end
 
     @testset "Extract split factors into a LAPACK workspace" begin
         hc = HomotopyContinuation
-        n = hc.LAPACK_LU_MIN
+        n = hc.LA.LAPACK_LU_MIN
         dest = hc.SplitLU(n)
         if dest.use_lapack
             A = Matrix{ComplexF64}(I, n, n)
@@ -1041,7 +1041,7 @@ end
                           ntuple(w -> imag(A[mod1(i+w, m), j]), 8)) for i = 1:m, j = 1:n]
         for eq in (true, false)
             F = SplitQR(m, n; equilibrate = eq)
-            HomotopyContinuation._unpack_and_equilibrate_qr!(F, A)
+            HomotopyContinuation.LA._unpack_and_equilibrate_qr!(F, A)
             F8 = BatchQR{8}(m, n; equilibrate = eq)
             batch_factorize!(F8, A8)
             for i = 1:m
@@ -1282,7 +1282,7 @@ end
             append!(row_vars[r], rem_cols)
             sort!(unique!(row_vars[r]))
         end
-        spec = HomotopyContinuation._build_tri_schur_spec(row_vars, n, tri_rows, tri_cols)
+        spec = HomotopyContinuation.LA._build_tri_schur_spec(row_vars, n, tri_rows, tri_cols)
         @test spec !== nothing
         As = [zeros(ComplexF64, n, n) for _ = 1:8]
         bs = [randn(rng, ComplexF64, n) for _ = 1:8]
@@ -1404,5 +1404,24 @@ end
             @test (@allocated factorize!(Fqr, Aq)) == 0
             @test (@allocated ldiv!(xoq, Fqr, bq)) == 0
         end
+    end
+end
+
+@testset "LA submodule isolation" begin
+    HC = HomotopyContinuation
+    @test isdefined(HC, :LA) && HC.LA isa Module
+    @test parentmodule(HC.LA) === HC
+    for T in (HC.SplitLU, HC.SchurLU, HC.BlockSchurLU, HC.ConstRowSchurLU,
+              HC.TriSchurLU, HC.BandedLU, HC.SplitQR, HC.SolverLU,
+              HC.ExtendedLU, HC.SplitDDLU, HC.ExtendedQR, HC.SplitDDQR,
+              HC.BatchSplitLU, HC.BatchSchurLU, HC.BatchQR, HC.BatchSolverLU)
+        @test parentmodule(T) === HC.LA
+    end
+    for priv in (:_jacobi_svd, :_rcm_order, :_factorize_split_in_place!,
+                 :_detect_block_schur, :_detect_const_row_schur,
+                 :_build_tri_schur_spec, :LAPACK_LU_MIN, :LAPACK_INV_MIN,
+                 :_BLAS_GUARD_COUNT)
+        @test isdefined(HC.LA, priv)
+        @test !isdefined(HC, priv)
     end
 end

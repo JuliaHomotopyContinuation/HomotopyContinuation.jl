@@ -62,10 +62,10 @@
         global_rows = Int[], globals = [5, 6])
     band = (; kl = 1, ku = 1, rperm = [2, 1, 3, 4, 5, 6], cperm = collect(1:6))
     rows = [i <= 4 ? [1:i; 5; 6] : collect(1:6) for i = 1:6]
-    tri = HC._build_tri_schur_spec(rows, 6, collect(1:4), collect(1:4))
+    tri = HC.LA._build_tri_schur_spec(rows, 6, collect(1:4), collect(1:4))
     @var x[1:16]
     C = InterpretedSystem(System([x[1:8] .+ x[9:16]; x[9:16].^2 .+ x[1:8]], x))
-    cr = HC._detect_const_row_schur(C, 16)
+    cr = HC.LA._detect_const_row_schur(C, 16)
     @testset "Width $W" for W in (2, 4, 8)
         @test length(HC.BatchSolverLU(Val(:slot), Val(W)).nonsingular) == W
         # Force scaled determinant arithmetic. Swapping the last lane's rows
