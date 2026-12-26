@@ -259,8 +259,8 @@ function factorize!(F::ConstRowSchurLU, A::AbstractMatrix{<:Complex})
                 vr[p] = ar; vi[p] = ai
                 @simd ivdep for j = 1:m
                     kr, ki = K_tr[j, l], K_ti[j, l]
-                    sr[j] = muladd(-ar, kr, muladd( ai, ki, sr[j]))
-                    si[j] = muladd(-ar, ki, muladd(-ai, kr, si[j]))
+                    sr[j] = fma(-ar, kr, fma( ai, ki, sr[j]))
+                    si[j] = fma(-ar, ki, fma(-ai, kr, si[j]))
                 end
             end
             for j = 1:m
@@ -283,8 +283,8 @@ function factorize!(F::ConstRowSchurLU, A::AbstractMatrix{<:Complex})
                 vr[p] = ar; vi[p] = ai
                 @simd ivdep for j = 1:m
                     kr, ki = K_tr[j, l], K_ti[j, l]
-                    sr[j] = muladd(-ar, kr, muladd( ai, ki, sr[j]))
-                    si[j] = muladd(-ar, ki, muladd(-ai, kr, si[j]))
+                    sr[j] = fma(-ar, kr, fma( ai, ki, sr[j]))
+                    si[j] = fma(-ar, ki, fma(-ai, kr, si[j]))
                 end
             end
             for j = 1:m
@@ -317,15 +317,15 @@ function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::ConstRowSchurLU, b
             if !has_w
                 @simd ivdep for i = 1:k
                     ur, ui = invBr[i, c], invBi[i, c]
-                    w1r[i] = muladd(ur, br, -ui * bi)
-                    w1i[i] = muladd(ur, bi,  ui * br)
+                    w1r[i] = fma(ur, br, -ui * bi)
+                    w1i[i] = fma(ur, bi,  ui * br)
                 end
                 has_w = true
             else
                 @simd ivdep for i = 1:k
                     ur, ui = invBr[i, c], invBi[i, c]
-                    w1r[i] = muladd(ur, br, muladd(-ui, bi, w1r[i]))
-                    w1i[i] = muladd(ur, bi, muladd( ui, br, w1i[i]))
+                    w1r[i] = fma(ur, br, fma(-ui, bi, w1r[i]))
+                    w1i[i] = fma(ur, bi, fma( ui, br, w1i[i]))
                 end
             end
         end
@@ -341,8 +341,8 @@ function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::ConstRowSchurLU, b
                         l = Int(c11[p])
                         ar, ai = vr[p], vi[p]
                         yr, yi = w1r[l], w1i[l]
-                        sr = muladd(-ar, yr, muladd( ai, yi, sr))
-                        si = muladd(-ar, yi, muladd(-ai, yr, si))
+                        sr = fma(-ar, yr, fma( ai, yi, sr))
+                        si = fma(-ar, yi, fma(-ai, yr, si))
                     end
                 end
                 rhs[r] = ComplexF64(sr, si)
@@ -357,8 +357,8 @@ function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::ConstRowSchurLU, b
                 x[p2_cols[j]] = z2[j]
                 @simd ivdep for i = 1:k
                     kr, ki = Kr[i, j], Ki[i, j]
-                    w1r[i] = muladd(-kr, zr, muladd( ki, zi, w1r[i]))
-                    w1i[i] = muladd(-kr, zi, muladd(-ki, zr, w1i[i]))
+                    w1r[i] = fma(-kr, zr, fma( ki, zi, w1r[i]))
+                    w1i[i] = fma(-kr, zi, fma(-ki, zr, w1i[i]))
                 end
             end
         else
@@ -370,8 +370,8 @@ function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::ConstRowSchurLU, b
                         l = Int(c11[p])
                         ar, ai = vr[p], vi[p]
                         yr, yi = w1r[l], w1i[l]
-                        sr = muladd(-ar, yr, muladd( ai, yi, sr))
-                        si = muladd(-ar, yi, muladd(-ai, yr, si))
+                        sr = fma(-ar, yr, fma( ai, yi, sr))
+                        si = fma(-ar, yi, fma(-ai, yr, si))
                     end
                 end
                 xre[r] = sr; xim[r] = si
@@ -385,8 +385,8 @@ function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::ConstRowSchurLU, b
                 x[p2_cols[j]] = ComplexF64(zr, zi)
                 @simd ivdep for i = 1:k
                     kr, ki = Kr[i, j], Ki[i, j]
-                    w1r[i] = muladd(-kr, zr, muladd( ki, zi, w1r[i]))
-                    w1i[i] = muladd(-kr, zi, muladd(-ki, zr, w1i[i]))
+                    w1r[i] = fma(-kr, zr, fma( ki, zi, w1r[i]))
+                    w1i[i] = fma(-kr, zi, fma(-ki, zr, w1i[i]))
                 end
             end
         end

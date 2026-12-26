@@ -262,8 +262,8 @@ end
         br, bi = R[k, j], I[k, j]
         @simd ivdep for i = k+1:n
             lr, li = R[i, k], I[i, k]
-            R[i, j] = muladd(-lr, br, muladd(li, bi, R[i, j]))
-            I[i, j] = muladd(-lr, bi, muladd(-li, br, I[i, j]))
+            R[i, j] = fma(-lr, br, fma(li, bi, R[i, j]))
+            I[i, j] = fma(-lr, bi, fma(-li, br, I[i, j]))
         end
     end
 end
@@ -271,8 +271,8 @@ end
 @inline function _rank2_pivot_rows!(R, I, lr, li, k, j)
     @inbounds begin
         br, bi = R[k, j], I[k, j]
-        cr = muladd(-lr, br, muladd(li, bi, R[k+1, j]))
-        ci = muladd(-lr, bi, muladd(-li, br, I[k+1, j]))
+        cr = fma(-lr, br, fma(li, bi, R[k+1, j]))
+        ci = fma(-lr, bi, fma(-li, br, I[k+1, j]))
         R[k+1, j] = cr
         I[k+1, j] = ci
         return br, bi, cr, ci
@@ -281,10 +281,10 @@ end
 
 @inline function _rank2_entry!(R, I, i, j, lr, li, mr, mi, br, bi, cr, ci)
     @inbounds begin
-        sr = muladd(-lr, br, muladd(li, bi, R[i, j]))
-        si = muladd(-lr, bi, muladd(-li, br, I[i, j]))
-        R[i, j] = muladd(-mr, cr, muladd(mi, ci, sr))
-        I[i, j] = muladd(-mr, ci, muladd(-mi, cr, si))
+        sr = fma(-lr, br, fma(li, bi, R[i, j]))
+        si = fma(-lr, bi, fma(-li, br, I[i, j]))
+        R[i, j] = fma(-mr, cr, fma(mi, ci, sr))
+        I[i, j] = fma(-mr, ci, fma(-mi, cr, si))
     end
     nothing
 end
@@ -434,8 +434,8 @@ end
 end
 
 @inline function _cdiv_cached(br::Float64, bi::Float64, ir::Float64, ii::Float64, ar::Float64, ai::Float64)
-    yr = muladd(br, ir, -bi * ii)
-    yi = muladd(br, ii,  bi * ir)
+    yr = fma(br, ir, -bi * ii)
+    yi = fma(br, ii,  bi * ir)
     if isfinite(yr) && isfinite(yi) && (abs(yr) > 1e-290 || abs(yi) > 1e-290 || (br == 0.0 && bi == 0.0))
         return yr, yi
     end
@@ -457,16 +457,16 @@ function _ldiv_loop_inplace!(F::SplitLU)
         while j < n
             br, bi = xr[j], xi[j]
             lr, li = R[j+1, j], I[j+1, j]
-            cr = muladd(-lr, br, muladd(li, bi, xr[j+1]))
-            ci = muladd(-lr, bi, muladd(-li, br, xi[j+1]))
+            cr = fma(-lr, br, fma(li, bi, xr[j+1]))
+            ci = fma(-lr, bi, fma(-li, br, xi[j+1]))
             xr[j+1], xi[j+1] = cr, ci
             @simd ivdep for i = j+2:n
                 lr, li = R[i, j], I[i, j]
                 mr, mi = R[i, j+1], I[i, j+1]
-                sr = muladd(-lr, br, muladd(li, bi, xr[i]))
-                si = muladd(-lr, bi, muladd(-li, br, xi[i]))
-                xr[i] = muladd(-mr, cr, muladd(mi, ci, sr))
-                xi[i] = muladd(-mr, ci, muladd(-mi, cr, si))
+                sr = fma(-lr, br, fma(li, bi, xr[i]))
+                si = fma(-lr, bi, fma(-li, br, xi[i]))
+                xr[i] = fma(-mr, cr, fma(mi, ci, sr))
+                xi[i] = fma(-mr, ci, fma(-mi, cr, si))
             end
             j += 2
         end
@@ -476,17 +476,17 @@ function _ldiv_loop_inplace!(F::SplitLU)
             xr[j], xi[j] = yr, yi
             j == 1 && break
             ur, ui = R[j-1, j], I[j-1, j]
-            zr, zi = _cdiv_cached(muladd(-ur, yr, muladd(ui, yi, xr[j-1])),
-                muladd(-ur, yi, muladd(-ui, yr, xi[j-1])),
+            zr, zi = _cdiv_cached(fma(-ur, yr, fma(ui, yi, xr[j-1])),
+                fma(-ur, yi, fma(-ui, yr, xi[j-1])),
                 inv_re[j-1], inv_im[j-1], R[j-1, j-1], I[j-1, j-1])
             xr[j-1], xi[j-1] = zr, zi
             @simd ivdep for i = 1:j-2
                 ur, ui = R[i, j], I[i, j]
                 vr, vi = R[i, j-1], I[i, j-1]
-                sr = muladd(-ur, yr, muladd(ui, yi, xr[i]))
-                si = muladd(-ur, yi, muladd(-ui, yr, xi[i]))
-                xr[i] = muladd(-vr, zr, muladd(vi, zi, sr))
-                xi[i] = muladd(-vr, zi, muladd(-vi, zr, si))
+                sr = fma(-ur, yr, fma(ui, yi, xr[i]))
+                si = fma(-ur, yi, fma(-ui, yr, xi[i]))
+                xr[i] = fma(-vr, zr, fma(vi, zi, sr))
+                xi[i] = fma(-vr, zi, fma(-vi, zr, si))
             end
             j -= 2
         end
@@ -530,8 +530,8 @@ function _factorize_unrolled_expr(N::Int)
         end
         for j = k+1:N, i = k+1:N
             push!(body, :(($(r(i, j)), $(m(i, j))) = (
-                muladd(-$(r(i, k)), $(r(k, j)), muladd($(m(i, k)), $(m(k, j)), $(r(i, j)))),
-                muladd(-$(r(i, k)), $(m(k, j)), muladd(-$(m(i, k)), $(r(k, j)), $(m(i, j)))),
+                fma(-$(r(i, k)), $(r(k, j)), fma($(m(i, k)), $(m(k, j)), $(r(i, j)))),
+                fma(-$(r(i, k)), $(m(k, j)), fma(-$(m(i, k)), $(r(k, j)), $(m(i, j)))),
             )))
         end
     end
@@ -548,8 +548,8 @@ function _ldiv_unrolled_expr(N::Int)
     xr(i) = Symbol(:xr_, i)
     xi(i) = Symbol(:xi_, i)
     axpy(i, j) = :(($(xr(i)), $(xi(i))) = (
-        muladd(-R[$i, $j], $(xr(j)), muladd(I[$i, $j], $(xi(j)), $(xr(i)))),
-        muladd(-R[$i, $j], $(xi(j)), muladd(-I[$i, $j], $(xr(j)), $(xi(i)))),
+        fma(-R[$i, $j], $(xr(j)), fma(I[$i, $j], $(xi(j)), $(xr(i)))),
+        fma(-R[$i, $j], $(xi(j)), fma(-I[$i, $j], $(xr(j)), $(xi(i)))),
     ))
     # Apply the recorded swaps once before loading the right-hand side
     # into registers. Comparing every pair would take O(N²) selections.
