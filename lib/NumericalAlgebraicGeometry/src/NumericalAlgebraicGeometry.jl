@@ -95,7 +95,40 @@ include("geometry/newton_polytope.jl")
 include("geometry/implicit_equations.jl")
 include("geometry/displays.jl")
 
-function register_progress_modes!()
+export AbstractProjectionMap, AuditFinding, AuditReport, CrossCheckResult,
+    DecompositionComparison, DecompositionUpdate, DeflatedWitness, EDCriticalPoints,
+    EvidenceCard, ImageDimension, ImplicitEquationsResult, Implicitization,
+    LVZDeflation, LinearProjection, LocalAlgebra, LocalBranches, MultidegreeWitness,
+    MultiprojectiveMembership, MultiprojectiveWitnessCollection, NewtonPolytopeOracle,
+    NewtonPolytopeResult, NumericalInterpolationTable, NumericalIrreducibleDecomposition,
+    PathAccounting, PathReplayHandle, PolynomialMap, PolytopeOracleResult,
+    ProjectedDecomposition, ProjectedWitness, ProjectiveDecomposition,
+    PseudoMembershipResult, PseudoVerificationReport, PseudoWitnessCollection,
+    PseudoWitnessSet, RationalMap, RealPointsPerComponent, RecoveryReport,
+    RepairAction, RepairReport, RepairStep, TraceTestResult, TropicalMembershipResult,
+    VerificationReport, WitnessSet, audit, certify_component_group,
+    certify_component_groups, compare_decompositions, component_groups, components,
+    cross_check, decompose, deflate_lvz, deflate_witness, diagnose,
+    diagonal_intersection, ed_critical_points, evidence_cards,
+    extract_image_equations, fiber_degree, fiber_dim, fiber_slice, fiber_trace_test,
+    image_dim, image_dimension, image_points, image_slice, implicitize,
+    intersect_hypersurface, intersect_pseudo_witness_sets, intersect_witness_sets,
+    is_irreducible, lifts, linear_subspace, local_algebra, local_branches, membership,
+    move_slice, multiprojective_membership, multiprojective_trace_test,
+    multiprojective_witness_collection, n_components, ncomponents, newton_polytope,
+    newton_polytope_oracle, nid, numerical_hilbert_function,
+    numerical_irreducible_decomposition, path_accounting, polytope_lattice_points,
+    project_decomposition, project_witness, projected_trace_test, projection_boundary,
+    projection_fiber, projection_map, projective_nid, projective_witness_sets,
+    pseudo_membership, pseudo_witness_set, query_newton_polytope,
+    real_points_per_component, reduced_support, refine_partition, regenerate,
+    regeneration, repair_decomposition, resolve_singular, retrack, retry_stage,
+    sample, sample_points, singular_locus, slice_pseudo_witness, source_dim, system,
+    tangent_space, target_dim, trace_test, tropical_membership, verify_decomposition,
+    verify_pseudo_witness, witness_set, witness_sets, witness_superset,
+    witness_supersets
+
+function __init__()
     _register_geometry_progress_modes!()
     _register_pseudo_witness_progress_modes!()
     return nothing

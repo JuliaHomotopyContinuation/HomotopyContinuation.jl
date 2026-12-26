@@ -490,7 +490,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         for (method, legs) in ((:u_regeneration, [1, 2, 3]), (:regeneration, [1, 2, 1]))
             reports = NamedTuple[]
             systems = HC.NumericalAlgebraicGeometry._StepSystems(method, S, x * y - 1)
-            ends = HC.NumericalAlgebraicGeometry.intersect_with_hypersurface!(reports, systems, L, pts, HC.Random.Xoshiro(1), opts)
+            ends = HC.NumericalAlgebraicGeometry.intersect_with_hypersurface!(reports, systems, L, pts, HC.HomotopyContinuationCore.Random.Xoshiro(1), opts)
             @test length(ends) == 4
             @test all(q -> length(q) == 3 && q[3] ≈ 3 && q[1] * q[2] ≈ 1 && q[1]^2 + q[2]^2 ≈ 4, ends)
             @test [r.leg for r in reports] == legs
