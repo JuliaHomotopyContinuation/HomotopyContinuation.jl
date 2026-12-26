@@ -520,7 +520,7 @@ end
         @test occursin(geometry * " witness set", txt([set]))
         @test all(line -> textwidth(line) <= 64, split(txt(set), '\n'))
     end
-    wide = sprint(io -> HomotopyContinuation._print_points(io, [fill(1.0 + 2.0im, 20)]);
+    wide = sprint(io -> HomotopyContinuation.Printing.print_points(io, [fill(1.0 + 2.0im, 20)]);
         context = :displaysize => (24, 40))
     @test occursin("more", wide) && textwidth(chomp(wide)) <= 40
 

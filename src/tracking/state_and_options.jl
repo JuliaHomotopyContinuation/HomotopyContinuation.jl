@@ -268,25 +268,25 @@ struct TrackerResult
     r::Float64
 end
 Base.show(io::IO, ::MIME"text/plain", o::TrackerOptions) =
-    _print_block(io -> _print_fieldnames(io, o; title = "TrackerOptions"), io)
+    Printing.block(io -> Printing.fieldnames_block(io, o; title = "TrackerOptions"), io)
 
 function Base.show(io::IO, r::TrackerResult)
     print(io, "TrackerResult(:", r.return_code, ", fraction = ", round(r.t; sigdigits = 5), ")")
 end
 function _print_tracking_precision(io, r)
-    _print_fieldname(io, "extended precision during tracking", r.extended_precision_used)
-    _print_fieldname(io, "point stored in extended precision", r.extended_precision)
+    Printing.fieldname(io, "extended precision during tracking", r.extended_precision_used)
+    Printing.fieldname(io, "point stored in extended precision", r.extended_precision)
 end
-Base.show(io::IO, ::MIME"text/plain", r::TrackerResult) = _print_block(io) do io
+Base.show(io::IO, ::MIME"text/plain", r::TrackerResult) = Printing.block(io) do io
     println(io, "TrackerResult:")
     println(io, " • return_code → :", r.return_code)
-    is_success(r) || _print_fieldname(io, :reason, r.reason)
-    _print_fieldname(io, "segment fraction", r.t)
-    isnan(r.accuracy) || _print_fieldname(io, "estimated accuracy", r.accuracy)
-    _print_steps(io, r.accepted_steps, r.rejected_steps)
-    _print_fieldname(io, :factorizations, r.factorizations)
+    is_success(r) || Printing.fieldname(io, :reason, r.reason)
+    Printing.fieldname(io, "segment fraction", r.t)
+    isnan(r.accuracy) || Printing.fieldname(io, "estimated accuracy", r.accuracy)
+    Printing.steps(io, r.accepted_steps, r.rejected_steps)
+    Printing.fieldname(io, :factorizations, r.factorizations)
     _print_tracking_precision(io, r)
-    _print_coordinates(io, is_success(r) ? "solution" : "last point", r.x, "solution(r)")
+    Printing.print_coordinates(io, is_success(r) ? "solution" : "last point", r.x, "solution(r)")
 end
 TrackerResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves) =
     TrackerResult(status, x, t, accuracy, accepted_steps, rejected_steps, factorizations, solves,

@@ -154,27 +154,27 @@ function _reality_counts(n, real, nonreal)
     "($real real, $nonreal proven nonreal$suffix)"
 end
 
-Base.show(io::IO, ::MIME"text/plain", R::CertificationResult) = _print_block(io) do io
-    _print_header(io, "CertificationResult")
+Base.show(io::IO, ::MIME"text/plain", R::CertificationResult) = Printing.block(io) do io
+    Printing.header(io, "CertificationResult")
     n = length(R.certificates)
-    println(io, "• $n solution $(_plural("candidate", n)) given")
+    println(io, "• $n solution $(Printing.plural("candidate", n)) given")
     c = ncertified(R)
-    println(io, "• $c certified solution $(_plural("interval", c)) ",
+    println(io, "• $c certified solution $(Printing.plural("interval", c)) ",
         _reality_counts(c, nreal_certified(R), ncomplex_certified(R)))
     d = ndistinct_certified(R)
     if distinctness_proven(R)
-        println(io, "• $d distinct certified solution $(_plural("interval", d)) ",
+        println(io, "• $d distinct certified solution $(Printing.plural("interval", d)) ",
             _reality_counts(d, ndistinct_real_certified(R), ndistinct_complex_certified(R)))
     else
         nund = length(R.undecided)
-        _println_warning(io, "• at most $d distinct certified solutions, " *
-            "$nund undecided $(_plural("pair", nund)) (see distinctness_proven)")
+        Printing.warnln(io, "• at most $d distinct certified solutions, " *
+            "$nund undecided $(Printing.plural("pair", nund)) (see distinctness_proven)")
     end
 end
 
 function Base.show(io::IO, c::SolutionCertificate)
     print(io, "SolutionCertificate(", c.index, ", ", c.certified ? "certified" : "not certified",
-        c.certified ? (c.real ? ", real" : is_complex(c) ? ", nonreal" : ", reality undecided") : "", ", ", _point_string(c.solution), ")")
+        c.certified ? (c.real ? ", real" : is_complex(c) ? ", nonreal" : ", reality undecided") : "", ", ", Printing.point_string(c.solution), ")")
 end
 
 _interval_string(d::CDisk) = string(d.m, " ± ", d.r)
@@ -206,7 +206,7 @@ function _print_certificate_intervals(io, c)
 end
 
 # Preserve the v2 report format independently of the interactive display.
-_write_certificate(io, c::SolutionCertificate) = _print_block(io) do io
+_write_certificate(io, c::SolutionCertificate) = Printing.block(io) do io
     println(io, "SolutionCertificate:")
     _print_candidate(io, c)
     println(io, "is_certified = ", c.certified)
@@ -229,12 +229,12 @@ function _certificate_radius(arb, disks)
     r
 end
 
-Base.show(io::IO, ::MIME"text/plain", c::SolutionCertificate) = _print_block(io) do io
+Base.show(io::IO, ::MIME"text/plain", c::SolutionCertificate) = Printing.block(io) do io
     verdict = !c.certified ? "Not certified" : c.real ? "Certified real root" :
         is_complex(c) ? "Certified nonreal root" : "Certified root (reality undecided)"
-    _print_header(io, "Certificate $(c.index)   ·   $verdict")
+    Printing.header(io, "Certificate $(c.index)   ·   $verdict")
     n = length(c.candidate)
-    print(io, n, " ", _plural("coordinate", n))
+    print(io, n, " ", Printing.plural("coordinate", n))
     if c.certified
         println(io, "   ·   ", c.precision, " bits of precision")
         radius = isnothing(c.arb_uniqueness) ? "radius" : "component radius"
@@ -247,7 +247,7 @@ Base.show(io::IO, ::MIME"text/plain", c::SolutionCertificate) = _print_block(io)
     end
     println(io)
     if n > 3 && get(io, :limit, true)
-        println(io, _point_preview(io, c.candidate; prefix = "Candidate   "))
+        println(io, Printing.point_preview(io, c.candidate; prefix = "Candidate   "))
         println(io, "Full details for c")
         print(io, "  show(IOContext(stdout, :limit => false), \"text/plain\", c)")
     else
@@ -338,7 +338,7 @@ mutable struct CertifyCache
     const u::Vector{ComplexF64}
     const U::Matrix{ComplexF64}
     const LU::SolverLU
-    const inverse_block::Union{Nothing,_InverseBlock}
+    const inverse_block::Union{Nothing,LA.InverseBlock}
     const C::Matrix{ComplexF64}
     const Δ::Vector{ComplexF64}
     const e::Vector{ComplexF64}
@@ -392,7 +392,7 @@ function CertifyCache(F::InterpretedSystem; lu = nothing)
         ones(Float64, m), falses(m),
     )
     lu_sol = isnothing(lu) ? (m == n ? solver_lu(F, n) : solver_lu(F, m, n)) : SolverLU(lu)
-    block = m > n || lu_sol.tag == LU_SPLIT ? _inverse_block(n) : nothing
+    block = m > n || lu_sol.tag == LU_SPLIT ? LA.inverse_block(n) : nothing
     CertifyCache(F, zeros(ComplexF64, m), zeros(ComplexF64, m, n), lu_sol, block,
         zeros(ComplexF64, n, n), zeros(ComplexF64, n), zeros(ComplexF64, n),
         zeros(ComplexDF64, n), zeros(ComplexDF64, np), zeros(ComplexDF64, m),
@@ -407,7 +407,7 @@ end
 function _certify_inverse!(c::CertifyCache, lu::Union{SplitLU,SolverLU})
     split = lu isa SolverLU ? lu.split : lu
     if c.inverse_block !== nothing && split !== nothing && LinearAlgebra.issuccess(split)
-        return _inverse_columns!(c.C, split, c.inverse_block)
+        return LA.inverse_columns!(c.C, split, c.inverse_block)
     end
     inv_matrix!(c.C, lu, c.e, c.Δ)
 end
@@ -722,8 +722,8 @@ function ball_krawczyk!(c::CertifyCache, x̃, p, real_system;
                 a = CDisk(x̃[i]) - Δb[i]
                 x₁[i] = CDisk(a.m, up(a.r + c.row[i]))
                 r = x₁[i].r
-                certified &= up(_disk_dist_up(x₁[i].m, x̃[i]) + r) < ε[i]
-                conj_inside &= up(_disk_dist_up(conj(x₁[i].m), x̃[i]) + r) < ε[i]
+                certified &= up(disk_dist_up(x₁[i].m, x̃[i]) + r) < ε[i]
+                conj_inside &= up(disk_dist_up(conj(x₁[i].m), x̃[i]) + r) < ε[i]
             end
             certified && return (true, conj_inside && real_system)
         end
@@ -987,10 +987,10 @@ end
         if zi isa Arblib.Acb || zi isa Arblib.AcbRef
             Arblib.set!(di, zi)
         elseif zi isa Complex
-            ModelKit._set_acb_real_const!(Arblib.realref(di), real(zi))
-            ModelKit._set_acb_real_const!(Arblib.imagref(di), imag(zi))
+            ModelKit.set_acb_real_const!(Arblib.realref(di), real(zi))
+            ModelKit.set_acb_real_const!(Arblib.imagref(di), imag(zi))
         elseif zi isa Real
-            ModelKit._set_acb_real_const!(Arblib.realref(di), zi)
+            ModelKit.set_acb_real_const!(Arblib.realref(di), zi)
             Arblib.zero!(Arblib.imagref(di))
         else
             dst[i] = zi
@@ -1647,9 +1647,9 @@ Base.@nospecializeinfer function _certify_inputs(@nospecialize(F), @nospecialize
     F, chart = projective ? _certify_on_chart(F, variable_groups) : (F, nothing)
     # As in v2, show progress by default, but only on a live terminal and
     # never inside another computation with its own progress display.
-    option = _progress_option(progress, show_progress)
+    option = Progress.option(progress, show_progress)
     show = option === :auto ?
-        !haskey(task_local_storage(), _ProgressObserver) && _live_terminal(stderr) :
+        !haskey(task_local_storage(), Progress.Observer) && Progress.live_terminal(stderr) :
         isnothing(option) ? false : option
     with_single_blas_thread() do
         _certify_inputs_impl(F, xs, p, level, max_precision, workers, threading, show,
@@ -1675,8 +1675,8 @@ Base.@nospecializeinfer @noinline function _certify_inputs_impl(@nospecialize(F)
     nw = _worker_count(workers, threading, default_workers)
     show_progress === false && return _certify_points_impl(F, xs, q, level, max_precision, nw,
         summary, batch_size, false, cache, refine_solution, chart)
-    _with_progress(show_progress, :certification, F, nothing; mode = :solve) do
-        _solve_stage(:certification, length(xs))
+    Progress.with(show_progress, :certification, F, nothing; mode = :solve) do
+        Progress.solve_stage(:certification, length(xs))
         _certify_points_impl(F, xs, q, level, max_precision, nw, summary, batch_size,
             true, cache, refine_solution, chart)
     end
@@ -1704,7 +1704,7 @@ end
 function disjoint(A::AbstractVector{CDisk}, B::AbstractVector{CDisk})
     @inbounds for i in eachindex(A)
         (isfinite(A[i]) && isfinite(B[i])) || continue
-        _disk_dist_down(A[i].m, B[i].m) > up(A[i].r + B[i].r) && return true
+        disk_dist_down(A[i].m, B[i].m) > up(A[i].r + B[i].r) && return true
     end
     false
 end
@@ -1713,7 +1713,7 @@ end
 function inside(A::AbstractVector{CDisk}, U::AbstractVector{CDisk})
     @inbounds for i in eachindex(A)
         (isfinite(A[i]) && isfinite(U[i])) || return false
-        up(_disk_dist_up(A[i].m, U[i].m) + A[i].r) ≤ U[i].r || return false
+        up(disk_dist_up(A[i].m, U[i].m) + A[i].r) ≤ U[i].r || return false
     end
     true
 end

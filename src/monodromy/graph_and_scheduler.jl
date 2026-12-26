@@ -713,7 +713,7 @@ end
 
 function _monodromy_tracker_options(opts::MonodromyOptions)
     opts.options !== nothing && return opts.options
-    _regular_tracking_options(first_pass_options(opts.profile))
+    regular_tracking_options(first_pass_options(opts.profile))
 end
 
 function _monodromy_strict_options(opts::MonodromyOptions)
@@ -723,7 +723,7 @@ function _monodromy_strict_options(opts::MonodromyOptions)
         max_steps = max(base.max_steps, 5_000),
         max_dd_steps = max(base.max_dd_steps, 1_000),
         max_qd_steps = max(base.max_qd_steps, 150),
-        regular = _safety_only(base.regular))
+        regular = safety_only(base.regular))
 end
 
 # Worker-private storage. Allocate a vector only when the chunk first
@@ -742,9 +742,9 @@ end
 MonodromyBatchSink(results) = MonodromyBatchSink(results, Vector{Vector{ComplexF64}}(undef, length(results)))
 
 # These endpoints are borrowed until the next chunk on this worker.
-_endpoint_copy!(sink::MonodromyBatchSink, k, x) = _copy_chunk_point!(sink.endpoints, k, x)
+endpoint_copy!(sink::MonodromyBatchSink, k, x) = _copy_chunk_point!(sink.endpoints, k, x)
 
-function _emit_done!(sink::MonodromyBatchSink, k::Int, r::TrackerResult)
+function emit_done!(sink::MonodromyBatchSink, k::Int, r::TrackerResult)
     sink.results[k] = r
     nothing
 end
@@ -777,7 +777,7 @@ end
     @nospecialize(opts_strict::TrackerOptions),
     need_cert::Bool,
     eff_workers::Int,
-    plan::Union{Nothing,_TornPlan},
+    plan::Union{Nothing,TornPlan},
     need_sym::Bool,
     @nospecialize(comparison),
     seed::UInt64,
@@ -833,7 +833,7 @@ Base.@nospecializeinfer @noinline function _make_monodromy_workers(
     @nospecialize(opts_strict::TrackerOptions),
     need_cert::Bool,
     eff_workers::Int,
-    plan::Union{Nothing,_TornPlan},
+    plan::Union{Nothing,TornPlan},
     need_sym::Bool;
     @nospecialize(comparison = nothing),
     @nospecialize(H_template::Union{Nothing,AbstractHomotopy} = nothing),
@@ -896,7 +896,7 @@ end
 # Raising precision near the failed step cannot repair the earlier trajectory.
 # Keep the original diagnostics if restarting the same segment does not help.
 @noinline function _retry_small_step(T::Tracker, start, failed::TrackerResult)
-    retry = _track_segment(T, ComplexDF64.(start))
+    retry = track_segment(T, ComplexDF64.(start))
     @debug "monodromy_precision_retry" status=retry.status
     is_success(retry) ? retry : failed
 end
@@ -912,11 +912,11 @@ function _track_prepared_chunk!(
     compute_scale!(w.scale_buf, starts)
     m > 0 && _repair_zero_coord_scale!(w.scale_buf, T, T.homotopy, starts[1])
     copyto!(T.s, w.scale_buf)
-    _refresh_tracker_log_ratios!(T)
+    refresh_tracker_log_ratios!(T)
     use_batch = (is_strict ? w.can_batch_strict : w.can_batch_fast) &&
-        _batch_group(w.H, m)
+        batch_group(w.H, m)
     if use_batch
-        width = _batch_width(w.H, m)
+        width = batch_width(w.H, m)
         index = trailing_zeros(width)
         W = w.workspaces[index]
         if W === nothing
@@ -927,7 +927,7 @@ function _track_prepared_chunk!(
         batch_track_chunk!(W, T, w.sink, starts, 1:m, 1.0, 0.0, T.options.max_steps, false)
     else
         @inbounds for k = 1:m
-            w.sink.results[k] = _track_segment(T, starts[k])
+            w.sink.results[k] = track_segment(T, starts[k])
         end
     end
     T
@@ -972,8 +972,8 @@ end
     H = w.H
     c_dim = codim(H.V)
     n_amb = ambient_dim(H.V)
-    L_src = _params_to_subspace(p_src, c_dim, n_amb)
-    L_dst = _params_to_subspace(p_dst, c_dim, n_amb)
+    L_src = Slices.params_to_subspace(p_src, c_dim, n_amb)
+    L_dst = Slices.params_to_subspace(p_dst, c_dim, n_amb)
     retarget_subspaces!(H, L_src, L_dst; rng = w.rng)
     is_ext = H isa ExtrinsicSubspaceHomotopy
     starts_H = is_ext ? starts : Vector{ComplexF64}[start_coordinates(H, s) for s in starts]
@@ -1237,9 +1237,9 @@ function _launch_interruptible(f, stop!, workers)
         try
             foreach(wait, tasks)
         catch err
-            _only_interrupt(err) && stop!()
+            only_interrupt(err) && stop!()
             foreach(t -> wait(t; throw = false), tasks)
-            _only_interrupt(err) || rethrow()
+            only_interrupt(err) || rethrow()
             foreach(wait, tasks)
         end
     end
@@ -1551,7 +1551,7 @@ end
 
 # Return `true` if the error is an interrupt that must be caught.
 function _stop_scheduler!(sched, err)
-    caught = sched.opts.catch_interrupt && _only_interrupt(err)
+    caught = sched.opts.catch_interrupt && only_interrupt(err)
     lock(sched.lock) do
         caught && !sched.done && (sched.status = :interrupted)
         sched.done = true
@@ -1663,7 +1663,7 @@ Base.@nospecializeinfer @noinline function _run_petal_loop!(
     total_inflight = Ref(0)
 
     function stop!(err)
-        caught = opts.catch_interrupt && _only_interrupt(err)
+        caught = opts.catch_interrupt && only_interrupt(err)
         lock(lk) do
             caught && !done[] && (status[] = :interrupted)
             done[] = true
@@ -1899,7 +1899,7 @@ Base.@nospecializeinfer @noinline function _run_monodromy_loop!(
     stats::MonodromyStatistics,
     t_start::Float64;
     eff_workers::Int,
-    plan::Union{Nothing,_TornPlan} = nothing,
+    plan::Union{Nothing,TornPlan} = nothing,
     @nospecialize(trace_hook = nothing),
     @nospecialize(trace_rng = nothing),
     @nospecialize(checkpoint_system = F_core),

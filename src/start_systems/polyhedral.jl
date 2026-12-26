@@ -5,7 +5,7 @@
 # 7. Support Preparation, Archimedean Subdivision, `mixed_volume`, `polyhedral_start_system`
 ##############################################################################
 
-struct _PolyhedralBundle <: _StartSystemBundle
+struct _PolyhedralBundle <: StartSystemBundle
     H_toric::ToricHomotopy
     starts::PolyhedralStartSolutionsIterator
     F_generic::ModelKit.InterpretedSystem
@@ -290,7 +290,7 @@ function _build_polyhedral_components(
             if iszero(ck)
                 sh = clamp(round(Int, vlg[k]), -900, 900)
                 vlg[k] = sh  # use the actual exponent of the added constant
-                gi[k] = _ldexp_complex(cis(φ), sh)
+                gi[k] = ldexp_complex(cis(φ), sh)
             else
                 gi[k] = ck * cis(φ)
             end
@@ -311,7 +311,7 @@ function _build_polyhedral_components(
     cell_ρ = Vector{Float64}(undef, n_cells)
     cell_e = zeros(Int, n, n_cells)
     cell_r = zeros(Int, n, n_cells)
-    inv_2pi_dd = inv(2 * ModelKit._XCONSTS_DD.pi)
+    inv_2pi_dd = inv(2 * ModelKit.XCONSTS_DD.pi)
 
     function _setup_cell!(cid::Int, V_buf::Matrix{Int32}, Δlg::Vector{Float64},
             w_tmp::Vector{Float64}, e_cell::Vector{Int})
@@ -405,7 +405,7 @@ function _build_polyhedral_components(
                     for j = 1:n
                         dot_ke += Int(A[j, k]) * e_cell[j]
                     end
-                    ck = _ldexp_complex(gi[k], ri + dot_ke)
+                    ck = ldexp_complex(gi[k], ri + dot_ke)
                     cell_c_hat[t0 + k, cid] = ck
                     (isfinite(ck) && (!iszero(ck) || iszero(gi[k]))) || (all_fin = false)
                 end
@@ -549,21 +549,21 @@ Compute the BKK mixed volume of polynomial system `F` via `MixedSubdivisions.mix
   roots in `ℂ^n` (including roots on coordinate hyperplanes `x_j = 0`).
 """
 function mixed_volume(
-    F::_StartSystemInput;
+    F::StartSystemInput;
     only_torus::Bool = true,
     target_parameters::Union{Nothing,AbstractVector} = nothing,
     threading = nothing, workers = nothing,
 )
-    workers = _worker_count(workers, threading)
-    sys = _specialize_parameters(_unwrap_modelkit_system(F), target_parameters)
-    _check_polynomial_and_dims(sys)
+    workers = worker_count(workers, threading)
+    sys = specialize_parameters(unwrap_modelkit_system(F), target_parameters)
+    check_polynomial_and_dims(sys)
     m_sys, n = size(sys)
     if m_sys > n
         S_sq = square_up(sys; mode = :matroid)
         sys = S_sq.squared.system
     end
     supports, coeffs = extract_polynomial_support(sys)
-    _check_degree_zero(supports, coeffs) === :inconsistent && return 0
+    check_degree_zero(supports, coeffs) === :inconsistent && return 0
     prep = _prepare_polyhedral_supports(supports, coeffs; only_torus)
     prep === nothing && return 0
     supp, _ = prep
@@ -585,23 +585,23 @@ Returns an empty iterator when `mixed_volume == 0`. Supply either `seed` or
 of non-vertex terms while keeping all mixed cells.
 """
 function polyhedral_start_system(
-    F::_StartSystemInput;
+    F::StartSystemInput;
     only_torus::Bool = false,
     target_parameters::Union{Nothing,AbstractVector} = nothing,
     scaling::Symbol = :none,
     seed::Union{Nothing,Integer} = nothing,
     rng::Union{Nothing,Random.AbstractRNG} = nothing,
     balance::Bool = false,
-    threading::Bool = true, workers::Int = _default_workers(threading),
+    threading::Bool = true, workers::Int = default_workers(threading),
 )
     scaling in (:auto, :none) || throw(ArgumentError("scaling must be :auto or :none, got :$scaling"))
-    sys = _specialize_parameters(_unwrap_modelkit_system(F), target_parameters)
-    _check_polynomial_and_dims(sys)
+    sys = specialize_parameters(unwrap_modelkit_system(F), target_parameters)
+    check_polynomial_and_dims(sys)
     m_sys, n = size(sys)
     m_sys == n || throw(ArgumentError(
         "polyhedral_start_system requires a square system (got $m_sys × $n); use `solve` or `square_up` first."))
     supports, coeffs = extract_polynomial_support(sys)
-    if _check_degree_zero(supports, coeffs) === :inconsistent
+    if check_degree_zero(supports, coeffs) === :inconsistent
         return _empty_toric_homotopy_and_starts(sys)
     end
     sc, sc_cfs = if scaling === :auto
@@ -657,8 +657,8 @@ function _build_gauged_stage2_homotopy(bundle::_PolyhedralBundle, e_vec::Vector{
         if isfinite(max_lg) && max_lg + Float64(ri) > 500.0
             ri = round(Int, 500.0 - max_lg)
         end
-        ge = ComplexF64[_ldexp_complex(gi[k], ri + dots[k]) for k = 1:m]
-        fe = ComplexF64[_ldexp_complex(fi[k], ri + dots[k]) for k = 1:m]
+        ge = ComplexF64[ldexp_complex(gi[k], ri + dots[k]) for k = 1:m]
+        fe = ComplexF64[ldexp_complex(fi[k], ri + dots[k]) for k = 1:m]
         G_exprs[i] = ModelKit.horner(ModelKit.poly_from_exponents_coefficients(A, ge, vars), vars)
         nz = Int[k for k = 1:m if !iszero(fe[k])]
         F_exprs[i] = isempty(nz) ? zero(ModelKit.Expression) :
@@ -667,250 +667,4 @@ function _build_gauged_stage2_homotopy(bundle::_PolyhedralBundle, e_vec::Vector{
     F_e = ModelKit.InterpretedSystem(ModelKit.System(F_exprs, vars))
     G_e = ModelKit.InterpretedSystem(ModelKit.System(G_exprs, vars))
     CoefficientHomotopy(F_e, G_e)
-end
-
-# Always-2-Stage Smart Amoeba-Matched Polyhedral Execution:
-#   Stage 1: Per-cell binary-gauged `ToricHomotopy` (O(1) z-gauge -> unscaled amoeba-matched G̃)
-#   Stage 2: `CoefficientHomotopy` G̃ -> F̃ (O(1) phase rotation + full endgame & certification),
-#            carrying extreme binary cell gauges (|e| >= 100) into per-gauge Stage-2 groups.
-Base.@nospecializeinfer function _solve_polyhedral_core(
-    bundle::_PolyhedralBundle;
-    targets::Symbol,
-    profile::Symbol,
-    @nospecialize(options::TrackerOptions),
-    @nospecialize(retrack),
-    verify::Symbol,
-    certify::Symbol,
-    @nospecialize(endgame::Union{Nothing,EndgameOptions}),
-    deflation::DeflationOptions,
-    detours::DetourOptions,
-    @nospecialize(expected::Union{Nothing,Int}),
-    rtol::Float64,
-    workers::Int,
-    @nospecialize(pool1 = nothing),
-    @nospecialize(pool2 = nothing),
-    @nospecialize(batches = nothing),
-    @nospecialize(starts = bundle.starts),
-)
-    with_single_blas_thread() do
-        _solve_polyhedral_core_impl(bundle, targets, profile, options, retrack, verify, certify,
-            endgame, deflation, detours, expected, rtol, workers, pool1, pool2, batches, starts)
-    end
-end
-
-Base.@nospecializeinfer @noinline function _solve_polyhedral_core_impl(
-    bundle::_PolyhedralBundle,
-    targets::Symbol,
-    profile::Symbol,
-    @nospecialize(options::TrackerOptions),
-    @nospecialize(retrack),
-    verify::Symbol,
-    certify::Symbol,
-    @nospecialize(endgame),
-    deflation::DeflationOptions,
-    detours::DetourOptions,
-    @nospecialize(expected),
-    rtol::Float64,
-    workers::Int,
-    @nospecialize(pool1),
-    @nospecialize(pool2),
-    @nospecialize(batches),
-    @nospecialize(starts),
-)
-    t0 = time()
-    H1 = (pool1 === nothing ? bundle.H_toric : unwrap_homotopy(pool1.Hs[1]))::ToricHomotopy
-    n_sys = size(H1.cell_e, 1)
-    n_cells = size(H1.cell_e, 2)
-    extreme_cells = if H1.has_cell_gauge && n_cells > 0
-        BitVector(any(j -> abs(H1.cell_e[j, cid]) >= _STAGE2_EXTREME_GAUGE_BITS, 1:n_sys)
-            for cid = 1:n_cells)
-    else
-        falses(0)
-    end
-    has_extreme = any(extreme_cells)
-    path_cids = if has_extreme
-        starts === bundle.starts ? copy(H1.cell_of_path) : Int32[s.cell_id for s in starts]
-    else
-        Int32[]
-    end
-    skip_unscale = has_extreme ? extreme_cells : nothing
-
-    # Tracking, duplicate detection and unscaling index cells by the local
-    # path number. A selected batch can start anywhere in the subdivision.
-    # Rebind each worker's lookup and leave the shared subdivision intact.
-    stage1() = _solve_toric_stage1(H1, starts; profile, options, retrack, detours,
-        rtol, workers, pool = pool1, batches, skip_unscale_cells = skip_unscale)
-    R1 = if starts === bundle.starts
-        stage1()
-    else
-        cells = Int32[s.cell_id for s in starts]
-        hs = isnothing(pool1) ? ToricHomotopy[H1] : ToricHomotopy[unwrap_homotopy(h)::ToricHomotopy for h in pool1.Hs]
-        original = map(h -> h.cell_of_path, hs)
-        try
-            for h in hs
-                h.cell_of_path = cells
-            end
-            stage1()
-        finally
-            for (h, ids) in zip(hs, original)
-                h.cell_of_path = ids
-            end
-        end
-    end
-    R1.stopped && return _stopped(_empty_solve_result(targets, certify, endgame; expected))
-    t_toric = time() - t0
-
-    idx1 = Int[r.start for r in R1.records if is_nonsingular(r)]
-    if !has_extreme
-        s1_starts = any(i -> R1.records[i].x_ext !== nothing, idx1) ?
-            Any[R1.records[i].x_ext !== nothing ? R1.records[i].x_ext : R1.records[i].x for i in idx1] :
-            Vector{ComplexF64}[R1.records[i].x for i in idx1]
-
-        H_stage2 = pool2 === nothing ? CoefficientHomotopy(bundle.F_target_scaled, bundle.F_generic) : pool2.Hs[1]
-        R2 = _solve_core(H_stage2, s1_starts; targets, profile, options, retrack,
-            verify, certify, endgame, deflation, detours, expected, rtol, workers, pool = pool2, batches)
-
-        records = Vector{PathResult}(undef, length(starts))
-        for r in R1.records
-            is_nonsingular(r) && continue
-            endgame === nothing || (r.kind = :failed)
-            records[r.start] = r
-        end
-        for r in R2.records
-            r.start = idx1[r.start]
-            records[r.start] = r
-        end
-        seconds = copy(R2.seconds)
-        seconds[:toric] = t_toric
-        clusters = SingularCluster[
-            SingularCluster(idx1[c.members], c.point, c.multiplicity, c.windings,
-                c.consistent, c.dim, c.isolated)
-            for c in R2.clusters
-        ]
-        retracked = Int[get(R1.retracked, k, 0) + get(R2.retracked, k, 0)
-            for k = 1:max(length(R1.retracked), length(R2.retracked))]
-        return Result(records, [idx1[c] for c in R2.conflicts], idx1[R2.unsure], expected,
-            retracked, seconds, R2.certification, R2.endgame, clusters, :two_stage, R2.targets)
-    end
-
-    Base.inferencebarrier(_solve_polyhedral_extreme)(bundle, H1, R1, idx1, path_cids,
-        extreme_cells, n_sys, t_toric, targets, profile, options, retrack, verify, certify,
-        endgame, deflation, detours, expected, rtol, workers, pool2, batches, starts)::Result
-end
-
-Base.@nospecializeinfer @noinline function _solve_polyhedral_extreme(
-    bundle::_PolyhedralBundle, H1::ToricHomotopy, R1::Result, idx1::Vector{Int},
-    path_cids::Vector{Int32}, extreme_cells::BitVector, n_sys::Int, t_toric::Float64,
-    targets::Symbol, profile::Symbol, @nospecialize(options::TrackerOptions),
-    @nospecialize(retrack), verify::Symbol, certify::Symbol, @nospecialize(endgame),
-    deflation::DeflationOptions, detours::DetourOptions, @nospecialize(expected),
-    rtol::Float64, workers::Int, @nospecialize(pool2), @nospecialize(batches),
-    @nospecialize(starts),
-)
-    # Extreme-gauge Stage-2 path: partition Stage-1 survivors into the normal unscaled group
-    # and per-`e_vec` gauged groups, track each in O(1) coordinates, unscale at t = 0, and
-    # run unified certification on `bundle.F_target_scaled`.
-    normal_idx = Int[]
-    extreme_map = Dict{Vector{Int},Tuple{Int,Vector{Int}}}()
-    for p in idx1
-        cid = Int(path_cids[p])
-        if extreme_cells[cid]
-            e_vec = Int[H1.cell_e[j, cid] for j = 1:n_sys]
-            entry = get(extreme_map, e_vec, nothing)
-            if entry === nothing
-                extreme_map[e_vec] = (cid, Int[p])
-            else
-                push!(entry[2], p)
-            end
-        else
-            push!(normal_idx, p)
-        end
-    end
-    extreme_keys = sort!(collect(keys(extreme_map)))
-
-    records = Vector{PathResult}(undef, length(starts))
-    for r in R1.records
-        is_nonsingular(r) && continue
-        endgame === nothing || (r.kind = :failed)
-        records[r.start] = r
-    end
-    merged_conflicts = Vector{Int}[]
-    merged_unsure = Int[]
-    merged_clusters = SingularCluster[]
-    merged_retracked = copy(R1.retracked)
-    seconds = Dict{Symbol,Float64}(:toric => t_toric, :first => 0.0, :retrack => 0.0,
-        :verify => 0.0, :endgame => 0.0, :certify => 0.0)
-    merged_targets = targets
-    merged_eg = endgame
-
-    function _absorb_group!(R_grp::Result, grp_idx::Vector{Int}, e_vec::Union{Nothing,Vector{Int}})
-        recs, cls = e_vec === nothing ? (R_grp.records, R_grp.clusters) :
-            _unscale_records_and_clusters(R_grp, e_vec)
-        for r in recs
-            r.start = grp_idx[r.start]
-            r.cluster = 0
-            records[r.start] = r
-        end
-        for c in R_grp.conflicts
-            push!(merged_conflicts, grp_idx[c])
-        end
-        for u in R_grp.unsure
-            push!(merged_unsure, grp_idx[u])
-        end
-        for cl in cls
-            gm = grp_idx[cl.members]
-            push!(merged_clusters, SingularCluster(gm, cl.point, cl.multiplicity, cl.windings,
-                cl.consistent, cl.dim, cl.isolated))
-            cid_new = length(merged_clusters)
-            for m in gm
-                records[m].cluster = cid_new
-            end
-        end
-        if length(R_grp.retracked) > length(merged_retracked)
-            old_len = length(merged_retracked)
-            resize!(merged_retracked, length(R_grp.retracked))
-            for k = (old_len + 1):length(merged_retracked)
-                merged_retracked[k] = 0
-            end
-        end
-        for k in eachindex(R_grp.retracked)
-            merged_retracked[k] += R_grp.retracked[k]
-        end
-        for (sym, dt) in R_grp.seconds
-            seconds[sym] = get(seconds, sym, 0.0) + dt
-        end
-        merged_targets = R_grp.targets
-        merged_eg = R_grp.endgame
-    end
-
-    if !isempty(normal_idx)
-        n_starts = any(i -> R1.records[i].x_ext !== nothing, normal_idx) ?
-            Any[R1.records[i].x_ext !== nothing ? R1.records[i].x_ext : R1.records[i].x for i in normal_idx] :
-            Vector{ComplexF64}[R1.records[i].x for i in normal_idx]
-        H_norm = pool2 === nothing ? CoefficientHomotopy(bundle.F_target_scaled, bundle.F_generic) : pool2.Hs[1]
-        R_norm = _solve_core(H_norm, n_starts; targets, profile, options, retrack,
-            verify, certify = :none, endgame, deflation, detours, expected = nothing,
-            rtol, workers, pool = pool2, batches)
-        R_norm.stopped && return _stopped(_empty_solve_result(targets, certify, endgame; expected))
-        _absorb_group!(R_norm, normal_idx, nothing)
-    end
-    for e_vec in extreme_keys
-        ref_cid, grp_idx = extreme_map[e_vec]
-        g_starts = any(i -> R1.records[i].x_ext !== nothing, grp_idx) ?
-            Any[R1.records[i].x_ext !== nothing ? R1.records[i].x_ext : R1.records[i].x for i in grp_idx] :
-            Vector{ComplexF64}[R1.records[i].x for i in grp_idx]
-        H_e = _build_gauged_stage2_homotopy(bundle, e_vec, ref_cid)
-        R_e = _solve_core(H_e, g_starts; targets, profile, options, retrack,
-            verify, certify = :none, endgame, deflation, detours, expected = nothing,
-            rtol, workers, pool = nothing, batches)
-        R_e.stopped && return _stopped(_empty_solve_result(targets, certify, endgame; expected))
-        _absorb_group!(R_e, grp_idx, e_vec)
-    end
-
-    sort!(merged_conflicts; by = first)
-    sort!(merged_unsure)
-    R_merged = Result(records, merged_conflicts, merged_unsure, expected,
-        merged_retracked, seconds, nothing, merged_eg, merged_clusters, :two_stage, merged_targets)
-    certify === :none && return R_merged
-    _recertify_on_original(R_merged, bundle.F_target_scaled, nothing; certify, workers, rtol)
 end

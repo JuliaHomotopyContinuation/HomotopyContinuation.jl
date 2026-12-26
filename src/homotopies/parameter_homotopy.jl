@@ -448,11 +448,11 @@ end
             pi_c, qi_c = H.p[i], H.q[i]
             pr = Float64x2(real(pi_c)); pi_ = Float64x2(imag(pi_c))
             qr = Float64x2(real(qi_c)); qi_ = Float64x2(imag(qi_c))
-            dr = ModelKit._dd_sum(pr, -qr)
-            di = ModelKit._dd_sum(pi_, -qi_)
+            dr = ModelKit.dd_sum(pr, -qr)
+            di = ModelKit.dd_sum(pi_, -qi_)
             br = fromp ? pr : qr
             bi = fromp ? pi_ : qi_
-            v[i] = ComplexDF64(ModelKit._dd_prod_add(sR, dr, br), ModelKit._dd_prod_add(sR, di, bi))
+            v[i] = ComplexDF64(ModelKit.dd_prod_add(sR, dr, br), ModelKit.dd_prod_add(sR, di, bi))
         end
     else
         @inbounds for i in eachindex(v)
@@ -593,8 +593,8 @@ function extended_taylor_params!(B, S::SegmentState, H::ParameterHomotopy, at;
                     @inbounds for i in axes(D, 2)
                         pi_c, qi_c = H.p[i], H.q[i]
                         D[2, i] = ComplexDF64(
-                            ModelKit._dd_sum(Float64x2(real(qi_c)), -Float64x2(real(pi_c))),
-                            ModelKit._dd_sum(Float64x2(imag(qi_c)), -Float64x2(imag(pi_c))))
+                            ModelKit.dd_sum(Float64x2(real(qi_c)), -Float64x2(real(pi_c))),
+                            ModelKit.dd_sum(Float64x2(imag(qi_c)), -Float64x2(imag(pi_c))))
                     end
                 else
                     @inbounds for i in axes(D, 2)
@@ -605,10 +605,10 @@ function extended_taylor_params!(B, S::SegmentState, H::ParameterHomotopy, at;
                 dcR = Float64x2(real(S.seg[2])) - Float64x2(real(S.seg[1]))
                 @inbounds for i in axes(D, 2)
                     pi_c, qi_c = H.p[i], H.q[i]
-                    dr = ModelKit._dd_sum(Float64x2(real(pi_c)), -Float64x2(real(qi_c)))
-                    di = ModelKit._dd_sum(Float64x2(imag(pi_c)), -Float64x2(imag(qi_c)))
-                    D[2, i] = ComplexDF64(ModelKit._dd_finish(ModelKit._dd_start(dcR, dr)),
-                        ModelKit._dd_finish(ModelKit._dd_start(dcR, di)))
+                    dr = ModelKit.dd_sum(Float64x2(real(pi_c)), -Float64x2(real(qi_c)))
+                    di = ModelKit.dd_sum(Float64x2(imag(pi_c)), -Float64x2(imag(qi_c)))
+                    D[2, i] = ComplexDF64(ModelKit.dd_finish(ModelKit.dd_start(dcR, dr)),
+                        ModelKit.dd_finish(ModelKit.dd_start(dcR, di)))
                 end
             else
                 dcE = convert(E, S.seg[2]) - convert(E, S.seg[1])
@@ -764,7 +764,7 @@ end
 @inline function _tracking_taylor!(u::Vector{ComplexF64}, order::Val{K},
         H::ParameterHomotopy{ModelKit.InterpretedSystem}, S::SegmentState, tx, at) where {K}
     if !WASM_BUILD && _is_curved_param(H) && H.F.cache.f64.eval.sequence.is_poly_ops
-        ModelKit._arc_predict!(u, H.F.cache.f64, order, tx, S.tp)
+        ModelKit.arc_predict!(u, H.F.cache.f64, order, tx, S.tp)
     else
         homotopy_taylor!(u, order, H, S, tx, at, nothing; incremental = K > 1)
     end

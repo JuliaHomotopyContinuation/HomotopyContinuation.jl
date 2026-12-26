@@ -541,7 +541,7 @@ end
     pr, pi, e, odd = 1.0, 0.0, 0, false
     @inbounds for k in eachindex(ipiv)
         odd ⊻= (ipiv[k] != k)
-        z = ComplexF64(_ext_get(F.mat, k, k))
+        z = ComplexF64(LA.ext_get(F.mat, k, k))
         pr, pi, e = _det_scale_accum(pr, pi, e, real(z), imag(z))
     end
     _det_norm_raw(pr, pi, e, odd)
@@ -553,7 +553,7 @@ function _det_raw(F::ExtLU, w::Int = 1)
     pr, pi, odd = 1.0, 0.0, false
     @inbounds for k in eachindex(ipiv)
         odd ⊻= (ipiv[k] != k)
-        z = ComplexF64(_ext_get(F.mat, k, k))
+        z = ComplexF64(LA.ext_get(F.mat, k, k))
         zr, zi = real(z), imag(z)
         nr = muladd(pr, zr, -pi * zi); pi = muladd(pr, zi, pi * zr); pr = nr
     end

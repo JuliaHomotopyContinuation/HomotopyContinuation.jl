@@ -1,3 +1,7 @@
+module Progress
+
+using ..Printing: Printing
+
 export TerminalProgress
 
 """
@@ -313,7 +317,7 @@ function _progress_meter!(add, p, e, width, desc; show_counts = true)
     add(line, p.warning ? "33" : p.finished ? "32" : "1")
 end
 
-_progress_values!(add, vals) = foreach(line -> add(line), _label_value_lines(vals))
+_progress_values!(add, vals) = foreach(line -> add(line), Printing.label_value_lines(vals))
 _progress_log(vals) = join((a * ": " * b for (a, b) in vals), "   ")
 
 function _counts(panel)
@@ -499,13 +503,155 @@ end
 
 function _progress_loop(parent, verified, loop, paths; resumed = false)
     isnothing(_observer()) && return
-    # uf_find compresses paths. Leave the solver and checkpoint state untouched.
+    # Compress paths on a copy so solver and checkpoint state stay untouched.
     roots = copy(parent)
     sizes = zeros(Int, length(parent))
     for i in eachindex(parent)
-        sizes[uf_find(roots, i)] += 1
+        r = i
+        while roots[r] != r
+            r = roots[r]
+        end
+        j = i
+        while roots[j] != r
+            nxt = roots[j]
+            roots[j] = r
+            j = nxt
+        end
+        sizes[r] += 1
     end
     sort!(filter!(!iszero, sizes))
     _progress(:loop; loop, paths, resumed, total = length(parent), verified = count(verified),
         groups = length(sizes), sizes)
 end
+
+function _progress_option(progress, show_progress, default = nothing)
+    isnothing(progress) && return isnothing(show_progress) ? default : show_progress
+    isnothing(show_progress) && return progress
+    progress === :auto || throw(ArgumentError("use either progress or show_progress"))
+    show_progress
+end
+
+# Running counts that v2 showed below its progress bars.
+const _PROGRESS_COUNTS = (:regular, :real_regular, :singular, :real_singular, :certified,
+    :real_certified, :failed, :paths, :results)
+
+struct _PathProgress
+    observer::_ProgressObserver
+    stage::Symbol
+    total::Int
+    done::Threads.Atomic{Int}
+    lock::ReentrantLock
+    reported::Base.RefValue{Int}
+    counts::NTuple{9,Threads.Atomic{Int}}
+end
+
+function _path_progress(stage, total)
+    observer = _observer()
+    (isnothing(observer) || observer.mode === :monodromy ||
+        (total <= 1 && stage !== :base_fiber) ||
+        (stage === :certification && observer.mode !== :solve) ||
+        observer.estimate.scope === :leg) && return nothing
+    _PathProgress(observer, stage, total, Threads.Atomic{Int}(0), ReentrantLock(), Ref(0),
+        ntuple(_ -> Threads.Atomic{Int}(0), length(_PROGRESS_COUNTS)))
+end
+
+_count_snapshot(c::_PathProgress) =
+    NamedTuple{_PROGRESS_COUNTS}(ntuple(i -> c.counts[i][], length(_PROGRESS_COUNTS)))
+
+_advance_paths!(::Nothing, n = 1; kwargs...) = nothing
+Base.@nospecializeinfer @noinline function _advance_paths_active!(c::_PathProgress, n::Int)
+    n > 0 || return
+    old = Threads.atomic_add!(c.done, n)
+    # Bound callback volume and serialize observations in completion order.
+    step = _progress_stride(c.total)
+    div(old, step) == div(old + n, step) && return
+    trylock(c.lock) || return
+    try
+        done = c.done[]
+        c.reported[] < done < c.total || return
+        c.reported[] = done
+        _emit_progress(c.observer, :batch; stage = c.stage, done, total = c.total, leg = 1,
+            legs = 1, counts = _count_snapshot(c))
+    finally
+        unlock(c.lock)
+    end
+end
+function _advance_paths!(c::_PathProgress, n = 1; kwargs...)
+    for (k, v) in kwargs
+        i = findfirst(==(k), _PROGRESS_COUNTS)
+        i === nothing || iszero(v) || Threads.atomic_add!(c.counts[i], Int(v))
+    end
+    Base.inferencebarrier(_advance_paths_active!)(c, Int(n))
+end
+
+# Emit the final counts of a stage. The batch counter skips the last update.
+function _finish_paths!(c::_PathProgress)
+    _emit_progress(c.observer, :batch; stage = c.stage, done = c.total, total = c.total,
+        leg = 1, legs = 1, counts = _count_snapshot(c))
+end
+_finish_paths!(::Nothing) = nothing
+
+function _solve_stage(stage, total)
+    _observing(:solve) && _progress(:stage; stage, total)
+    nothing
+end
+
+function _throughput(done, elapsed, unit)
+    elapsed >= 0.1 && done > 0 || return ""
+    rate = done / elapsed
+    value = rate < 10 ? round(rate; digits = 1) :
+        rate >= typemax(Int) ? round(rate; sigdigits = 4) : round(Int, rate)
+    "Average   $value $unit/s"
+end
+
+Base.show(io::IO, t::TerminalProgress) = print(io, "TerminalProgress(",
+    t.live ? "live" : "log", t.color ? ", color" : "", ")")
+
+# Clean unexported module API (no `_` prefixes across module boundaries)
+const Mode = _ProgressMode
+const Observer = _ProgressObserver
+const Panel = _ProgressPanel
+const PathProgress = _PathProgress
+const register_mode! = _register_progress_mode!
+const with = _with_progress
+const emit = _progress
+const emit_to = _emit_progress
+const option = _progress_option
+const observer = _observer
+const observing = _observing
+const live_terminal = _live_terminal
+const stage = _progress_stage
+const finish = _progress_finish
+const initial_delay = _progress_initial_delay
+const start_event = _progress_start_event
+const on_start! = _on_progress_start!
+const update_panel! = _update_mode_panel!
+const render_lines! = _render_mode_lines!
+const batch = _progress_batch
+const loop = _progress_loop
+const log = _progress_log
+const meter! = _progress_meter!
+const title = _progress_title
+const stride = _progress_stride
+const values! = _progress_values!
+const extra_values! = _extra_values!
+const label = _label
+const quantity = _quantity
+const spinner = _spinner
+const method_label = _method_label
+const v2_time = _v2_time
+const v2_timing = _v2_timing
+const set_entry! = _set_entry!
+const generic_lines! = _generic_lines!
+const remember_row! = _remember_row!
+const size_summary = _size_summary
+const is_final = _is_final
+const counts = _counts
+const duration = _duration
+const path_progress = _path_progress
+const advance_paths! = _advance_paths!
+const finish_paths! = _finish_paths!
+const solve_stage = _solve_stage
+const throughput = _throughput
+
+end # module Progress

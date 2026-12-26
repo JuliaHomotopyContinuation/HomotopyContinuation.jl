@@ -16,12 +16,12 @@ function tangent_space(F, point::AbstractVector; rtol::Real = 1e-10)
     length(point) == nvariables(sys) || throw(DimensionMismatch("invalid point dimension"))
     _on_system(sys, point) || throw(ArgumentError("point is off the equations"))
     isempty(expressions(sys)) && return Matrix{ComplexF64}(LinearAlgebra.I, nvariables(sys), nvariables(sys))
-    _nullspace(_geometry_jacobian(sys, Vector{ComplexF64}(point)); rtol)
+    LA.nullspace(_geometry_jacobian(sys, Vector{ComplexF64}(point)); rtol)
 end
 function tangent_space(W::WitnessSet, x::AbstractVector; rtol::Real = 1e-10)
     x in W || throw(ArgumentError("the point is not on the variety of the witness set"))
     F = reduced_support(_component_system(W))
-    tangent_space(F == W.support ? W.support : F, _on_chart(W, x); rtol)
+    tangent_space(F == W.support ? W.support : F, Slices.on_chart(W, x); rtol)
 end
 
 """
@@ -101,7 +101,7 @@ function _accepted_intersection(X, Y; kwargs...)
     r = _intersect_witness_sets_report(X, Y; kwargs...)
     if !isempty(r.unresolved)
         k = length(r.unresolved)
-        @warn string(_count_string(k, "component"), " of the combined equations ",
+        @warn string(Printing.count_string(k, "component"), " of the combined equations ",
             k == 1 ? "is" : "are", " left out: membership in the inputs was inconclusive",
             isempty(r.contradictions) ? "" : " (contradicting tests for $(length(r.contradictions)))",
             ". Pass `assume_complete = true` only with independent evidence of complete witness sets.")
@@ -110,7 +110,7 @@ function _accepted_intersection(X, Y; kwargs...)
     r
 end
 _warn_hidden(r) = isempty(r.hiding) || @warn string("the intersection can be incomplete: ",
-    _count_string(length(r.hiding), "component"), " of the combined equations ",
+    Printing.count_string(length(r.hiding), "component"), " of the combined equations ",
     length(r.hiding) == 1 ? "is" : "are", " larger than the expected intersection and can contain ",
     "a part of it. Use equations that only one of the varieties satisfies")
 
@@ -200,8 +200,8 @@ Return the components of `W ∩ h` as a vector of witness sets.
 """
 function intersect_witness_sets(W::WitnessSet, h::Symbolic; progress = nothing, show_progress = nothing,
         seed::Integer = 0, kwargs...)
-    progress = _progress_option(progress, show_progress, false)
-    _with_progress(progress, :intersection, W.system, seed; mode = :intersect) do
+    progress = Progress.option(progress, show_progress, false)
+    Progress.with(progress, :intersection, W.system, seed; mode = :intersect) do
         components(decompose(intersect_hypersurface(W, h; seed, kwargs...)))
     end
 end
@@ -215,7 +215,7 @@ function _intersect_witness_sets_report(X::WitnessSet, Y::Union{WitnessSet,Symbo
         vars == variables(Y.system) || throw(ArgumentError("different variable orders"))
         X.projective == Y.projective ||
             throw(ArgumentError("one of the varieties is affine and the other one is projective"))
-        _equation_rows(_component_system(Y))
+        Slices.equation_rows(_component_system(Y))
     else
         X.projective && !is_homogeneous(Y, vars) &&
             throw(ArgumentError("the variety is projective. Use a homogeneous equation"))
@@ -224,9 +224,9 @@ function _intersect_witness_sets_report(X::WitnessSet, Y::Union{WitnessSet,Symbo
     # Dropping factors here can turn points on a larger component into
     # regular isolated solutions of the restricted equations.
     system_X = residual ? X.system : _component_system(X)
-    F = System([_equation_rows(system_X); rows], vars)
-    progress = _progress_option(progress, show_progress, false)
-    _with_progress(progress, :intersection, F, seed; mode = :intersect) do
+    F = System([Slices.equation_rows(system_X); rows], vars)
+    progress = Progress.option(progress, show_progress, false)
+    Progress.with(progress, :intersection, F, seed; mode = :intersect) do
         _with_slice_blas(checkpoints) do
             _intersect_witness_sets(X, Y, F, seed, checkpoints, workers, assume_complete; residual, kwargs...)
         end
@@ -246,7 +246,7 @@ function _intersect_witness_sets(X, Y, F, seed, checkpoints, workers, assume_com
     ntests = (Y isa WitnessSet ? 2 : 1) * npoints
     # Keep one workspace per input. Progress callbacks can change the input
     # points. Checkpoints must preserve the work of each individual test.
-    reuse = npoints > 1 && isnothing(checkpoints) && isnothing(_observer())
+    reuse = npoints > 1 && isnothing(checkpoints) && isnothing(Progress.observer())
     batch_X = reuse ? _MembershipBatch(X) : nothing
     batch_Y = reuse && Y isa WitnessSet ? _MembershipBatch(Y) : nothing
     tested = 0
@@ -254,7 +254,7 @@ function _intersect_witness_sets(X, Y, F, seed, checkpoints, workers, assume_com
         r = isnothing(batch) ? membership(Z, x; seed, workers, checkpoints, assume_complete) :
             _membership_status(Z, x, batch; seed, workers, assume_complete)
         tested += 1
-        _progress_batch(:membership, tested, ntests)
+        Progress.batch(:membership, tested, ntests)
         r
     end
     for (idx, W) in enumerate(components(D))
@@ -278,7 +278,7 @@ function _intersect_witness_sets(X, Y, F, seed, checkpoints, workers, assume_com
 end
 
 function _projective_chart(F, groups, seed)
-    _homogeneous_chart(_geometry_system(F), groups, seed)
+    Slices.homogeneous_chart(_geometry_system(F), groups, seed)
 end
 
 """
@@ -366,6 +366,7 @@ function _index_subsets(n, k)
     _index_subsets!(result, Int[], 1, n, k)
     result
 end
+const index_subsets = _index_subsets
 
 """
     singular_locus(F; expected_rank, ...)
@@ -379,7 +380,7 @@ of `expected_rank` is `codim(W)`. The intersection of `W` with other components 
 equations also belongs to the result.
 """
 function singular_locus(W::WitnessSet; expected_rank::Int = codim(W), workers::Int = 1, kwargs...)
-    D = singular_locus(_original_system(_component_system(W)); expected_rank, workers,
+    D = singular_locus(Slices.original_system(_component_system(W)); expected_rank, workers,
         projective = W.projective, kwargs...)
     _restrict_to(D, W; workers)
 end
@@ -501,8 +502,8 @@ function diagonal_intersection(X::WitnessSet, Y::WitnessSet; seed::Integer = 0,
     I = Matrix{ComplexF64}(LinearAlgebra.I,n,n)
     target = LinearSubspace([I -I; L.A zeros(d,n)], [zeros(n); L.b])
     inputs = isnothing(checkpoints) ? nothing :
-        (_checkpoint_hash(product), starts, start.A, start.b, target.A, target.b, seed)
-    R = _geometry_stage(checkpoints, :diagonal, inputs, r -> length(r.records) == length(starts);
+        (Checkpoints.content_hash(product), starts, start.A, start.b, target.A, target.b, seed)
+    R = Checkpoints.geometry_stage(checkpoints, :diagonal, inputs, r -> length(r.records) == length(starts);
         revision = checkpoint_revision) do
         solve(product, starts; start_subspace = start, target_subspace = target, rng,
             workers, targets = :all, certify = :none, verify = :all)
@@ -550,7 +551,7 @@ function deflate_witness(F, L::LinearSubspace, points; max_depth::Int = 3,
             ModelKit.evaluate_and_jacobian!(u_buf, Jr, F_cur, xr)
             ref_scale = all(isfinite, Jr) ? LinearAlgebra.norm(Jr) : 0.0
             jscale = max(LinearAlgebra.norm(Jm), ref_scale)
-            _numerical_rank(Jm; atol = rtol * (jscale > 0 ? jscale : 1.0))
+            LA.numerical_rank(Jm; atol = rtol * (jscale > 0 ? jscale : 1.0))
         end
         all(==(first(ranks)), ranks) || throw(ArgumentError("split witnesses by Jacobian rank"))
         r = first(ranks)
@@ -591,17 +592,17 @@ Base.show(io::IO, P::ProjectedWitness) = print(io, "ProjectedWitness(dimension "
     P.dimension, ", degree ", length(P.images), ")")
 
 function Base.show(io::IO, ::MIME"text/plain", P::ProjectedWitness)
-    _print_block(io) do io
-        _print_header(io, "Projected witness set")
+    Printing.block(io) do io
+        Printing.header(io, "Projected witness set")
         println(io, "• image of dimension ", P.dimension, " and degree ", length(P.images))
         println(io, "• fibers of dimension ", P.fiber_dimension)
         lifts = length.(P.groups)
-        println(io, "• ", _count_string(length(P.lifts), "lift"), " (",
+        println(io, "• ", Printing.count_string(length(P.lifts), "lift"), " (",
             allequal(lifts) && !isempty(lifts) ? "$(first(lifts)) per image point" :
-            "per image point: " * _short_list(lifts), ")")
-        println(io, "• projection: ", _size_string(P.projection))
+            "per image point: " * Printing.short_list(lifts), ")")
+        println(io, "• projection: ", Printing.size_string(P.projection))
         line = "• all paths regular: " * string(P.all_paths_regular)
-        P.all_paths_regular ? print(io, line) : _print_warning(io, line)
+        P.all_paths_regular ? print(io, line) : Printing.warning(io, line)
     end
 end
 
@@ -617,7 +618,7 @@ Base.show(io::IO, P::ProjectiveDecomposition) = print(io, "ProjectiveDecompositi
     sprint(show, P.decomposition), ")")
 
 function Base.show(io::IO, ::MIME"text/plain", P::ProjectiveDecomposition)
-    _print_block(io) do io
+    Printing.block(io) do io
         k = length(P.groups)
         println(io, "Decomposition in a generic affine chart of ",
             k == 1 ? "a projective space" : "a product of $k projective spaces")
@@ -642,12 +643,12 @@ Base.show(io::IO, M::MultidegreeWitness) = print(io, "MultidegreeWitness(cuts ",
     M.counts, ", degree ", M.degree, ")")
 
 function Base.show(io::IO, ::MIME"text/plain", M::MultidegreeWitness)
-    _print_block(io) do io
+    Printing.block(io) do io
         println(io, "Multidegree entry for cuts ", M.counts, ":")
         println(io, " • degree → ", M.degree)
         coverage = isempty(M.reports) ? :none : get(last(M.reports), :coverage, :numerical)
         println(io, " • coverage → ", coverage)
-        _print_points(io, M.points)
+        Printing.print_points(io, M.points)
     end
 end
 
@@ -660,15 +661,15 @@ points of the squared distance to `center`), `real_points`, `result` and `center
 @named_result EDCriticalPoints
 
 Base.show(io::IO, C::EDCriticalPoints) = print(io, "EDCriticalPoints(",
-    _count_string(length(C.points), "point"), ", ", length(C.real_points), " real)")
+    Printing.count_string(length(C.points), "point"), ", ", length(C.real_points), " real)")
 
 function Base.show(io::IO, ::MIME"text/plain", C::EDCriticalPoints)
-    _print_block(io) do io
-        _print_header(io, "ED critical points of the distance to " * _point_string(C.center))
-        println(io, "• ", _count_string(length(C.points), "critical point"), " (",
+    Printing.block(io) do io
+        Printing.header(io, "ED critical points of the distance to " * Printing.point_string(C.center))
+        println(io, "• ", Printing.count_string(length(C.points), "critical point"), " (",
             length(C.real_points), " real)")
         isempty(C.real_points) || println(io, "• real critical points:")
-        _print_points(io, C.real_points)
+        Printing.print_points(io, C.real_points)
     end
 end
 
@@ -681,19 +682,19 @@ Result of [`real_points_per_component`](@ref). Fields: `points` (real sample poi
 @named_result RealPointsPerComponent
 
 Base.show(io::IO, R::RealPointsPerComponent) = print(io, "RealPointsPerComponent(",
-    _count_string(length(R.points), "point"), ")")
+    Printing.count_string(length(R.points), "point"), ")")
 
 function Base.show(io::IO, ::MIME"text/plain", R::RealPointsPerComponent)
-    _print_block(io) do io
-        _print_header(io, "Real points per component: $(length(R.points)) $(_plural("point", length(R.points)))")
+    Printing.block(io) do io
+        Printing.header(io, "Real points per component: $(length(R.points)) $(Printing.plural("point", length(R.points)))")
         nc = length(R.critical.real_points)
-        println(io, "• ", nc, " real ", _plural("critical point", nc), " (of ",
+        println(io, "• ", nc, " real ", Printing.plural("critical point", nc), " (of ",
             length(R.critical.points), ")")
         ns = length(R.points) - nc
-        println(io, "• ", ns, " real isolated ", _plural("point", ns), " of the rank-drop locus")
+        println(io, "• ", ns, " real isolated ", Printing.plural("point", ns), " of the rank-drop locus")
         println(io, "• rank-drop locus: ", sprint(show, R.singular))
         isempty(R.points) || println(io, "• points:")
-        _print_points(io, R.points)
+        Printing.print_points(io, R.points)
     end
 end
 
@@ -706,10 +707,10 @@ system) and `ranks` (the Jacobian rank at each deflation step).
 @named_result DeflatedWitness
 
 Base.show(io::IO, D::DeflatedWitness) = print(io, "DeflatedWitness(", length(D.ranks) - 1,
-    " deflation ", _plural("step", length(D.ranks) - 1), ", ", sprint(show, D.witnesses), ")")
+    " deflation ", Printing.plural("step", length(D.ranks) - 1), ", ", sprint(show, D.witnesses), ")")
 
 function Base.show(io::IO, ::MIME"text/plain", D::DeflatedWitness)
-    _print_block(io) do io
+    Printing.block(io) do io
         println(io, "Deflated witness set:")
         println(io, " • deflation steps → ", length(D.ranks) - 1)
         println(io, " • Jacobian ranks → ", join(D.ranks, ", "))

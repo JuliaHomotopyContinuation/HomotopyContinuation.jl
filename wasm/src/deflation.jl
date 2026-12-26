@@ -105,8 +105,8 @@ end
 function augment!(s, rows, D, k)
     m, n = size(D)
     minor_count(m, k)*minor_count(n, k) <= 10000 || return fail!(s, -33)
-    subsets = HomotopyContinuation._index_subsets(n, k)
-    for I in HomotopyContinuation._index_subsets(m, k), K in subsets
+    subsets = HomotopyContinuation.index_subsets(n, k)
+    for I in HomotopyContinuation.index_subsets(m, k), K in subsets
         # The 1x1 case borrows a derivative. Never rescale it in place.
         row = copy(minor_row(s, D, I, K, 1))
         s.error == 0 || return Row()
@@ -168,7 +168,7 @@ function deflate_point(a, c, x, max_depth)
         err = evaluate_rows!(values, J, rows, D, x)
         (isfinite(err) && err <= 1e-4) || return Int32(-36)
         _equilibrate_deflation_jac!(J_eq, J, rows, D, x)
-        rank = HomotopyContinuation._numerical_rank(J_eq; atol = 1e-3)
+        rank = HomotopyContinuation.LA.numerical_rank(J_eq; atol = 1e-3)
         if rank == n
             # Verify regular full-rank deflation via Gauss–Newton polish with contraction check.
             # On a premature singular stage (linear contraction ~ 0.5 and shrinking J_eq),
@@ -182,12 +182,12 @@ function deflate_point(a, c, x, max_depth)
             polish_ok = true
             for iter in 1:10
                 err_try <= 1e-14 && (quadratic = true; break)
-                F = HomotopyContinuation._least_squares_factor(J_try)
+                F = HomotopyContinuation.LA.least_squares_factor(J_try)
                 if !HomotopyContinuation.LinearAlgebra.issuccess(F)
                     polish_ok = false
                     break
                 end
-                step = HomotopyContinuation._least_squares_solve(F, v_try)
+                step = HomotopyContinuation.LA.least_squares_solve(F, v_try)
                 sn = all(isfinite, step) ? maximum(abs, step) : Inf
                 if !(isfinite(sn) && sn <= 1e-2)
                     polish_ok = false
@@ -206,7 +206,7 @@ function deflate_point(a, c, x, max_depth)
                 prev_step = sn
             end
             _equilibrate_deflation_jac!(J_eq, J_try, rows, D, x_try)
-            rank_after = polish_ok ? HomotopyContinuation._numerical_rank(J_eq; atol = 1e-3) : 0
+            rank_after = polish_ok ? HomotopyContinuation.LA.numerical_rank(J_eq; atol = 1e-3) : 0
             if polish_ok && quadratic && err_try <= 1e-10 && rank_after == n
                 copyto!(x, x_try)
                 err = err_try

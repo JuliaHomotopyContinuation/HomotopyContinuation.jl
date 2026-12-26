@@ -195,10 +195,10 @@ function duplicate_index!(s, f, roots, x, box, parts)
     numerical_match = false
     if kind[] == 1
         p = s.pool
-        cand = HomotopyContinuation._prepare_candidate(:kantorovich, :mild, false, false, p.scale, p.scale_init,
+        cand = HomotopyContinuation.Monodromy.prepare_candidate(:kantorovich, :mild, false, false, p.scale, p.scale_init,
                                        nothing, s.duplicates, x, nothing, f.target)
         if cand.ok
-            status, _, _ = HomotopyContinuation._commit_numerical_candidate!(p, cand, 1, Int[])
+            status, _, _ = HomotopyContinuation.Monodromy.commit_numerical_candidate!(p, cand, 1, Int[])
             numerical_match = status === :duplicate
         end
     end
@@ -216,7 +216,7 @@ function duplicate_index!(s, f, roots, x, box, parts)
         for j in eachindex(x)
             close &= abs(x[j]-y[j]) <= 1e-7*max(1.0, abs(y[j]), abs(x[j]))
         end
-        (close || (numerical_match && HomotopyContinuation._wnorm_diff(x, y, s.pool.scale) <= 1e-7)) && return i
+        (close || (numerical_match && HomotopyContinuation.Monodromy.wnorm_diff(x, y, s.pool.scale) <= 1e-7)) && return i
     end
     0
 end
@@ -278,7 +278,7 @@ end
 
 function reset_pool!(f)
     pool = active[].pool
-    HomotopyContinuation._clear_pool!(pool)
+    HomotopyContinuation.Monodromy.clear_pool!(pool)
     copyto!(pool.p, f.target)
 end
 
@@ -334,7 +334,7 @@ function _monodromy(f::Polynomial, rng::Seed, method::Int32)
     while 0 < length(roots) < f.bound && stats.loops < 24 && stagnant < 6
         stats.loops += 1
         before = length(roots)
-        petal = HomotopyContinuation._make_petal_with_sampler(stats.loops, f.target, sampler, rng, false, 0)
+        petal = HomotopyContinuation.Monodromy.make_petal_with_sampler(stats.loops, f.target, sampler, rng, false, 0)
         # New roots become starts on the next loop.
         for i in 1:length(roots)
             roots[i].kind == 1 || continue

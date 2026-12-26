@@ -213,7 +213,7 @@ end
 
 function _evaluate_factor!(A::_ArcBatch, opts::TrackerOptions)
     ModelKit.execute!(A.u8, A.lu8.M, A.tapes.jac, A.x8, A.p8)
-    _factor_batch_split!(A.lu8)
+    LA.factor_batch_split!(A.lu8)
     nothing
 end
 @inline _evaluate_factor!(A::_ArcBatch, opts::TrackerOptions, ::Bool) = _evaluate_factor!(A, opts)
@@ -736,14 +736,14 @@ end
             else
                 ModelKit.execute!(W.u8, jac, W.x8, W.p8)
             end
-            if _factor_schur_tape!(F, SchurTape(jac.tape, plan))
+            if LA.factor_schur_tape!(F, SchurTape(jac.tape, plan))
                 W.direct_jac = true
                 return nothing
             end
             # Reconstruct the original matrix for the existing per-lane fallback.
             # The tape is intact even if a local pivot or the Schur core failed.
             fill!(W.U8, zero(eltype(W.x8)))
-            ModelKit._extract_jacobian!(W.U8, jac.sequence, jac.tape)
+            ModelKit.extract_jacobian!(W.U8, jac.sequence, jac.tape)
             W.direct_jac = false
             batch_factorize!(F, W.U8)
             return nothing
@@ -756,12 +756,12 @@ end
             else
                 ModelKit.execute!(W.u8, jac, W.x8, W.p8)
             end
-            if _factor_block_schur_tape!(F, jac.tape, bplan)
+            if LA.factor_block_schur_tape!(F, jac.tape, bplan)
                 W.direct_jac = true
                 return nothing
             end
             fill!(W.U8, zero(eltype(W.x8)))
-            ModelKit._extract_jacobian!(W.U8, jac.sequence, jac.tape)
+            ModelKit.extract_jacobian!(W.U8, jac.sequence, jac.tape)
             W.direct_jac = false
             batch_factorize!(F, W.U8)
             return nothing
@@ -773,7 +773,7 @@ end
             else
                 ModelKit.execute!(W.u8, jac, W.x8, W.p8)
             end
-            _factor_const_row_tape!(F, jac.tape)
+            LA.factor_const_row_tape!(F, jac.tape)
             W.direct_jac = true
             return nothing
         end
@@ -785,12 +785,12 @@ end
             else
                 ModelKit.execute!(W.u8, jac, W.x8, W.p8)
             end
-            if _factor_tri_schur_tape!(F, jac.tape, tplan)
+            if LA.factor_tri_schur_tape!(F, jac.tape, tplan)
                 W.direct_jac = true
                 return nothing
             end
             fill!(W.U8, zero(eltype(W.x8)))
-            ModelKit._extract_jacobian!(W.U8, jac.sequence, jac.tape)
+            ModelKit.extract_jacobian!(W.U8, jac.sequence, jac.tape)
             W.direct_jac = false
             batch_factorize!(F, W.U8)
             return nothing
@@ -803,7 +803,7 @@ end
             else
                 ModelKit.execute!(W.u8, jac, W.x8, W.p8)
             end
-            _factor_banded_tape!(F, jac.tape, bandplan)
+            LA.factor_banded_tape!(F, jac.tape, bandplan)
             W.direct_jac = true
             return nothing
         end
@@ -816,7 +816,7 @@ end
             else
                 ModelKit.execute!(W.u8, F.M, jac, W.x8, W.p8)
             end
-            _factor_batch_split!(F)
+            LA.factor_batch_split!(F)
             W.direct_jac = true
             return nothing
         end
@@ -827,7 +827,7 @@ end
             else
                 ModelKit.execute!(W.u8, F.M, jac, W.x8, W.p8)
             end
-            _factorize_batch_qr_inplace!(F)
+            LA.factorize_batch_qr_inplace!(F)
             W.direct_jac = true
             return nothing
         end

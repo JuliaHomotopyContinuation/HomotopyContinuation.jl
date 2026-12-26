@@ -34,18 +34,18 @@ function Base.show(io::IO, s::CertificationSummary)
     print(io, "CertificationSummary(", s.certified, " certified, ", bound, s.distinct, " distinct)")
 end
 
-Base.show(io::IO, ::MIME"text/plain", s::CertificationSummary) = _print_block(io) do io
-    _print_header(io, "CertificationSummary")
-    println(io, "• $(s.certified) certified $(_plural("interval", s.certified)) ",
+Base.show(io::IO, ::MIME"text/plain", s::CertificationSummary) = Printing.block(io) do io
+    Printing.header(io, "CertificationSummary")
+    println(io, "• $(s.certified) certified $(Printing.plural("interval", s.certified)) ",
         _reality_counts(s.certified, s.real, s.nonreal))
     println(io, "• $(s.failed) not certified")
     bound = s.undecided ? "at most " : ""
-    println(io, "• $bound$(s.distinct) distinct certified $(_plural("interval", s.distinct)) ",
+    println(io, "• $bound$(s.distinct) distinct certified $(Printing.plural("interval", s.distinct)) ",
         _reality_counts(s.distinct, s.distinct_real, s.distinct_nonreal))
     # Information that v2 did not have.
-    s.undecided && _println_warning(io,
+    s.undecided && Printing.warnln(io,
         "• distinctness not proven (overlapping intervals), see distinctness_proven")
-    s.spilled > 0 && println(io, "• $(s.spilled) $(_plural("certificate", s.spilled)) ",
+    s.spilled > 0 && println(io, "• $(s.spilled) $(Printing.plural("certificate", s.spilled)) ",
         "moved to disk ($(Base.format_bytes(s.file_bytes)))")
 end
 
@@ -241,14 +241,14 @@ Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @
         show_progress && report()
     end
     function report()
-        _observing(:monodromy) && return
+        Progress.observing(:monodromy) && return
         counts = (; certified = ncert, real_certified = nreal_cert,
             nonreal_certified = nnonreal_cert, failed = nfailed,
             paths = seen, iterator = Int(xs isa ResultIterator),
             (isnothing(d) ? (;) : (; distinct = length(d), distinct_real = length(real_ids),
                 distinct_nonreal = length(nonreal_ids),
                 spilled = length(d.roots.offsets), file_bytes = position(d.roots.io)))...)
-        _progress(:batch; stage = :certification, done = seen, total, leg = 1, legs = 1, counts)
+        Progress.emit(:batch; stage = :certification, done = seen, total, leg = 1, legs = 1, counts)
     end
     # Normalize on the producer. Keep iterator order, skipped paths and memory bounds.
     candidate(x) = isnothing(chart) ? x : _normalize_start(chart, x)

@@ -20,7 +20,7 @@ function _row_identities(F::ModelKit.System, basis = nothing; higher = false)
     none = _SparseRow[]
     m*(n+1) <= 1500 || return none
     ModelKit.is_polynomial(F) || return none
-    _estimate_expanded_terms(F, 20_000) <= 20_000 || return none
+    ModelKit.estimate_expanded_terms(F, 20_000) <= 20_000 || return none
     vars = [F.variables; F.parameters]
     polys = try
         [ModelKit.exponents_coefficients(f, vars) for f in ModelKit.inline_defs(F)]
@@ -185,7 +185,7 @@ function _shared_factor_cache(F::ModelKit.System)
         rows = ModelKit.inline_defs(F)
         ids = Vector{Vector{Int32}}(undef, length(rows))
         for (idx, f) in enumerate(rows)
-            node = ModelKit._node(f.id)
+            node = ModelKit.dag_node(f.id)
             ids[idx] = node.kind === ModelKit.NK_MUL ?
                 Int32[id for (id, power) in node.mul_factors if power > 0] :
                 Int32[f.id]
@@ -200,7 +200,7 @@ function _shared_factor_cache(F::ModelKit.System)
                 isempty(common) && continue
                 for id in ids[j]
                     (id in common || haskey(seqs, id)) && continue
-                    g = ModelKit._expr_from_id(id)
+                    g = ModelKit.expr_from_id(id)
                     seqs[id] = ModelKit.instruction_sequence(
                         ModelKit.System([g], F.variables, F.parameters))
                 end

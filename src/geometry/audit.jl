@@ -261,7 +261,7 @@ function _stage_replay_handles(stage_id::Int, r::NamedTuple)
     elseif stage in (:u_regeneration, :regeneration, :prepare, :cascade) &&
             haskey(r, :result) && r.result isa AbstractVector{Result}
         subspaces = get(r, :subspaces, nothing)
-        eval_sys = isnothing(subspaces) ? get(r, :system, nothing) : _sliced_system(r.system, subspaces[2])
+        eval_sys = isnothing(subspaces) ? get(r, :system, nothing) : Slices.sliced_system(r.system, subspaces[2])
         p_s = get(r, :p, nothing)
         p_t = get(r, :q, nothing)
         leg = get(r, :leg, nothing)
@@ -329,7 +329,7 @@ end
 
 function _worst_dd_residual_on_witness(W::WitnessSet)
     isempty(W.points) && return 0.0
-    spec = _row_scale_spec(W.support, W.slice)
+    spec = Slices.row_scale_spec(W.support, W.slice)
     ref = _refine_dd_system(spec, W.points; workers = 1)
     u = Vector{ComplexDF64}(undef, size(spec.sys, 1))
     worst = 0.0
@@ -339,7 +339,7 @@ function _worst_dd_residual_on_witness(W::WitnessSet)
         same_pt = ref.converged[j] &&
             all(z -> isfinite(Float64(real(z))) && isfinite(Float64(imag(z))), x_dd) &&
             LinearAlgebra.norm(ComplexF64.(x_dd) - x, Inf) <= 1e-10 * scale
-        r = _dd_scaled_residual(spec, same_pt ? x_dd : ComplexDF64.(x), u)
+        r = Slices.dd_scaled_residual(spec, same_pt ? x_dd : ComplexDF64.(x), u)
         r > worst && (worst = r)
     end
     worst

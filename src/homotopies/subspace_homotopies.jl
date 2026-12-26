@@ -564,10 +564,10 @@ function _build_extrinsic_target_system(sys::ModelKit.System, c_dim::Int,
     end
     target = ModelKit.System(vcat(sys.expressions, slice_eqs),
         sys.variables, vcat(vec(A_vars), b_vars), nothing, new_defs)
-    isnothing(p_fixed) && isempty(sys.parameters) || return _quick_evaluator(target)
+    isnothing(p_fixed) && isempty(sys.parameters) || return quick_evaluator(target)
     exact = ModelKit.exact_system(target)
-    P = ModelKit._affine_evaluator(exact, sys, Symbol.(A_vars), Symbol.(b_vars))
-    _with_exact_program(target, P)
+    P = ModelKit.affine_evaluator(exact, sys, Symbol.(A_vars), Symbol.(b_vars))
+    with_exact_program(target, P)
 end
 
 function _compute_subspace_geodesic!(H::ExtrinsicSubspaceHomotopy, V::LinearSubspace,
@@ -792,9 +792,9 @@ function _build_intrinsic_target_base(F::ModelKit.InterpretedSystem, ncols::Int,
             chart_eq += Y_vars[n + 1, j] * v_vars[j]
         end
         all_eqs = vcat(sys.expressions, ModelKit.Expression[chart_eq])
-        return _quick_evaluator(ModelKit.System(all_eqs, v_vars, vec(Y_vars), nothing, new_defs))
+        return quick_evaluator(ModelKit.System(all_eqs, v_vars, vec(Y_vars), nothing, new_defs))
     end
-    _quick_evaluator(ModelKit.System(sys.expressions, v_vars,
+    quick_evaluator(ModelKit.System(sys.expressions, v_vars,
         vcat(vec(Y_vars), u_vars, sys.parameters), nothing, new_defs))
 end
 
@@ -1011,7 +1011,7 @@ function IntrinsicSubspaceHomotopy(
 end
 
 _intrinsic_target_system(F, k, p_fixed) =
-    _shared_evaluator(F.system, Symbol(:intrinsic_slice_, k)) do
+    Slices.shared_evaluator(F.system, Symbol(:intrinsic_slice_, k)) do
         _build_intrinsic_target_base(F, k, p_fixed, false)
     end
 

@@ -120,7 +120,7 @@ function _box_inside_uniqueness(enc::Vector{CDisk}, uniq::Vector{CDisk}, R::Vect
         e = enc[k]
         u = uniq[j]
         u.r > 0 || return false
-        up(_disk_dist_up(e.m, u.m) + e.r) < u.r || return false
+        up(disk_dist_up(e.m, u.m) + e.r) < u.r || return false
     end
     true
 end
@@ -132,7 +132,7 @@ function _verify_symbolic_row_dependence(exprs_q::Vector{ModelKit.Expression},
     # Only attempt symbolic expansion on modest-sized boundary systems
     length(exprs_q) ≤ 16 || return false
     JI = J_R[I, :]
-    F_I = _dense_lu(transpose(JI); check = false)
+    F_I = LA.dense_lu(transpose(JI); check = false)
     LinearAlgebra.issuccess(F_I) || return false
     for r in redundant
         # Solve JI^T * c = J_R[r, :]^T and verify over EXACT Rational{BigInt} arithmetic only
@@ -216,7 +216,7 @@ function certify_chart_endpoint!(bundle::ChartBundle, z::Vector{ComplexF64},
                     end
                 end
             end
-            Fqr = _dense_qr(transpose(J_act), LinearAlgebra.ColumnNorm())
+            Fqr = LA.dense_qr(transpose(J_act), LinearAlgebra.ColumnNorm())
             I_rows = sort!(bc.active_rows[Fqr.p[1:n_R]])
             redundant = setdiff(bc.active_rows, I_rows)
             if _verify_symbolic_row_dependence(bc.exprs_q, I_rows, redundant, J_R)

@@ -377,8 +377,8 @@ Base.@nospecializeinfer @noinline function _certify_records_impl!(records::Vecto
         real_sys = is_real_cert_system(csys, q)
         can_reuse = !reuse_square_only || (let (mc, nc) = size(csys); mc == nc; end)
         final_certs = Vector{SolutionCertificate}(undef, length(ok))
-        counter = progress ? _path_progress(:certification, length(ok)) : nothing
-        progress && _observing(:solve) && _progress_batch(:certification, 0, length(ok))
+        counter = progress ? Progress.path_progress(:certification, length(ok)) : nothing
+        progress && Progress.observing(:solve) && Progress.batch(:certification, 0, length(ok))
         each_path(ccs, length(ok)) do ccw, k
             i = ok[k]
             c = if !can_reuse
@@ -403,14 +403,14 @@ Base.@nospecializeinfer @noinline function _certify_records_impl!(records::Vecto
                 end
                 final_certs[k] = fc
             end
-            counter === nothing || _advance_paths!(counter;
+            counter === nothing || Progress.advance_paths!(counter;
                 certified = is_certified(final_certs[k]), real_certified = is_real(final_certs[k]),
                 failed = !is_certified(final_certs[k]))
         end
         if counter !== nothing
-            _finish_paths!(counter)
-        elseif progress && _observing(:solve)
-            _progress_batch(:certification, length(ok), length(ok))
+            Progress.finish_paths!(counter)
+        elseif progress && Progress.observing(:solve)
+            Progress.batch(:certification, length(ok), length(ok))
         end
         classes, undecided = distinct_classes(final_certs)
         if tighten_undecided && !isempty(undecided)

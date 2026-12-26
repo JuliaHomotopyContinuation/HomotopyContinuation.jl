@@ -50,7 +50,7 @@ function equilibrated_condest_f64(T::Tracker)
                 J_eq[i, j] = (U[i, j] * wj) / rmax[i]
             end
         end
-        return _cond2(J_eq)
+        return LA.cond2(J_eq)
     end
     v = Vector{ComplexF64}(undef, n)
     ξ = Vector{ComplexF64}(undef, n)

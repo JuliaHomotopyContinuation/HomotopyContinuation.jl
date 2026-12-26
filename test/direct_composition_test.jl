@@ -7,11 +7,11 @@ const HC = HomotopyContinuation
     @var x y z
     F = System([(x-1)*(x+1), (y-1)*(y+1), (x-1)*(x+1)*(y-1)], [x, y, z])
     L = LinearSubspace([0 0 1], [1])
-    spec = HC._row_scale_spec(F, L)
+    spec = HC.Slices.row_scale_spec(F, L)
     Q, projection = HC._witness_projection(F, L, false)
     @test !isnothing(projection)
     xs = [ComplexF64[a, b, 1] for (a, b) in ((1,1), (1,-1), (-1,1), (-1,-1), (1,1))]
-    ref = certify(HC._evaluator(HC._witness_square(F, L, false)), xs; workers = 1)
+    ref = certify(HC.Slices.evaluator(HC._witness_square(F, L, false)), xs; workers = 1)
     for workers in (1, 2)
         C = HC._certify_witnesses(spec, Q, xs; workers, projection)
         @test !haskey(Q.solver_cache, :evaluator)
@@ -33,14 +33,14 @@ const HC = HomotopyContinuation
     @test haskey(other.solver_cache, :evaluator)
 
     # Later requests for the fixed system still have the original equations.
-    @test ncertified(certify(HC._evaluator(Q), xs)) == length(xs)
+    @test ncertified(certify(HC.Slices.evaluator(Q), xs)) == length(xs)
     cc = HC.certify_cache(spec.interp)
     @test is_certified(HC._projected_certificate!(cc, first(xs), spec.p, projection.R, 1, false))
     @test first(HC.ball_krawczyk!(cc, first(xs), spec.p, false;
         residual = :double_double, S = projection.R))
 
     # The interval check must use the original rows only, even on a different slice.
-    shifted = HC._row_scale_spec(F, LinearSubspace([0 0 1], [2]))
+    shifted = HC.Slices.row_scale_spec(F, LinearSubspace([0 0 1], [2]))
     @test HC._interval_excludes_zero(F, certificates(ref); slice = shifted) ==
           HC._interval_excludes_zero(F, certificates(ref)) == falses(5)
 
@@ -62,7 +62,7 @@ const HC = HomotopyContinuation
     K = LinearSubspace([0 0 1], [1e-9])
     _, P = HC._witness_projection(G, K, false)
     q = ComplexF64[-P.R[1,3], -P.R[2,3], 1] .* 1e-9
-    s = HC._row_scale_spec(G, K)
+    s = HC.Slices.row_scale_spec(G, K)
     excess = HC._projected_certificates(s.interp, s.p, P.R, [q], 1)
     @test ncertified(excess) == 1
     @test HC._interval_excludes_zero(G, certificates(excess); slice = s) ==

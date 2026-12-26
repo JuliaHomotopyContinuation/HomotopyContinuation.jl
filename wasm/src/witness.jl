@@ -54,7 +54,7 @@ function wasm_witness(method::Int32, seed::Int32)
         left = translated_points(model, shift, -1.0, method)
         right = translated_points(model, shift, 1.0, method)
         if !isempty(left) && !isempty(right)
-            trace_error[] = HomotopyContinuation._relative_trace_error(starts[], left, right, ComplexF64(-1), 1e-3)
+            trace_error[] = HomotopyContinuation.Slices.relative_trace_error(starts[], left, right, ComplexF64(-1), 1e-3)
         end
     end
     empty!(staged)

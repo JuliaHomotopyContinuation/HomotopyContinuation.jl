@@ -349,41 +349,41 @@ _extended_precision(r::PathResult) =
 function Base.show(io::IO, r::PathResult)
     title = r.start > 0 ? "PathResult(path $(r.start), :$(r.status)" : "PathResult(:$(r.status)"
     if is_finite(r) && textwidth(title) + 6 <= displaysize(io)[2]
-        print(io, _point_preview(io, r.x; prefix = title * ", ", suffix = ")", digits = 4))
+        print(io, Printing.point_preview(io, r.x; prefix = title * ", ", suffix = ")", digits = 4))
     else
         print(io, title, ")")
     end
 end
 
-Base.show(io::IO, ::MIME"text/plain", r::PathResult) = _print_block(io -> _show_record(io, r), io)
+Base.show(io::IO, ::MIME"text/plain", r::PathResult) = Printing.block(io -> _show_record(io, r), io)
 
 function _show_record(io::IO, r::PathResult)
     println(io, "PathResult:")
-    r.start > 0 && _print_fieldname(io, :path_number, r.start)
+    r.start > 0 && Printing.fieldname(io, :path_number, r.start)
     println(io, " • return_code → :", r.return_code)
-    isnan(r.residual) || _print_fieldname(io, :residual, r.residual)
+    isnan(r.residual) || Printing.fieldname(io, :residual, r.residual)
     acc = _record_accuracy(r)
-    isnan(acc) || _print_fieldname(io, "estimated accuracy", acc)
-    _print_steps(io, r.accepted_steps, r.rejected_steps)
+    isnan(acc) || Printing.fieldname(io, "estimated accuracy", acc)
+    Printing.steps(io, r.accepted_steps, r.rejected_steps)
     E = r.endgame
     κ = _record_cond(r)
-    isnan(κ) || _print_fieldname(io, :condition_jacobian, κ)
+    isnan(κ) || Printing.fieldname(io, :condition_jacobian, κ)
     if r.kind === :singular
-        _print_fieldname(io, :singular, true)
-        r.multiplicity > 0 && _print_fieldname(io, :multiplicity, r.multiplicity)
-        _print_fieldname(io, :winding_number, r.winding)
+        Printing.fieldname(io, :singular, true)
+        r.multiplicity > 0 && Printing.fieldname(io, :multiplicity, r.multiplicity)
+        Printing.fieldname(io, :winding_number, r.winding)
     end
     _print_tracking_precision(io, r)
     # Information that v2 did not have.
-    r.reverse in (:mismatch, :failed) && _println_warning(io, " • reverse_check → :$(r.reverse)")
-    length(r.attempts) > 1 && _print_fieldname(io, :attempts, length(r.attempts))
+    r.reverse in (:mismatch, :failed) && Printing.warnln(io, " • reverse_check → :$(r.reverse)")
+    length(r.attempts) > 1 && Printing.fieldname(io, :attempts, length(r.attempts))
     if E !== nothing && r.kind === :singular && E.confirmation !== :none
         println(io, " • endgame → :", E.confirmation)
     end
-    _print_coordinates(io, is_finite(r) ? "solution" : "last point", r.x, "solution(r)")
-    isnothing(r.start_solution) || println(io, _point_preview(io, r.start_solution;
+    Printing.print_coordinates(io, is_finite(r) ? "solution" : "last point", r.x, "solution(r)")
+    isnothing(r.start_solution) || println(io, Printing.point_preview(io, r.start_solution;
         prefix = " • start_solution(r) → "))
-    isnothing(r.valuation) || println(io, _point_preview(io, r.valuation;
+    isnothing(r.valuation) || println(io, Printing.point_preview(io, r.valuation;
         prefix = " • valuation(r) → "))
 end
 
@@ -398,15 +398,15 @@ function _result_counts(R::Result)
         real_singular = nresults(R; only_singular = true, only_real = true))
 end
 
-_solutions_header(n) = "Result with $n $(_plural("solution", n))"
+_solutions_header(n) = "Result with $n $(Printing.plural("solution", n))"
 
 function Base.show(io::IO, R::Result)
     c = _result_counts(R)
     print(io, _solutions_header(c.nonsingular + c.singular))
-    isempty(R.unsure) || print(io, " (", _count_string(length(R.unsure), "unsure endpoint"), ")")
+    isempty(R.unsure) || print(io, " (", Printing.count_string(length(R.unsure), "unsure endpoint"), ")")
 end
 
-Base.show(io::IO, ::MIME"text/plain", R::Result) = _print_block(io -> _show_result(io, R), io)
+Base.show(io::IO, ::MIME"text/plain", R::Result) = Printing.block(io -> _show_result(io, R), io)
 
 function _show_solve_settings(io, R)
     if R.seed !== nothing
@@ -418,39 +418,39 @@ end
 
 function _show_result(io::IO, R::Result)
     c = _result_counts(R)
-    _print_header(io, _solutions_header(c.nonsingular + c.singular))
+    Printing.header(io, _solutions_header(c.nonsingular + c.singular))
     n = length(R.records)
-    println(io, "• $n $(_plural("path", n)) tracked")
-    println(io, "• $(c.nonsingular) non-singular $(_plural("solution", c.nonsingular)) ",
+    println(io, "• $n $(Printing.plural("path", n)) tracked")
+    println(io, "• $(c.nonsingular) non-singular $(Printing.plural("solution", c.nonsingular)) ",
         "($(c.real_nonsingular) real)")
-    c.singular > 0 && println(io, "• $(c.singular) singular $(_plural("solution", c.singular)) ",
+    c.singular > 0 && println(io, "• $(c.singular) singular $(Printing.plural("solution", c.singular)) ",
         "($(c.real_singular) real)")
     nsing = c.singular == 0 ? nsingular(R; counting_multiplicities = true) : 0
-    nsing > 0 && println(io, "• $nsing $(_plural("path", nsing)) to singular solutions (not examined)")
+    nsing > 0 && println(io, "• $nsing $(Printing.plural("path", nsing)) to singular solutions (not examined)")
     nex = nexcess_solutions(R)
-    nex > 0 && println(io, "• $nex excess $(_plural("solution", nex))")
+    nex > 0 && println(io, "• $nex excess $(Printing.plural("solution", nex))")
     _show_solve_settings(io, R)
     # Information that v2 did not have. Print it only when it is relevant.
     C = R.certification
-    C === nothing || isempty(certificates(C)) || println(io, "• $(ncertified(C)) $(_plural("solution", ncertified(C))) ",
+    C === nothing || isempty(certificates(C)) || println(io, "• $(ncertified(C)) $(Printing.plural("solution", ncertified(C))) ",
         "certified ($(ndistinct_certified(C)) distinct)")
     if R.expected !== nothing && c.nonsingular != R.expected
-        _println_warning(io, "• expected $(R.expected) $(_plural("solution", R.expected))")
+        Printing.warnln(io, "• expected $(R.expected) $(Printing.plural("solution", R.expected))")
     end
     isnothing(R.projective_groups) || println(io, "• homogeneous equations: the solutions are points in ",
         "projective space. For affine solutions use `projective = false`")
     nfail = nfailed(R)
-    nfail > 0 && _println_warning(io, "• $nfail $(_plural("path", nfail)) failed")
+    nfail > 0 && Printing.warnln(io, "• $nfail $(Printing.plural("path", nfail)) failed")
     ninf = nat_infinity(R)
-    ninf > 0 && println(io, "• $ninf $(_plural("solution", ninf)) at infinity")
+    ninf > 0 && println(io, "• $ninf $(Printing.plural("solution", ninf)) at infinity")
     nconf, nunsure = length(R.conflicts), length(R.unsure)
     if nconf + nunsure > 0
         parts = String[]
-        nconf > 0 && push!(parts, "$nconf $(_plural("conflict", nconf))")
-        nunsure > 0 && push!(parts, "$nunsure unsure $(_plural("endpoint", nunsure))")
-        _println_warning(io, "• " * join(parts, ", ") * " (see path_results)")
+        nconf > 0 && push!(parts, "$nconf $(Printing.plural("conflict", nconf))")
+        nunsure > 0 && push!(parts, "$nunsure unsure $(Printing.plural("endpoint", nunsure))")
+        Printing.warnln(io, "• " * join(parts, ", ") * " (see path_results)")
     end
-    R.stopped && _println_warning(io, "• stopped early (incomplete)")
+    R.stopped && Printing.warnln(io, "• stopped early (incomplete)")
     if c.singular > 0
         println(io, "• multiplicity table of singular solutions:")
         _singular_multiplicities_table(io, R)
@@ -469,7 +469,7 @@ function _singular_multiplicities_table(io::IO, R::Result)
     end
     rows = [[m, total[m], get(nreal, m, 0), total[m] - get(nreal, m, 0)]
             for m in sort!(collect(keys(total)))]
-    _box_table(io, ["mult.", "total", "# real", "# non-real"], rows)
+    Printing.box_table(io, ["mult.", "total", "# real", "# non-real"], rows)
 end
 
 # Clusters (size > 1) of the points xs[idx] that lie within relative distance rtol of each

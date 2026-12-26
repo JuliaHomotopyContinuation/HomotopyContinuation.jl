@@ -13,35 +13,47 @@ using ..ModelKit: ModelKit, System, InterpretedSystem,
     mul_01, eval_tm_range_centered, eval_tm_at, arb_tm_interpreter,
     variables, parameters, variable_groups, worker_system
 
-using ..LA: SplitLU, SplitDDLU, _InverseBlock, _inverse_block, _invert_split_lu!, factorize!
+using ..LA: LA, SplitLU, SplitDDLU, factorize!
+using ..Printing: Printing, @named_result
+using ..Progress: Progress, TerminalProgress
+using ..Checkpoints: Checkpoints, Checkpoint, CheckpointRejected,
+    checkpoint!, checkpoint_value
+using ..Slices: Slices
 
 using ..HomotopyContinuation:
     LinearSubspace, ambient_dim, codim, dim,
-    _sample_scaled_subspace, _subspace_to_params, _build_slice_system,
-    Tracker, Result, each_path, _default_workers, _extract_modelkit_system,
-    Checkpoint, CheckpointRejected, _CheckpointDestination, _checkpoint_hash,
-    _checkpoint_store, checkpoint!, checkpoint_value,
-    TerminalProgress, _ProgressMode, _ProgressObserver, _emit_progress,
-    _extra_values!, _label, _observer, _observing, _progress, _progress_batch,
-    _progress_log, _progress_meter!, _progress_option, _progress_stride,
-    _progress_title, _progress_values!, _register_progress_mode!, _v2_time,
-    _with_progress, _advance_paths!, _finish_paths!, _path_progress,
-    _box_table, _count_string, _num, _point_preview, _preview_number,
-    _print_block, _print_fieldname, _print_header, _print_steps,
-    _print_warning, _println_warning, _short_list, @named_result,
+    Tracker, Result, each_path, default_workers,
     certificates, certify, disjoint, inside, outer_ball,
     overlapping_pairs, uf_find, uf_union!,
-    _SparseRow, _proves_row_rank, _syzygy_row_basis
+    SparseRow, proves_row_rank, syzygy_row_basis
 
-import ..HomotopyContinuation:
-    orbits,
-    _progress_start_event, _progress_finish, _progress_stage,
-    _update_mode_panel!, _render_mode_lines!
+import ..HomotopyContinuation: orbits
 
 include("certification/certified_tracker.jl")
 include("certification/certified_monodromy.jl")
 include("certification/checkpointed_paths.jl")
 include("certification/progress.jl")
 include("certification/displays.jl")
+
+# Clean unexported module API (no `_` prefixes across module boundaries)
+const CertifiedPartitionTraces = _CertifiedPartitionTraces
+const ExactSegment = _ExactSegment
+const StabLevel = _StabLevel
+const bezout_bound = _bezout_bound
+const certified_partition_traces = _certified_partition_traces
+const certified_tilted_traces = _certified_tilted_traces
+const certified_trace_moves = _certified_trace_moves
+const certified_trace_parameters = _certified_trace_parameters
+const certified_trace_verdict = _certified_trace_verdict
+const certify_disjoint_base_fiber = _certify_disjoint_base_fiber
+const certify_paths_compiled = _certify_paths_compiled
+const certify_point_box! = _certify_point_box!
+const in_group = _in_group
+const make_exact_segment = _make_exact_segment
+const match_end_box_to_base = _match_end_box_to_base
+const perm_orbits = _perm_orbits
+const prepare_certified_problem = _prepare_certified_problem
+const schreier_sims = _schreier_sims
+const to_exact_complex_rat = _to_exact_complex_rat
 
 end # module CertifiedPathTracking

@@ -8,10 +8,10 @@ struct ComponentGroupAction
     order::BigInt
     symmetric::Bool
     name::String
-    chain::Vector{_StabLevel}
+    chain::Vector{CertifiedPathTracking.StabLevel}
 end
 group_order(a::ComponentGroupAction) = a.order
-Base.in(π::AbstractVector{<:Integer}, a::ComponentGroupAction) = _in_group(π, a)
+Base.in(π::AbstractVector{<:Integer}, a::ComponentGroupAction) = CertifiedPathTracking.in_group(π, a)
 Base.show(io::IO, a::ComponentGroupAction) =
     print(io, a.name, " (degree ", a.degree, ", order ", a.order, ")")
 
@@ -46,10 +46,10 @@ component_groups(r::ComponentGroupReport) = Union{Nothing,ComponentGroupAction}[
     for l in r.layers for j in eachindex(l.expected)]
 
 function _show_group_layer(io, l, offset)
-    print(io, "Dimension ", l.dimension, "   ", _label(l.status))
-    l.status === :verified || print(io, "   ", _label(l.reason))
+    print(io, "Dimension ", l.dimension, "   ", Progress.label(l.status))
+    l.status === :verified || print(io, "   ", Progress.label(l.reason))
     if isnothing(l.actions)
-        print(io, "   ", _quantity(length(l.expected), "component"))
+        print(io, "   ", Progress.quantity(length(l.expected), "component"))
         return
     end
     print(io, "\n  Component   Degree   Group             Order")
@@ -61,7 +61,7 @@ Base.show(io::IO, l::ComponentGroupLayer) =
     print(io, "ComponentGroupLayer(dim=", l.dimension, ", status=", l.status, ")")
 Base.show(io::IO, ::MIME"text/plain", l::ComponentGroupLayer) = _show_group_layer(io, l, 0)
 Base.show(io::IO, r::ComponentGroupReport) =
-    print(io, "Component groups   ", _label(r.status), "   ", _quantity(length(r.layers), "layer"))
+    print(io, "Component groups   ", Progress.label(r.status), "   ", Progress.quantity(length(r.layers), "layer"))
 function Base.show(io::IO, ::MIME"text/plain", r::ComponentGroupReport)
     show(io, r)
     offset = 0
@@ -72,7 +72,7 @@ function Base.show(io::IO, ::MIME"text/plain", r::ComponentGroupReport)
     end
 end
 
-# Preserve the [vec(A); b] layout used by _subspace_to_params. Use stable
+# Preserve the [vec(A); b] layout used by Slices.subspace_to_params. Use stable
 # parameter names so a different ModelKit allocation order can reuse a proof.
 function _component_slice_system(W)
     vars = variables(W.support)
@@ -86,7 +86,7 @@ end
 # Construct independent closed loops in the coefficients of the slice.
 function _component_loops(W, loops, nloops, seed; recorded_routes = nothing)
     n, c = ambient_dim(W), dim(W)
-    p = _subspace_to_params(W.slice)
+    p = Slices.subspace_to_params(W.slice)
     if isnothing(loops)
         nloops > 0 || throw(ArgumentError("expected at least one proof loop"))
         routes = Vector{Vector{_Point}}()
@@ -126,7 +126,7 @@ function _component_loops(W, loops, nloops, seed; recorded_routes = nothing)
         length(loop) >= 2 || throw(ArgumentError("a loop needs at least two slices"))
         all(L -> L isa LinearSubspace && ambient_dim(L) == n && codim(L) == c, loop) ||
             throw(ArgumentError("incompatible slice in proof loop"))
-        route = _subspace_to_params.(loop)
+        route = Slices.subspace_to_params.(loop)
         first(route) == p == last(route) || throw(ArgumentError("loop must start and end at the witness slice"))
         route
     end
@@ -149,13 +149,13 @@ function _component_action(indices, G)
     local_index = Dict(j => i for (i,j) in enumerate(indices))
     generators = [[local_index[g[j]] for j in indices] for g in G.generators]
     d = length(indices)
-    chain, order = _schreier_sims(d, generators)
+    chain, order = CertifiedPathTracking.schreier_sims(d, generators)
     bound = factorial(big(d))
     name = if order == 1
         "trivial"
     elseif order == bound
         "S$d"
-    elseif order == d && any(g -> length(_perm_orbits(d, [g])) == 1, generators)
+    elseif order == d && any(g -> length(CertifiedPathTracking.perm_orbits(d, [g])) == 1, generators)
         "C$d"
     elseif 2order == bound
         # The unique index-two subgroup of S_d is A_d.
@@ -207,10 +207,10 @@ function _certify_layer(W, expected; generators = nothing, loops = nothing, nloo
     G.certified || return result(:inconclusive, :uncertified_loop; group = G, routes)
     membership = isnothing(proposed) ? nothing : [g in G for g in proposed]
     same_group = isnothing(proposed) ? nothing :
-        all(membership) && last(_schreier_sims(d, proposed)) == group_order(G)
+        all(membership) && last(CertifiedPathTracking.schreier_sims(d, proposed)) == group_order(G)
     # A degree bound applies to the whole sliced system, never to one
     # guessed component just because a trace test passed.
-    fiber_complete = _bezout_bound(F) == d
+    fiber_complete = CertifiedPathTracking.bezout_bound(F) == d
     full_symmetric = group_order(G) == factorial(big(d))
     details = (; group = G, routes, membership, same_group, fiber_complete, full_symmetric)
     if !isnothing(loops) && !isnothing(proposed) && proposed != G.generators

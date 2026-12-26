@@ -306,7 +306,7 @@ using MultiFloats: Float64x2, Float64x4
             F_cert = InterpretedSystem(F_conj), homogeneous_p = false, graph_kind = :arc_grid, protected_node = 0)
         @test any(u -> G_rf.nodes[u].pool.real_system, G_rf.active_node_ids)
         for _ = 1:3
-            HomotopyContinuation.Monodromy._refresh_mesh!(G_rf, HomotopyContinuation._call_param_sampler(nothing, rng_rf, ComplexF64[1.0 + 0.5im]), o_rf)
+            HomotopyContinuation.Monodromy._refresh_mesh!(G_rf, HomotopyContinuation.Monodromy.call_param_sampler(nothing, rng_rf, ComplexF64[1.0 + 0.5im]), o_rf)
             @test any(u -> G_rf.nodes[u].pool.real_system, G_rf.active_node_ids)
         end
 
