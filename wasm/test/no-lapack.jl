@@ -52,5 +52,5 @@ Random.seed!(0x8b868a97)
     end
 end
 
-include("../../test/svd_test.jl")
-include("../../test/endgame_test.jl")
+include("../../lib/HomotopyContinuationCore/test/svd_test.jl")
+include("../../lib/HomotopyContinuationCore/test/endgame_test.jl")

@@ -1,0 +1,199 @@
+name: Tests
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.package }} (Julia 1)
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.timeout }}
+    permissions:
+      actions: write
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: HomotopyContinuation (umbrella)
+            project: .
+            testset: umbrella
+            timeout: 25
+          - package: ModelKit
+            project: lib/ModelKit
+            testset: ""
+            timeout: 20
+          - package: HomotopyContinuationCore
+            project: lib/HomotopyContinuationCore
+            testset: ""
+            timeout: 35
+          - package: PolyhedralHomotopy
+            project: lib/PolyhedralHomotopy
+            testset: ""
+            timeout: 25
+          - package: CertifiedPathTracking
+            project: lib/CertifiedPathTracking
+            testset: ""
+            timeout: 25
+          - package: MonodromyHomotopy
+            project: lib/MonodromyHomotopy
+            testset: ""
+            timeout: 25
+          - package: NumericalAlgebraicGeometry
+            project: lib/NumericalAlgebraicGeometry
+            testset: ""
+            timeout: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: julia-actions/setup-julia@v3
+        with:
+          show-versioninfo: true
+          version: '1'
+          arch: x64
+      - uses: julia-actions/cache@v3
+        with:
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=${{ github.job }};package=${{ matrix.package }}
+          include-matrix: false
+      - name: Run ${{ matrix.package }} test suite
+        env:
+          HC_TESTSET: ${{ matrix.testset }}
+        run: |
+          start=$(date +%s)
+          julia --project=${{ matrix.project }} --color=yes -e 'using Pkg; Pkg.test()'
+          elapsed=$(( $(date +%s) - start ))
+          {
+            echo "### Test Suite: \`${{ matrix.package }}\`"
+            echo ""
+            echo "| Package | Project | Duration |"
+            echo "| --- | --- | ---: |"
+            echo "| \`${{ matrix.package }}\` | \`${{ matrix.project }}\` | ${elapsed}s |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  v2_compat:
+    name: HomotopyContinuation (${{ matrix.testset }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      actions: write
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        testset:
+          - v2_solve
+          - v2_certification
+          - v2_nid
+          - v2_bricard
+          - v2_monodromy
+    env:
+      HC_TESTSET: ${{ matrix.testset }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+          arch: x64
+      - uses: julia-actions/cache@v3
+        with:
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=${{ github.job }};testset=${{ matrix.testset }}
+          include-matrix: false
+      - uses: julia-actions/julia-buildpkg@latest
+      - uses: julia-actions/julia-runtest@latest
+        with:
+          coverage: false
+
+  semialgebraic_sets:
+    name: SemialgebraicSets extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+          arch: x64
+      - uses: julia-actions/cache@v3
+        with:
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=${{ github.job }}
+          include-matrix: false
+      - name: Run SemialgebraicSets extension test
+        run: |
+          julia --color=yes -e '
+            using Pkg
+            Pkg.activate(; temp = true)
+            Pkg.develop(path = pwd())
+            Pkg.add(["SemialgebraicSets", "DynamicPolynomials"])
+            include(joinpath(pwd(), "test", "semialgebraic_sets.jl"))
+          '
+
+  wasm_no_lapack:
+    name: LAPACK-free (WASM)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+          arch: x64
+      - uses: julia-actions/cache@v3
+        with:
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=${{ github.job }}
+          include-matrix: false
+      - name: Run LAPACK-free ModelKit, SVD, and endgame tests
+        run: |
+          julia --project=wasm/lapackfree --color=yes -e 'using Pkg; Pkg.instantiate()'
+          julia --project=wasm/lapackfree --color=yes wasm/test/no-lapack.jl
+
+  release_comparison:
+    name: Compare public interfaces with v2.24.1
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check that the notebook matches the Julia script
+        run: python3 examples/build_review.py --check
+      - run: git fetch --depth=1 origin tag v2.24.1
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+          arch: x64
+      - uses: julia-actions/cache@v3
+        with:
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=${{ github.job }}
+          include-matrix: false
+      - run: bash test/compatibility/check.sh "$RUNNER_TEMP/comparison"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v2-public-interface-comparison
+          path: ${{ runner.temp }}/comparison
