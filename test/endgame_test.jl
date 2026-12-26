@@ -228,7 +228,10 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         @test hc.with_options(thorough; max_qd_detours = 0).max_qd_detours == 0
         @var p
         H = ParameterHomotopy(InterpretedSystem(System([p*x - 1], [x], [p])), [1.0], [0.0])
-        @test hc._can_use_qd(Endgame(H, [[1.0]]; endgame = thorough))
+        E_thorough = Endgame(H, [[1.0]]; endgame = thorough)
+        @test hc._can_use_qd(E_thorough)
+        @test E_thorough.confirm.options.max_precision === :double_double
+        @test hc._qd_segment!(E_thorough, nothing).options.max_precision === :quad_double
         @test !hc._can_use_qd(Endgame(H, [[1.0]]; endgame = thorough,
             options = TrackerOptions(max_precision = :double_double)))
         @test !hc._can_use_qd(Endgame(H, [[1.0]];

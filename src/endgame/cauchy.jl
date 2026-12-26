@@ -1,10 +1,10 @@
-_qd_segment_tracker(T::Tracker) = Tracker(T.homotopy;
-    options = _recovery_options(T.options; β_τ = min(T.options.β_τ, 0.4), max_qd_steps = 200))
-
 @noinline function _qd_segment!(E::Endgame, current)
     current === nothing || return current
+    _can_use_qd(E) || return E.segment
     @endgame_route E cauchy_retry
-    T = _qd_segment_tracker(E.segment)
+    o = E.segment.options
+    T = Tracker(E.segment.homotopy; options = _recovery_options(o;
+        β_τ = min(o.β_τ, 0.4), max_precision = :quad_double, max_qd_steps = 200))
     _set_tracker_scale!(T, E.segment.s)
     T
 end

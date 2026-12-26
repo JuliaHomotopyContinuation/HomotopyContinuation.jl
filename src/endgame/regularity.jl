@@ -127,9 +127,12 @@ const REWIND_RATIO = 10
   The main tracker has separate limits. The initial finish and subsequent segments share
   `max_total_cost` for one endgame call.
 - `max_precision = :double_double` (`:quad_double` for `:thorough`): highest precision
-  for the direct finish, samples and confirmation. The tracker can impose a lower limit.
+  for the endgame. The tracker can impose a lower limit.
   If a path already needs quad-double precision at the boundary, the endgame
   keeps that precision. Quad-double recovery requires `max_precision = :quad_double` on both trackers.
+- `reserve_qd_for_retries = false`: the thorough profile sets this to `true`
+  by default. It uses at most double-double precision for ordinary attempts
+  and permits quad-double precision for confirmation and Cauchy retries.
 - `polish_cond = 1e5`: `polish_cond` of the endgame's trackers (see
   [`TrackerOptions`](@ref); `Inf` turns the polish off): their accepted points are
   converged to the arithmetic's floor once the path is ill-conditioned; below r ≈ 1e-6
@@ -161,6 +164,7 @@ Base.@kwdef struct EndgameOptions
     max_qd_steps::Int = 100
     max_cost_units::Int = 25_000
     max_precision::Symbol = EXTENDED_TRACKING ? :double_double : :float64
+    reserve_qd_for_retries::Bool = false
     polish_cond::Float64 = 1e5
     # Concrete policy & budget fields populated by `EndgameOptions(targets, profile; overrides...)`
     run_puiseux::Bool = true
@@ -193,6 +197,7 @@ function EndgameOptions(targets::Symbol, profile::Symbol = :default; kw...)
         (confirm = :all, confirm_budget = 4_000, max_unclosed_radii = 8, max_total_cost = 100_000,
          max_dd_steps = 1_500, max_qd_steps = 250, max_cost_units = 150_000,
          max_precision = EXTENDED_TRACKING ? :quad_double : :float64,
+         reserve_qd_for_retries = !haskey(kw, :max_precision),
          max_qd_retries = 2, max_qd_detours = 6,
          max_winding_search = 128, allow_cauchy_qd = true, rational_recovery_budget = 2048)
     else
@@ -334,7 +339,8 @@ end
 _polynomial_target(E::Endgame) = WASM_BUILD || E.poly_sys !== nothing
 _has_charts(E::Endgame) = !WASM_BUILD && E.chart_sys !== nothing
 _can_extend(E::Endgame) = EXTENDED_TRACKING && MAX_LEVEL[E.confirm.options.max_precision] ≥ 1
-_can_use_qd(E::Endgame) = EXTENDED_TRACKING && E.confirm.options.max_precision === :quad_double
+_can_use_qd(E::Endgame) = EXTENDED_TRACKING && E.options.max_precision === :quad_double &&
+    E.tracker.options.max_precision === :quad_double
 
 # a copy of the options `o` with the fields in `kw` replaced
 with_options(o::EndgameOptions; kw...) =
@@ -376,6 +382,9 @@ Base.@nospecializeinfer @noinline function _make_endgame_impl(H::AbstractHomotop
     # relative stopping rule applies only to interior points.
     max_precision = MAX_LEVEL[endgame.max_precision] < MAX_LEVEL[options.max_precision] ?
         endgame.max_precision : options.max_precision
+    if endgame.reserve_qd_for_retries && max_precision === :quad_double
+        max_precision = :double_double
+    end
     options = with_options(options; endgame.polish_cond)
     strict = _safety_only(options.regular)
     finish = endgame.boundary_forcing ? options.regular : strict

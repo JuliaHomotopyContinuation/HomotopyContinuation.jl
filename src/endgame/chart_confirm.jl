@@ -599,9 +599,9 @@ function _recovery_options(o; max_steps = o.max_steps, max_dd_steps = o.max_dd_s
         max_qd_steps = min(max_qd_steps, o.max_qd_steps), o.max_cost_units, kw...)
 end
 
-_qd_confirm_tracker(T::Tracker) = Tracker(T.homotopy;
+_qd_confirm_tracker(T::Tracker, max_precision = T.options.max_precision) = Tracker(T.homotopy;
     options = _recovery_options(T.options;
-        regular = _safety_only(T.options.regular), β_τ = min(T.options.β_τ, 0.4),
+        regular = _safety_only(T.options.regular), β_τ = min(T.options.β_τ, 0.4), max_precision,
         max_steps = 1_500,
         max_dd_steps = 800, max_qd_steps = 400))
 _qd_tight_tracker(T::Tracker) = Tracker(T.homotopy;
@@ -676,9 +676,9 @@ Base.@nospecializeinfer @noinline function _try_qd_confirm_failed(E::Endgame, @n
         Tracker(E.confirm.homotopy; options = _recovery_options(E.confirm.options;
             regular = E.segment.options.regular,
             β_τ = min(E.confirm.options.β_τ, 0.4),
-            max_steps = 400, max_dd_steps = 250, max_qd_steps = 80))
+            max_precision = :quad_double, max_steps = 400, max_dd_steps = 250, max_qd_steps = 80))
     else
-        _qd_confirm_tracker(E.confirm)
+        _qd_confirm_tracker(E.confirm, :quad_double)
     end
     _set_tracker_scale!(T_qd, E.confirm.s)
     for it_q in 1:retries
