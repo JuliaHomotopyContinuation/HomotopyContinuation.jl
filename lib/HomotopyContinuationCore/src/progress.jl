@@ -148,10 +148,10 @@ Base.@nospecializeinfer function _emit_progress(@nospecialize(observer), @nospec
     Base.inferencebarrier(_emit_progress_active)(observer, kind, fields)
 end
 
-Base.@nospecializeinfer @noinline function _with_progress_active(
-        @nospecialize(f), @nospecialize(option),
+Base.@nospecializeinfer @noinline function _progress_enter!(
+        @nospecialize(option),
         automatic::Bool, method::Symbol, @nospecialize(F), @nospecialize(seed), mode::Symbol
-    )
+    )::Nothing
     option === true && (option = TerminalProgress())
     option isa IO && (option = TerminalProgress(option))
     handler = _progress_mode(mode)
@@ -166,16 +166,19 @@ Base.@nospecializeinfer @noinline function _with_progress_active(
     else
         throw(ArgumentError("progress must be :auto, a Bool, an IO, TerminalProgress or a function"))
     end
-    task_local_storage(_ProgressObserver, _ProgressObserver(emit, time_ns(), mode, _ProgressEstimate())) do
-        _progress_start_event(handler, mode, method, F, seed)
-        D = try
-            f()
-        catch err
-            _progress(:stopped; error = nameof(typeof(err)))
-            rethrow()
-        end
-        _progress_finish(handler, method, D)
-    end
+    task_local_storage()[_ProgressObserver] = _ProgressObserver(emit, time_ns(), mode, _ProgressEstimate())
+    _progress_start_event(handler, mode, method, F, seed)
+    return nothing
+end
+
+Base.@nospecializeinfer @noinline function _progress_stopped!(@nospecialize(err))::Nothing
+    _progress(:stopped; error = nameof(typeof(err)))
+    return nothing
+end
+
+Base.@nospecializeinfer @noinline function _progress_finish!(mode::Symbol, method::Symbol, @nospecialize(D))::Nothing
+    _progress_finish(_progress_mode(mode), method, D)
+    return nothing
 end
 
 Base.@nospecializeinfer function _with_progress(
@@ -190,8 +193,30 @@ Base.@nospecializeinfer function _with_progress(
         _live_terminal(stderr) || return f()
         option = true
     end
-    option === false && return task_local_storage(f, _ProgressObserver, nothing)
-    Base.inferencebarrier(_with_progress_active)(f, option, automatic, method, F, seed, mode)
+    tls = task_local_storage()
+    has_old = haskey(tls, _ProgressObserver)
+    old = has_old ? tls[_ProgressObserver] : nothing
+    if option === false
+        tls[_ProgressObserver] = nothing
+        try
+            return f()
+        finally
+            has_old ? (tls[_ProgressObserver] = old) : delete!(tls, _ProgressObserver)
+        end
+    end
+    try
+        Base.inferencebarrier(_progress_enter!)(option, automatic, method, F, seed, mode)
+        D = try
+            f()
+        catch err
+            Base.inferencebarrier(_progress_stopped!)(err)
+            rethrow()
+        end
+        Base.inferencebarrier(_progress_finish!)(mode, method, D)
+        return D
+    finally
+        has_old ? (tls[_ProgressObserver] = old) : delete!(tls, _ProgressObserver)
+    end
 end
 
 struct _ProgressSnapshot

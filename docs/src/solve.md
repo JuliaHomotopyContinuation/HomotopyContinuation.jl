@@ -44,6 +44,8 @@ Use [`paths_to_track`](@ref) to find the number of paths before you start the ca
 
 ```@docs
 paths_to_track
+result_iterator
+solve_many
 ```
 
 ## Typed Core Options

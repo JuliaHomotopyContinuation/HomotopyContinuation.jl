@@ -735,6 +735,11 @@ struct PseudoWitnessSet
     reports::Vector{NamedTuple}
 end
 
+function _witness_certificates(PW::PseudoWitnessSet)
+    sq = PW.square
+    return isnothing(sq) ? PW.certification : sq.certification
+end
+
 """
     source_dim(PW::PseudoWitnessSet)
 

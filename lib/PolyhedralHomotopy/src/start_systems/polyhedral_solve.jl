@@ -119,7 +119,7 @@ function build_bundle_solver_pools(
     return (pool1, pool2)
 end
 
-solve_bundle(bundle::PolyhedralBundle; kwargs...) =
+solve_bundle(bundle::PolyhedralBundle; kwargs...)::Result =
     _solve_polyhedral_core(bundle; kwargs...)
 
 # Stage-1 ToricHomotopy driver (multi-worker SIMD first pass + cell-local retrack & unscaling)
@@ -154,7 +154,7 @@ Base.@nospecializeinfer @noinline function _solve_toric_stage1_impl(
         @nospecialize(pool),
         @nospecialize(batches),
         @nospecialize(skip_unscale_cells),
-    )
+    )::Result
     if !H1.has_cell_gauge
         return solve_core(
             H1, starts; targets = SolveTargets.Regular, profile, options, retrack,
@@ -248,7 +248,7 @@ Base.@nospecializeinfer @noinline function _solve_homotopy_toric_impl(
         @nospecialize(options), @nospecialize(retrack), verify::VerifyMode.T,
         certify::CertifyMode.T, @nospecialize(endgame), @nospecialize(deflation),
         @nospecialize(detours), @nospecialize(expected), rtol::Float64, workers::Int
-    )
+    )::Result
     opts_eff, retrack_eff, cert_eff, eg_eff, def_eff, det_eff =
         resolve_solve_options(
         H, targets, profile, options, retrack, certify, endgame,
@@ -271,12 +271,12 @@ end
 
 Base.@nospecializeinfer @noinline function dispatch_solve_homotopy(
         H::ToricHomotopy,
-        @nospecialize(starts::AbstractVector), opts::SolveOptions
-    )
+        @nospecialize(starts::AbstractVector), @nospecialize(opts::SolveOptions)
+    )::Result
     exp_val = resolve_expected(opts, length(starts))
     eg_in = opts.endgame_mode === EndgameMode.Custom ? opts.endgame : opts.endgame_mode
     det_in = opts.detour_mode === DetourMode.Custom ? opts.detours : opts.detour_mode
-    Base.inferencebarrier(_solve_homotopy_toric_impl)(
+    return _solve_homotopy_toric_impl(
         H, starts,
         opts.targets,
         opts.profile,
@@ -344,7 +344,7 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_core_impl(
         @nospecialize(pool2),
         @nospecialize(batches),
         @nospecialize(starts),
-    )
+    )::Result
     t0 = time()
     H1 = (pool1 === nothing ? bundle.H_toric : unwrap_homotopy(pool1.Hs[1]))::ToricHomotopy
     n_sys = size(H1.cell_e, 1)

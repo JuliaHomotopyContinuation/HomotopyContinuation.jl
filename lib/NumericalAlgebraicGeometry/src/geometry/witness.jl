@@ -65,7 +65,10 @@ _residual_witness(W::WitnessSet) = WitnessSet(
     W.certification, W.coverage, W.trace_status, W.square, W.records, true
 )
 
-_witness_certificates(W) = isnothing(W.square) ? W.certification : W.square.certification
+function _witness_certificates(W::WitnessSet)::CertificationResult
+    sq = W.square
+    return isnothing(sq) ? W.certification::CertificationResult : sq.certification
+end
 _witness_equations(W) = isnothing(W.square) ? Slices.sliced_system(W.support, W.slice) : W.square.system
 
 dim(W::WitnessSet) = codim(W.slice)

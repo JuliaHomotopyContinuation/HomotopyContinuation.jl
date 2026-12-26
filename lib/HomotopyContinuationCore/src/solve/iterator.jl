@@ -1,6 +1,8 @@
-export ResultIterator, bitmask, bitmask_filter, solver, start_solutions
+export ResultIterator, result_iterator, bitmask, bitmask_filter, solver, start_solutions
 
 """
+    result_iterator(F, alg::AbstractStartSystemAlgorithm, opts::SolveOptions; ...)
+    result_iterator(S::Solver, starts; ...)
     solve(F; iterator_only = true, bitmask = nothing, ...)
     solve(F, starts; start_parameters, target_parameters, iterator_only = true, ...)
     solve(F; stop_early_cb = record -> true, ...)
@@ -142,41 +144,12 @@ function Base.iterate(it::ResultIterator, i = 1)
     return only(R.records), next
 end
 
-function _stream_paths(run, S, starts, callback; bitmask, expected, rtol = S.rtol, target_parameters = nothing)
-    if !isnothing(bitmask)
-        bitmask isa AbstractVector{Bool} || throw(ArgumentError("expected a Boolean mask"))
-        length(bitmask) == length(starts) || throw(DimensionMismatch("one mask entry per start required"))
-    end
-    it = ResultIterator(
-        S, starts, isnothing(bitmask) ? nothing : BitVector(bitmask), run, rtol, nothing, nothing,
-        isnothing(target_parameters) ? nothing : copy(target_parameters)
-    )
-    return isnothing(callback) ? it : _solve_until(it, callback, expected)
+@inline _normalize_bitmask(::Nothing, ::Int) = nothing
+function _normalize_bitmask(mask::AbstractVector{Bool}, n::Int)::BitVector
+    length(mask) == n || throw(DimensionMismatch("one mask entry per start required"))
+    return BitVector(mask)
 end
-
-function _stream_solve(
-        F, alg::AbstractStartSystemAlgorithm, opts::SolveOptions,
-        sopt::StartSystemOptions, callback; bitmask, fixed_rows::Int = sopt.fixed_rows
-    )
-    sys = _unwrap_modelkit_system(F)
-    tp = sopt.target_parameters
-    if !isempty(sys.parameters)
-        isnothing(tp) && throw(ArgumentError("missing target_parameters"))
-        F = fix_parameters(sys, tp)
-    elseif !isnothing(tp) && !isempty(tp)
-        throw(DimensionMismatch("invalid target_parameters"))
-    end
-    sopt_eff = StartSystemOptions(
-        sopt.only_torus, sopt.balance, sopt.variable_groups,
-        sopt.scaling, nothing, sopt.seed, fixed_rows
-    )
-    S = Solver(F, alg, opts; start_options = sopt_eff)
-    R = _stream_auto(
-        S, callback;
-        bitmask, expected = _expected_or_nothing(opts), target_parameters = tp
-    )
-    return with_fields(R; start_system = S.start_system)
-end
+_normalize_bitmask(mask, ::Int) = throw(ArgumentError("expected a Boolean mask"))
 
 # Streaming cannot detect two paths that reach the same endpoint. Keep
 # the normal work budgets and branch guards, but use the strict predictor
@@ -193,53 +166,122 @@ function _stream_pool(pool::_SolverPool)
 end
 _stream_pool(::Nothing) = nothing
 
-function _stream_auto(
-        S, callback; bitmask, expected = nothing, rtol = S.rtol,
-        target_parameters = nothing, path_range = nothing
+function _make_result_iterator(
+        run::Fn, S, starts, bitmask, rtol::Float64,
+        seed = nothing,
+        projective_groups::Union{Nothing, Vector{Vector{Int}}} = nothing,
+        target_parameters = nothing,
+        start_system::Symbol = :none,
+        seed_from_solver::Bool = false
+    ) where {Fn}
+    mask = _normalize_bitmask(bitmask, length(starts))
+    tp = isnothing(target_parameters) ? nothing : copy(target_parameters)
+    return ResultIterator(
+        S, starts, mask, run, rtol, seed, projective_groups, tp, start_system, seed_from_solver
     )
-    starts = S.ab_initio.starts
-    indices = isnothing(path_range) ? eachindex(starts) : path_range
-    selected = isnothing(path_range) ? starts : view(starts, indices)
-    pools = S.options === DEFAULT_FIRST_PASS ?
-        (_stream_pool(S.pool), _stream_pool(S.ab_initio.pool_stage2)) : nothing
-    return _stream_paths(S, selected, callback; bitmask, expected, rtol, target_parameters) do i
-        j = indices[i]
-        _solve_reusing(S; path_range = j:j, rtol, stream_pools = pools)
-    end
 end
 
-function _stream_parameters(
-        S, starts, callback; bitmask, expected = nothing,
-        start_parameters = nothing, target_parameters = nothing, rtol = S.rtol
+"""
+    result_iterator(S::Solver, starts; start_parameters = nothing, target_parameters = nothing,
+                    bitmask = nothing, rtol = S.rtol) -> ResultIterator
+    result_iterator(S::Solver; path_range = nothing, target_parameters = nothing,
+                    bitmask = nothing, rtol = S.rtol) -> ResultIterator
+    result_iterator(H::AbstractHomotopy, starts, opts = default_solve_options(H);
+                    bitmask = nothing) -> ResultIterator
+    result_iterator(F, alg::AbstractStartSystemAlgorithm, opts::SolveOptions;
+                    start_options = StartSystemOptions(), bitmask = nothing,
+                    target_subspace = nothing, projective = :auto,
+                    intrinsic = :auto) -> ResultIterator
+    result_iterator(F, alg::AbstractStartSystemAlgorithm; ...) -> ResultIterator
+
+Construct a streaming [`ResultIterator`](@ref) that tracks one path at a time
+without retaining earlier path records.
+"""
+function result_iterator(
+        S::Solver, starts_in::AbstractVector;
+        start_parameters = nothing, target_parameters = nothing,
+        bitmask = nothing, rtol::Real = S.rtol
     )
-    isnothing(S.ab_initio) || throw(ArgumentError("expected a parameter solver"))
+    if !isnothing(S.ab_initio)
+        path_range = _start_indices(S, starts_in)
+        return result_iterator(S; path_range, target_parameters, bitmask, rtol)
+    end
+    starts = _prepare_reusing_starts(S, starts_in)
     # A reusable solver can be retargeted between calls to iterate. Snapshot
     # both parameter vectors, including when they are already stored in S.
     p = copy(something(start_parameters, S.base_H.p))
     q = copy(something(target_parameters, S.base_H.q))
     length(p) == length(S.base_H.p) && length(q) == length(S.base_H.q) ||
         throw(DimensionMismatch("invalid parameter count"))
-    return _stream_paths(S, starts, callback; bitmask, expected, rtol, target_parameters = q) do i
+    rtol_f = Float64(rtol)
+    own_starts = starts === S.base_starts && p == S.base_p0
+    seed = S.construction_seed
+    return _make_result_iterator(
+        S, starts, bitmask, rtol_f, seed, _solver_projective_groups(S),
+        q, own_starts ? S.start_system : :none, !isnothing(seed)
+    ) do i
         _with_start(starts, i) do x
             _check_start(x, size(S.base_H, 2))
             _with_checked_starts(S.base_H, [x], p) do valid
-                _solve_reusing(S, valid; start_parameters = p, target_parameters = q, rtol)
+                _solve_reusing(S, valid; start_parameters = p, target_parameters = q, rtol = rtol_f)
             end
         end
     end
 end
 
-function _stream_homotopy_opts(
-        H::ParameterHomotopy, starts, stop_early_cb, bitmask, opts::SolveOptions
+function result_iterator(
+        S::Solver;
+        path_range = nothing, target_parameters = nothing,
+        bitmask = nothing, rtol::Real = S.rtol
     )
-    return _stream_parameters(
-        Solver(H, opts), starts, stop_early_cb;
-        bitmask, expected = _expected_or_nothing(opts), rtol = opts.rtol
-    )
+    rtol_f = Float64(rtol)
+    seed = S.construction_seed
+    plan = S.ab_initio
+    if plan !== nothing
+        isnothing(target_parameters) || throw(
+            ArgumentError("Nonparametric Solver has 0 parameters; do not pass `target_parameters`.")
+        )
+        ab_starts = plan.starts
+        indices = isnothing(path_range) ? eachindex(ab_starts) : path_range
+        selected = isnothing(path_range) ? ab_starts : view(ab_starts, indices)
+        pools = S.options === DEFAULT_FIRST_PASS ?
+            (_stream_pool(S.pool), _stream_pool(plan.pool_stage2)) :
+            (S.pool, plan.pool_stage2)
+        return _make_result_iterator(
+            S, selected, bitmask, rtol_f, seed, _solver_projective_groups(S),
+            nothing, S.start_system, !isnothing(seed)
+        ) do i
+            j = indices[i]
+            _solve_reusing(S; path_range = j:j, rtol = rtol_f, stream_pools = pools)
+        end
+    end
+    isnothing(path_range) || throw(ArgumentError("path_range is only supported for nonparametric solvers"))
+    _ensure_bootstrapped!(S) && throw(InterruptException())
+    H = S.base_H::ParameterHomotopy
+    q_eff = isnothing(target_parameters) ? copy(H.q) : target_parameters
+    bo = S.bootstrap_opts
+    bo_torus = bo !== nothing && bo.only_torus
+    starts = S.base_starts::Vector{Vector{ComplexF64}}
+    p = copy(S.base_p0::Vector{ComplexF64})
+    q = Vector{ComplexF64}(q_eff)
+    length(p) == length(H.p) && length(q) == length(H.q) ||
+        throw(DimensionMismatch("invalid parameter count"))
+    return _make_result_iterator(
+        S, starts, bitmask, rtol_f, seed, _solver_projective_groups(S),
+        q, S.start_system, !isnothing(seed)
+    ) do i
+        _with_start(starts, i) do x
+            _check_start(x, size(H, 2))
+            R = _with_checked_starts(H, [x], p) do valid
+                _solve_reusing(S, valid; start_parameters = p, target_parameters = q, rtol = rtol_f)
+            end
+            bo_torus ? _filter_torus_boundary!(R; F_cert = H.F, q_cert = q) : R
+        end
+    end
 end
 
-function _stream_homotopy_opts(
-        H::AbstractHomotopy, starts, stop_early_cb, bitmask, opts::SolveOptions;
+function _stream_homotopy_iter(
+        H::AbstractHomotopy, starts::AbstractVector, bitmask, opts::SolveOptions;
         prepare = identity, finish = identity
     )
     opts.workers > 0 || throw(ArgumentError("workers must be positive"))
@@ -250,7 +292,7 @@ function _stream_homotopy_opts(
         verify = opts.verify, certify, endgame, deflation, detours,
         rtol = opts.rtol, workers = opts.workers, pool,
     )
-    return _stream_paths(run_opts, starts, stop_early_cb; bitmask, expected = _expected_or_nothing(opts)) do i
+    return _make_result_iterator(run_opts, starts, bitmask, opts.rtol) do i
         _with_start(starts, i) do x
             R = _with_checked_starts(H, [prepare(x)]) do valid
                 _solve_core(H, valid; run_opts..., expected = nothing)
@@ -262,38 +304,137 @@ function _stream_homotopy_opts(
     end
 end
 
-# Coefficient and slice homotopies have fixed endpoints. Keep their tracking
-# workspaces across starts. A slice conversion must precede the user callback.
-function _stream_homotopy(
-        H, starts, callback; bitmask, expected = nothing,
-        prepare = identity, finish = identity, targets = SolveTargets.Isolated,
+function result_iterator(
+        H::ParameterHomotopy, starts_in::AbstractVector,
+        opts::SolveOptions = default_solve_options(H);
+        bitmask = nothing
+    )
+    return result_iterator(Solver(H, opts), starts_in; bitmask, rtol = opts.rtol)
+end
+
+function result_iterator(
+        H::AbstractHomotopy, starts_in::AbstractVector,
+        opts::SolveOptions = default_solve_options(H);
+        bitmask = nothing
+    )
+    return _stream_homotopy_iter(H, _starts(starts_in), bitmask, opts)
+end
+
+function result_iterator(
+        F_in::_StartSystemInput,
+        alg::AbstractStartSystemAlgorithm,
+        opts::SolveOptions;
+        start_options::StartSystemOptions = StartSystemOptions(),
+        bitmask = nothing,
+        target_subspace = nothing,
+        projective = :auto,
+        intrinsic = :auto,
+    )
+    intrinsic === :auto || intrinsic isa Bool || throw(ArgumentError("invalid intrinsic option"))
+    _many_targets(start_options.target_parameters, false) && throw(
+        ArgumentError("result_iterator requires a single target; pass one target_parameters vector")
+    )
+    intrinsic === :auto || !isnothing(target_subspace) ||
+        throw(ArgumentError("intrinsic requires a target subspace"))
+    seed = _solve_seed(start_options.seed, opts.checkpoints)
+    F = F_in
+    if !isnothing(target_subspace)
+        F = Base.inferencebarrier(Slices.sliced_system)(_unwrap_modelkit_system(F), target_subspace)::ModelKit.System
+    end
+    F, n_fixed, proj_groups = _projective_patch_info(
+        F, start_options.variable_groups, seed, projective
+    )
+    size(F, 1) < size(F, 2) && _throw_underdetermined(size(F)...)
+    sys = _unwrap_modelkit_system(F)
+    tp = start_options.target_parameters
+    if !isempty(sys.parameters)
+        isnothing(tp) && throw(ArgumentError("missing target_parameters"))
+        F = fix_parameters(sys, tp)
+    elseif !isnothing(tp) && !isempty(tp)
+        throw(DimensionMismatch("invalid target_parameters"))
+    end
+    eff_fixed = start_options.fixed_rows > 0 ? start_options.fixed_rows : n_fixed
+    sopt_eff = StartSystemOptions(
+        start_options.only_torus, start_options.balance, start_options.variable_groups,
+        start_options.scaling, nothing, seed, eff_fixed
+    )
+    S = Solver(F, alg, opts; start_options = sopt_eff)
+    it = result_iterator(S; bitmask, rtol = opts.rtol)
+    tp_copy = isnothing(tp) ? nothing : copy(tp)
+    return ResultIterator(
+        it.solver, it.starts, it.mask, it.run, it.rtol, seed,
+        isnothing(proj_groups) ? it.projective_groups : proj_groups,
+        tp_copy, S.start_system, false
+    )
+end
+
+function result_iterator(
+        F::_StartSystemInput,
+        alg::AbstractStartSystemAlgorithm;
+        only_torus::Bool = false,
+        balance::Bool = false,
+        variable_groups = nothing,
+        scaling = ScalingMode.Auto,
+        target_parameters = nothing,
+        seed = nothing,
+        fixed_rows::Integer = 0,
+        targets = SolveTargets.Isolated,
         profile = SolveProfile.Default,
-        options = nothing, retrack = nothing, verify = VerifyMode.Retracked,
+        options = _UNSET,
+        tracker_options = nothing,
+        retrack = nothing,
+        verify = VerifyMode.Retracked,
         certify = CertifyMode.Auto,
-        endgame = EndgameMode.Auto, deflation = nothing, detours = DetourMode.Default,
-        rtol = 1.0e-6, workers = 1
+        endgame = _UNSET,
+        endgame_options = nothing,
+        deflation = nothing,
+        detours = DetourMode.Default,
+        expected = _UNSET,
+        rtol::Real = 1.0e-6,
+        workers = nothing,
+        threading = nothing,
+        tearing = TearingMode.Safe,
+        bitmask = nothing,
+        target_subspace = nothing,
+        projective = :auto,
+        intrinsic = :auto,
     )
     opts = SolveOptions(;
-        targets, profile, options, retrack, verify, certify,
-        endgame, deflation, detours, expected, rtol, workers
+        targets, profile, options, tracker_options, retrack, verify, certify,
+        endgame, endgame_options, deflation, detours, expected, rtol,
+        workers, threading, tearing
     )
-    return _stream_homotopy_opts(H, starts, callback, bitmask, opts; prepare, finish)
+    sopt = StartSystemOptions(;
+        only_torus, balance, variable_groups, scaling, target_parameters, seed, fixed_rows
+    )
+    return result_iterator(
+        F, alg, opts;
+        start_options = sopt, bitmask, target_subspace, projective, intrinsic
+    )
 end
 
 function _stream_slice(
         H, starts, L; iterator_only = false, bitmask = nothing,
-        stop_early_cb = nothing, certify, profile, rtol = 1.0e-6, kwargs...
+        stop_early_cb = nothing, certify, profile, expected = _UNSET,
+        targets = SolveTargets.Isolated, options = _UNSET, retrack = nothing,
+        verify = VerifyMode.Retracked, endgame = _UNSET, deflation = nothing,
+        detours = DetourMode.Default, rtol = 1.0e-6, workers = 1
     )
     cert_m = _as_certify_mode(certify)
     prof_m = _as_solve_profile(profile)
-    return _stream_homotopy(
-        H, starts, stop_early_cb; bitmask, certify = cert_m, profile = prof_m, rtol,
-        prepare = s -> start_coordinates(H, s),
-        finish = r -> _ambient_result(r, H, L, cert_m, prof_m; rtol), kwargs...
+    opts = SolveOptions(;
+        targets, profile = prof_m, options, retrack, verify, certify = cert_m,
+        endgame, deflation, detours, expected, rtol, workers
     )
+    it = _stream_homotopy_iter(
+        H, starts, bitmask, opts;
+        prepare = s -> start_coordinates(H, s),
+        finish = r -> _ambient_result(r, H, L, cert_m, prof_m; rtol = opts.rtol)
+    )
+    return isnothing(stop_early_cb) ? it : _solve_until(it, stop_early_cb, _expected_or_nothing(opts))
 end
 
-function _solve_until(it, callback, expected)
+function _solve_until(it::ResultIterator, callback, expected)::Result
     S = it.solver
     R = _empty_solve_result(S.targets, S.certify, S.endgame; expected)
     cs = SolutionCertificate[]
@@ -392,7 +533,7 @@ for f in (
     )
     @eval $f(R::IteratorCertificationResult) = $f(R.result)
 end
-function certify(
+Base.@constprop :aggressive function certify(
         F::InterpretedSystem, it::ResultIterator, p = nothing;
         leaf_size_bound = 256, batch_size = leaf_size_bound, boundaries = nothing,
         coordinate = nothing, max_depth = nothing, certify_oversized_leaves = nothing, kwargs...
@@ -406,7 +547,7 @@ function certify(
     end
     projective = size(F, 1) < size(F, 2) || !isnothing(it.projective_groups)
     C = _certify_inputs(
-        F, it, p; projective, variable_groups = it.projective_groups,
+        F, it, p, projective, it.projective_groups;
         batch_size, default_workers = it.solver.workers, kwargs...
     )
     C isa CertificationSummary && return C

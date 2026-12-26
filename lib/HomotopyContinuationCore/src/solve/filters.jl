@@ -294,18 +294,20 @@ nreal(
     kwargs...
 ) = nresults(R; only_real = true, real_atol, real_rtol, kwargs...)
 
-certify(F::InterpretedSystem, R::Result, p = nothing; kwargs...) =
+Base.@constprop :aggressive certify(F::InterpretedSystem, R::Result, p = nothing; kwargs...) =
     certify(F, results(R), p; kwargs...)
-certify(F::InterpretedSystem, r::PathResult, p = nothing; kwargs...) =
+Base.@constprop :aggressive certify(F::InterpretedSystem, r::PathResult, p = nothing; kwargs...) =
     certify(F, [r], p; kwargs...)
-function certify(F::InterpretedSystem, records::AbstractVector{PathResult}, p = nothing; kwargs...)
+Base.@constprop :aggressive function certify(
+        F::InterpretedSystem, records::AbstractVector{PathResult}, p = nothing; kwargs...
+    )
     all(is_finite, records) || throw(ArgumentError("only finite endpoints can be certified"))
     points = [isnothing(r.x_ext) ? r.x : r.x_ext for r in records]
     groups = isempty(records) ? nothing : first(records).projective_groups
     all(r -> r.projective_groups == groups, records) ||
         throw(ArgumentError("inconsistent projective variable groups"))
     projective = size(F, 1) < size(F, 2) || !isnothing(groups)
-    return _certify_inputs(F, points, p; projective, variable_groups = groups, kwargs...)
+    return _certify_inputs(F, points, p, projective, groups; kwargs...)
 end
 
 export seed, trace

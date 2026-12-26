@@ -1,5 +1,5 @@
 export real_solutions, nreal, results, failed, singular, statistics, ResultStatistics, is_positive,
-    newton, NewtonResult, solution
+    newton, NewtonResult, solution, solve_many
 
 """Build a system from expressions. Specify the variable order when it matters."""
 function solve(
@@ -361,11 +361,11 @@ function _solve_many_parameters(
         target_list = collect(targets)
         n_targets = length(target_list)
         if n_targets > 1 && (n_targets >= nw || length(starts) < 4 * nw)
-            qs = Vector{Any}(undef, n_targets)
+            qs = Vector{Vector{ComplexF64}}(undef, n_targets)
             for idx in 1:n_targets
                 q = transform_parameters(target_list[idx])
                 length(q) == length(p) || throw(DimensionMismatch("invalid target_parameters"))
-                qs[idx] = q
+                qs[idx] = Vector{ComplexF64}(q)
             end
             nt = min(nw, n_targets)
             inner_w = max(1, nw ÷ nt)
@@ -380,7 +380,7 @@ function _solve_many_parameters(
                     end
                 end
             end
-            raw_results = Vector{Any}(undef, n_targets)
+            raw_results = Vector{Result}(undef, n_targets)
             counter = _parameter_progress(n_targets)
             each_path(Ss, n_targets) do Sw, idx
                 raw_results[idx] = _with_run_info(
@@ -415,6 +415,428 @@ function _solve_many_parameters(
             ),
             seed, proj_groups
         )
+    end
+end
+
+function _solve_many_parameters_core(
+        F, starts::AbstractVector, p::AbstractVector, target_list::AbstractVector,
+        opts::SolveOptions;
+        seed = nothing,
+        proj_groups::Union{Nothing, Vector{Vector{Int}}} = nothing,
+    )::Vector{Result}
+    Base.require_one_based_indexing(target_list)
+    n_targets = length(target_list)
+    n_targets == 0 && return Result[]
+    np = length(p)
+    qs = Vector{Vector{ComplexF64}}(undef, n_targets)
+    for idx in 1:n_targets
+        q = target_list[idx]
+        length(q) == np || throw(DimensionMismatch("invalid target_parameters"))
+        qs[idx] = Vector{ComplexF64}(q)
+    end
+    nw = max(1, min(opts.workers, Threads.nthreads(:default)))
+    scope = get(task_local_storage(), _InterruptScope, nothing)
+    if Progress.observing(:solve)
+        Progress.emit(
+            :plan; homotopy = "Parameter Homotopy", paths = length(starts) * n_targets,
+            workers = nw
+        )
+    end
+    exp_val = _resolve_expected(opts, opts.endgame_mode === EndgameMode.Disabled ? length(starts) : nothing)
+    sopt_s = StartSystemOptions(; seed)
+    if isnothing(scope) && nw > 1 && n_targets > 1 && (n_targets >= nw || length(starts) < 4 * nw)
+        nt = min(nw, n_targets)
+        inner_w = max(1, nw ÷ nt)
+        opts_in = _merge_solve_options(opts; workers = inner_w)
+        S1 = Solver(
+            F, AutoStartSystem(), opts_in;
+            eager_bootstrap = false, start_parameters = p, start_options = sopt_s
+        )
+        Ss = Vector{typeof(S1)}(undef, nt)
+        Ss[1] = S1
+        with_single_blas_thread() do
+            @sync for k in 2:nt
+                Threads.@spawn :default begin
+                    Ss[k] = Solver(
+                        worker_system(S1.base_H.F), AutoStartSystem(), opts_in;
+                        eager_bootstrap = false, start_parameters = p, start_options = sopt_s
+                    )
+                end
+            end
+        end
+        out = Vector{Result}(undef, n_targets)
+        counter = _parameter_progress(n_targets)
+        each_path(Ss, n_targets) do Sw, idx
+            r = Progress.with(false, :solve, Sw.base_H, nothing; mode = :solve) do
+                _with_run_info(
+                    _with_checked_starts(Sw.base_H, starts, p) do valid
+                        _solve_reusing_starts_impl(Sw, valid, p, qs[idx], exp_val, opts.rtol)
+                    end,
+                    seed, proj_groups
+                )
+            end::Result
+            out[idx] = r
+            counter === nothing || Progress.advance_paths!(counter; _target_counts(r)...)
+        end
+        Progress.finish_paths!(counter)
+        return out
+    end
+    S = Solver(
+        F, AutoStartSystem(), opts;
+        eager_bootstrap = false, start_parameters = p, start_options = sopt_s
+    )
+    out = Result[]
+    sizehint!(out, n_targets)
+    counter = _parameter_progress(n_targets)
+    try
+        for idx in 1:n_targets
+            r = Progress.with(false, :solve, S.base_H, nothing; mode = :solve) do
+                _with_run_info(
+                    _with_checked_starts(S.base_H, starts, p) do valid
+                        _solve_reusing_starts_impl(S, valid, p, qs[idx], exp_val, opts.rtol)
+                    end,
+                    seed, proj_groups
+                )
+            end::Result
+            !isnothing(scope) && scope.stopped && (r = _stopped(r))
+            push!(out, r)
+            counter === nothing || Progress.advance_paths!(counter; _target_counts(r)...)
+            !isnothing(scope) && scope.stopped && break
+        end
+    catch err
+        (!isnothing(scope) && _catch_interrupt(err)) || rethrow()
+    end
+    Progress.finish_paths!(counter)
+    return out
+end
+
+function _solve_many_subspaces_core(
+        F, starts::AbstractVector, ts_list::AbstractVector{<:LinearSubspace},
+        opts::SolveOptions;
+        start_subspace::LinearSubspace,
+        parameters = nothing,
+        intrinsic::Union{Bool, Symbol} = :auto,
+        projective::Union{Bool, Symbol} = :auto,
+        complex_twist::Symbol = :auto,
+        rng::Random.AbstractRNG = Random.Xoshiro(),
+        seed = nothing,
+    )::Vector{Result}
+    Base.require_one_based_indexing(ts_list)
+    n_targets = length(ts_list)
+    n_targets == 0 && return Result[]
+    base_seed = isnothing(seed) ? UInt64(rand(rng, UInt64)) : UInt64(hash(seed))
+    H1 = linear_subspace_homotopy(
+        F, start_subspace, ts_list[1];
+        intrinsic, projective, p = parameters, complex_twist,
+        rng = Random.Xoshiro(base_seed ⊻ UInt64(1))
+    )
+    is_ext = H1 isa ExtrinsicSubspaceHomotopy
+    cert_eff = _solve_certification(H1, opts.profile, opts.certify)
+    F_ext_base = (!is_ext && cert_eff !== CertifyMode.None) ?
+        _build_extrinsic_target_system(H1.F, codim(ts_list[1]), H1.p_fixed) : nothing
+    nw = max(1, min(opts.workers, Threads.nthreads(:default)))
+    scope = get(task_local_storage(), _InterruptScope, nothing)
+    if isnothing(scope) && nw > 1 && n_targets > 1 && (n_targets >= nw || length(starts) < 4 * nw)
+        nt = min(nw, n_targets)
+        inner_w = max(1, nw ÷ nt)
+        opts_in = _merge_solve_options(opts; workers = inner_w)
+        homotopy_lu(H1, size(H1)...)
+        F_ext_base !== nothing && certification_system(F_ext_base)
+        Hs = [k == 1 ? H1 : worker_homotopy(H1) for k in 1:nt]
+        F_exts = F_ext_base === nothing ? nothing :
+            [k == 1 ? F_ext_base : worker_system(F_ext_base) for k in 1:nt]
+        cc_exts = F_exts === nothing ? nothing : _make_certify_caches(F_exts, nt)
+        workers_data = [
+            (
+                Hs[k], F_exts === nothing ? nothing : F_exts[k],
+                cc_exts === nothing ? nothing : cc_exts[k],
+            ) for k in 1:nt
+        ]
+        out = Vector{Result}(undef, n_targets)
+        counter = _parameter_progress(n_targets)
+        each_path(workers_data, n_targets) do wd, idx
+            Hw, Fw, ccw = wd
+            L = ts_list[idx]
+            retarget_subspaces!(
+                Hw, start_subspace, L;
+                rng = Random.Xoshiro(base_seed ⊻ UInt64(idx))
+            )
+            r = if is_ext
+                solve(Hw, starts, opts_in; progress = false)
+            else
+                starts_H = Vector{ComplexF64}[start_coordinates(Hw, s) for s in starts]
+                R_in = solve(Hw, starts_H, opts_in; progress = false)
+                _ambient_result(
+                    R_in, Hw, L, opts.certify, opts.profile;
+                    starts, rtol = opts.rtol, F_ext_target = Fw, cert_cache = ccw
+                )
+            end
+            out[idx] = r
+            counter === nothing || Progress.advance_paths!(counter; _target_counts(r)...)
+        end
+        Progress.finish_paths!(counter)
+        return out
+    end
+    cc_ext1 = F_ext_base === nothing ? nothing : certify_cache(F_ext_base)
+    out = Result[]
+    sizehint!(out, n_targets)
+    counter = _parameter_progress(n_targets)
+    try
+        for idx in 1:n_targets
+            L = ts_list[idx]
+            idx > 1 && retarget_subspaces!(
+                H1, start_subspace, L;
+                rng = Random.Xoshiro(base_seed ⊻ UInt64(idx))
+            )
+            r = if is_ext
+                solve(H1, starts, opts; progress = false)
+            else
+                starts_H = Vector{ComplexF64}[start_coordinates(H1, s) for s in starts]
+                R_in = solve(H1, starts_H, opts; progress = false)
+                _ambient_result(
+                    R_in, H1, L, opts.certify, opts.profile;
+                    starts, rtol = opts.rtol, F_ext_target = F_ext_base, cert_cache = cc_ext1
+                )
+            end
+            push!(out, r)
+            counter === nothing || Progress.advance_paths!(counter; _target_counts(r)...)
+            !isnothing(scope) && scope.stopped && break
+        end
+    catch err
+        (!isnothing(scope) && _catch_interrupt(err)) || rethrow()
+    end
+    Progress.finish_paths!(counter)
+    return out
+end
+
+"""
+    solve_many(F, starts, target_parameters, opts = SolveOptions(); start_parameters, ...) -> Vector{Result}
+    solve_many(F, starts, target_subspaces, opts = SolveOptions(); start_subspace, ...) -> Vector{Result}
+    solve_many(F, alg::AbstractStartSystemAlgorithm, target_parameters, opts = SolveOptions();
+               start_options = StartSystemOptions(), projective = :auto, ...) -> Vector{Result}
+    solve_many(S::Solver, starts, target_parameters; ...) -> Vector{Result}
+    solve_many(S::Solver, target_parameters; ...) -> Vector{Result}
+
+Solve for a batch of target parameter vectors or linear subspaces, returning a
+concretely typed `Vector{Result}` in target order. With `catch_interrupt = true`,
+an interrupt returns the completed prefix of results.
+"""
+function solve_many(
+        F::_StartSystemInput,
+        starts_in::AbstractVector,
+        target_parameters::AbstractVector,
+        opts::SolveOptions = SolveOptions();
+        start_parameters::AbstractVector,
+        projective = :auto,
+        seed = nothing,
+        progress = :auto,
+        show_progress = nothing,
+        catch_interrupt::Bool = false,
+    )::Vector{Result}
+    starts = _starts(starts_in)
+    patched, _, proj_groups = _projective_patch_info(F, nothing, seed, projective)
+    if patched !== F
+        starts = _chart_starts(_unwrap_modelkit_system(F), patched, starts)
+        F = patched
+    end
+    size(F, 1) >= size(F, 2) || throw(ArgumentError("too few equations for parameter tracking"))
+    np = ModelKit.nparameters(F)
+    length(start_parameters) == np || throw(DimensionMismatch("invalid start_parameters"))
+    prog = Progress.option(progress, show_progress)
+    return Progress.with(prog, :solve, F, seed; mode = :solve) do
+        _with_interrupt_scope(() -> Result[], catch_interrupt) do
+            _solve_many_parameters_core(
+                F, starts, start_parameters, target_parameters, opts; seed, proj_groups
+            )
+        end
+    end
+end
+
+function solve_many(
+        F::_StartSystemInput,
+        starts_in::AbstractVector,
+        target_subspaces::AbstractVector{<:LinearSubspace},
+        opts::SolveOptions = SolveOptions();
+        start_subspace::LinearSubspace,
+        parameters = nothing,
+        intrinsic::Union{Bool, Symbol} = :auto,
+        projective::Union{Bool, Symbol} = :auto,
+        complex_twist::Symbol = :auto,
+        rng::Random.AbstractRNG = Random.Xoshiro(),
+        seed = nothing,
+        progress = :auto,
+        show_progress = nothing,
+        catch_interrupt::Bool = false,
+    )::Vector{Result}
+    starts = _starts(starts_in)
+    prog = Progress.option(progress, show_progress)
+    return Progress.with(prog, :solve, F, seed; mode = :solve) do
+        _with_interrupt_scope(() -> Result[], catch_interrupt) do
+            _solve_many_subspaces_core(
+                F, starts, target_subspaces, opts;
+                start_subspace, parameters, intrinsic, projective,
+                complex_twist, rng, seed
+            )
+        end
+    end
+end
+
+function solve_many(
+        F::_StartSystemInput,
+        alg::AbstractStartSystemAlgorithm,
+        target_parameters::AbstractVector,
+        opts::SolveOptions = SolveOptions();
+        start_options::StartSystemOptions = StartSystemOptions(),
+        projective = :auto,
+        progress = :auto,
+        show_progress = nothing,
+        catch_interrupt::Bool = false,
+    )::Vector{Result}
+    F isa Union{ModelKit.System, ModelKit.InterpretedSystem} || throw(
+        ArgumentError("solving for many parameters needs a System or an InterpretedSystem")
+    )
+    Base.require_one_based_indexing(target_parameters)
+    np = ModelKit.nparameters(F)
+    for q in target_parameters
+        length(q) == np || throw(DimensionMismatch("invalid target_parameters"))
+    end
+    isempty(target_parameters) && return Result[]
+    seed = start_options.seed
+    rng = isnothing(seed) ? Random.Xoshiro() : Random.Xoshiro(seed)
+    p0 = randn(rng, ComplexF64, np)
+    sopt1 = StartSystemOptions(
+        start_options.only_torus, start_options.balance, start_options.variable_groups,
+        start_options.scaling, p0, seed, start_options.fixed_rows
+    )
+    prog = Progress.option(progress, show_progress)
+    return Progress.with(prog, :solve, F, seed; mode = :solve) do
+        _with_interrupt_scope(() -> Result[], catch_interrupt) do
+            R0 = solve(F, alg, opts; start_options = sopt1, projective, progress = nothing)
+            R0.stopped && return Result[]
+            vg = start_options.variable_groups
+            patched, _, proj_groups = _projective_patch_info(F, vg, seed, projective)
+            starts = solutions(R0)
+            F_eff = F
+            if patched !== F
+                starts = _chart_starts(_chart_scaling(_unwrap_modelkit_system(F), patched, vg), starts)
+                F_eff = patched
+            end
+            res = _solve_many_parameters_core(
+                F_eff, starts, p0, target_parameters, opts; seed, proj_groups
+            )
+            if start_options.only_torus
+                F_cert = _unwrap_interpreted_system(F_eff)
+                for idx in eachindex(res)
+                    res[idx] = _filter_torus_boundary!(
+                        res[idx]; F_cert, q_cert = ComplexF64.(target_parameters[idx])
+                    )
+                end
+            end
+            res
+        end
+    end
+end
+
+function solve_many(
+        S::Solver,
+        starts_in::AbstractVector,
+        target_parameters::AbstractVector;
+        start_parameters = nothing,
+        expected = _UNSET,
+        rtol::Real = S.rtol,
+        progress = :auto,
+        show_progress = nothing,
+        catch_interrupt::Bool = false,
+    )::Vector{Result}
+    isnothing(S.ab_initio) || throw(ArgumentError("expected a parameter solver"))
+    Base.require_one_based_indexing(target_parameters)
+    starts = _prepare_reusing_starts(S, starts_in)
+    p = start_parameters === nothing ? copy(S.base_H.p) : Vector{ComplexF64}(start_parameters)
+    np = length(S.base_H.p)
+    length(p) == np || throw(DimensionMismatch("invalid start_parameters"))
+    for q in target_parameters
+        !(q isa Number) && length(q) == np ||
+            throw(DimensionMismatch("invalid target_parameters"))
+    end
+    n_targets = length(target_parameters)
+    rtol_f = Float64(rtol)
+    exp_val = expected === _UNSET ? (S.endgame === nothing ? length(starts) : nothing) : expected
+    own_starts = starts === S.base_starts && p == S.base_p0
+    ss_name = own_starts ? S.start_system : :none
+    prog = Progress.option(progress, show_progress)
+    return Progress.with(prog, :solve, S.base_H, S.construction_seed; mode = :solve) do
+        _with_interrupt_scope(() -> Result[], catch_interrupt) do
+            scope = get(task_local_storage(), _InterruptScope, nothing)
+            Progress.observing(:solve) && Progress.emit(
+                :plan; homotopy = "Parameter Homotopy",
+                paths = length(starts) * n_targets, workers = S.workers
+            )
+            out = Result[]
+            sizehint!(out, n_targets)
+            counter = _parameter_progress(n_targets)
+            try
+                for q in target_parameters
+                    r = Progress.with(false, :solve, S.base_H, nothing; mode = :solve) do
+                        _with_solver_info(
+                            _with_checked_starts(S.base_H, starts, p) do valid
+                                _solve_reusing_starts_impl(S, valid, p, q, exp_val, rtol_f)
+                            end,
+                            S, ss_name
+                        )
+                    end::Result
+                    !isnothing(scope) && scope.stopped && (r = _stopped(r))
+                    push!(out, r)
+                    counter === nothing || Progress.advance_paths!(counter; _target_counts(r)...)
+                    !isnothing(scope) && scope.stopped && break
+                end
+            catch err
+                (!isnothing(scope) && _catch_interrupt(err)) || rethrow()
+            end
+            Progress.finish_paths!(counter)
+            out
+        end
+    end
+end
+
+function solve_many(
+        S::Solver,
+        target_parameters::AbstractVector;
+        expected = nothing,
+        rtol::Real = S.rtol,
+        progress = :auto,
+        show_progress = nothing,
+        catch_interrupt::Bool = false,
+    )::Vector{Result}
+    isnothing(S.ab_initio) || throw(
+        ArgumentError("Nonparametric Solver has 0 parameters; do not pass `target_parameters`.")
+    )
+    Base.require_one_based_indexing(target_parameters)
+    np = length(S.base_H.p)
+    for q in target_parameters
+        length(q) == np || throw(DimensionMismatch("invalid target_parameters"))
+    end
+    isempty(target_parameters) && return Result[]
+    prog = Progress.option(progress, show_progress)
+    rtol_f = Float64(rtol)
+    return Progress.with(prog, :solve, S.base_H, S.construction_seed; mode = :solve) do
+        _with_interrupt_scope(() -> Result[], catch_interrupt) do
+            _ensure_bootstrapped!(S) && return Result[]
+            bo = S.bootstrap_opts
+            bo_torus = bo !== nothing && bo.only_torus
+            res = solve_many(
+                S, S.base_starts::Vector{Vector{ComplexF64}}, target_parameters;
+                start_parameters = S.base_p0, expected, rtol = rtol_f,
+                progress = nothing, catch_interrupt = false
+            )
+            if bo_torus
+                for idx in eachindex(res)
+                    res[idx] = _filter_torus_boundary!(
+                        res[idx]; F_cert = S.base_H.F, q_cert = ComplexF64.(target_parameters[idx])
+                    )
+                end
+            end
+            res
+        end
     end
 end
 
