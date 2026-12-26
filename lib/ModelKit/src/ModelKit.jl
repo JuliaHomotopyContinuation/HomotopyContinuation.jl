@@ -260,4 +260,12 @@ const vdiv = _vdiv
 const vneg = _vneg
 const pack_cvec = _pack_cvec
 
+public BALL_U, CDisk, ComplexDF64, ComplexQD, ComplexVec, ComplexVec8, DDDisk,
+    EXTENDED_TRACKING, TaylorModel3, USE_LAPACK, WASM_BUILD,
+    abs_down, abs_up, arb_tm_interpreter, certification_system, dd_abs_down,
+    dd_complex, dd_limbs, dd_submul_limbs, dddisk_mag, disk_dist_down,
+    disk_dist_up, disk_mag,
+    down, eval_tm_at, eval_tm_range_centered, mul_01, op_muladd,
+    quick_evaluator, up, with_exact_program, worker_system
+
 end # module

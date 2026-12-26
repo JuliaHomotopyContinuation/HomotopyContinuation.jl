@@ -9,7 +9,7 @@ import Random
 using ModelKit: ModelKit, AbstractHomotopy, CDisk, ComplexDF64,
     Expression, InterpretedSystem, Symbolic, System, Variable,
     quick_evaluator, with_exact_program, abs_down, certification_system,
-    degrees, denominator, disk_mag,
+    degrees, disk_mag,
     exponents_coefficients, expressions, is_homogeneous, is_real,
     subs, unique_variable,
     worker_system

@@ -13,7 +13,7 @@ import HomotopyContinuationCore
 @reexport using HomotopyContinuationCore
 using HomotopyContinuationCore:
     LA, Printing, Progress, Checkpoints, Certification, Slices,
-    Float64x2, LinearAlgebra,
+    LinearAlgebra,
     AbstractStartSystemAlgorithm, MultiHomogeneous, ParameterHomotopy, PathKind,
     ScalingMode, TearingMode, TotalDegree,
     Tracker, real_solutions, seed, solutions, track,
@@ -21,6 +21,7 @@ using HomotopyContinuationCore:
     SplitLU, factorize!, DuplicateCache, TrackState, ExtPoint,
     retarget_homotopy!, set_segment!, set_scale!,
     StartSystemInput, default_workers
+const Float64x2 = HomotopyContinuationCore.Float64x2
 @static if WASM_BUILD
     using HomotopyContinuationCore: ENDGAME_ROUTES
 end

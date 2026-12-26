@@ -278,4 +278,6 @@ const print_points = _print_points
 const short_list = _short_list
 const num = _num
 
+public @named_result
+
 end # module Printing

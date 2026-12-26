@@ -70,4 +70,8 @@ const factorize_batch_qr_inplace! = _factorize_batch_qr_inplace!
 const ldiv_split_in_place! = _ldiv_split_in_place!
 const overdet_consistent_step = _overdet_consistent_step
 
+public SolverDDLA, SolverLU, SplitDDLU, SplitDDQR, SplitLU,
+    batch_eval_system, factorize!, schur_layout, solver_lu,
+    with_single_blas_thread
+
 end # module LA

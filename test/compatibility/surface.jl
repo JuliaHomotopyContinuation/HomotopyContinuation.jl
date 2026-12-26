@@ -37,7 +37,11 @@ const baseline = readlines(joinpath(@__DIR__, "v2.24.1.tsv"))
             :InstructionSequence,
         ) : (:codes,)
     types = Set{Any}()
-    for name in (names(mod)..., extra...)
+    # Check display methods on exported types and unexported types returned by
+    # user-facing functions; non-exported `public` inter-package seam bindings
+    # (including foreign aliases such as `ComplexDF64`) are excluded.
+    exported = (name for name in names(mod) if Base.isexported(mod, name))
+    for name in (exported..., extra...)
         T = isdefined(mod, name) ? getfield(mod, name) : getfield(HC.HomotopyContinuationCore, name)
         T isa Union{DataType, UnionAll} && !isabstracttype(T) || continue
         push!(types, T)

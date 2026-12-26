@@ -304,7 +304,7 @@ struct _CopiedHomotopy <: HomotopyContinuation.AbstractHomotopy end
         S_ss_sym, _ = solver_startsolutions(F, TotalDegree(); targets = :regular, profile = :fast, seed = 17)
         @test S_ss_sym.targets === SolveTargets.Regular
 
-        # ToricHomotopy uses default_solve_options(::ToricHomotopy) and _dispatch_solve_homotopy
+        # ToricHomotopy uses default_solve_options(::ToricHomotopy) and dispatch_solve_homotopy
         H_toric, st_toric = PolyhedralHomotopy.polyhedral_start_system(F)
         R_toric = solve(H_toric, st_toric; progress = false)
         @test nsolutions(R_toric) == 4

@@ -5,7 +5,7 @@ import MixedSubdivisions: MixedSubdivisions, mixed_volume
 using MultiFloats: Float64x2
 import Random
 
-using ModelKit: ModelKit, ComplexDF64, ComplexQD
+using ModelKit: ModelKit, ComplexDF64, ComplexQD, worker_system
 using HomotopyContinuationCore.LA: LA, SolverLU, factorize!, with_single_blas_thread, schur_layout,
     solver_lu, batch_eval_system
 using HomotopyContinuationCore.Printing: Printing
@@ -17,7 +17,7 @@ using HomotopyContinuationCore:
     AbstractHomotopy, ChordSegment, make_chord_segment, chord_c_omc_dc,
     set_remaining!, Extended, DDResidualBuf, BatchWorkspace, HomotopyBatch,
     init_batch_work!, batch_work, batch_lanes, BATCH_MAX_DENSE_N,
-    HomotopySliceSystem, solver_homotopy, unwrap_homotopy, worker_system,
+    HomotopySliceSystem, solver_homotopy, unwrap_homotopy,
     Tracker, TrackerOptions, track_segment, try_local_bypass,
     DetourMode, DetourOptions, EndgameMode, PathResult, is_nonsingular, is_success,
     SolveOptions, SolveProfile, SolveTargets, VerifyMode, CertifyMode,
@@ -85,5 +85,7 @@ include("start_systems/polyhedral_solve.jl")
 
 export Polyhedral, AutoPolyhedral, PolyhedralStartSolutionsIterator,
     mixed_volume, polyhedral, PolyhedralTracker
+
+public polyhedral_start_system
 
 end # module PolyhedralHomotopy

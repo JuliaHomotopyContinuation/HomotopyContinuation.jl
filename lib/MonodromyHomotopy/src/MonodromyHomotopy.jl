@@ -130,6 +130,12 @@ export find_start_pair, verify_solution_completeness, monodromy_solve, start_pai
     is_heuristic_stop, ndiscarded_uncertified, ncertified_distinct,
     SymmetricGroup, independent_normal, weighted_normal
 
+public LinearSlices, SliceFamily, call_param_sampler, family_decompose_impl!,
+    is_linear_component, monodromy_decompose_dispatch!,
+    monodromy_decompose_impl!, partition_trace_error, partition_traces,
+    partition_translate, slice_is_linear, slice_key, slice_loop_template,
+    slice_sample, slice_trace_indices, slice_trace_point, tilted_traces
+
 function __init__()
     _register_monodromy_progress_modes!()
     return nothing

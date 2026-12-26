@@ -169,7 +169,7 @@ end
 
     @testset "4. Internal submodules have zero accidental exports" begin
         for internal_mod in (HomotopyContinuation.LA, HomotopyContinuation.Printing, HomotopyContinuation.Slices)
-            exps = filter(s -> s !== nameof(internal_mod), names(internal_mod))
+            exps = filter(s -> s !== nameof(internal_mod) && Base.isexported(internal_mod, s), names(internal_mod))
             @test isempty(exps)
         end
     end

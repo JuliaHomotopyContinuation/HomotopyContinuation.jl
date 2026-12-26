@@ -62,6 +62,8 @@ export CertifiedBox, CertifiedTubeSegment, CertifiedPathResult, CertifiedPaths,
     is_primitive, minimal_block_systems, StrandSeparation, separate_strands,
     CertifiedTraceResult, certify_parallel_trace, checkpointed_certify_paths
 
+public CertifiedTrackerWorkspace, boxes_disjoint
+
 function __init__()
     _register_proof_progress_modes!()
     return nothing

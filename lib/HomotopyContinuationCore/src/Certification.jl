@@ -70,4 +70,17 @@ const widen_krawczyk_matrix! = _widen_krawczyk_matrix!
 const with_candidate = _with_candidate
 const write_certificate = _write_certificate
 
+public CERTIFY_MAX_PRECISION, CertifyCache, DuplicateCache, NewtonEstimate,
+    PackedKDTree, SparseRow, WEYL_A, acb_mid_to_qd, arb_certify!,
+    ball_krawczyk_matrix!, cball_to_acb!, certifiable, certificate_relation,
+    certify_cache, certify_endpoint!, dd_residual!, disjoint, distinct_classes,
+    inside, is_converged, is_real_cert_system, jacobian_lu!, kd_collect_all!,
+    kd_enc_coord, kd_find_first, kd_gather_cert!, kd_gather_scaled!,
+    kd_insert_id!, kd_is_finite_enc, kd_store_coord, kd_store_rad,
+    kd_vec_coord, newton_estimate!, outer_ball, overlapping_pairs,
+    probe_phase, probe_phases, projection_coefficients, projection_interval,
+    proves_row_rank, refine!, reindex_certificate, solutions,
+    syzygy_row_basis, uf_find, uf_union!, weighted_krawczyk_rows!,
+    widen_krawczyk_matrix!, wnorm
+
 end # module Certification

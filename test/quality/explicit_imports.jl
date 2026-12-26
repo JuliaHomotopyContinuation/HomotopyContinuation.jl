@@ -1,5 +1,9 @@
 using Test: @test, @testset
-using ExplicitImports: check_no_implicit_imports, check_no_stale_explicit_imports
+using ExplicitImports:
+    check_all_explicit_imports_are_public,
+    check_all_explicit_imports_via_owners,
+    check_no_implicit_imports,
+    check_no_stale_explicit_imports
 using HomotopyContinuation: HomotopyContinuation
 using HomotopyContinuationCore: HomotopyContinuationCore
 using PolyhedralHomotopy: PolyhedralHomotopy
@@ -20,7 +24,6 @@ const ROOT_COMPAT_BINDINGS = (
     :EXTENDED_TRACKING,
     :ExtPoint,
     :FiberPool,
-    :Float64x2,
     :LA,
     :LinearAlgebra,
     :Printing,
@@ -49,11 +52,17 @@ const ROOT_COMPAT_BINDINGS = (
         allow_unanalyzable = (HomotopyContinuation,),
         ignore = ROOT_COMPAT_BINDINGS,
     ) === nothing
+    @test check_all_explicit_imports_via_owners(HomotopyContinuation) === nothing
+    @test check_all_explicit_imports_are_public(
+        HomotopyContinuation; ignore = ROOT_COMPAT_BINDINGS,
+    ) === nothing
 
     ext = Base.get_extension(HomotopyContinuation, :HomotopyContinuationSemialgebraicSetsExt)
     @test ext isa Module
     @test check_no_implicit_imports(ext) === nothing
     @test check_no_stale_explicit_imports(ext) === nothing
+    @test check_all_explicit_imports_via_owners(ext) === nothing
+    @test check_all_explicit_imports_are_public(ext) === nothing
 end
 
 @testset "Umbrella exports match subpackages" begin

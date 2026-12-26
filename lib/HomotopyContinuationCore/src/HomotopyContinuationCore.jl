@@ -20,6 +20,7 @@ const _MODEL_KIT_ONLY = (
     :symbolic_gradient, :tear, :unique_variable, Symbol("vjp!"), :with_arena,
 )
 for name in names(ModelKit)
+    Base.isexported(ModelKit, name) || continue
     name in _MODEL_KIT_ONLY && continue
     name === :ModelKit && continue
     name in (:compose, :is_real) || @eval using ModelKit: $name
@@ -183,5 +184,50 @@ using .Slices: Slices
 
 # Text displays for Core types
 include("displays.jl")
+
+public AbstractBatchSink, AbstractSubspaceHomotopy, AnyLinearSubspace,
+    BATCH_CHUNK, BATCH_MAX_DENSE_N, BATCH_W, BatchWorkspace, BlockPermAction,
+    CheckedBatchSink, ChordSegment, DDResidualBuf, ExtPoint, Extended,
+    HomotopyBatch, HomotopySliceSystem, MAX_LEVEL, STRICT_RULES, SegmentState,
+    Slice, StartSystemBundle, StartSystemInput, TornPlan, TorusScaling,
+    TrackState, ambient_result, auto_core_short_circuit, batch_eval_and_jac!,
+    batch_eval_target, batch_group, batch_lanes, batch_scaling, batch_taylor!,
+    batch_track_chunk!, batch_width, batch_work, build_bundle_solver_pools,
+    build_scaled_system, build_single_stage_start, build_solver_pool,
+    build_start_for_chosen, bundle_start_system_name, can_batch_track,
+    can_reverse, chart_scaling, chart_source_system, chart_starts,
+    check_degree_zero, check_polynomial_and_dims, check_start,
+    checked_bezout_product, choose_start_strategy, chord_c_omc_dc, clusters,
+    compute_scale!, compute_torus_scaling, count_strategy_paths,
+    default_retrack, default_workers, dispatch_solve_homotopy, each_chunk,
+    each_path, emit_done!, empty_solve_result, endpoint_copy!,
+    extract_polynomial_support, first_pass, first_pass_chunks,
+    first_pass_options, get_batch_workspaces, group_degree_matrix,
+    has_reuse_homotopy_eval, homotopy_eval!, homotopy_eval_and_jac!,
+    homotopy_is_linear_t, homotopy_lu, homotopy_param_dim,
+    homotopy_prepare_taylor!, homotopy_taylor!, identity_torus_scaling,
+    init_batch_homotopy!, init_batch_work!, initial_rung,
+    intrinsic_target_system, is_degree_bound_algorithm,
+    is_unconfirmed_infinity, large_subspace_shift, ldexp_complex, ldexp_exact,
+    ldexp_vec, ldexp_vec!, legacy_compile, lift_certificates, lift_point_dd,
+    make_certify_caches, make_chord_segment, make_extended_aux, make_segment,
+    maybe_tear_system, mbezout_dp, needs_unlimited_support, no_more_keywords,
+    normalize_symmetry, only_interrupt, pack_batch_homotopy!, point_distance,
+    point_groups, projected_certificates, projective_input,
+    projective_patch_info, real_point, real_representative, recertify_on_original,
+    refresh_endgame_worker!, refresh_tracker_log_ratios!,
+    regular_tracking_options, replace_noise_scales!, resolve_expected,
+    resolve_solve_options, resolve_start_algorithm, retarget_homotopy!,
+    retarget_subspaces!, safety_only, set_active_path!, set_active_start!,
+    set_batch_chord!, set_remaining!, set_scale!, set_segment!, set_verdict!,
+    singular_clusters!, slice_system, slice_system_and_params, solve_bundle,
+    solve_core, solve_options, solve_seed, solver_homotopy,
+    specialize_parameters, start_coordinates, start_data, stopped,
+    supports_complex_detours, supports_extended_precision, system_geometry,
+    target_extrinsic, target_system_and_params, td_pow, td_pow_jet, to_symbol,
+    torn_plan, track_first_batches!, track_segment, try_local_bypass,
+    unscale_records_and_clusters, unwrap_homotopy, unwrap_interpreted_system,
+    unwrap_modelkit_system, unwrap_segment, with_fields, with_options,
+    with_path_point, with_projective_groups, worker_count, worker_homotopy
 
 end # module HomotopyContinuationCore
