@@ -108,12 +108,15 @@ mutable struct _ArcBatch{N}
     tapes::ModelKit.Tapes{Vector{ComplexVec{N}},ComplexVec{N}}
 end
 
-mutable struct BatchWorkspace{H<:AbstractSolverHomotopy,E8,N}
-    homotopy::H
+mutable struct BatchWorkspace{N}
+    homotopy::_TrackerHomotopy
     m::Int
     n::Int
     np::Int
-    F_int::E8
+    F_int::Any
+    F_sys::Union{Nothing,ModelKit.InterpretedSystem}
+    has_direct_param_tape::Bool
+    vtable::_BatchVTable{N}
     lu8::BatchSolverLU{N}
     schur_input::Union{Nothing,SchurTapePlan}
     block_schur_input::Union{Nothing,BlockSchurTapePlan}
@@ -172,25 +175,28 @@ mutable struct BatchWorkspace{H<:AbstractSolverHomotopy,E8,N}
 end
 
 const _BatchBuffers = Union{BatchWorkspace,_ArcBatch}
-@inline _width(::BatchWorkspace{H,E,N}) where {H,E,N} = N
+@inline _width(::BatchWorkspace{N}) where {N} = N
 @inline _width(::_ArcBatch{N}) where {N} = N
 
 function _ArcBatch(W::BatchWorkspace, ::Val{N}) where {N}
     T = ComplexVec{N}
     n, np = W.n, W.np
-    _ArcBatch{N}(W.homotopy.param, n, n, W.F_int, BatchSplitLU{N}(n),
+    H_param = unwrap_homotopy(W.homotopy)::ParameterHomotopy{ModelKit.InterpretedSystem}
+    F_sys = W.F_sys::ModelKit.InterpretedSystem
+    _ArcBatch{N}(H_param, n, n, F_sys, BatchSplitLU{N}(n),
         zeros(T, n), zeros(T, np), zeros(T, n), zeros(T, n), zeros(T, n), zeros(T, n),
         TaylorVector{1}(T, n), TaylorVector{2}(T, n), TaylorVector{3}(T, n),
         TaylorVector{4}(T, np), nothing, nothing, W.pH, W.qH, W.pq,
         W.slots, W.batch_ids, W.conv_lanes, W.r_buf, W.fp_buf, W.s_buf,
-        ModelKit.tapes(W.F_int.cache, Vector{T}))
+        ModelKit.tapes(F_sys.cache, Vector{T}))
 end
 
 @inline function _batch_buffers(W::BatchWorkspace, m, opts)
+    F_sys = W.F_sys
     if !WASM_BUILD && 1 <= m <= 4 && m <= _width(W) ÷ 2 && W.lu8.tag == BLU_SPLIT && opts.polish_cond == Inf &&
-            _is_solver_homotopy(W.homotopy) && _keep_batch_tail(W.homotopy) &&
-            W.scale_c === nothing && W.F_int isa ModelKit.InterpretedSystem &&
-            W.F_int.cache.f64.jac.sequence.is_poly_ops && W.F_int.cache.f64.eval.sequence.is_poly_ops
+            W.has_direct_param_tape && _keep_batch_tail(W.homotopy) &&
+            F_sys !== nothing && unwrap_homotopy(W.homotopy) isa ParameterHomotopy{ModelKit.InterpretedSystem} &&
+            F_sys.cache.f64.jac.sequence.is_poly_ops && F_sys.cache.f64.eval.sequence.is_poly_ops
         if m <= 2
             A = W.pair
             return A === nothing ? (W.pair = _ArcBatch(W, Val(2))) : A
@@ -212,9 +218,154 @@ end
     extract_lane!(slot.split::SplitLU, lu, w)
 
 init_batch_homotopy!(::BatchWorkspace, ::AbstractSolverHomotopy) = nothing
-@static if !WASM_BUILD
-    init_batch_homotopy!(W::BatchWorkspace, ::OpaqueHomotopy) = init_batch_homotopy!(W, W.homotopy)
+@inline set_batch_chord!(::BatchWorkspace, ::AbstractSolverHomotopy,
+        ::Float64, ::Float64, ::Bool) = nothing
+
+@static if WASM_BUILD
+
+@inline _make_batch_vtable(::AbstractSolverHomotopy, ::Val{N}) where {N} = nothing
+
+else # !WASM_BUILD
+
+struct _BatchSetChordTramp{H,N} <: Function end
+function (::_BatchSetChordTramp{H,N})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
+        ca::Float64, cb::Float64, is_chord::Bool)::Cvoid where {H,N}
+    set_batch_chord!(unsafe_pointer_to_objref(wp)::BatchWorkspace{N},
+        _unbox_handle(H, hp), ca, cb, is_chord)
+    nothing
 end
+
+struct _BatchPackTramp{H,N} <: Function end
+function (::_BatchPackTramp{H,N})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
+        ca::Float64, cb::Float64, is_chord::Bool, for_taylor::Bool)::Cvoid where {H,N}
+    pack_batch_homotopy!(unsafe_pointer_to_objref(wp)::BatchWorkspace{N},
+        _unbox_handle(H, hp), ca, cb, is_chord, for_taylor)
+    nothing
+end
+
+struct _BatchEvalJacTramp{H,N} <: Function end
+function (::_BatchEvalJacTramp{H,N})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid})::Cvoid where {H,N}
+    batch_eval_and_jac!(unsafe_pointer_to_objref(wp)::BatchWorkspace{N},
+        _unbox_handle(H, hp))
+    nothing
+end
+
+struct _BatchTaylorTramp{H,N,K} <: Function end
+function (::_BatchTaylorTramp{H,N,K})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
+        txp::Ptr{Cvoid}, inc::Bool)::Cvoid where {H,N,K}
+    W = unsafe_pointer_to_objref(wp)::BatchWorkspace{N}
+    H_inner = _unbox_handle(H, hp)
+    tx = TaylorVector{K,ComplexVec{N}}(unsafe_pointer_to_objref(txp)::Matrix{ComplexVec{N}})
+    batch_taylor!(W, H_inner, Val(K), tx; incremental = inc)
+    nothing
+end
+
+struct _BatchGeoTaylorTramp{H,N} <: Function end
+function (::_BatchGeoTaylorTramp{H,N})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
+        ca::Float64, cb::Float64)::Cvoid where {H,N}
+    _pack_geo_taylor_from_p8!(unsafe_pointer_to_objref(wp)::BatchWorkspace{N},
+        _unbox_handle(H, hp), ca, cb)
+    nothing
+end
+
+struct _BatchEvalValuesTramp{H,N} <: Function end
+function (::_BatchEvalValuesTramp{H,N})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
+        up::Ptr{Cvoid}, xp::Ptr{Cvoid}, ::Bool)::Cvoid where {H,N}
+    W = unsafe_pointer_to_objref(wp)::BatchWorkspace{N}
+    H_inner = _unbox_handle(H, hp)
+    u = unsafe_pointer_to_objref(up)::Vector{ComplexVec{N}}
+    x = unsafe_pointer_to_objref(xp)::Vector{ComplexVec{N}}
+    ModelKit.evaluate!(u, batch_eval_target(H_inner), x, W.p8)
+    nothing
+end
+
+@generated function _batch_vtable_ptrs(::Type{H}, ::Val{N}, ::Val{GEO}, ::Val{EV}) where {H,N,GEO,EV}
+    geo_ex = GEO ? :(@cfunction($(_BatchGeoTaylorTramp{H,N}()), Cvoid,
+        (Ptr{Cvoid}, Ptr{Cvoid}, Float64, Float64))) : :C_NULL
+    ev_ex = EV ? :(@cfunction($(_BatchEvalValuesTramp{H,N}()), Cvoid,
+        (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool))) : :C_NULL
+    quote
+        _BatchVTable{N}(
+            @cfunction($(_BatchSetChordTramp{H,N}()), Cvoid,
+                (Ptr{Cvoid}, Ptr{Cvoid}, Float64, Float64, Bool)),
+            @cfunction($(_BatchPackTramp{H,N}()), Cvoid,
+                (Ptr{Cvoid}, Ptr{Cvoid}, Float64, Float64, Bool, Bool)),
+            @cfunction($(_BatchEvalJacTramp{H,N}()), Cvoid,
+                (Ptr{Cvoid}, Ptr{Cvoid})),
+            (
+                @cfunction($(_BatchTaylorTramp{H,N,1}()), Cvoid,
+                    (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool)),
+                @cfunction($(_BatchTaylorTramp{H,N,2}()), Cvoid,
+                    (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool)),
+                @cfunction($(_BatchTaylorTramp{H,N,3}()), Cvoid,
+                    (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool)),
+            ),
+            $geo_ex,
+            $ev_ex,
+        )
+    end
+end
+
+@noinline function _make_batch_vtable(H::HT, ::Val{N})::_BatchVTable{N} where {HT<:AbstractSolverHomotopy,N}
+    is_geo = _is_geo_param(H)
+    need_ev = HT <: ParameterHomotopy && !(batch_eval_target(H) isa ModelKit.InterpretedSystem)
+    if is_geo
+        need_ev ? _batch_vtable_ptrs(HT, Val(N), Val(true), Val(true)) :
+                  _batch_vtable_ptrs(HT, Val(N), Val(true), Val(false))
+    else
+        need_ev ? _batch_vtable_ptrs(HT, Val(N), Val(false), Val(true)) :
+                  _batch_vtable_ptrs(HT, Val(N), Val(false), Val(false))
+    end
+end
+
+init_batch_homotopy!(W::BatchWorkspace, H::OpaqueHomotopy) = init_batch_homotopy!(W, H.inner)
+
+@inline function set_batch_chord!(W::BatchWorkspace{N}, H::OpaqueHomotopy,
+        ca::Float64, cb::Float64, is_chord::Bool) where {N}
+    GC.@preserve W H ccall(W.vtable.set_chord, Cvoid,
+        (Ptr{Cvoid}, Ptr{Cvoid}, Float64, Float64, Bool),
+        pointer_from_objref(W), H.inner_ptr, ca, cb, is_chord)
+    nothing
+end
+
+@inline function pack_batch_homotopy!(W::BatchWorkspace{N}, H::OpaqueHomotopy,
+        ca::Float64, cb::Float64, is_chord::Bool, for_taylor::Bool) where {N}
+    GC.@preserve W H ccall(W.vtable.pack, Cvoid,
+        (Ptr{Cvoid}, Ptr{Cvoid}, Float64, Float64, Bool, Bool),
+        pointer_from_objref(W), H.inner_ptr, ca, cb, is_chord, for_taylor)
+    nothing
+end
+
+@inline function batch_eval_and_jac!(W::BatchWorkspace{N}, H::OpaqueHomotopy) where {N}
+    GC.@preserve W H ccall(W.vtable.eval_jac, Cvoid,
+        (Ptr{Cvoid}, Ptr{Cvoid}), pointer_from_objref(W), H.inner_ptr)
+    nothing
+end
+
+@inline function batch_taylor!(W::BatchWorkspace{N}, H::OpaqueHomotopy, ::Val{K},
+        tx::TaylorVector{K,ComplexVec{N}}; incremental::Bool = false) where {N,K}
+    tx_data = tx.data
+    GC.@preserve W H tx_data ccall(W.vtable.taylor[K], Cvoid,
+        (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool),
+        pointer_from_objref(W), H.inner_ptr, pointer_from_objref(tx_data), incremental)
+    nothing
+end
+@inline function batch_taylor!(W::BatchWorkspace{N}, H::OpaqueHomotopy, ::Val{K}, tx;
+        incremental::Bool = false) where {N,K}
+    batch_taylor!(W, H.inner, Val(K), tx; incremental)
+    nothing
+end
+
+@inline function _pack_geo_taylor_from_p8!(W::BatchWorkspace{N}, H::OpaqueHomotopy,
+        ca::Float64, cb::Float64) where {N}
+    ptr = W.vtable.pack_geo_taylor
+    GC.@preserve W H ccall(ptr, Cvoid,
+        (Ptr{Cvoid}, Ptr{Cvoid}, Float64, Float64),
+        pointer_from_objref(W), H.inner_ptr, ca, cb)
+    nothing
+end
+
+end # !WASM_BUILD
 
 BatchWorkspace(H::AbstractSolverHomotopy) = BatchWorkspace(H, Val(BATCH_W))
 
@@ -223,37 +374,40 @@ function BatchWorkspace(H::AbstractSolverHomotopy, ::Val{N}) where {N}
     # Groups of 2–3 and 4–7 paths fit in one pool. Larger groups use
     # the full pool and refill slots as paths finish.
     pool = N == BATCH_W ? BATCH_POOL : 2N - 1
-    H = _batch_homotopy(unwrap_homotopy(H))
-    F_int = batch_eval_target(H)
+    H_op = solver_homotopy(H)
+    H_raw = unwrap_homotopy(H_op)
+    F_int = batch_eval_target(H_op)
     F_int === nothing &&
-        throw(ArgumentError("homotopy $(typeof(H)) does not support batch tracking"))
-    m, n = size(H)
-    np = batch_param_dim(H)
-    layout = (m == n && allow_batch_schur(H) && F_int isa ModelKit.InterpretedSystem &&
-        size(F_int) == (m, n)) ? schur_layout(F_int) : nothing
-    blayout = (layout === nothing && m == n && allow_batch_schur(H) &&
-        F_int isa ModelKit.InterpretedSystem && size(F_int) == (m, n)) ?
-        block_schur_layout(F_int) : nothing
+        throw(ArgumentError("homotopy $(typeof(H_raw)) does not support batch tracking"))
+    F_sys = F_int isa ModelKit.InterpretedSystem ? F_int : nothing
+    m, n = size(H_op)
+    np = batch_param_dim(H_op)
+    allow_schur = allow_batch_schur(H_op)
+    layout = (m == n && allow_schur && F_sys !== nothing && size(F_sys) == (m, n)) ?
+        schur_layout(F_sys) : nothing
+    blayout = (layout === nothing && m == n && allow_schur &&
+        F_sys !== nothing && size(F_sys) == (m, n)) ?
+        block_schur_layout(F_sys) : nothing
     if blayout !== nothing && length(blayout.globals) > BATCH_MAX_BLOCK_SCHUR_G
         blayout = nothing
     end
-    sc = batch_scaling(H)
+    sc = batch_scaling(H_op)
     crlayout = (layout === nothing && blayout === nothing && sc === nothing && m == n &&
-        allow_batch_schur(H) && F_int isa ModelKit.InterpretedSystem && size(F_int) == (m, n)) ?
-        const_row_layout(F_int) : nothing
+        allow_schur && F_sys !== nothing && size(F_sys) == (m, n)) ?
+        const_row_layout(F_sys) : nothing
     if crlayout !== nothing && crlayout.m > BATCH_MAX_DENSE_N
         crlayout = nothing
     end
     trlayout = (layout === nothing && blayout === nothing && crlayout === nothing && m == n &&
-        allow_batch_schur(H) && F_int isa ModelKit.InterpretedSystem && size(F_int) == (m, n)) ?
-        tri_schur_layout(F_int) : nothing
+        allow_schur && F_sys !== nothing && size(F_sys) == (m, n)) ?
+        tri_schur_layout(F_sys) : nothing
     if trlayout !== nothing && trlayout.g > BATCH_MAX_DENSE_N
         trlayout = nothing
     end
     bandlayout = (layout === nothing && blayout === nothing && crlayout === nothing &&
-        trlayout === nothing && m == n && allow_batch_schur(H) &&
-        F_int isa ModelKit.InterpretedSystem && size(F_int) == (m, n)) ?
-        banded_layout(F_int) : nothing
+        trlayout === nothing && m == n && allow_schur &&
+        F_sys !== nothing && size(F_sys) == (m, n)) ?
+        banded_layout(F_sys) : nothing
     if bandlayout !== nothing && (bandlayout.kl + bandlayout.ku) > BATCH_MAX_DENSE_N
         bandlayout = nothing
     end
@@ -287,10 +441,10 @@ function BatchWorkspace(H::AbstractSolverHomotopy, ::Val{N}) where {N}
         slots = [BatchSlot(n, n, BandedLU(bandlayout, n)) for _ = 1:pool]
         immediate_thresh = min(5, N)
         qr_det_lu = nothing
-    elseif _is_param_homotopy(H) && BATCH_MAX_DENSE_N < n ≤ BATCH_MAX_SLOT_N &&
-            !WASM_BUILD && F_int isa ModelKit.InterpretedSystem
+    elseif _is_param_homotopy(H_op) && BATCH_MAX_DENSE_N < n ≤ BATCH_MAX_SLOT_N &&
+            !WASM_BUILD && F_sys !== nothing
         lu8 = BatchSolverLU(Val(:slot), Val(N))
-        slots = [BatchSlot(n, homotopy_lu(H, m, n)) for _ = 1:pool]
+        slots = [BatchSlot(n, homotopy_lu(H_op, m, n)) for _ = 1:pool]
         immediate_thresh = N
         qr_det_lu = nothing
     else
@@ -302,31 +456,28 @@ function BatchWorkspace(H::AbstractSolverHomotopy, ::Val{N}) where {N}
     z = zero(ComplexVec{N})
     scale_c = sc === nothing ? nothing : Vector{Float64}(sc[1])
     scale_d = sc === nothing ? nothing : Vector{Float64}(sc[2])
-    schur_input = if !WASM_BUILD && layout !== nothing && sc === nothing &&
-            _is_solver_homotopy(H) && _is_param_homotopy(H) && F_int.cache.f64.jac !== nothing
-        SchurTapePlan(layout, F_int.cache.f64.jac.sequence)
+    has_direct_param_tape = !WASM_BUILD && _is_param_homotopy(H_op) && F_sys !== nothing && sc === nothing
+    schur_input = if has_direct_param_tape && layout !== nothing && F_sys.cache.f64.jac !== nothing
+        SchurTapePlan(layout, F_sys.cache.f64.jac.sequence)
     end
-    block_schur_input = if !WASM_BUILD && blayout !== nothing && sc === nothing &&
-            _is_solver_homotopy(H) && _is_param_homotopy(H) && F_int.cache.f64.jac !== nothing
-        BlockSchurTapePlan(blayout, n, F_int.cache.f64.jac.sequence,
-            length(F_int.cache.f64.jac.tape) + 1)
+    block_schur_input = if has_direct_param_tape && blayout !== nothing && F_sys.cache.f64.jac !== nothing
+        BlockSchurTapePlan(blayout, n, F_sys.cache.f64.jac.sequence,
+            length(F_sys.cache.f64.jac.tape) + 1)
     end
-    tri_schur_input = if !WASM_BUILD && trlayout !== nothing && sc === nothing &&
-            _is_solver_homotopy(H) && _is_param_homotopy(H) && F_int.cache.f64.jac !== nothing
-        TriSchurTapePlan(trlayout, F_int.cache.f64.jac.sequence,
-            length(F_int.cache.f64.jac.tape) + 1)
+    tri_schur_input = if has_direct_param_tape && trlayout !== nothing && F_sys.cache.f64.jac !== nothing
+        TriSchurTapePlan(trlayout, F_sys.cache.f64.jac.sequence,
+            length(F_sys.cache.f64.jac.tape) + 1)
     end
-    banded_input = if !WASM_BUILD && bandlayout !== nothing && sc === nothing &&
-            _is_solver_homotopy(H) && _is_param_homotopy(H) && F_int.cache.f64.jac !== nothing
-        BandedTapePlan(bandlayout, n, F_int.cache.f64.jac.sequence)
+    banded_input = if has_direct_param_tape && bandlayout !== nothing && F_sys.cache.f64.jac !== nothing
+        BandedTapePlan(bandlayout, n, F_sys.cache.f64.jac.sequence)
     end
     jac_row_ptr = Int32[]
     jac_col_idx = Int32[]
     jac_slot_idx = Int32[]
     jac_tape = nothing
     jac_p_offset = 0
-    if F_int isa ModelKit.InterpretedSystem && F_int.cache.f64.jac !== nothing
-        u_rc = F_int.cache.f64.jac.sequence.U_rc_assignments
+    if F_sys !== nothing && F_sys.cache.f64.jac !== nothing
+        u_rc = F_sys.cache.f64.jac.sequence.U_rc_assignments
         cnts = zeros(Int32, m)
         @inbounds for (r32, _, _) in u_rc
             cnts[Int(r32)] += Int32(1)
@@ -347,12 +498,14 @@ function BatchWorkspace(H::AbstractSolverHomotopy, ::Val{N}) where {N}
             jac_slot_idx[p] = k32
             fill_pos[r] = Int32(p + 1)
         end
-        jac8 = ModelKit.tapes(F_int.cache, Vector{ComplexVec{N}}).jac
+        jac8 = ModelKit.tapes(F_sys.cache, Vector{ComplexVec{N}}).jac
         jac_tape = jac8.tape
         jac_p_offset = first(jac8.sequence.parameters_range) - 1
     end
-    W = BatchWorkspace(
-        H, m, n, np, F_int, lu8, schur_input, block_schur_input, tri_schur_input, banded_input, false, false,
+    vtable = _make_batch_vtable(H_raw, Val(N))
+    W = BatchWorkspace{N}(
+        H_op, m, n, np, F_int, F_sys, has_direct_param_tape, vtable,
+        lu8, schur_input, block_schur_input, tri_schur_input, banded_input, false, false,
         immediate_thresh, 0,
         fill(z, n), fill(z, np), Ref(z), Ref(z), fill(z, m), fill(z, m, n), fill(z, n),
         fill(z, n), fill(z, m),
@@ -379,7 +532,7 @@ function BatchWorkspace(H::AbstractSolverHomotopy, ::Val{N}) where {N}
         zeros(ComplexF64, n), zeros(ComplexF64, np),
         0, nothing, nothing, qr_det_lu,
     )
-    init_batch_homotopy!(W, H)
+    init_batch_homotopy!(W, H_op)
     W
 end
 
@@ -422,10 +575,8 @@ end
 
 @noinline function _evaluate_factor!(W::BatchWorkspace, opts::TrackerOptions, need_U8::Bool)
     lu8 = W.lu8
-    if !WASM_BUILD && !need_U8 && _is_solver_homotopy(W.homotopy) &&
-            _is_param_homotopy(W.homotopy) && W.F_int isa ModelKit.InterpretedSystem &&
-            W.scale_c === nothing
-        jac = ModelKit.tapes(W.F_int.cache, typeof(W.x8)).jac
+    if !WASM_BUILD && !need_U8 && W.has_direct_param_tape
+        jac = ModelKit.tapes((W.F_sys::ModelKit.InterpretedSystem).cache, typeof(W.x8)).jac
         preloaded = W.p_in_jac
         plan = W.schur_input
         if plan !== nothing
@@ -601,7 +752,7 @@ end
 
 function _batch_needs_polish_tape(W::BatchWorkspace, w::Int, wt::Vector{Float64},
         nrm::Float64, threshold::Float64)
-    jac = ModelKit.tapes((W.F_int::ModelKit.InterpretedSystem).cache, typeof(W.x8)).jac
+    jac = ModelKit.tapes((W.F_sys::ModelKit.InterpretedSystem).cache, typeof(W.x8)).jac
     raw_t = reinterpret(reshape, Float64, jac.tape)
     raw_u = reinterpret(reshape, Float64, W.u8)
     row_ptr, col_idx, slot_idx = W.jac_row_ptr, W.jac_col_idx, W.jac_slot_idx

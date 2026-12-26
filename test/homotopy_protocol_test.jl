@@ -161,13 +161,13 @@ module _HomotopyProtocolTest
         W.t8[] = HomotopyContinuation.ComplexVec8(re, im)
         nothing
     end
-    @inline function HomotopyContinuation.batch_eval_and_jac!(W::HomotopyContinuation.BatchWorkspace, ::GeneralInterpretedHomotopy)
-        ModelKit.evaluate_and_jacobian!(W.u8, W.U8, W.F_int, W.x8, W.t8[])
+    @inline function HomotopyContinuation.batch_eval_and_jac!(W::HomotopyContinuation.BatchWorkspace, H::GeneralInterpretedHomotopy)
+        ModelKit.evaluate_and_jacobian!(W.u8, W.U8, H.H_int, W.x8, W.t8[])
         nothing
     end
-    @inline function HomotopyContinuation.batch_taylor!(W::HomotopyContinuation.BatchWorkspace, ::GeneralInterpretedHomotopy,
+    @inline function HomotopyContinuation.batch_taylor!(W::HomotopyContinuation.BatchWorkspace, H::GeneralInterpretedHomotopy,
             ::Val{K}, tx; incremental::Bool = false) where {K}
-        ModelKit.taylor!(W.u8, Val(K), W.F_int, tx, (W.t8[], W.dt8[]); incremental)
+        ModelKit.taylor!(W.u8, Val(K), H.H_int, tx, (W.t8[], W.dt8[]); incremental)
         nothing
     end
 
@@ -276,6 +276,35 @@ end
     H_arc.bend[] = 0.0
     @test HomotopyContinuation.homotopy_is_linear_t(T_arc.homotopy)
     check_calls(T_arc, T_arc, ComplexF64[1.0], T_arc.tx1, 0.5, nothing)
+
+    # Shared BatchWorkspace{N} type & 0 B opaque batch vtable across arbitrary homotopies
+    W_custom = HomotopyContinuation.BatchWorkspace(custom, Val(8))
+    W_param = HomotopyContinuation.BatchWorkspace(G, Val(8))
+    @test W_custom isa HomotopyContinuation.BatchWorkspace{8}
+    @test typeof(W_custom) === typeof(W_param)
+    @test W_custom.homotopy isa HomotopyContinuation.OpaqueHomotopy
+    @test W_param.homotopy isa HomotopyContinuation.OpaqueHomotopy
+    @test !isdefined(HomotopyContinuation, :SolverHomotopy)
+    function _batch_vtable_allocs(W)
+        H = W.homotopy
+        fill!(W.r_buf, 0.5)
+        HomotopyContinuation.set_batch_chord!(W, H, 1.0, 0.0, false)
+        HomotopyContinuation.pack_batch_homotopy!(W, H, 1.0, 0.0, false, true)
+        HomotopyContinuation.batch_eval_and_jac!(W, H)
+        HomotopyContinuation.batch_taylor!(W, H, Val(1), W.tx1; incremental = false)
+        HomotopyContinuation.batch_taylor!(W, H, Val(2), W.tx2; incremental = true)
+        HomotopyContinuation.batch_taylor!(W, H, Val(3), W.tx3; incremental = true)
+        (
+            @allocated(HomotopyContinuation.set_batch_chord!(W, H, 1.0, 0.0, false)),
+            @allocated(HomotopyContinuation.pack_batch_homotopy!(W, H, 1.0, 0.0, false, true)),
+            @allocated(HomotopyContinuation.batch_eval_and_jac!(W, H)),
+            @allocated(HomotopyContinuation.batch_taylor!(W, H, Val(1), W.tx1; incremental = false)),
+            @allocated(HomotopyContinuation.batch_taylor!(W, H, Val(2), W.tx2; incremental = true)),
+            @allocated(HomotopyContinuation.batch_taylor!(W, H, Val(3), W.tx3; incremental = true)),
+        )
+    end
+    @test _batch_vtable_allocs(W_custom) == (0, 0, 0, 0, 0, 0)
+    @test _batch_vtable_allocs(W_param) == (0, 0, 0, 0, 0, 0)
 end
 
 @testset "Float64 chord corrections" begin

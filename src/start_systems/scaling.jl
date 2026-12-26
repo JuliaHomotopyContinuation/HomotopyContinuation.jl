@@ -841,7 +841,8 @@ end
 
 @inline function batch_eval_and_jac!(W::BatchWorkspace, H::AbstractLinearBlendHomotopy)
     B = _batch_work(W, H)
-    ModelKit.evaluate_and_jacobian!(W.u8, W.U8, W.F_int, W.x8, nothing)
+    F_sys = W.F_sys
+    ModelKit.evaluate_and_jacobian!(W.u8, W.U8, F_sys !== nothing ? F_sys : W.F_int, W.x8, nothing)
     _blend_eval_and_jac!(W.u8, W.U8, H, W.x8, B.c8, B.omc8, B)
     nothing
 end
@@ -849,7 +850,8 @@ end
 @inline function batch_taylor!(W::BatchWorkspace, H::AbstractLinearBlendHomotopy, ::Val{K}, tx;
         incremental::Bool = false) where {K}
     B = _batch_work(W, H)
-    ModelKit.taylor!(B.tf8, Val(K), W.F_int, tx, nothing; incremental, assign_highest_order_only = false)
+    F_sys = W.F_sys
+    ModelKit.taylor!(B.tf8, Val(K), F_sys !== nothing ? F_sys : W.F_int, tx, nothing; incremental, assign_highest_order_only = false)
     _blend_taylor!(W.u8, Val(K), H, B.tf8.data, tx, B.c8, B.omc8, B.dc8, B; incremental)
     nothing
 end

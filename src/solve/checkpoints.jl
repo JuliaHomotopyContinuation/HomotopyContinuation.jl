@@ -6,7 +6,6 @@ _start_data(H::MultiHomogeneousHomotopy) =
     (:multihomogeneous, _checkpoint_hash(H.F.system), H.G)
 _start_data(H::CoefficientHomotopy) =
     (:coefficient, _checkpoint_hash(H.F.system), _checkpoint_hash(H.G.system))
-_start_data(H::SolverHomotopy) = _start_data(unwrap_homotopy(H))
 @static if !WASM_BUILD
     _start_data(H::OpaqueHomotopy) = _start_data(unwrap_homotopy(H))
 end

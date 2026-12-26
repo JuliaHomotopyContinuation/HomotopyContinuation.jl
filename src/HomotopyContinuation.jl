@@ -127,7 +127,6 @@ include("start_systems/total_degree.jl")
 include("start_systems/mbezout.jl")
 include("start_systems/multihomogeneous.jl")
 include("start_systems/coefficient_homotopy.jl")
-include("homotopies/solver_homotopy.jl")
 include("homotopies/slice_trace.jl")
 include("start_systems/auto_solve.jl")
 
