@@ -1,5 +1,3 @@
-import LinearAlgebra
-
 # Formatting dimensions calls print and IOBuffer even when the target traps
 # on throw. Keep the checks and the exception type in both builds.
 @noinline function _la_dimension_error(parts::Vararg{Any,N}) where {N}

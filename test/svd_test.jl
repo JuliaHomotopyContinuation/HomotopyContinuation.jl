@@ -10,7 +10,7 @@ using HomotopyContinuation, LinearAlgebra, Test, Random
                 original = copy(B)
                 expected = svdvals(B)
                 for full in (false, true)
-                    F = HomotopyContinuation._jacobi_svd(B; full)
+                    F = HomotopyContinuation.LA._jacobi_svd(B; full)
                     p, q = full ? (m, n) : (k, k)
                     @test size(F.U) == (m, p)
                     @test size(F.Vt) == (q, n)
@@ -19,7 +19,7 @@ using HomotopyContinuation, LinearAlgebra, Test, Random
                     @test F.U[:, 1:k] * Diagonal(F.S) * F.Vt[1:k, :] ≈ B rtol = 2e-12
                     @test issorted(F.S; rev = true) && all(>=(0), F.S)
                     @test F.S ≈ expected rtol = 2e-12
-                    @test HomotopyContinuation._jacobi_svd(B, Val(false)) == F.S
+                    @test HomotopyContinuation.LA._jacobi_svd(B, Val(false)) == F.S
                 end
                 @test HomotopyContinuation._svdvals(B) ≈ expected rtol = 2e-12
                 @test HomotopyContinuation._svdvals!(copy(B)) ≈ expected rtol = 2e-12
@@ -27,12 +27,12 @@ using HomotopyContinuation, LinearAlgebra, Test, Random
             end
         end
     end
-    F = HomotopyContinuation._jacobi_svd([1e200 1e-200; 0.0 1e-200])
+    F = HomotopyContinuation.LA._jacobi_svd([1e200 1e-200; 0.0 1e-200])
     @test F.S[1] ≈ 1e200
     @test F.S[2] ≈ 1e-200
     @test F.U' * F.U ≈ I
-    @test_throws ArgumentError HomotopyContinuation._jacobi_svd([NaN 1.0; 1.0 0.0])
-    @test_throws ErrorException HomotopyContinuation._jacobi_svd([1.0 2.0; 0.0 3.0]; max_sweeps = 0)
+    @test_throws ArgumentError HomotopyContinuation.LA._jacobi_svd([NaN 1.0; 1.0 0.0])
+    @test_throws ErrorException HomotopyContinuation.LA._jacobi_svd([1.0 2.0; 0.0 3.0]; max_sweeps = 0)
 end
 
 @testset "HomotopyContinuation dense factorization backend" begin

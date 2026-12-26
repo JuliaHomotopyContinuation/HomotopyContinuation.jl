@@ -33,35 +33,44 @@ using .ModelKit: WASM_PROFILE, WASM_BUILD, EXTENDED_TRACKING, USE_LAPACK,
     mul_0_alpha, mul_01, mul_pm1, eval_tm_range, eval_tm_range_centered,
     eval_tm_at, arb_tm_interpreter
 
-# Layer 1: Core — Linear algebra, homotopy protocol, tracking, Krawczyk certification,
-# endgames, checkpoints, progress engine, solve pipeline, and core start systems
-include("la/svd.jl")
-include("la/factorizations.jl")
+# Layer 1a: Self-contained linear algebra kernels (dense/structured/SIMD/extended LU, QR, SVD)
+include("LA.jl")
+import .LA: symbolic_system, batch_eval_system, batch_scaling,
+    solver_lu, factorize!, ldiv_adjoint!, extract_lane!
+using .LA:
+    SplitLU, SchurLU, BlockSchurLU, ConstRowSchurLU, TriSchurLU, TriSchurSpec,
+    BandedLU, SplitQR, SolverLU,
+    LU_SPLIT, LU_SCHUR, LU_BLOCK_SCHUR, LU_BANDED, LU_CONST_ROW, LU_QR, LU_TRI_SCHUR,
+    ExtLU, ExtendedLU, SplitDDLU, ExtQR, ExtendedQR, SplitDDQR, SolverDDLA, SolverExtLA,
+    BatchSplitLU, BatchSchurLU, BatchBlockSchurLU, BatchConstRowSchurLU,
+    BatchTriSchurLU, BatchBandedLU, BatchQR, BatchSolverLU,
+    BLU_SPLIT, BLU_SCHUR, BLU_QR, BLU_BLOCK_SCHUR, BLU_CONST_ROW,
+    BLU_TRI_SCHUR, BLU_BANDED, BLU_SLOT,
+    SchurTapePlan, SchurTape, BlockSchurTapePlan, TriSchurTapePlan, BandedTapePlan,
+    schur_model, schur_layout, block_schur_layout, const_row_layout,
+    tri_schur_layout, banded_layout,
+    make_lu, tracker_lu, inv_matrix!, condest_1norm!, condest_1norm, orth_residual,
+    batch_factorize!, batch_ldiv!, try_extract_lane!, with_single_blas_thread,
+    _svd, _svd!, _svdvals, _svdvals!, _cond2, _nullspace,
+    _numerical_rank, _SVDWorkspace, _get_svd_workspace, _damped_svd_solve,
+    _dense_qr, _least_squares_factor, _least_squares_solve,
+    _dense_lu, _dense_lu!, _dense_det, _dense_inv,
+    _solve_adjoint_upper, _dense_cholesky!, _dense_solve,
+    _blas_guard_enter!, _blas_guard_exit!,
+    _InverseBlock, _inverse_block, _inverse_columns!, _invert_split_lu!,
+    _condest_1norm_with_anorm!, _ext_get, _qr_apply_vec!, _batch_qr_apply_vec!,
+    _factor_batch_split!, _factor_schur_tape!, _factor_block_schur_tape!,
+    _factor_const_row_tape!, _factor_tri_schur_tape!, _factor_banded_tape!,
+    _factorize_batch_qr_inplace!, _ldiv_split_in_place!
 
+# Layer 1b: Core — Homotopy protocol, tracking, Krawczyk certification,
+# endgames, checkpoints, progress engine, solve pipeline, and core start systems
 include("printing.jl")
 export LocalAlgebra, LocalBranches, ProjectedWitness,
     ProjectiveDecomposition, MultidegreeWitness, EDCriticalPoints, RealPointsPerComponent,
     DeflatedWitness, LVZDeflation, DecompositionUpdate, CertifiedPaths, ImageDimension,
     TraceTestResult, PseudoWitnessCollection, MultiprojectiveMembership, Implicitization,
     MonodromyDecomposition
-
-# Linear algebra
-include("la/dense_lu.jl")
-include("la/extended_lu.jl")
-include("la/qr.jl")
-include("la/extended_qr.jl")
-include("la/schur_lu.jl")
-include("la/block_lu.jl")
-include("la/const_row_lu.jl")
-include("la/tri_schur_lu.jl")
-include("la/banded_lu.jl")
-include("la/batch_lu.jl")
-include("la/schur_tape.jl")
-include("la/batch_block_lu.jl")
-include("la/batch_const_row_lu.jl")
-include("la/batch_tri_schur_lu.jl")
-include("la/batch_banded_lu.jl")
-include("la/batch_qr.jl")
 
 # Homotopy protocol & path tracking
 include("homotopies/abstract_homotopy.jl")

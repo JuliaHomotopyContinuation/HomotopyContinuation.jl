@@ -1,7 +1,5 @@
 # W-wide cross-path SIMD LU factorizations (`BatchSplitLU{W}` and `BatchSchurLU{W}`).
 
-using .ModelKit: ComplexVec, ComplexVec8
-
 # Exact FMA ordering matching `SplitLU` (`muladd(-ar, br, muladd(ai, bi, cr))`).
 @inline function _fnmadd(a::ComplexVec{W}, b::ComplexVec{W}, c::ComplexVec{W}) where {W}
     ar, ai = a.r, a.i; br, bi = b.r, b.i; cr, ci = c.r, c.i
