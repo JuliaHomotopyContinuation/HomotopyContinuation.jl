@@ -5,7 +5,7 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, Random, Test
     opts = HomotopyContinuation.MonodromyOptions(graph = :petal, workers = 1, seed = 17)
     for homogeneous in (false, true), stagnant in (0, 3)
         default = HomotopyContinuation.Monodromy._make_petal(2, base, opts, Xoshiro(17), homogeneous, stagnant)
-        fixed = HomotopyContinuation._make_petal_with_sampler(2, base, nothing, Xoshiro(17), homogeneous, stagnant)
+        fixed = HomotopyContinuation.Monodromy._make_petal_with_sampler(2, base, nothing, Xoshiro(17), homogeneous, stagnant)
         @test default.legs == fixed.legs
         @test length(fixed.legs) == (homogeneous ? 2 : 3)
         @test first(fixed.legs)[1] === base
@@ -37,10 +37,10 @@ end
         buf = Int[]
         for i in 1:3, repeat in (false, true)
             point = ComplexF64[cispi(2*(i-1)/3)]
-            c = HomotopyContinuation._prepare_candidate(mode, :mild, false, false, pool.scale,
+            c = HomotopyContinuation.Monodromy._prepare_candidate(mode, :mild, false, false, pool.scale,
                                         pool.scale_init, cc, dc, point, nothing, params)
             if mode === :certified
-                @test_throws ArgumentError HomotopyContinuation._commit_numerical_candidate!(pool, c, 1, buf)
+                @test_throws ArgumentError HomotopyContinuation.Monodromy._commit_numerical_candidate!(pool, c, 1, buf)
             end
             status, id, n_arb = HomotopyContinuation.Monodromy._commit_candidate!(pool, c, 1, cc, buf)
             @test status === (repeat ? :duplicate : :new)
@@ -60,7 +60,7 @@ end
     comparison = HomotopyContinuation.MonodromyOptions(distance = (a, b) -> abs(a[1]^2 - b[1]^2)).comparison
     dc = HomotopyContinuation.DuplicateCache(F)
     for (point, expected) in ((1, :new), (-1, :duplicate))
-        candidate = HomotopyContinuation._prepare_candidate(:kantorovich, :mild, false, false,
+        candidate = HomotopyContinuation.Monodromy._prepare_candidate(:kantorovich, :mild, false, false,
             pool.scale, pool.scale_init, nothing, dc, ComplexF64[point], nothing, params)
         @test HomotopyContinuation.Monodromy._commit_candidate!(pool, candidate, 1, nothing, Int[], comparison) ==
             (expected, 1, 0)

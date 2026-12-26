@@ -502,7 +502,7 @@
             real_system = HC.is_real_cert_system(sys, base_parameters))
         cc = HC.certify_cache(sys)
         dc = HC.DuplicateCache(sys)
-        candidate = HC._prepare_candidate(
+        candidate = HC.Monodromy._prepare_candidate(
             pool.mode, pool.cert_level, pool.auto_escalate_arb, pool.real_system,
             pool.scale, pool.scale_init, cc, dc, solution(singular_path), nothing,
             pool.p; pre_refined = false,
