@@ -102,7 +102,7 @@ reduced hypersurface `PseudoWitnessSet` (`image_dim == target_dim - 1`).
 Pre-tracks the `deg(H)` witnesses once to the generic toric line `ℓ_i(s) = a_i s - b_i`.
 """
 function newton_polytope_oracle(PW::PseudoWitnessSet; seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading))
+        threading::Bool = true, workers::Int = default_workers(threading))
     _verify_reduced_hypersurface(PW)
     rng = Random.Xoshiro(seed)
     vars = variables(PW.support)
@@ -218,7 +218,7 @@ with double-double escalation and individual path convergence/divergence monitor
 """
 function query_newton_polytope(O::NewtonPolytopeOracle, ω_in::AbstractVector{<:Real};
         max_tau::Float64 = 26.0, target_tol::Float64 = 1e-4,
-        div_thresh::Float64 = 1e5, threading::Bool = true, workers::Int = _default_workers(threading))
+        div_thresh::Float64 = 1e5, threading::Bool = true, workers::Int = default_workers(threading))
     k = O.k
     length(ω_in) == k || throw(DimensionMismatch("direction ω must have length $k"))
     ω = Float64.(ω_in)
@@ -287,7 +287,7 @@ function query_newton_polytope(O::NewtonPolytopeOracle, ω_in::AbstractVector{<:
         T_tr = Tracker(H; options = opts_tr)
 
         for (pos, pid) in enumerate(active_ids)
-            r = _track_segment(T_tr, active_states[pos]; from = 1.0, to = 0.0)
+            r = track_segment(T_tr, active_states[pos]; from = 1.0, to = 0.0)
             if !is_success(r) || !all(isfinite, r.x)
                 # If path blew up during the step, check whether previous s was already large & growing!
                 if abs(prev_s[pid]) > 50.0 * t_scale && abs(prev_s[pid]) > 1.3 * abs(prev2_s[pid])
@@ -605,7 +605,7 @@ to expand every discovered vertex across its symmetry orbit automatically.
 Base.@nospecializeinfer function newton_polytope(O::NewtonPolytopeOracle;
         @nospecialize(symmetries::Union{Nothing,AbstractVector{<:AbstractVector{Int}}} = nothing),
         seed::Integer = 0, max_queries::Int = 300,
-        threading::Bool = true, workers::Int = _default_workers(threading))
+        threading::Bool = true, workers::Int = default_workers(threading))
     syms = isnothing(symmetries) ? nothing : Vector{Int}[Vector{Int}(p) for p in symmetries]
     _newton_polytope_impl(O, syms, UInt64(seed), max_queries, workers)
 end
@@ -902,7 +902,7 @@ Base.@nospecializeinfer @noinline function _newton_polytope_impl(O::NewtonPolyto
 end
 
 newton_polytope(PW::PseudoWitnessSet; seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading), kwargs...) =
+        threading::Bool = true, workers::Int = default_workers(threading), kwargs...) =
     newton_polytope(newton_polytope_oracle(PW; seed, workers); seed, workers, kwargs...)
 
 """
@@ -1071,7 +1071,7 @@ Test whether `ω ∈ trop(X)` (max convention) using Brysiewicz (2018) Algorithm
     to certify membership.
 """
 function tropical_membership(PW::PseudoWitnessSet, ω_in::AbstractVector{<:Real};
-        seed::Integer = 0, threading::Bool = true, workers::Int = _default_workers(threading))
+        seed::Integer = 0, threading::Bool = true, workers::Int = default_workers(threading))
     k = target_dim(PW)
     PW.image_dim == k - 1 || throw(ArgumentError(
         "tropical_membership(::PseudoWitnessSet, ω) expects a hypersurface (image_dim == target_dim - 1)"))
@@ -1093,7 +1093,7 @@ end
 function tropical_membership(W::WitnessSet, ω_in::AbstractVector{<:Real};
         generic_toric_transform::Bool = false,
         monomial_matrix::Union{Nothing,Matrix{Int}} = nothing,
-        seed::Integer = 0, threading::Bool = true, workers::Int = _default_workers(threading))
+        seed::Integer = 0, threading::Bool = true, workers::Int = default_workers(threading))
     _require_affine(W, "tropical_membership")
     k = ambient_dim(W)
     m = dim(W)

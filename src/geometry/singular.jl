@@ -12,7 +12,7 @@ directly in parallel-slice transport, monodromy, and trace tests at high codimen
 """
 function deflate_lvz(F, L::LinearSubspace, point::AbstractVector;
         max_depth::Int = 4, rtol::Real = 1e-9, seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading))
+        threading::Bool = true, workers::Int = default_workers(threading))
     sys = _geometry_system(F)
     orig_vars = variables(sys)
     n_orig = length(orig_vars)
@@ -182,6 +182,7 @@ regular point, or `nothing`), `square`, `depth`, `ambient_dim`, `lifted_dim`, `r
 `regular` and `parallel_invariant`.
 """
 @named_result LVZDeflation
+export LVZDeflation
 
 Base.show(io::IO, D::LVZDeflation) = print(io, "LVZDeflation(depth ", D.depth, ", ",
     D.regular ? "regular" : "not regular", ")")

@@ -67,7 +67,7 @@ end
 
 # Hom2 in the coordinates v of the slice {Yv + x₀}. The parameters are (Y, x₀, s).
 # The trackers of Hom1 and Hom3 check their endpoints with the same evaluator.
-_on_slice(S::_StepSystems, k::Int) = _intrinsic_target_system(set_up_homotopy_system(S), k, nothing)
+_on_slice(S::_StepSystems, k::Int) = intrinsic_target_system(set_up_homotopy_system(S), k, nothing)
 
 # One leg. `workers` contains an `Endgame` for each thread. The start and target
 # coordinates are those of the homotopy.
@@ -76,7 +76,7 @@ struct _LegTracker
 end
 function _LegTracker(H::AbstractHomotopy, workers::Int; retracking::Bool = false)
     profile = retracking ? :thorough : :default
-    options, retries, _, endgame, _, _ = _resolve_solve_options(H, :all, profile, nothing, nothing,
+    options, retries, _, endgame, _, _ = resolve_solve_options(H, :all, profile, nothing, nothing,
         :none, :auto, nothing, :default)
     # A collision gets one more pass. Use the strictest settings of the
     # solver's retry schedule, including its homotopy-specific limits.
@@ -99,9 +99,9 @@ end
 function _set_leg_scale!(T::_LegTracker, starts)
     n = length(first(starts))
     s = Float64[maximum(x -> abs(x[i]), starts) for i in 1:n]
-    iszero(maximum(s)) ? fill!(s, 1.0) : _replace_noise_scales!(s, 1e-8)
+    iszero(maximum(s)) ? fill!(s, 1.0) : replace_noise_scales!(s, 1e-8)
     for E in T.workers
-        _refresh_endgame_worker!(E, s, last(target_system_and_params(E.homotopy)))
+        refresh_endgame_worker!(E, s, last(target_system_and_params(E.homotopy)))
     end
 end
 
@@ -113,18 +113,18 @@ is_accepted(r::PathResult) = r.kind === :regular
 function _leg_boundaries(T::_LegTracker, coordinates, ids, workspaces)
     n = length(ids)
     E = first(T.workers)
-    _batch_group(E.homotopy, n) || return nothing
+    batch_group(E.homotopy, n) || return nothing
     # Overdetermined starts require a separate consistency check on all rows.
     size(E.homotopy, 1) == size(E.homotopy, 2) || return nothing
     can_batch_track(E.tracker) || return nothing
     starts = view(coordinates, ids)
-    foreach(x -> _check_start(x, length(E.tracker.x̂)), starts)
-    chunks = _first_pass_chunks(n)
+    foreach(x -> check_start(x, length(E.tracker.x̂)), starts)
+    chunks = first_pass_chunks(n)
     workers = view(T.workers, 1:min(length(T.workers), chunks.count))
-    Ws = _get_batch_workspaces([w.homotopy for w in workers], workspaces, n)
-    sink = _CheckedBatchSink(Vector{TrackerResult}(undef, n))
+    Ws = get_batch_workspaces([w.homotopy for w in workers], workspaces, n)
+    sink = CheckedBatchSink(Vector{TrackerResult}(undef, n))
     work = [(workers[k].tracker, Ws[k]) for k in eachindex(workers)]
-    _track_first_batches!(work, chunks, sink, starts, nothing, E.options.boundary,
+    track_first_batches!(work, chunks, sink, starts, nothing, E.options.boundary,
         E.tracker.options.max_steps)
     sink.results
 end
@@ -133,7 +133,7 @@ function _track_leg_path(E::Endgame, x, id::Int, to_ambient, boundary = nothing)
     if !isnothing(boundary) && is_success(boundary)
         E.tracker.rung[] = initial_rung(E.tracker.options)
         path = boundary
-        res = _with_path_point(path) do point
+        res = with_path_point(path) do point
             endgame(E, point, E.options.boundary)
         end
         # Confirm a nonregular verdict on the original scalar path.
@@ -393,7 +393,7 @@ function intersect_with_hypersurface!(reports, S::_StepSystems, L::LinearSubspac
         else
             _set_leg_target!(H -> retarget_homotopy!(H, q, r), hom2)
         end
-        check(w, x) = is_success(_track_segment(hom2.workers[w].tracker, t.K.Y' * (x - t.K.u0);
+        check(w, x) = is_success(track_segment(hom2.workers[w].tracker, t.K.Y' * (x - t.K.u0);
             to = HOM2_START_CHECK_TARGET))
         x1 = _Point[]
         complete = true
@@ -460,7 +460,7 @@ function _retrack_leg(r, x)
     V, W, seed = r.subspaces
     H = _leg_geodesic(Slices.evaluator(r.system), V, W, seed; p = isempty(r.p) ? nothing : r.p)
     R = solve(H, [start_coordinates(H, x)]; profile = :thorough, targets = :all, certify = :none)
-    only(_ambient_result(R, H, W, :none, :thorough).records)
+    only(ambient_result(R, H, W, :none, :thorough).records)
 end
 
 # The certified tracker moves all data on segments of parameters.
@@ -710,7 +710,7 @@ See Remark 2.5 and Theorem 5.1 in [arXiv:2608.01966](https://arxiv.org/abs/2608.
 Base.@nospecializeinfer function regenerate(@nospecialize(F); method::Symbol = :u_regeneration,
     seed::Integer = 0, @nospecialize(progress = nothing), @nospecialize(show_progress = nothing),
     @nospecialize(target_parameters = nothing),
-    threading::Bool = true, workers::Int = _default_workers(threading),
+    threading::Bool = true, workers::Int = default_workers(threading),
     @nospecialize(checkpoints::Union{Nothing,Checkpoints.Destination} = nothing),
     checkpoint_revision::Int = 1, max_paths::Integer = typemax(Int),
     certified_tracking::Bool = false, retry::Bool = true, batch_size::Int = 64,
@@ -759,9 +759,9 @@ Base.@nospecializeinfer function regeneration(@nospecialize(F); @nospecialize(so
     haskey(kwargs, :order) && throw(ArgumentError("use sorted to set the equation order in regeneration"))
     order = sorted === true ? nothing : sorted === false ? :input :
         sorted === :randomized ? sorted : throw(ArgumentError("invalid equation order"))
-    seed = _solve_seed(seed, checkpoints)
+    seed = solve_seed(seed, checkpoints)
     progress = Progress.option(progress, show_progress, false)
-    D = regenerate(F; seed, progress, order, checkpoints, workers = _worker_count(workers, threading),
+    D = regenerate(F; seed, progress, order, checkpoints, workers = worker_count(workers, threading),
         max_codim = something(max_codim, typemax(Int)), kwargs...)
     witness_supersets(D)
 end
@@ -815,7 +815,7 @@ end
 
 Base.@nospecializeinfer function _regenerate(@nospecialize(F); method::Symbol, seed::Integer,
     @nospecialize(target_parameters = nothing),
-    threading::Bool = true, workers::Int = _default_workers(threading),
+    threading::Bool = true, workers::Int = default_workers(threading),
     @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
     max_paths::Integer = typemax(Int), certified_tracking::Bool = false, retry::Bool = true,
     batch_size::Int = 64, @nospecialize(order = nothing),
@@ -892,7 +892,7 @@ end
 """Intersect with a polynomial or rational equation. Exclude poles of all original rows."""
 Base.@nospecializeinfer function intersect_hypersurface(W::WitnessSet, h; seed::Integer = 0,
     method::Symbol = :u_regeneration,
-    threading::Bool = true, workers::Int = _default_workers(threading),
+    threading::Bool = true, workers::Int = default_workers(threading),
     @nospecialize(checkpoints = nothing),
     checkpoint_revision::Int = 1, max_paths::Integer = typemax(Int),
     certified_tracking::Bool = false, retry::Bool = true, batch_size::Int = 64,

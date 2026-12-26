@@ -220,9 +220,9 @@
         function setup(f, seed)
             W = only(regeneration(System([f]); show_progress = false, seed))
             P = solutions(W)
-            S = HC._slice_data(W, Random.Xoshiro(seed))
+            S = HC.Geometry._slice_data(W, Random.Xoshiro(seed))
             b = HC.Monodromy.slice_trace_indices(S.family)
-            primary = HC._parallel_trace_cache(W.support, P, W.slice; seed)
+            primary = HC.Geometry._parallel_trace_cache(W.support, P, W.slice; seed)
             second = HC.Monodromy.tilted_traces(S.F, P, S.p0, b, seed, 1; family = S.family)
             third = HC.Monodromy.tilted_traces(S.F, P, S.p0, b, seed, 1;
                 family = S.family, salt = 0xc6a4a7935bd1e995)
@@ -298,7 +298,7 @@
         _, opts = HC.Monodromy._monodromy_input(F, :slice; seed = 0x2d4c1a73, workers = 1)
         W = only(regeneration(F; show_progress = false, seed = opts.seed))
         P, L = solutions(W), linear_subspace(W)
-        S = HC._slice_data(W, Random.Xoshiro(opts.seed))
+        S = HC.Geometry._slice_data(W, Random.Xoshiro(opts.seed))
         b = HC.Monodromy.slice_trace_indices(S.family)
         # v3 uses this polished trace before it runs a loop.
         precheck(Q) = HC.Slices.parallel_trace_error(S.F, Q, S.p0, b,

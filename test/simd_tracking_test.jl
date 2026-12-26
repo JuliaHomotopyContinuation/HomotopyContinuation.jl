@@ -4,7 +4,7 @@
     F = System([x^8 - p, y^8 - 1], [x, y], [p])
     H = ParameterHomotopy(F, [1.0], [im])
     starts = [ComplexF64[cispi(i / 4), cispi(j / 4)] for j in 0:7 for i in 0:7]
-    T = only(HC._LegTracker(H, 1).workers).tracker
+    T = only(HC.Geometry._LegTracker(H, 1).workers).tracker
     @test T.options.polish_cond < Inf
     @test_throws ArgumentError HC.BatchWorkspace(H, Val(3))
 

@@ -1,10 +1,10 @@
 @testset "Keep proved partition defects on retry" begin
     initial = (; components = [[1],[2],[3,4]], verified = Bool[false,false,true],
         trace_statuses = [:certified_incomplete, :inconclusive, :heuristic_complete])
-    @test !HomotopyContinuation._compatible_partition(initial, initial)
-    @test HomotopyContinuation._compatible_partition(initial, (; components = [[1,2],[3,4]]))
-    @test !HomotopyContinuation._compatible_partition(initial, (; components = [[1,2,3,4]]))
-    @test !HomotopyContinuation._compatible_partition(initial, (; components = [[1,2],[3],[4]]))
+    @test !HomotopyContinuation.Geometry._compatible_partition(initial, initial)
+    @test HomotopyContinuation.Geometry._compatible_partition(initial, (; components = [[1,2],[3,4]]))
+    @test !HomotopyContinuation.Geometry._compatible_partition(initial, (; components = [[1,2,3,4]]))
+    @test !HomotopyContinuation.Geometry._compatible_partition(initial, (; components = [[1,2],[3],[4]]))
 end
 
 @testset "Reject links that cannot come from a permutation" begin

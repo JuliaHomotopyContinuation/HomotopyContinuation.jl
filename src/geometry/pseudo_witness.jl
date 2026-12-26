@@ -471,7 +471,7 @@ function _project_cert_box(π::LinearProjection, c::SolutionCertificate; prec::I
     n = source_dim(π)
     m = target_dim(π)
     X = isnothing(c.arb_enclosure) ?
-        _cball_to_acb!(AcbRefVector(n; prec), c.enclosure, Arblib.Mag()) :
+        cball_to_acb!(AcbRefVector(n; prec), c.enclosure, Arblib.Mag()) :
         c.arb_enclosure
     p = precision(first(X))
     Y = AcbRefVector(m; prec = p)
@@ -497,7 +497,7 @@ function _project_cert_box(π::PolynomialMap, c::SolutionCertificate;
     n = source_dim(π)
     m = target_dim(π)
     X = isnothing(c.arb_enclosure) ?
-        _cball_to_acb!(AcbRefVector(n; prec), c.enclosure, Arblib.Mag()) :
+        cball_to_acb!(AcbRefVector(n; prec), c.enclosure, Arblib.Mag()) :
         c.arb_enclosure
     p = precision(first(X))
     I_acb = isnothing(interp_acb) ? ModelKit.interpreter(AcbRefVector, ModelKit.exact_system(π.system)) : interp_acb
@@ -514,7 +514,7 @@ function _project_cert_box(π::RationalMap, c::SolutionCertificate;
     n = source_dim(π)
     m = target_dim(π)
     X = isnothing(c.arb_enclosure) ?
-        _cball_to_acb!(AcbRefVector(n; prec), c.enclosure, Arblib.Mag()) :
+        cball_to_acb!(AcbRefVector(n; prec), c.enclosure, Arblib.Mag()) :
         c.arb_enclosure
     p = precision(first(X))
     In = isnothing(num_acb) ? ModelKit.interpreter(AcbRefVector, ModelKit.exact_system(π.numerators)) : num_acb
@@ -1266,7 +1266,7 @@ projected_trace_test(PW::PseudoWitnessSet; kwargs...) =
     TraceTestResult(merge((; test = :projected), _projected_trace_test_impl(PW; kwargs...)))
 function _projected_trace_test_impl(PW::PseudoWitnessSet;
         orientations::Int = 2, seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading),
+        threading::Bool = true, workers::Int = default_workers(threading),
         step_scale::Float64 = 0.15, polish_dd::Bool = true, tol::Real = 1e-8)
     d = PW.image_dim
     if d == 0
@@ -1298,7 +1298,7 @@ fiber_trace_test(PW::PseudoWitnessSet; kwargs...) =
     TraceTestResult(merge((; test = :fiber), _fiber_trace_test_impl(PW; kwargs...)))
 function _fiber_trace_test_impl(PW::PseudoWitnessSet;
         max_fibers::Int = 3, orientations::Int = 2, seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading),
+        threading::Bool = true, workers::Int = default_workers(threading),
         step_scale::Float64 = 0.15, polish_dd::Bool = true, tol::Real = 1e-8)
     f = PW.fiber_dim
     if f == 0 || PW.lift_mode !== :all_lifts || isempty(PW.lifts)
@@ -1514,7 +1514,7 @@ Base.@nospecializeinfer @noinline function _specialize_linear_projection_impl(W:
                     r, :reverse_mismatch, r.reverse;
                     x_start = W.points[i], eval_sys = F_full_interp))
             elseif r.kind === :at_infinity
-                if _is_unconfirmed_infinity(r)
+                if is_unconfirmed_infinity(r)
                     n_susp += 1
                     push!(handles, _record_replay_handle(attempt, :pseudo_specialize, d, nothing, i,
                         r, :unconfirmed_infinity, r.endgame.confirmation === :max_steps ?
@@ -1582,7 +1582,7 @@ Base.@nospecializeinfer @noinline function _specialize_linear_projection_impl(W:
         n_reg = length(final_pts)
 
         # Build clean reindexed CertificationResult for final_pts
-        reidx_certs = [_reindex_certificate(final_certs[k], k) for k in eachindex(final_certs)]
+        reidx_certs = [reindex_certificate(final_certs[k], k) for k in eachindex(final_certs)]
         C_clean = CertificationResult(reidx_certs, collect(1:length(reidx_certs)), Tuple{Int,Int}[])
 
         acct = PathAccounting(n_starts, n_reg, n_excess, n_higher, n_deflated, n_inf, n_susp, n_fail)
@@ -2095,7 +2095,7 @@ Base.@nospecializeinfer @noinline function _monodromy_pseudo_witness_impl(sys::S
         # Certify upstairs representatives and project boxes downstairs!
         Progress.emit(:pw_stage; stage = :certify, count = length(reps), paths = total_tracked_all)
         S_full = _build_upstairs_sliced_system(support, π, L_im, L_fib)
-        S_sq_eval = _specialize_parameters(S_param, p0)
+        S_sq_eval = specialize_parameters(S_param, p0)
         cert_sys = (was_overdet && !certify_overdetermined) ? S_sq_eval : S_full
         C_up = certify(cert_sys, reps; workers)
         keep_ids, unres_ids, dup_ids = _dedup_certified_indices(C_up)
@@ -2103,7 +2103,7 @@ Base.@nospecializeinfer @noinline function _monodromy_pseudo_witness_impl(sys::S
         final_reps = reps[keep_ids]
         final_dd = Slices.refine_dd_batch(F_param, final_reps, p0_dd, workers)
         final_conv = trues(length(final_reps))
-        final_certs = [_reindex_certificate(C_up.certificates[j], k) for (k, j) in enumerate(keep_ids)]
+        final_certs = [reindex_certificate(C_up.certificates[j], k) for (k, j) in enumerate(keep_ids)]
         C_clean = CertificationResult(final_certs, collect(1:length(final_certs)), Tuple{Int,Int}[])
 
         imgs, glifts, _, img_boxes, boxes_ok, ambig, pole_rej =
@@ -2192,7 +2192,7 @@ Construct a verified `PseudoWitnessSet` representing `Y = closure(π(X))`.
 """
 Base.@nospecializeinfer function pseudo_witness_set(W::WitnessSet, @nospecialize(map);
         method::Symbol = :auto, seed::Integer = 0, tol::Real = 1e-8,
-        threading::Bool = true, workers::Int = _default_workers(threading),
+        threading::Bool = true, workers::Int = default_workers(threading),
         do_trace::Bool = true, trace_orientations::Int = 2,
         trace_tol::Real = 1e-8, retry::Bool = true,
         certify_overdetermined::Bool = false,
@@ -2243,7 +2243,7 @@ Base.@nospecializeinfer function pseudo_witness_set(@nospecialize(F::Union{Nothi
         @nospecialize(map);
         @nospecialize(seed_point = nothing), @nospecialize(seed_points = nothing),
         @nospecialize(target_parameters = nothing), seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading),
+        threading::Bool = true, workers::Int = default_workers(threading),
         max_loops_no_progress::Int = 4,
         max_loops::Int = 200, max_points::Int = 100_000,
         max_attempts::Int = 4, do_trace::Bool = true,
@@ -2313,7 +2313,7 @@ end
 Base.@nospecializeinfer function pseudo_witness_set(@nospecialize(π::AbstractProjectionMap);
         @nospecialize(seed_point = nothing), @nospecialize(seed_points = nothing),
         @nospecialize(target_parameters = nothing), seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading),
+        threading::Bool = true, workers::Int = default_workers(threading),
         max_loops_no_progress::Int = 4,
         max_loops::Int = 200, max_points::Int = 100_000,
         max_attempts::Int = 4, do_trace::Bool = true,
@@ -2335,7 +2335,7 @@ reducible and mixed-image-dimension varieties.
 """
 Base.@nospecializeinfer function project_decomposition(D::NumericalIrreducibleDecomposition,
         @nospecialize(map); seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading), method::Symbol = :auto,
+        threading::Bool = true, workers::Int = default_workers(threading), method::Symbol = :auto,
         do_trace::Bool = true, trace_orientations::Int = 2,
         trace_tol::Real = 1e-8, tol::Real = 1e-8, retry::Bool = true,
         prune::Bool = false, certify_overdetermined::Bool = false,
@@ -2390,7 +2390,7 @@ end
 ##########################################################################
 
 function audit(PW::PseudoWitnessSet;
-        threading::Bool = true, workers::Int = _default_workers(threading), dd_tol::Real = 1e-10)
+        threading::Bool = true, workers::Int = default_workers(threading), dd_tol::Real = 1e-10)
     accounting = Pair{Int,PathAccounting}[]
     findings = AuditFinding[]
     handles = PathReplayHandle[]
@@ -2499,7 +2499,7 @@ function audit(PW::PseudoWitnessSet;
 end
 
 function audit(PD::ProjectedDecomposition;
-        threading::Bool = true, workers::Int = _default_workers(threading), dd_tol::Real = 1e-10)
+        threading::Bool = true, workers::Int = default_workers(threading), dd_tol::Real = 1e-10)
     accounting = Pair{Int,PathAccounting}[]
     findings = AuditFinding[]
     cards = EvidenceCard[]
@@ -2545,7 +2545,7 @@ Run independent verification cross-checks on a `PseudoWitnessSet`:
 """
 Base.@nospecializeinfer function cross_check(PW::PseudoWitnessSet;
         @nospecialize(checks = :auto), seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading),
+        threading::Bool = true, workers::Int = default_workers(threading),
         tol::Real = 1e-8, trace_orientations::Int = 3)
     requested = if checks === :auto
         Symbol[:projected_trace, :fiber_trace, :fresh_image_slice, :overdetermined_dd]
@@ -2610,7 +2610,7 @@ Base.@nospecializeinfer @noinline function _cross_check_pw_impl(PW::PseudoWitnes
                     targets = :regular, certify = :none, verify = :all,
                     workers, progress = nothing)
                 moved = _Point[r.x for r in R.records if is_nonsingular(r) && r.reverse ∉ (:mismatch, :failed)]
-                S_new = _specialize_parameters(S_param, p1)
+                S_new = specialize_parameters(S_param, p1)
                 C_new = isempty(moved) ? CertificationResult(SolutionCertificate[], Int[], Tuple{Int,Int}[]) :
                     certify(S_new, moved; workers)
                 keep_ids, _, _ = _dedup_certified_indices(C_new)
@@ -2687,7 +2687,7 @@ Levels:
 """
 Base.@nospecializeinfer function verify_pseudo_witness(PW::PseudoWitnessSet;
         level::Symbol = :standard, seed::Integer = 0,
-        threading::Bool = true, workers::Int = _default_workers(threading), tol::Real = 1e-8)
+        threading::Bool = true, workers::Int = default_workers(threading), tol::Real = 1e-8)
     _verify_pseudo_witness_impl(PW, level, UInt64(seed), workers, Float64(tol))
 end
 
@@ -2807,6 +2807,7 @@ Result of [`image_dimension`](@ref). Fields: `source_dim`, `image_dim`, `fiber_d
 `consistent_image`, `non_reduced` and `min_gap` (the smallest singular value gap).
 """
 @named_result ImageDimension
+export ImageDimension
 
 Base.show(io::IO, I::ImageDimension) = print(io, "ImageDimension(source ", I.source_dim,
     ", image ", I.image_dim, ", fiber ", I.fiber_dim, ")")
@@ -2835,6 +2836,7 @@ its outcome. The other fields are those of the test, e.g. `error`, `errors`,
 `fiber_errors`, `pair_results`, `orientations` and `tracked_paths`.
 """
 @named_result TraceTestResult
+export TraceTestResult
 
 _trace_error(T::TraceTestResult) = get(T, :error, get(T, :max_error, NaN))
 

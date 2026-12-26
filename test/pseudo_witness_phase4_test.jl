@@ -39,7 +39,7 @@ using Test, HomotopyContinuation, LinearAlgebra, Random
         # A computed normal can have a tiny nonzero coordinate. Recover the
         # exact direction from the edge without rounding nearby user queries.
         edge = [[0, 0], [0, 2]]
-        @test HomotopyContinuation._hull_query_normal([-1.0, eps()], edge) == [-2, 0]
+        @test HomotopyContinuation.Geometry._hull_query_normal([-1.0, eps()], edge) == [-2, 0]
         for seed in (17, 29, 43)
             P = newton_polytope(O_cyl; seed)
             @test P.all_facets_confirmed && Set(P.vertices) == Set(NP_cyl.vertices)

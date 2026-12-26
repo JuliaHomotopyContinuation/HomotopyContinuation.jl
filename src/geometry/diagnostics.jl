@@ -178,7 +178,7 @@ function diagnose(D::NumericalIrreducibleDecomposition)
                     index += 1
                     index in recovered && continue
                     is_nonsingular(path) && continue
-                    path.kind === :at_infinity && !_is_unconfirmed_infinity(path) && continue
+                    path.kind === :at_infinity && !is_unconfirmed_infinity(path) && continue
                     push!(get!(groups, path.status, Int[]), index)
                 end
                 for reason in sort!(collect(keys(groups)))

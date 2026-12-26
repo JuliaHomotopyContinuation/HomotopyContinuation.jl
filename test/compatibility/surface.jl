@@ -32,11 +32,11 @@ const baseline = readlines(joinpath(@__DIR__, "v2.24.1.tsv"))
         T isa Union{DataType,UnionAll} && !isabstracttype(T) || continue
         push!(types, T)
         m = which(show, Tuple{IO,T})
-        @test m.module in (HC, HC.ModelKit, HC.TrackerCode, HC.Progress, HC.Checkpoints, HC.PolyhedralHomotopy, HC.CertifiedPathTracking, HC.Monodromy)
+        @test m.module in (HC, HC.ModelKit, HC.TrackerCode, HC.Progress, HC.Checkpoints, HC.PolyhedralHomotopy, HC.CertifiedPathTracking, HC.Monodromy, HC.Geometry)
         # Base's generic text method forwards to show(io, x). A more specific
         # Base method (e.g. for Function) can hide the intended display.
         plain = which(show, Tuple{IO,MIME"text/plain",T})
-        @test plain.module in (HC, HC.ModelKit, HC.TrackerCode, HC.Progress, HC.Checkpoints, HC.PolyhedralHomotopy, HC.CertifiedPathTracking, HC.Monodromy) ||
+        @test plain.module in (HC, HC.ModelKit, HC.TrackerCode, HC.Progress, HC.Checkpoints, HC.PolyhedralHomotopy, HC.CertifiedPathTracking, HC.Monodromy, HC.Geometry) ||
             plain === which(show, Tuple{IO,MIME"text/plain",Any})
     end
     println(nameof(mod), " — ", length(old), " release names, ", length(intersect(old, names(mod))),

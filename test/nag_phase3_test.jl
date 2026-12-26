@@ -76,7 +76,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         F_exc = System([x^2 - 1, y^2 - 1, y - (1 + 1e-5)], [x, y])
         spec_exc = HomotopyContinuation.Slices.row_scale_spec(F_exc)
         # Excess root at (1, 1): two nearby iterates both have |f_3| ≈ 1e-5 -> ratio ≈ 1.0
-        chk_exc = HomotopyContinuation._two_approx_excess_check(spec_exc,
+        chk_exc = HomotopyContinuation.Geometry._two_approx_excess_check(spec_exc,
             ComplexDF64[1.0 + 1e-12, 1.0 - 1e-12],
             ComplexDF64[1.0 + 1e-10, 1.0 - 1e-10];
             zero_tol = 1e-14, max_ratio = 0.99)
@@ -86,7 +86,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         # Genuine singular common root at (0, 0) for [x^2, x*y, y^2]: residuals decay by 100x
         F_sing = System([x^2, x * y, y^2], [x, y])
         spec_sing = HomotopyContinuation.Slices.row_scale_spec(F_sing)
-        chk_sing = HomotopyContinuation._two_approx_excess_check(spec_sing,
+        chk_sing = HomotopyContinuation.Geometry._two_approx_excess_check(spec_sing,
             ComplexDF64[1e-6, 1e-6],
             ComplexDF64[1e-5, 1e-5];
             zero_tol = 1e-14, max_ratio = 0.99)
@@ -95,14 +95,14 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
 
         # 2. _dd_rrqr_nullspace and _two_approx_corank
         M_dd = ComplexDF64[1 2 3; 2 4 6; 1 0 1]
-        rr = HomotopyContinuation._dd_rrqr_nullspace(M_dd; rtol = 1e-18)
+        rr = HomotopyContinuation.Geometry._dd_rrqr_nullspace(M_dd; rtol = 1e-18)
         @test rr.rank == 2
         @test size(rr.nullspace) == (3, 1)
         @test maximum(abs, ComplexF64.(M_dd * rr.nullspace)) < 1e-28
 
         # Two-approx corank on J(x) = diag(1, 2*y) at decaying y = 1e-6 vs 1e-4 -> corank 1
         F_cor = InterpretedSystem(System([x - 1, y^2], [x, y]))
-        cr = HomotopyContinuation._two_approx_corank(F_cor, ComplexF64[1.0, 1e-6], ComplexF64[1.0, 1e-4];
+        cr = HomotopyContinuation.Geometry._two_approx_corank(F_cor, ComplexF64[1.0, 1e-6], ComplexF64[1.0, 1e-4];
             sv_tol = 1e-12, ratio_tol = 0.99)
         @test cr.rank == 1
         @test cr.corank == 1
@@ -158,14 +158,14 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
 
         # Parallel-slice transport invariance: shift L1.b -> L1.b + δ and track lvz1.point on lvz1.system!
         # Because ξ is constrained to ker(L1.A), the deflated system remains regular on parallel translates!
-        b_param = HomotopyContinuation._aux(:lvz_b, variables(lvz1.system))
+        b_param = HomotopyContinuation.Geometry._aux(:lvz_b, variables(lvz1.system))
         A_lifted = lvz1.slice.A
         lifted_vars = variables(lvz1.system)
         slice_row = sum(A_lifted[1, j] * lifted_vars[j] for j in eachindex(lifted_vars)) - b_param
         # Square the lifted system if overdetermined (here m_lifted = 3, n_lifted = 3 -> square with slice!)
         n_l = length(lifted_vars)
         sys_rows = if length(lvz1.system) > n_l - 1
-            HomotopyContinuation._square_rows(lvz1.system, n_l - 1, Random.Xoshiro(13))
+            HomotopyContinuation.Geometry._square_rows(lvz1.system, n_l - 1, Random.Xoshiro(13))
         else
             expressions(lvz1.system)
         end
@@ -207,7 +207,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         # 1. resolve_singular on a slice with unresolved singulars (expanded nonreduced double circle)
         F_dbl_curve = System([x^4 + 2 * x^2 * y^2 - 2 * x^2 + y^4 - 2 * y^2 + 1], [x, y])
         L_d1 = LinearSubspace(ComplexF64[0.25 + 0.1im 0.9 - 0.15im], ComplexF64[0.2 + 0.05im])
-        W_d1, rep_d1 = HomotopyContinuation._direct_slice(F_dbl_curve, F_dbl_curve, L_d1, Random.Xoshiro(17);
+        W_d1, rep_d1 = HomotopyContinuation.Geometry._direct_slice(F_dbl_curve, F_dbl_curve, L_d1, Random.Xoshiro(17);
             start_system = :total_degree, seed = 17, workers = 1, checkpoints = nothing,
             checkpoint_revision = 1, max_paths = 100, batch_size = 64)
         @test any(==(:singular), rep_d1.statuses)
@@ -239,7 +239,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             2 * u7 - 6 * u1 - 7,
         ], [u1, u2, u3, u4, u5, u6, u7])
         L_c7 = LinearSubspace(zeros(ComplexF64, 0, 7), ComplexF64[])
-        W_c7, rep_c7 = HomotopyContinuation._direct_slice(F_c7, F_c7, L_c7, Random.Xoshiro(17);
+        W_c7, rep_c7 = HomotopyContinuation.Geometry._direct_slice(F_c7, F_c7, L_c7, Random.Xoshiro(17);
             start_system = :total_degree, seed = 17, workers = 1, checkpoints = nothing,
             checkpoint_revision = 1, max_paths = 100, batch_size = 64)
         @test any(==(:singular), rep_c7.statuses)
@@ -306,7 +306,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         pts = [ComplexF64[cispi(2k / 500), cispi(4k / 500)] for k in 1:500]
         F_dd = H.InterpretedSystem(System([x^500 - 1, y - x^2], [x, y]))
         for _ in 1:20
-            r = H._refine_dd_system(F_dd, pts; workers = Threads.nthreads())
+            r = H.Geometry._refine_dd_system(F_dd, pts; workers = Threads.nthreads())
             @test r.converged isa Vector{Bool} && all(r.converged)
         end
 

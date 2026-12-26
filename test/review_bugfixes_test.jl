@@ -341,9 +341,9 @@ using MultiFloats: Float64x2, Float64x4
         L_wr = LinearSubspace(ComplexF64[0 1], ComplexF64[0])
         F_wr_rat = System([(wrx^3 - wrx - wry) / (wrx + 1)], [wrx, wry])
         F_wr_num = System([wrx^3 - wrx - wry], [wrx, wry])
-        W_wr = HomotopyContinuation._checked_set(F_wr_rat, F_wr_num, L_wr, [ComplexF64[0.0, 0.0]])
+        W_wr = HomotopyContinuation.Geometry._checked_set(F_wr_rat, F_wr_num, L_wr, [ComplexF64[0.0, 0.0]])
         # Candidate contains original [0,0], valid new root [1,0], AND excluded pole [-1,0]
-        V_wr = HomotopyContinuation._recovered_witness(W_wr, [ComplexF64[0.0, 0.0], ComplexF64[1.0, 0.0], ComplexF64[-1.0, 0.0]]; workers = 1)
+        V_wr = HomotopyContinuation.Geometry._recovered_witness(W_wr, [ComplexF64[0.0, 0.0], ComplexF64[1.0, 0.0], ComplexF64[-1.0, 0.0]]; workers = 1)
         @test !isnothing(V_wr) && degree(V_wr) == 2
 
         # intersect_hypersurface with repeated factor (x - 1)^2

@@ -8,12 +8,12 @@ const HC = HomotopyContinuation
     F = System([(x-1)*(x+1), (y-1)*(y+1), (x-1)*(x+1)*(y-1)], [x, y, z])
     L = LinearSubspace([0 0 1], [1])
     spec = HC.Slices.row_scale_spec(F, L)
-    Q, projection = HC._witness_projection(F, L, false)
+    Q, projection = HC.Geometry._witness_projection(F, L, false)
     @test !isnothing(projection)
     xs = [ComplexF64[a, b, 1] for (a, b) in ((1,1), (1,-1), (-1,1), (-1,-1), (1,1))]
-    ref = certify(HC.Slices.evaluator(HC._witness_square(F, L, false)), xs; workers = 1)
+    ref = certify(HC.Slices.evaluator(HC.Geometry._witness_square(F, L, false)), xs; workers = 1)
     for workers in (1, 2)
-        C = HC._certify_witnesses(spec, Q, xs; workers, projection)
+        C = HC.Geometry._certify_witnesses(spec, Q, xs; workers, projection)
         @test !haskey(Q.solver_cache, :evaluator)
         @test ncertified(C) == 5 && ndistinct_certified(C) == 4 && distinctness_proven(C)
         @test C.classes == ref.classes == [1, 2, 3, 4, 1]
@@ -23,12 +23,12 @@ const HC = HomotopyContinuation
     end
     # Decomposition checks the public points again. A different fixed system
     # cannot use the projection, even if it shares a root with the support.
-    W = HC._checked_set(F, F, L, xs[1:4]; square = Q)
+    W = HC.Geometry._checked_set(F, F, L, xs[1:4]; square = Q)
     @test solutions(W) == xs[1:4]
     @test !haskey(Q.solver_cache, :evaluator)
-    @test_throws ArgumentError HC._checked_set(F, F, L, [ComplexF64[2, 1, 1]]; square = Q)
+    @test_throws ArgumentError HC.Geometry._checked_set(F, F, L, [ComplexF64[2, 1, 1]]; square = Q)
     other = System([x-1, y-1, z-1], [x, y, z])
-    V = HC._checked_set(F, F, L, xs[1:1]; square = other)
+    V = HC.Geometry._checked_set(F, F, L, xs[1:1]; square = other)
     @test solutions(V) == xs[1:1]
     @test haskey(other.solver_cache, :evaluator)
 
@@ -41,34 +41,34 @@ const HC = HomotopyContinuation
 
     # The interval check must use the original rows only, even on a different slice.
     shifted = HC.Slices.row_scale_spec(F, LinearSubspace([0 0 1], [2]))
-    @test HC._interval_excludes_zero(F, certificates(ref); slice = shifted) ==
-          HC._interval_excludes_zero(F, certificates(ref)) == falses(5)
+    @test HC.Geometry._interval_excludes_zero(F, certificates(ref); slice = shifted) ==
+          HC.Geometry._interval_excludes_zero(F, certificates(ref)) == falses(5)
 
     # A point that needs a Newton correction retries the entire set.
-    B, P = HC._witness_projection(F, L, false)
+    B, P = HC.Geometry._witness_projection(F, L, false)
     perturbed = [xs[1], ComplexF64[1.0001, -1, 1]]
-    C = HC._certify_witnesses(spec, B, perturbed; workers = 2, projection = P)
+    C = HC.Geometry._certify_witnesses(spec, B, perturbed; workers = 2, projection = P)
     @test haskey(B.solver_cache, :evaluator)
     @test ndistinct_certified(C) == 2 && distinctness_proven(C)
     @test last(certificates(C)).candidate == last(perturbed)
 
     # Do not project when folding coefficients rounds the fixed polynomial.
-    _, folded = HC._witness_projection(System([x, y, 0.1x], [x, y, z]), L, false)
+    _, folded = HC.Geometry._witness_projection(System([x, y, 0.1x], [x, y, z]), L, false)
     @test isnothing(folded)
-    @test HC._witness_projection(F, L, true) == (nothing, nothing)
+    @test HC.Geometry._witness_projection(F, L, true) == (nothing, nothing)
 
     # A root of the projected equations alone must fail the full checks.
     G = System([x, y, z], [x, y, z])
     K = LinearSubspace([0 0 1], [1e-9])
-    _, P = HC._witness_projection(G, K, false)
+    _, P = HC.Geometry._witness_projection(G, K, false)
     q = ComplexF64[-P.R[1,3], -P.R[2,3], 1] .* 1e-9
     s = HC.Slices.row_scale_spec(G, K)
     excess = HC._projected_certificates(s.interp, s.p, P.R, [q], 1)
     @test ncertified(excess) == 1
-    @test HC._interval_excludes_zero(G, certificates(excess); slice = s) ==
-          HC._interval_excludes_zero(G, certificates(excess)) == trues(1)
+    @test HC.Geometry._interval_excludes_zero(G, certificates(excess); slice = s) ==
+          HC.Geometry._interval_excludes_zero(G, certificates(excess)) == trues(1)
     reports = NamedTuple[]
-    W = HC._collect_cut!(reports, G, G, K, [q], false; certify_overdetermined = false)
+    W = HC.Geometry._collect_cut!(reports, G, G, K, [q], false; certify_overdetermined = false)
     @test isempty(solutions(W))
     @test only(reports).excess_dd == 1
 end
