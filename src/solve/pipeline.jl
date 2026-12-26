@@ -32,15 +32,10 @@ Base.@nospecializeinfer @noinline function solve_normalized(@nospecialize(H::Par
     t0 = time()
     # Stage 1 (p → p̃): generic intermediate fiber only needs regular roots; use
     # `targets = :regular` so huge intermediate roots get chart rescue without Cauchy/LVZ.
-    # This is a regular checkpoint. Keep the original recovery budget here,
-    # even when the final endgame skips quad-double retries.
-    eg1 = if endgame === nothing
-        nothing
-    elseif profile === :thorough
-        :auto
-    else
-        EndgameOptions(:regular, profile; max_qd_retries = 1, max_qd_detours = 1)
-    end
+    # Keep the caller's work and precision limits on both legs.
+    eg1 = endgame === nothing ? nothing : with_options(endgame;
+        confirm = :all, run_puiseux = false, run_cauchy = false,
+        chart_mode = :rescue_only, drop_positive_dim = true, check_cycles = false)
     F_stage1 = H.F isa SquaredSystem ? H.F.squared : H.F
     R1 = _solve_homotopy(ParameterHomotopy(F_stage1, H.p, p̃), starts; targets = :regular, profile,
         verify = :none, endgame = eg1, expected = nothing, certify = :none,

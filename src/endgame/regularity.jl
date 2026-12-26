@@ -126,8 +126,8 @@ const REWIND_RATIO = 10
   per-attempt precision and work limits for finish, sampling and confirmation.
   The main tracker has separate limits. The initial finish and subsequent segments share
   `max_total_cost` for one endgame call.
-- `max_precision = :double_double`: highest precision the direct finish, samples
-  and ordinary confirmation can select. The tracker can impose a lower limit.
+- `max_precision = :double_double` (`:quad_double` for `:thorough`): highest precision
+  for the direct finish, samples and confirmation. The tracker can impose a lower limit.
   If a path already needs quad-double precision at the boundary, the endgame
   keeps that precision. Quad-double recovery requires `max_precision = :quad_double` on both trackers.
 - `polish_cond = 1e5`: `polish_cond` of the endgame's trackers (see
@@ -171,7 +171,9 @@ Base.@kwdef struct EndgameOptions
     drop_positive_dim::Bool = false
     check_cycles::Bool = true
     max_unclosed_radii::Int = 3
-    max_total_cost::Int = 20_000
+    # Allow one full attempt for the search and one for confirmation.
+    # Both now draw on the same balance, including the initial finish.
+    max_total_cost::Int = 50_000
     max_winding_search::Int = 64
     allow_cauchy_qd::Bool = false
     rational_recovery_budget::Int = 0
@@ -185,11 +187,12 @@ function EndgameOptions(targets::Symbol, profile::Symbol = :default; kw...)
          max_dd_steps = 300, max_qd_steps = 30, max_cost_units = 8_000,
          max_winding_search = 32)
     elseif profile === :default
-        (confirm_budget = 2_000, max_unclosed_radii = 3, max_total_cost = 20_000,
+        (confirm_budget = 2_000, max_unclosed_radii = 3, max_total_cost = 50_000,
          max_winding_search = 64)
     elseif profile === :thorough
         (confirm = :all, confirm_budget = 4_000, max_unclosed_radii = 8, max_total_cost = 100_000,
          max_dd_steps = 1_500, max_qd_steps = 250, max_cost_units = 150_000,
+         max_precision = EXTENDED_TRACKING ? :quad_double : :float64,
          max_qd_retries = 2, max_qd_detours = 6,
          max_winding_search = 128, allow_cauchy_qd = true, rational_recovery_budget = 2048)
     else

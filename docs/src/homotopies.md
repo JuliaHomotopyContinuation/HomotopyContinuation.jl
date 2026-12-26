@@ -62,6 +62,9 @@ IntrinsicSubspaceProjectiveHomotopy
 ## ParameterHomotopy
 ```@docs
 ParameterHomotopy
+LinearPath
+ArcPath
+GeometricPath
 start_parameters!
 target_parameters!
 ```

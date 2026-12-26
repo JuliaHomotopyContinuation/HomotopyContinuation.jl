@@ -122,6 +122,14 @@ end
         answer = HC.endgame(E, ComplexF64[sqrt(3.7)], 0.1)
         @test answer.kind === :failed
         @test E.cost_units == 1
+        defaults = EndgameOptions(:isolated)
+        @test defaults.max_total_cost == EndgameOptions().max_total_cost == 2 * defaults.max_cost_units
+        limited = solve(H, starts; normalize = 2, endgame = (; max_total_cost = 0),
+            show_progress = false)
+        @test limited.normalized === :two_stage
+        @test nfailed(limited) == 2 && !is_complete(limited)
+        @test all(r -> r.endgame.confirmation === :budget_exhausted && r.endgame.steps == 0,
+            limited.records)
     end
     @testset "The last packed step counts before a precision change" begin
         H = ParameterHomotopy(System([x^2-p], [x], [p]), [1.0], [4.0])
