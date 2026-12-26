@@ -82,6 +82,9 @@ _can_probe(H::ParameterHomotopy) =
 @inline _keep_batch_tail(H::ParameterHomotopy) = _curved(H)
 @inline _is_geo_param(H::ParameterHomotopy) = H.path === :geometric
 @inline _is_curved_param(H::ParameterHomotopy) = _curved(H) || H.path === :geometric
+@inline _has_reuse_homotopy_eval(::ParameterHomotopy) = true
+@inline supports_extended_precision(::ParameterHomotopy) = true
+@inline _supports_narrow_batch(::ParameterHomotopy) = true
 homotopy_is_linear_t(H::ParameterHomotopy) = H.path === :linear || (H.path === :arc && iszero(H.bend[]))
 homotopy_param_dim(H::ParameterHomotopy) = length(H.p)
 homotopy_lu(H::ParameterHomotopy, n::Integer) = solver_lu(H.F, n)
@@ -698,6 +701,12 @@ end
     ModelKit.evaluate_and_jacobian!(u, U, H.F, x, B.p)
     nothing
 end
+@inline function homotopy_eval!(u::Vector{ComplexF64}, H::ParameterHomotopy,
+        S::SegmentState, x::AbstractVector, at, ::Nothing = nothing; reuse_at::Bool = false)
+    reuse_at || set_remaining!(S, H, at)
+    ModelKit.evaluate!(u, H.F, x, S.pt)
+    nothing
+end
 @inline function homotopy_eval!(u::Vector{ComplexDF64}, H::ParameterHomotopy,
         S::SegmentState, x::Vector{ComplexDF64}, at, B::DDResidualBuf; reuse_at::Bool = false)
     reuse_at || extended_parameters_at!(B.p, S, H, at, B.L)
@@ -744,6 +753,16 @@ end
         ::Val{M}, tp_data::Matrix{E}, incremental::Bool) where {K,M,E}
     ModelKit.taylor!(u, Val(K), F, ModelKit.TaylorVector{M,E}(tx_data),
         ModelKit.TaylorVector{4,E}(tp_data); incremental)
+    nothing
+end
+
+@inline function _tracking_taylor!(u::Vector{ComplexF64}, order::Val{K},
+        H::ParameterHomotopy{ModelKit.InterpretedSystem}, S::SegmentState, tx, at) where {K}
+    if !WASM_BUILD && _is_curved_param(H) && H.F.cache.f64.eval.sequence.is_poly_ops
+        ModelKit._arc_predict!(u, H.F.cache.f64, order, tx, S.tp)
+    else
+        homotopy_taylor!(u, order, H, S, tx, at, nothing; incremental = K > 1)
+    end
     nothing
 end
 

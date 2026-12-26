@@ -34,7 +34,7 @@ end
 
 # With a supplied workspace, the result borrows workspace.x until the next
 # call. Public track() keeps its usual independent result for each path.
-Base.@nospecializeinfer function track_line(T::Tracker{H,Seg,L,Tag},
+Base.@nospecializeinfer function track_line(T::Tracker{L,Tag},
         @nospecialize(x₀::AbstractVector),
         limit::Int = T.options.max_steps,
         pause::Bool = false,
@@ -42,7 +42,7 @@ Base.@nospecializeinfer function track_line(T::Tracker{H,Seg,L,Tag},
         blowup_thresh::Float64 = Inf,
         dd_limit::Int = T.options.max_dd_steps,
         @nospecialize(extension::Union{Nothing,RetryExtension{Tag}} = nothing);
-        @nospecialize(workspace::Union{Nothing,TrackState} = nothing), check_start::Bool = false) where {H,Seg,L,Tag}
+        @nospecialize(workspace::Union{Nothing,TrackState} = nothing), check_start::Bool = false) where {L,Tag}
     _track_line_impl(T, x₀, limit, pause, blowup_σ, blowup_thresh, dd_limit, extension, workspace, check_start)
 end
 
@@ -81,7 +81,7 @@ Base.@nospecializeinfer @noinline function _track_line_impl(T::Tracker,
         # The Taylor solves leave the initial Newton correction in T.Δx.
         # A large correction can be rounding error on an ill-conditioned start.
         valid = init_ok && _valid_start_correction(st.x, T.Δx)
-        if init_ok && !valid && precision_level(T) == 0 && _is_solver_homotopy(T.homotopy) &&
+        if init_ok && !valid && precision_level(T) == 0 && supports_extended_precision(T.homotopy) &&
                 T.options.max_precision !== :float64
             init_ok = @static WASM_BUILD ? _init_escalate!(T, st) :
                 Base.inferencebarrier(_init_escalate!)(T, st)::Bool

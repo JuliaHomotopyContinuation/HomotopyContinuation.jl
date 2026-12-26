@@ -318,6 +318,10 @@ end
 can_reverse(::AbstractSubspaceHomotopy) = false
 supports_complex_detours(::AbstractSubspaceHomotopy) = true
 homotopy_is_linear_t(::AbstractSubspaceHomotopy) = false
+@inline _has_reuse_homotopy_eval(::AbstractSubspaceHomotopy) = true
+@inline supports_extended_precision(::AbstractSubspaceHomotopy) = true
+@inline _supports_narrow_batch(::AbstractSubspaceHomotopy) = true
+@inline _noise_level(::AbstractSubspaceHomotopy) = 1e-8
 homotopy_param_dim(::AbstractSubspaceHomotopy) = 0
 homotopy_lu(::AbstractSubspaceHomotopy, n::Integer) = SolverLU(SplitLU(Int(n)))
 homotopy_lu(::AbstractSubspaceHomotopy, m::Integer, n::Integer) =
@@ -374,6 +378,17 @@ function homotopy_eval_and_jac!(u::Vector{ComplexF64}, U::Matrix{ComplexF64},
     M_cos, M_sin, Θ, off0, off1 = _subspace_frame_data(H)
     _eval_subspace_frame!(H.work, M_cos, M_sin, Θ, off0, off1, S.c, H.arc_alpha, _subspace_row_wise(H))
     _subspace_eval_and_jac!(u, U, H, x, H.work)
+end
+
+function homotopy_eval!(u::Vector{ComplexF64}, H::AbstractSubspaceHomotopy,
+        S::ChordSegment, x::AbstractVector, at, ::Nothing = nothing; reuse_at::Bool = false)
+    if !reuse_at
+        set_remaining!(S, H, at)
+        M_cos, M_sin, Θ, off0, off1 = _subspace_frame_data(H)
+        _eval_subspace_frame!(H.work, M_cos, M_sin, Θ, off0, off1, S.c, H.arc_alpha, _subspace_row_wise(H))
+    end
+    _subspace_eval!(u, H, x, H.work)
+    nothing
 end
 
 function homotopy_eval_and_jac!(u::Vector{E}, U::Matrix{E}, H::AbstractSubspaceHomotopy,

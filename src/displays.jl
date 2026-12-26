@@ -171,7 +171,7 @@ Base.show(io::IO, c::DirectoryCheckpoints) = print(io, "DirectoryCheckpoints(", 
 Base.show(io::IO, t::TerminalProgress) = print(io, "TerminalProgress(",
     t.live ? "live" : "log", t.color ? ", color" : "", ")")
 function Base.show(io::IO, T::Tracker)
-    H = T.homotopy isa SolverHomotopy ? unwrap_homotopy(T.homotopy) : T.homotopy
+    H = unwrap_homotopy(T.homotopy)
     print(io, "Tracker(", size(T.homotopy, 1), "×", size(T.homotopy, 2), " ", nameof(typeof(H)), ")")
 end
 Base.show(io::IO, p::PathStepper) = print(io, "PathStepper(",

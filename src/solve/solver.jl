@@ -4,12 +4,12 @@ export Solver
 # `(start_parameters, target_parameters)` updates `Hs`, `Ws`, `Hs_rev`, `Ws_rev`, `Es`,
 # and cached chart bundles in place, eliminating repeated preprocessing, symbolic analysis,
 # LU planning, and buffer allocation across repeated solves.
-mutable struct _SolverPool{H<:AbstractSolverHomotopy,T<:Tracker{H},R,V}
-    Hs::Vector{H}
+mutable struct _SolverPool{T<:Tracker,R,V}
+    Hs::Vector{_TrackerHomotopy}
     Ws_ref::Base.RefValue{Any}
     Ts_first::Vector{T}
     Ts_retrack::R
-    Hs_rev::Union{Nothing,Vector{H}}
+    Hs_rev::Union{Nothing,Vector{_TrackerHomotopy}}
     Ts_rev::V
     Ws_rev_ref::Base.RefValue{Any}
     Es::Any

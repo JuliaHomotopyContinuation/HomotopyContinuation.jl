@@ -322,10 +322,10 @@ r = track(T, [1.0], 1, 0)
 endpoints or diverging paths. It returns a `PathResult`. See the
 [low-level tracker API](src/tracker.md#low-level-api) to follow individual steps.
 
-For a symbolic `Homotopy`, continue to use `Tracker(H)`. If you implement
-several custom solver homotopy types, you can now
-[share a scalar tracker implementation](src/tracker.md#custom-homotopies)
-with `Tracker(HomotopyContinuation.AnonymousHomotopy(H))` on native Julia.
+For a symbolic `Homotopy`, continue to use `Tracker(H)`. On native Julia,
+`Tracker(H)` automatically wraps custom solver homotopies in
+`HomotopyContinuation.OpaqueHomotopy` so different homotopy types
+[share a single compiled scalar tracker](src/tracker.md#custom-homotopies).
 
 ```julia
 tracker, starts = total_degree(F; seed = 17)

@@ -68,6 +68,7 @@ end
 can_reverse(::ToricHomotopy) = false
 @inline _has_reuse_homotopy_eval(::ToricHomotopy) = true
 supports_complex_detours(::ToricHomotopy) = true
+@inline supports_extended_precision(::ToricHomotopy) = true
 homotopy_is_linear_t(::ToricHomotopy) = false
 homotopy_param_dim(::ToricHomotopy) = 0
 homotopy_lu(H::ToricHomotopy, n::Integer) = solver_lu(H.F_generic, n)
