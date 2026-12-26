@@ -58,15 +58,17 @@ include("start_systems/polyhedral.jl")
 
 function count_mixed_volume(supports; workers::Int = 1)
     use_threads = workers > 1 && Threads.nthreads(:default) > 1
-    Int(MixedSubdivisions.mixed_volume(supports; show_progress = false, threads = use_threads))
+    return Int(MixedSubdivisions.mixed_volume(supports; show_progress = false, threads = use_threads))
 end
 
 Base.show(io::IO, p::ToricStartPoint) =
     print(io, "Toric start in cell ", p.cell_id, " ", Printing.point_string(p.y))
 Base.show(io::IO, ::MIME"text/plain", p::ToricStartPoint) = show(io, p)
-Base.show(io::IO, H::ToricHomotopy) = print(io, "ToricHomotopy(",
+Base.show(io::IO, H::ToricHomotopy) = print(
+    io, "ToricHomotopy(",
     Printing.count_string(size(H, 2), "variable"), ", ",
-    Printing.count_string(length(H.cell_of_path), "path"), ")")
+    Printing.count_string(length(H.cell_of_path), "path"), ")"
+)
 
 # Clean unexported module API (no `_` prefixes across module boundaries)
 const PolyhedralBundle = _PolyhedralBundle

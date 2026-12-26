@@ -61,7 +61,7 @@ function _detect_const_row_schur(F, n::Int)
     nl_rows = Int[]
     row_to_nl = zeros(Int, n)
     row_to_const = zeros(Int, n)
-    for r = 1:n
+    for r in 1:n
         if row_const[r] && row_nnz[r] > 0
             push!(const_rows, r)
             row_to_const[r] = length(const_rows)
@@ -91,17 +91,17 @@ function _detect_const_row_schur(F, n::Int)
     # Rank-revealing column-pivoted QR of A_lin (`k × n`) selects maximally well-conditioned B.
     Fqp = LinearAlgebra.qr(A_lin, LinearAlgebra.ColumnNorm())
     p = Fqp.p
-    p1_cols = Int[p[i] for i = 1:k]
-    p2_cols = Int[p[k + j] for j = 1:m]
+    p1_cols = Int[p[i] for i in 1:k]
+    p2_cols = Int[p[k + j] for j in 1:m]
     B = A_lin[:, p1_cols]
     N = A_lin[:, p2_cols]
     sv = LinearAlgebra.svdvals(B)
-    (isempty(sv) || !isfinite(sv[1]) || sv[1] == 0.0 || sv[end] <= 1e-8 * sv[1]) && return nothing
+    (isempty(sv) || !isfinite(sv[1]) || sv[1] == 0.0 || sv[end] <= 1.0e-8 * sv[1]) && return nothing
 
     invB = inv(B)
     Kmat = invB * N
     (all(isfinite, invB) && all(isfinite, Kmat)) || return nothing
-    LinearAlgebra.opnorm(Kmat, Inf) <= 1e3 || return nothing
+    LinearAlgebra.opnorm(Kmat, Inf) <= 1.0e3 || return nothing
 
     invBr = Matrix{Float64}(real.(invB))
     invBi = Matrix{Float64}(imag.(invB))
@@ -112,8 +112,12 @@ function _detect_const_row_schur(F, n::Int)
 
     col_to_p1 = zeros(Int32, n)
     col_to_p2 = zeros(Int32, n)
-    @inbounds for i = 1:k; col_to_p1[p1_cols[i]] = Int32(i); end
-    @inbounds for j = 1:m; col_to_p2[p2_cols[j]] = Int32(j); end
+    @inbounds for i in 1:k
+        col_to_p1[p1_cols[i]] = Int32(i)
+    end
+    @inbounds for j in 1:m
+        col_to_p2[p2_cols[j]] = Int32(j)
+    end
 
     c11 = zeros(Int32, m)
     c12 = zeros(Int32, m)
@@ -128,7 +132,7 @@ function _detect_const_row_schur(F, n::Int)
     end
     j11_row_ptr = Vector{Int32}(undef, m + 1); j11_row_ptr[1] = Int32(1)
     j12_row_ptr = Vector{Int32}(undef, m + 1); j12_row_ptr[1] = Int32(1)
-    @inbounds for r = 1:m
+    @inbounds for r in 1:m
         j11_row_ptr[r + 1] = j11_row_ptr[r] + c11[r]
         j12_row_ptr[r + 1] = j12_row_ptr[r] + c12[r]
     end
@@ -154,11 +158,13 @@ function _detect_const_row_schur(F, n::Int)
         end
     end
     # Sort local columns within each CSR row for cache locality.
-    @inbounds for (rptr, cidx, sidx) in ((j11_row_ptr, j11_col_idx, j11_slot_idx),
-                                         (j12_row_ptr, j12_col_idx, j12_slot_idx))
-        for r = 1:m
+    @inbounds for (rptr, cidx, sidx) in (
+            (j11_row_ptr, j11_col_idx, j11_slot_idx),
+            (j12_row_ptr, j12_col_idx, j12_slot_idx),
+        )
+        for r in 1:m
             p0 = Int(rptr[r]); p1 = Int(rptr[r + 1]) - 1
-            for i = (p0 + 1):p1
+            for i in (p0 + 1):p1
                 ci = cidx[i]; si = sidx[i]
                 j = i - 1
                 while j >= p0 && cidx[j] > ci
@@ -173,10 +179,12 @@ function _detect_const_row_schur(F, n::Int)
     exact_cost = (2.0 / 3.0) * m^3 + 0.5 * nnz11 * m + 4.0 * (2.0 * m^2 + k * (k + m) + nnz11)
     exact_cost < 0.75 * dense_cost || return nothing
 
-    ConstRowSpec(n, k, m, const_rows, nl_rows, p1_cols, p2_cols, A_lin,
+    return ConstRowSpec(
+        n, k, m, const_rows, nl_rows, p1_cols, p2_cols, A_lin,
         invBr, invBi, Kr, Ki, K_tr, K_ti,
         j11_row_ptr, j11_col_idx, j11_slot_idx,
-        j12_row_ptr, j12_col_idx, j12_slot_idx, exact_cost)
+        j12_row_ptr, j12_col_idx, j12_slot_idx, exact_cost
+    )
 end
 
 mutable struct ConstRowSchurLU
@@ -190,14 +198,14 @@ mutable struct ConstRowSchurLU
     const row_si::Vector{Float64}
     const rhs_buf::Vector{ComplexF64} # length m scratch for ldiv_adjoint! / LAPACK
     const z2_buf::Vector{ComplexF64}  # length m scratch
-    dense_lu::Union{Nothing,SplitLU}  # lazy n × n fallback when A's constant rows are rescaled
+    dense_lu::Union{Nothing, SplitLU}  # lazy n × n fallback when A's constant rows are rescaled
     const use_dense::Base.RefValue{Bool}
     const nonsingular::Base.RefValue{Bool}
 end
 
 function ConstRowSchurLU(spec::ConstRowSpec)
     nnz11 = length(spec.j11_col_idx)
-    ConstRowSchurLU(
+    return ConstRowSchurLU(
         spec, SplitLU(spec.m),
         zeros(Float64, nnz11), zeros(Float64, nnz11),
         zeros(Float64, spec.k), zeros(Float64, spec.k),
@@ -214,12 +222,12 @@ LinearAlgebra.issuccess(F::ConstRowSchurLU) = F.nonsingular[]
     const_rows = spec.const_rows
     A_lin = spec.A_lin
     k, n = spec.k, spec.n
-    @inbounds for j = 1:n
-        for c = 1:k
+    @inbounds for j in 1:n
+        for c in 1:k
             ComplexF64(A[const_rows[c], j]) == A_lin[c, j] || return false
         end
     end
-    true
+    return true
 end
 
 function factorize!(F::ConstRowSchurLU, A::AbstractMatrix{<:Complex})
@@ -246,48 +254,48 @@ function factorize!(F::ConstRowSchurLU, A::AbstractMatrix{<:Complex})
     S = F.lu
     if S.use_lapack
         L = S.lapack_A
-        @inbounds for r = 1:m
+        @inbounds for r in 1:m
             rr = nl_rows[r]
             fill!(sr, 0.0); fill!(si, 0.0)
-            for p = Int(r12[r]):(Int(r12[r + 1]) - 1)
+            for p in Int(r12[r]):(Int(r12[r + 1]) - 1)
                 j = Int(c12[p])
                 sr[j], si[j] = reim(ComplexF64(A[rr, p2_cols[j]]))
             end
-            for p = Int(r11[r]):(Int(r11[r + 1]) - 1)
+            for p in Int(r11[r]):(Int(r11[r + 1]) - 1)
                 l = Int(c11[p])
                 ar, ai = reim(ComplexF64(A[rr, p1_cols[l]]))
                 vr[p] = ar; vi[p] = ai
-                @simd ivdep for j = 1:m
+                @simd ivdep for j in 1:m
                     kr, ki = K_tr[j, l], K_ti[j, l]
-                    sr[j] = muladd(-ar, kr, muladd( ai, ki, sr[j]))
+                    sr[j] = muladd(-ar, kr, muladd(ai, ki, sr[j]))
                     si[j] = muladd(-ar, ki, muladd(-ai, kr, si[j]))
                 end
             end
-            for j = 1:m
+            for j in 1:m
                 L[r, j] = ComplexF64(sr[j], si[j])
             end
         end
         _factorize_split_lapack!(S)
     else
         Sre, Sim = S.re, S.im
-        @inbounds for r = 1:m
+        @inbounds for r in 1:m
             rr = nl_rows[r]
             fill!(sr, 0.0); fill!(si, 0.0)
-            for p = Int(r12[r]):(Int(r12[r + 1]) - 1)
+            for p in Int(r12[r]):(Int(r12[r + 1]) - 1)
                 j = Int(c12[p])
                 sr[j], si[j] = reim(ComplexF64(A[rr, p2_cols[j]]))
             end
-            for p = Int(r11[r]):(Int(r11[r + 1]) - 1)
+            for p in Int(r11[r]):(Int(r11[r + 1]) - 1)
                 l = Int(c11[p])
                 ar, ai = reim(ComplexF64(A[rr, p1_cols[l]]))
                 vr[p] = ar; vi[p] = ai
-                @simd ivdep for j = 1:m
+                @simd ivdep for j in 1:m
                     kr, ki = K_tr[j, l], K_ti[j, l]
-                    sr[j] = muladd(-ar, kr, muladd( ai, ki, sr[j]))
+                    sr[j] = muladd(-ar, kr, muladd(ai, ki, sr[j]))
                     si[j] = muladd(-ar, ki, muladd(-ai, kr, si[j]))
                 end
             end
-            for j = 1:m
+            for j in 1:m
                 Sre[r, j] = sr[j]
                 Sim[r, j] = si[j]
             end
@@ -295,7 +303,7 @@ function factorize!(F::ConstRowSchurLU, A::AbstractMatrix{<:Complex})
         _factorize_split_in_place!(S)
     end
     F.nonsingular[] = LinearAlgebra.issuccess(S)
-    F
+    return F
 end
 
 function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::ConstRowSchurLU, b::AbstractVector)
@@ -311,21 +319,21 @@ function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::ConstRowSchurLU, b
     w1r, w1i = F.w1r, F.w1i
     has_w = false
     @inbounds begin
-        for c = 1:k
+        for c in 1:k
             br, bi = reim(ComplexF64(b[const_rows[c]]))
             (br == 0.0 && bi == 0.0) && continue
             if !has_w
-                @simd ivdep for i = 1:k
+                @simd ivdep for i in 1:k
                     ur, ui = invBr[i, c], invBi[i, c]
                     w1r[i] = muladd(ur, br, -ui * bi)
-                    w1i[i] = muladd(ur, bi,  ui * br)
+                    w1i[i] = muladd(ur, bi, ui * br)
                 end
                 has_w = true
             else
-                @simd ivdep for i = 1:k
+                @simd ivdep for i in 1:k
                     ur, ui = invBr[i, c], invBi[i, c]
                     w1r[i] = muladd(ur, br, muladd(-ui, bi, w1r[i]))
-                    w1i[i] = muladd(ur, bi, muladd( ui, br, w1i[i]))
+                    w1i[i] = muladd(ur, bi, muladd(ui, br, w1i[i]))
                 end
             end
         end
@@ -334,14 +342,14 @@ function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::ConstRowSchurLU, b
         vr, vi = F.j11_vr, F.j11_vi
         if S.use_lapack
             rhs = F.rhs_buf
-            for r = 1:m
+            for r in 1:m
                 sr, si = reim(ComplexF64(b[nl_rows[r]]))
                 if has_w
-                    for p = Int(r11[r]):(Int(r11[r + 1]) - 1)
+                    for p in Int(r11[r]):(Int(r11[r + 1]) - 1)
                         l = Int(c11[p])
                         ar, ai = vr[p], vi[p]
                         yr, yi = w1r[l], w1i[l]
-                        sr = muladd(-ar, yr, muladd( ai, yi, sr))
+                        sr = muladd(-ar, yr, muladd(ai, yi, sr))
                         si = muladd(-ar, yi, muladd(-ai, yr, si))
                     end
                 end
@@ -352,25 +360,25 @@ function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::ConstRowSchurLU, b
                 fill!(w1r, 0.0); fill!(w1i, 0.0)
             end
             z2 = F.z2_buf
-            for j = 1:m
+            for j in 1:m
                 zr, zi = reim(z2[j])
                 x[p2_cols[j]] = z2[j]
-                @simd ivdep for i = 1:k
+                @simd ivdep for i in 1:k
                     kr, ki = Kr[i, j], Ki[i, j]
-                    w1r[i] = muladd(-kr, zr, muladd( ki, zi, w1r[i]))
+                    w1r[i] = muladd(-kr, zr, muladd(ki, zi, w1r[i]))
                     w1i[i] = muladd(-kr, zi, muladd(-ki, zr, w1i[i]))
                 end
             end
         else
             xre, xim = S.xre, S.xim
-            for r = 1:m
+            for r in 1:m
                 sr, si = reim(ComplexF64(b[nl_rows[r]]))
                 if has_w
-                    for p = Int(r11[r]):(Int(r11[r + 1]) - 1)
+                    for p in Int(r11[r]):(Int(r11[r + 1]) - 1)
                         l = Int(c11[p])
                         ar, ai = vr[p], vi[p]
                         yr, yi = w1r[l], w1i[l]
-                        sr = muladd(-ar, yr, muladd( ai, yi, sr))
+                        sr = muladd(-ar, yr, muladd(ai, yi, sr))
                         si = muladd(-ar, yi, muladd(-ai, yr, si))
                     end
                 end
@@ -380,21 +388,21 @@ function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::ConstRowSchurLU, b
             if !has_w
                 fill!(w1r, 0.0); fill!(w1i, 0.0)
             end
-            for j = 1:m
+            for j in 1:m
                 zr, zi = xre[j], xim[j]
                 x[p2_cols[j]] = ComplexF64(zr, zi)
-                @simd ivdep for i = 1:k
+                @simd ivdep for i in 1:k
                     kr, ki = Kr[i, j], Ki[i, j]
-                    w1r[i] = muladd(-kr, zr, muladd( ki, zi, w1r[i]))
+                    w1r[i] = muladd(-kr, zr, muladd(ki, zi, w1r[i]))
                     w1i[i] = muladd(-kr, zi, muladd(-ki, zr, w1i[i]))
                 end
             end
         end
-        for i = 1:k
+        for i in 1:k
             x[p1_cols[i]] = ComplexF64(w1r[i], w1i[i])
         end
     end
-    x
+    return x
 end
 
 # Adjoint solve J^H x = b:
@@ -412,44 +420,44 @@ function ldiv_adjoint!(x::AbstractVector{<:Complex}, F::ConstRowSchurLU, b::Abst
     w1r, w1i = F.w1r, F.w1i
     rhs, x_nl = F.rhs_buf, F.z2_buf
     @inbounds begin
-        for i = 1:k
+        for i in 1:k
             w1r[i], w1i[i] = reim(ComplexF64(b[p1_cols[i]]))
         end
-        for j = 1:m
+        for j in 1:m
             sr, si = reim(ComplexF64(b[p2_cols[j]]))
-            for i = 1:k
+            for i in 1:k
                 kr, ki = Kr[i, j], Ki[i, j]
                 br, bi = w1r[i], w1i[i]
                 # subtract conj(K[i, j]) * b1[i]
                 sr = muladd(-kr, br, muladd(-ki, bi, sr))
-                si = muladd(-kr, bi, muladd( ki, br, si))
+                si = muladd(-kr, bi, muladd(ki, br, si))
             end
             rhs[j] = ComplexF64(sr, si)
         end
         ldiv_adjoint!(x_nl, F.lu, rhs)
         r11, c11 = spec.j11_row_ptr, spec.j11_col_idx
         vr, vi = F.j11_vr, F.j11_vi
-        for r = 1:m
+        for r in 1:m
             xr, xi = reim(x_nl[r])
             x[nl_rows[r]] = ComplexF64(xr, xi)
-            for p = Int(r11[r]):(Int(r11[r + 1]) - 1)
+            for p in Int(r11[r]):(Int(r11[r + 1]) - 1)
                 l = Int(c11[p])
                 ar, ai = vr[p], vi[p]
                 # subtract conj(J11[r, l]) * x_nl[r]
                 w1r[l] = muladd(-ar, xr, muladd(-ai, xi, w1r[l]))
-                w1i[l] = muladd(-ar, xi, muladd( ai, xr, w1i[l]))
+                w1i[l] = muladd(-ar, xi, muladd(ai, xr, w1i[l]))
             end
         end
-        for c = 1:k
+        for c in 1:k
             sr = 0.0; si = 0.0
-            for i = 1:k
+            for i in 1:k
                 ur, ui = invBr[i, c], invBi[i, c]
                 tr, ti = w1r[i], w1i[i]
-                sr = muladd(ur, tr, muladd( ui, ti, sr))
+                sr = muladd(ur, tr, muladd(ui, ti, sr))
                 si = muladd(ur, ti, muladd(-ui, tr, si))
             end
             x[const_rows[c]] = ComplexF64(sr, si)
         end
     end
-    x
+    return x
 end

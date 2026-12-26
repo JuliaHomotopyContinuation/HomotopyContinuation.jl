@@ -9,7 +9,7 @@
 # `[0, 1]` to `[0, α]` via `eval_tm_range_centered(T, α)` shrinks the remainder by `α^4`
 # without re-evaluating the polynomial system.
 
-struct TaylorModel3{B<:Number} <: Number
+struct TaylorModel3{B <: Number} <: Number
     c0::B
     c1::B
     c2::B
@@ -54,7 +54,7 @@ const _DDDISK_SIXTH = DDDisk(1 // 6)
     else
         Arblib.set!(dst, ComplexF64(c))
     end
-    dst
+    return dst
 end
 
 @noinline function _set_acb_dd!(dst, h::Float64, l::Float64, prec::Int)
@@ -70,7 +70,7 @@ end
         Arblib.add!(acc, acc, tmp)
         Arblib.set!(dst, acc)
     end
-    dst
+    return dst
 end
 
 # Exact zero-radius Arb representation of a Float64x2 without discarding limb separation.
@@ -89,24 +89,24 @@ end
     Arblib.set!(ex, h)
     Arblib.set!(tmp, l)
     Arblib.add!(ex, ex, tmp)
-    ex
+    return ex
 end
 
 for (fn, afn) in (
-    (:_acb_neg, :neg!), (:_acb_sqr, :sqr!), (:_acb_inv, :inv!),
-    (:_acb_exp, :exp!), (:_acb_expm1, :expm1!), (:_acb_rot_i, :mul_onei!),
-)
+        (:_acb_neg, :neg!), (:_acb_sqr, :sqr!), (:_acb_inv, :inv!),
+        (:_acb_exp, :exp!), (:_acb_expm1, :expm1!), (:_acb_rot_i, :mul_onei!),
+    )
     @eval @noinline function $fn(a::Acb)
         r = Acb(prec = precision(a))
         Arblib.$afn(r, a)
-        r
+        return r
     end
 end
 for (fn, afn) in ((:_acb_add, :add!), (:_acb_sub, :sub!), (:_acb_mul, :mul!))
     @eval @noinline function $fn(a::Acb, b::Acb)
         r = Acb(prec = max(precision(a), precision(b)))
         Arblib.$afn(r, a, b)
-        r
+        return r
     end
 end
 
@@ -115,23 +115,23 @@ end
 @inline _notm(::Type{DDDisk}) = NOTM_DDDISK
 @noinline function _notm(::Type{Acb}, prec::Int = 256)
     z = Arblib.indeterminate!(Acb(prec = prec))
-    TaylorModel3{Acb}(z, copy(z), copy(z), copy(z), copy(z))
+    return TaylorModel3{Acb}(z, copy(z), copy(z), copy(z), copy(z))
 end
 @inline _notm_like(::TaylorModel3{B}) where {B} = _notm(B)
 @noinline _notm_like(a::TaylorModel3{Acb}) = _notm(Acb, precision(a.c0))
 
-@inline _zero_like(::T) where {T<:AbstractDisk} = zero(T)
+@inline _zero_like(::T) where {T <: AbstractDisk} = zero(T)
 @noinline _zero_like(x::Acb) = Acb(prec = precision(x))
-@inline _one_like(::T) where {T<:AbstractDisk} = one(T)
+@inline _one_like(::T) where {T <: AbstractDisk} = one(T)
 @noinline function _one_like(x::Acb)
     o = Acb(prec = precision(x))
     Arblib.one!(o)
-    o
+    return o
 end
 @inline _sixth_like(::CDisk) = _CDISK_SIXTH
 @inline _sixth_like(::DDDisk) = _DDDISK_SIXTH
 @noinline _sixth_like(x::Acb) = _acb_from_exact(1 // 6, precision(x))
-@inline _const_like(::T, c::Number) where {T<:AbstractDisk} = T(c)
+@inline _const_like(::T, c::Number) where {T <: AbstractDisk} = T(c)
 @noinline _const_like(x::Acb, c::Number) = _acb_from_exact(c, precision(x))
 
 @inline _tm_copy(x::AbstractDisk) = x
@@ -149,11 +149,11 @@ end
 
 @inline _tm_neg(a::AbstractDisk) = -a
 @noinline _tm_neg(a::Acb) = _acb_neg(a)
-@inline _tm_add(a::T, b::T) where {T<:AbstractDisk} = a + b
+@inline _tm_add(a::T, b::T) where {T <: AbstractDisk} = a + b
 @noinline _tm_add(a::Acb, b::Acb) = _acb_add(a, b)
-@inline _tm_sub(a::T, b::T) where {T<:AbstractDisk} = a - b
+@inline _tm_sub(a::T, b::T) where {T <: AbstractDisk} = a - b
 @noinline _tm_sub(a::Acb, b::Acb) = _acb_sub(a, b)
-@inline _tm_mul(a::T, b::T) where {T<:AbstractDisk} = a * b
+@inline _tm_mul(a::T, b::T) where {T <: AbstractDisk} = a * b
 @noinline _tm_mul(a::Acb, b::Acb) = _acb_mul(a, b)
 @inline _tm_sqr(a::AbstractDisk) = op_sqr(a)
 @noinline _tm_sqr(a::Acb) = _acb_sqr(a)
@@ -172,20 +172,20 @@ end
 @noinline function _double_ball(x::Acb)
     r = Acb(prec = precision(x))
     Arblib.mul_2exp!(r, x, 1)
-    r
+    return r
 end
 
-@inline function _tm_const(c::B) where {B<:Number}
+@inline function _tm_const(c::B) where {B <: Number}
     z = _zero_like(c)
-    TaylorModel3{B}(c, z, _tm_copy(z), _tm_copy(z), _tm_copy(z))
+    return TaylorModel3{B}(c, z, _tm_copy(z), _tm_copy(z), _tm_copy(z))
 end
 
 # Constructors & conversions
-TaylorModel3(c::B) where {B<:Number} = _tm_const(c)
-TaylorModel3{B}(c::B) where {B<:Number} = _tm_const(c)
-TaylorModel3{B}(c::Number) where {B<:Number} = _tm_const(convert(B, c))
+TaylorModel3(c::B) where {B <: Number} = _tm_const(c)
+TaylorModel3{B}(c::B) where {B <: Number} = _tm_const(c)
+TaylorModel3{B}(c::Number) where {B <: Number} = _tm_const(convert(B, c))
 TaylorModel3{Acb}(c::Number) = _tm_const(_acb_from_exact(c, 256))
-TaylorModel3{B}(t::TaylorModel3{B}) where {B<:Number} = t
+TaylorModel3{B}(t::TaylorModel3{B}) where {B <: Number} = t
 TaylorModel3{Acb}(t::TaylorModel3{Acb}) = t
 TaylorModel3{Acb}(c::Acb) = _tm_const(c)
 
@@ -201,7 +201,7 @@ Base.zero(t::TaylorModel3{B}) where {B} = _tm_const(_zero_like(t.c0))
     @inbounds for idx in eachindex(v)
         v[idx] = TaylorModel3{Acb}(copy(z), copy(z), copy(z), copy(z), copy(z))
     end
-    v
+    return v
 end
 Base.one(::Type{TaylorModel3{B}}) where {B} =
     TaylorModel3{B}(one(B), zero(B), zero(B), zero(B), zero(B))
@@ -229,7 +229,7 @@ Sound enclosure of `{ t * z : t ∈ [0, α], z ∈ b }` for `α ≥ 0`.
     c = ha * b.m
     ha_up = up(ha)
     r = up(fma(ha_up, abs_up(b.m), fma(α, b.r, BALL_U * abs_up(c))))
-    CDisk(c, r)
+    return CDisk(c, r)
 end
 @inline function mul_0_alpha(b::DDDisk, α::Float64)
     (iszero(b) || iszero(α)) && return zero(DDDisk)
@@ -239,9 +239,9 @@ end
     p2h, p2l, e2 = dd_mul(b.ih, b.il, ha, 0.0)
     ha_up = ddup(ha)
     r = ddup(fma(ha_up, dd_abs_up(b), fma(α, b.r, BALL_U * (e1 + e2))))
-    DDDisk(p1h, p1l, p2h, p2l, r)
+    return DDDisk(p1h, p1l, p2h, p2l, r)
 end
-@noinline function mul_0_alpha(b::Acb, α::Union{Float64,Arblib.Arb})
+@noinline function mul_0_alpha(b::Acb, α::Union{Float64, Arblib.Arb})
     prec = precision(b)
     (Bool(Arblib.iszero(b)) || (α isa Float64 ? iszero(α) : Bool(Arblib.iszero(α)))) &&
         return Acb(prec = prec)
@@ -256,7 +256,7 @@ end
     end
     res = Acb(prec = prec)
     Arblib.mul!(res, b, iv)
-    res
+    return res
 end
 
 """
@@ -276,7 +276,7 @@ Sound enclosure of `{ t * z : t ∈ [0, 1], z ∈ b }`.
     Arblib.add_error!(iv, Arblib.Mag(0.5))
     res = Acb(prec = prec)
     Arblib.mul!(res, b, iv)
-    res
+    return res
 end
 
 """
@@ -287,14 +287,14 @@ Sound enclosure of `{ u * z : u ∈ [-h, h], z ∈ b }` for `h ≥ 0`.
 @inline function mul_pm1(b::CDisk, h::Float64)
     (iszero(b) || iszero(h)) && return zero(CDisk)
     (isfinite(b) && isfinite(h) && h >= 0.0) || return NODISK
-    CDisk(0.0 + 0.0im, up(h * disk_mag(b)))
+    return CDisk(0.0 + 0.0im, up(h * disk_mag(b)))
 end
 @inline function mul_pm1(b::DDDisk, h::Float64)
     (iszero(b) || iszero(h)) && return zero(DDDisk)
     (isfinite(b) && isfinite(h) && h >= 0.0) || return NODDDISK
-    DDDisk(0.0, 0.0, 0.0, 0.0, ddup(h * dddisk_mag(b)))
+    return DDDisk(0.0, 0.0, 0.0, 0.0, ddup(h * dddisk_mag(b)))
 end
-@noinline function mul_pm1(b::Acb, h::Union{Float64,Arblib.Arb})
+@noinline function mul_pm1(b::Acb, h::Union{Float64, Arblib.Arb})
     prec = precision(b)
     (Bool(Arblib.iszero(b)) || (h isa Float64 ? iszero(h) : Bool(Arblib.iszero(h)))) &&
         return Acb(prec = prec)
@@ -302,7 +302,7 @@ end
     Arblib.add_error!(iv, h isa Float64 ? Arblib.Mag(h) : h)
     res = Acb(prec = prec)
     Arblib.mul!(res, b, iv)
-    res
+    return res
 end
 
 ###############################################################################
@@ -319,7 +319,7 @@ Direct Horner range enclosure of `T(τ)` over `τ ∈ [0, α]` (for `0 ≤ α �
     r = mul_0_alpha(_tm_add(T.c3, r), α)
     r = mul_0_alpha(_tm_add(T.c2, r), α)
     r = mul_0_alpha(_tm_add(T.c1, r), α)
-    _tm_add(T.c0, r)
+    return _tm_add(T.c0, r)
 end
 
 """
@@ -361,7 +361,7 @@ remainder `c4 * τ^4`.
     q = mul_0_alpha(p2, h2_val)
     odd = mul_pm1(_tm_add(p1, mul_0_alpha(T.c3, h2_val)), h_val)
     rem = mul_0_alpha(T.c4, a4_val)
-    _tm_add(_tm_add(p0, q), _tm_add(odd, rem))
+    return _tm_add(_tm_add(p0, q), _tm_add(odd, rem))
 end
 
 """
@@ -370,7 +370,7 @@ end
 Rigorous point/disk evaluation of `T(τ)` at a disk `τ` enclosing a scalar `τ_true ∈ [0, 1]`.
 """
 @inline function eval_tm_at(T::TaylorModel3{B}, τ::B) where {B}
-    _tm_add(T.c0, _tm_mul(τ, _tm_add(T.c1, _tm_mul(τ, _tm_add(T.c2, _tm_mul(τ, _tm_add(T.c3, _tm_mul(τ, T.c4))))))))
+    return _tm_add(T.c0, _tm_mul(τ, _tm_add(T.c1, _tm_mul(τ, _tm_add(T.c2, _tm_mul(τ, _tm_add(T.c3, _tm_mul(τ, T.c4))))))))
 end
 
 ###############################################################################
@@ -389,15 +389,15 @@ end
 
 @noinline Base.:+(a::TaylorModel3{B}, b::TaylorModel3{B}) where {B} =
     TaylorModel3{B}(
-        _tm_add(a.c0, b.c0), _tm_add(a.c1, b.c1), _tm_add(a.c2, b.c2),
-        _tm_add(a.c3, b.c3), _tm_add(a.c4, b.c4),
-    )
+    _tm_add(a.c0, b.c0), _tm_add(a.c1, b.c1), _tm_add(a.c2, b.c2),
+    _tm_add(a.c3, b.c3), _tm_add(a.c4, b.c4),
+)
 
 @noinline Base.:-(a::TaylorModel3{B}, b::TaylorModel3{B}) where {B} =
     TaylorModel3{B}(
-        _tm_sub(a.c0, b.c0), _tm_sub(a.c1, b.c1), _tm_sub(a.c2, b.c2),
-        _tm_sub(a.c3, b.c3), _tm_sub(a.c4, b.c4),
-    )
+    _tm_sub(a.c0, b.c0), _tm_sub(a.c1, b.c1), _tm_sub(a.c2, b.c2),
+    _tm_sub(a.c3, b.c3), _tm_sub(a.c4, b.c4),
+)
 
 @noinline function Base.:*(a::TaylorModel3{B}, b::TaylorModel3{B}) where {B}
     # Fast path 1: constant × TM (5 muls instead of 25)
@@ -456,7 +456,7 @@ end
     d7 = _tm_add(_tm_mul(a.c3, b.c4), _tm_mul(a.c4, b.c3))
     d8 = _tm_mul(a.c4, b.c4)
     rem = _tm_add(d4, mul_01(_tm_add(d5, mul_01(_tm_add(d6, mul_01(_tm_add(d7, mul_01(d8))))))))
-    TaylorModel3{B}(d0, d1, d2, d3, rem)
+    return TaylorModel3{B}(d0, d1, d2, d3, rem)
 end
 
 # Exploiting symmetry cuts general TM squaring from 25 muls to 15 muls (and 1 / 3 for const / affine)
@@ -480,7 +480,7 @@ end
     d7 = _double_ball(_tm_mul(a.c3, a.c4))
     d8 = _tm_sqr(a.c4)
     rem = _tm_add(d4, mul_01(_tm_add(d5, mul_01(_tm_add(d6, mul_01(_tm_add(d7, mul_01(d8))))))))
-    TaylorModel3{B}(d0, d1, d2, d3, rem)
+    return TaylorModel3{B}(d0, d1, d2, d3, rem)
 end
 
 # Rigorous inversion: 1/a(τ) = q(τ) + (1 - a(τ)q(τ))/a(τ) with exact O(τ^4) remainder
@@ -500,7 +500,7 @@ end
     _tm_isfinite(inv_range) || return _notm_like(a)
     # Low-degree residual (pure rounding, O(u) or O(u^2)) goes into c0; c4 keeps τ^4 factor.
     e_low = eval_tm_range_centered(TaylorModel3{B}(e_tm.c0, e_tm.c1, e_tm.c2, e_tm.c3, _tm_copy(z)), 1.0)
-    TaylorModel3{B}(
+    return TaylorModel3{B}(
         _tm_add(q0, _tm_mul(e_low, inv_range)), q1, q2, q3, _tm_mul(e_tm.c4, inv_range),
     )
 end
@@ -523,7 +523,7 @@ function _tm_pow_pos(a::TaylorModel3{B}, p::Integer) where {B}
         e >>= 1
         e > 0 && (base = op_sqr(base))
     end
-    acc
+    return acc
 end
 @noinline op_pow_int(a::TaylorModel3, p::Integer) =
     p == 0 ? one(a) : (p > 0 ? _tm_pow_pos(a, p) : inv(_tm_pow_pos(a, -p)))
@@ -532,13 +532,13 @@ Base.:^(a::TaylorModel3, p::Integer) = op_pow_int(a, p)
 @inline rot_i(a::TaylorModel3{B}) where {B} =
     TaylorModel3{B}(_tm_rot_i(a.c0), _tm_rot_i(a.c1), _tm_rot_i(a.c2), _tm_rot_i(a.c3), _tm_rot_i(a.c4))
 
-@inline function _tm_exp_tail(g_range::B, exp_d::B) where {B<:AbstractDisk}
+@inline function _tm_exp_tail(g_range::B, exp_d::B) where {B <: AbstractDisk}
     g_m = _tm_mag(g_range)
     g2 = up(g_m * g_m)
     g4 = up(g2 * g2)
     tail_r = up(g4 * _tm_mag(exp_d) * (1.0 / 24.0) * (1.0 + 0x1p-50))
     isfinite(tail_r) || return _nodisk(B)
-    B === CDisk ? CDisk(0.0 + 0.0im, tail_r) : DDDisk(0.0, 0.0, 0.0, 0.0, tail_r)
+    return B === CDisk ? CDisk(0.0 + 0.0im, tail_r) : DDDisk(0.0, 0.0, 0.0, 0.0, tail_r)
 end
 @noinline function _tm_exp_tail(g_range::Acb, exp_d::Acb)
     prec = precision(g_range)
@@ -553,7 +553,7 @@ end
     tail_b = Acb(prec = prec)
     Arblib.add_error!(Arblib.realref(tail_b), gm)
     Arblib.add_error!(Arblib.imagref(tail_b), gm)
-    tail_b
+    return tail_b
 end
 
 # Holomorphic exponential on TaylorModel3{B}:
@@ -581,7 +581,7 @@ end
     tail_b = _tm_exp_tail(g_range, exp_d)
     _tm_isfinite(tail_b) || return _notm_like(a)
     poly_full = TaylorModel3{B}(poly.c0, poly.c1, poly.c2, poly.c3, _tm_add(poly.c4, tail_b))
-    TaylorModel3{B}(e0) * poly_full
+    return TaylorModel3{B}(e0) * poly_full
 end
 
 @inline _scale_half(a::TaylorModel3{B}) where {B} = TaylorModel3{B}(_const_like(a.c0, 1 // 2)) * a
@@ -597,7 +597,7 @@ end
         z = _zero_like(a.c0)
         return TaylorModel3{B}(_tm_expm1(a.c0), z, _tm_copy(z), _tm_copy(z), _tm_copy(z))
     end
-    exp(a) - one(a)
+    return exp(a) - one(a)
 end
 
 for f in (:sqrt, :log, :asin, :acos, :atan, :asinh, :acosh, :atanh, :cbrt, :log1p)
@@ -613,11 +613,11 @@ Base.:^(a::TaylorModel3, ::Number) = _notm_like(a)
 ###############################################################################
 
 @noinline function arb_tm_interpreter(
-    seq::InstructionSequence,
-    variables::Vector{Symbol},
-    parameters::Vector{Symbol} = Symbol[],
-    prec::Int = 256,
-)
+        seq::InstructionSequence,
+        variables::Vector{Symbol},
+        parameters::Vector{Symbol} = Symbol[],
+        prec::Int = 256,
+    )
     z = TaylorModel3{Acb}(Acb(prec = prec))
     tape = [copy(z) for _ in 1:seq.tape_space_needed]
     _fill_arb_tm_constants!(tape, seq, prec)
@@ -626,18 +626,18 @@ Base.:^(a::TaylorModel3, ::Number) = _notm_like(a)
     t_cache = [copy(z) for _ in 1:(seq.has_t_stage ? 1 : 0)]
     I = Interpreter(seq, nothing, tape, variables, parameters, p_cache, false, t_cache, false, nothing)
     _exec_stage!(I, seq.const_instrs, seq.const_runs)
-    I
+    return I
 end
 
 @noinline function _fill_arb_tm_constants!(
-    tape::Vector{TaylorModel3{Acb}},
-    seq::InstructionSequence,
-    prec::Int,
-)
+        tape::Vector{TaylorModel3{Acb}},
+        seq::InstructionSequence,
+        prec::Int,
+    )
     @inbounds for (k, c) in zip(seq.constants_range, seq.constants)
         tape[k] = TaylorModel3{Acb}(_acb_from_exact(c, prec))
     end
-    tape
+    return tape
 end
 
 @noinline function setprecision!(I::Interpreter{Vector{TaylorModel3{Acb}}}, prec::Int)
@@ -652,5 +652,5 @@ end
     I.t_valid = false
     _fill_arb_tm_constants!(I.tape, I.sequence, prec)
     _exec_stage!(I, I.sequence.const_instrs, I.sequence.const_runs)
-    I
+    return I
 end

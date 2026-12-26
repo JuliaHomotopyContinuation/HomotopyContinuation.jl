@@ -3,7 +3,7 @@ export path_results, path_number, ntracked, nresults, nfinite, nnonsingular,
     is_at_infinity
 
 const _PathVector = AbstractVector{<:PathResult}
-const _PathResults = Union{Result,ResultIterator,_PathVector}
+const _PathResults = Union{Result, ResultIterator, _PathVector}
 
 Base.length(R::Result) = length(R.records)
 Base.iterate(R::Result, state...) = iterate(R.records, state...)
@@ -70,7 +70,7 @@ function _real_point(x, atol, rtol)
     atol >= 0 && rtol >= 0 || throw(ArgumentError("tolerances must be nonnegative"))
     all(isfinite, x) || return false
     bound = iszero(rtol) ? atol : max(atol, rtol * sum(abs, x))
-    all(z -> abs(imag(z)) <= bound, x)
+    return all(z -> abs(imag(z)) <= bound, x)
 end
 
 # Normalize each projective block by its max-magnitude coordinate so real projective
@@ -106,7 +106,7 @@ function _real_projective_point(x, atol, rtol, groups::Vector{Vector{Int}})
             abs(imag(x[j])) <= bound || return false
         end
     end
-    true
+    return true
 end
 
 function _real_representative(r::PathResult)
@@ -130,12 +130,14 @@ function _real_representative(r::PathResult)
             y[j] = real(x[j] / xp)
         end
     end
-    y
+    return y
 end
 
-is_real(r::PathResult; atol = 1e-6, rtol = 0.0, tol = atol) =
-    is_finite(r) && (isnothing(r.projective_groups) ?
-        _real_point(r.x, tol, rtol) : _real_projective_point(r.x, tol, rtol, r.projective_groups))
+is_real(r::PathResult; atol = 1.0e-6, rtol = 0.0, tol = atol) =
+    is_finite(r) && (
+    isnothing(r.projective_groups) ?
+        _real_point(r.x, tol, rtol) : _real_projective_point(r.x, tol, rtol, r.projective_groups)
+)
 is_real(r::PathResult, atol::Real, rtol::Real = 0.0) = is_real(r; atol, rtol)
 
 # Cluster members and unsure entries are positions, not start IDs. Keep the
@@ -147,6 +149,7 @@ function _skip_group!(skip, unsure, group)
         kept && push!(skip, i)
         kept = true
     end
+    return
 end
 
 function _eligible_paths(R::Result, finite, multiple)
@@ -163,22 +166,26 @@ function _eligible_paths(R::Result, finite, multiple)
             _skip_group!(skip, unsure, cluster.members)
         end
     end
-    (r for (i, r) in enumerate(R.records) if !(i in skip))
+    return (r for (i, r) in enumerate(R.records) if !(i in skip))
 end
 
 _eligible_paths(rs::_PathVector, finite, multiple) = rs
 function _eligible_paths(it::ResultIterator, finite, multiple)
     finite || return it
     # Inspect the single-path result before iteration discards its uncertainty flag.
-    parts = (first(_next_path(it, i)) for i in 1:length(it.starts)
-        if isnothing(it.mask) || it.mask[i])
-    (only(part.records) for part in parts if isempty(part.unsure))
+    parts = (
+        first(_next_path(it, i)) for i in 1:length(it.starts)
+            if isnothing(it.mask) || it.mask[i]
+    )
+    return (only(part.records) for part in parts if isempty(part.unsure))
 end
 
-function _selected_paths(R::_PathResults, selecting_solutions = false; only_success::Bool = false,
-        only_real::Bool = false, real_atol::Real = 1e-6, real_rtol::Real = 0.0, real_tol = nothing,
+function _selected_paths(
+        R::_PathResults, selecting_solutions = false; only_success::Bool = false,
+        only_real::Bool = false, real_atol::Real = 1.0e-6, real_rtol::Real = 0.0, real_tol = nothing,
         only_singular::Bool = false, only_nonsingular::Bool = false,
-        only_finite::Bool = true, multiple_results::Bool = false)
+        only_finite::Bool = true, multiple_results::Bool = false
+    )
     isnothing(real_tol) || (real_atol = real_tol)
     real_atol >= 0 && real_rtol >= 0 || throw(ArgumentError("tolerances must be nonnegative"))
     keep(r) = (!only_finite || is_finite(r)) &&
@@ -186,7 +193,7 @@ function _selected_paths(R::_PathResults, selecting_solutions = false; only_succ
         (!only_singular || is_singular(r)) &&
         (!only_real || is_real(r, real_atol, real_rtol))
     finite = selecting_solutions || only_finite || only_success || only_nonsingular || only_singular || only_real
-    Iterators.filter(keep, _eligible_paths(R, finite, multiple_results))
+    return Iterators.filter(keep, _eligible_paths(R, finite, multiple_results))
 end
 
 """
@@ -201,7 +208,7 @@ applies filters lazily and keeps no history to identify repeated roots.
 A vector of path results has no cluster information and retains repeated roots.
 """
 results(R::_PathResults; kwargs...) = results(identity, R; kwargs...)
-results(f, R::Union{Result,_PathVector}; kwargs...) = [f(r) for r in _selected_paths(R, f === solution; kwargs...)]
+results(f, R::Union{Result, _PathVector}; kwargs...) = [f(r) for r in _selected_paths(R, f === solution; kwargs...)]
 results(f, it::ResultIterator; kwargs...) = (f(r) for r in _selected_paths(it, f === solution; kwargs...))
 """
     nresults(R; only_real = false, only_nonsingular = false, only_singular = false, options...)
@@ -216,7 +223,7 @@ The number of [`solutions`](@ref) for the same options.
 """
 nsolutions(R::_PathResults; only_singular = false, only_nonsingular = !only_singular, kwargs...) =
     count(_ -> true, _selected_paths(R, true; only_singular, only_nonsingular, kwargs...))
-solutions(it::Union{ResultIterator,_PathVector}; only_singular = false, only_nonsingular = !only_singular, kwargs...) =
+solutions(it::Union{ResultIterator, _PathVector}; only_singular = false, only_nonsingular = !only_singular, kwargs...) =
     results(solution, it; only_singular, only_nonsingular, kwargs...)
 """
     nonsingular(R; options...)
@@ -258,19 +265,23 @@ nfinite(R::_PathResults) = nresults(R; multiple_results = true)
 The number of paths that end at a nonsingular solution.
 """
 nnonsingular(R::_PathResults) = nresults(R; only_nonsingular = true, multiple_results = true)
-nregular(it::Union{ResultIterator,_PathVector}) = nnonsingular(it)
-nsingular(it::Union{ResultIterator,_PathVector}; counting_multiplicities = true, kwargs...) =
+nregular(it::Union{ResultIterator, _PathVector}) = nnonsingular(it)
+nsingular(it::Union{ResultIterator, _PathVector}; counting_multiplicities = true, kwargs...) =
     nresults(it; only_singular = true, multiple_results = counting_multiplicities, kwargs...)
-nfailed(it::Union{ResultIterator,_PathVector}) = count(is_failed, it)
-nat_infinity(it::Union{ResultIterator,_PathVector}) = count(is_at_infinity, it)
-nexcess_solutions(it::Union{ResultIterator,_PathVector}) = count(is_excess_solution, it)
+nfailed(it::Union{ResultIterator, _PathVector}) = count(is_failed, it)
+nat_infinity(it::Union{ResultIterator, _PathVector}) = count(is_at_infinity, it)
+nexcess_solutions(it::Union{ResultIterator, _PathVector}) = count(is_excess_solution, it)
 
 """Select numerically real solutions, including singular solutions as in v2.
 Use `only_nonsingular = true` to select regular roots. Use certificates for a proof of reality."""
-function real_solutions(R::_PathResults; atol::Real = 1e-6, tol::Real = atol, rtol::Real = 0.0,
-        only_singular = false, only_nonsingular = false, kwargs...)
-    results(_real_representative, R; only_real = true, real_atol = tol, real_rtol = rtol,
-        only_singular, only_nonsingular, kwargs...)
+function real_solutions(
+        R::_PathResults; atol::Real = 1.0e-6, tol::Real = atol, rtol::Real = 0.0,
+        only_singular = false, only_nonsingular = false, kwargs...
+    )
+    return results(
+        _real_representative, R; only_real = true, real_atol = tol, real_rtol = rtol,
+        only_singular, only_nonsingular, kwargs...
+    )
 end
 
 """
@@ -278,8 +289,10 @@ end
 
 The number of [`real_solutions`](@ref) for the same options.
 """
-nreal(R::_PathResults; atol = 1e-6, tol = atol, rtol = 0.0, real_atol = tol, real_rtol = rtol,
-        kwargs...) = nresults(R; only_real = true, real_atol, real_rtol, kwargs...)
+nreal(
+    R::_PathResults; atol = 1.0e-6, tol = atol, rtol = 0.0, real_atol = tol, real_rtol = rtol,
+    kwargs...
+) = nresults(R; only_real = true, real_atol, real_rtol, kwargs...)
 
 certify(F::InterpretedSystem, R::Result, p = nothing; kwargs...) =
     certify(F, results(R), p; kwargs...)
@@ -292,7 +305,7 @@ function certify(F::InterpretedSystem, records::AbstractVector{PathResult}, p = 
     all(r -> r.projective_groups == groups, records) ||
         throw(ArgumentError("inconsistent projective variable groups"))
     projective = size(F, 1) < size(F, 2) || !isnothing(groups)
-    _certify_inputs(F, points, p; projective, variable_groups = groups, kwargs...)
+    return _certify_inputs(F, points, p; projective, variable_groups = groups, kwargs...)
 end
 
 export seed, trace
@@ -306,7 +319,7 @@ The seed for a solve or for the construction of a reusable solver. Returns
 to `solve`. For `solve(S)` and `solve(S, starts)`, pass the seed to the
 constructor of `S` instead. Reusing the solver does not draw a new seed.
 """
-seed(R::Union{Result,ResultIterator}) = R.seed
+seed(R::Union{Result, ResultIterator}) = R.seed
 seed(S::Solver) = S.construction_seed
 """
     trace(R)
@@ -327,9 +340,9 @@ function trace(it::ResultIterator)
         isnothing(total) && (total = zero(r.x))
         isempty(part.unsure) && is_finite(r) && (total .+= r.x)
     end
-    isnothing(total) ? ComplexF64[] : total
+    return isnothing(total) ? ComplexF64[] : total
 end
 function trace(R::Result)
     n = isempty(R.records) ? 0 : length(first(R.records).x)
-    sum(solution, _selected_paths(R; multiple_results = true); init = zeros(ComplexF64, n))
+    return sum(solution, _selected_paths(R; multiple_results = true); init = zeros(ComplexF64, n))
 end

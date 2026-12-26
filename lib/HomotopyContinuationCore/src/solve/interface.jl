@@ -102,7 +102,7 @@ _default_workers(H::AbstractHomotopy) = has_worker_homotopy(H) ? _default_worker
 function _worker_count(workers, threading, default = _default_workers())
     isnothing(threading) && return something(workers, default)
     isnothing(workers) || throw(ArgumentError("use either workers or threading"))
-    (threading::Bool) ? Threads.nthreads(:default) : 1
+    return (threading::Bool) ? Threads.nthreads(:default) : 1
 end
 
 function _tracker_options(; parameters = :default, automatic_differentiation = 3, kwargs...)
@@ -118,30 +118,36 @@ function _tracker_options(; parameters = :default, automatic_differentiation = 3
     for k in keys(kwargs)
         k in fieldnames(TrackerOptions) || _unknown_keyword(:tracker_options, k, fieldnames(TrackerOptions))
     end
-    TrackerOptions(; defaults..., kwargs...)
+    return TrackerOptions(; defaults..., kwargs...)
 end
 
 # `endgame_options` as a named tuple. `only_nonsingular` and `endgame_start` are the v2 names.
-function _endgame_options(targets::Symbol, profile::Symbol; only_nonsingular::Bool = false,
-        endgame_start::Union{Nothing,Real} = nothing, kwargs...)
+function _endgame_options(
+        targets::Symbol, profile::Symbol; only_nonsingular::Bool = false,
+        endgame_start::Union{Nothing, Real} = nothing, kwargs...
+    )
     only_nonsingular && (targets = :regular)
     for k in keys(kwargs)
-        k in fieldnames(EndgameOptions) || _unknown_keyword(:endgame_options, k,
-            (fieldnames(EndgameOptions)..., :only_nonsingular, :endgame_start))
+        k in fieldnames(EndgameOptions) || _unknown_keyword(
+            :endgame_options, k,
+            (fieldnames(EndgameOptions)..., :only_nonsingular, :endgame_start)
+        )
     end
     opts = isnothing(endgame_start) ? (; kwargs...) : (; boundary = endgame_start, kwargs...)
-    targets, EndgameOptions(targets, profile; opts...)
+    return targets, EndgameOptions(targets, profile; opts...)
 end
 
 # v2 selected a system evaluator with this keyword. v3 only interprets.
 function _legacy_compile(mode, caller)
     mode isa Bool || mode === :all || mode === :none || mode === :mixed ||
         throw(ArgumentError("compile must be true, false, :all, :none or :mixed"))
-    Base.depwarn("Remove the compile keyword. HomotopyContinuation v3 always interprets systems.", caller)
+    return Base.depwarn("Remove the compile keyword. HomotopyContinuation v3 always interprets systems.", caller)
 end
 
-function _solve_options(; threading = nothing, tracker_options = nothing,
-        endgame_options = nothing, compile = nothing, kwargs...)
+function _solve_options(;
+        threading = nothing, tracker_options = nothing,
+        endgame_options = nothing, compile = nothing, kwargs...
+    )
     isnothing(compile) || _legacy_compile(compile, :solve)
     opts = (; kwargs...)
     if !isnothing(threading)
@@ -155,8 +161,10 @@ function _solve_options(; threading = nothing, tracker_options = nothing,
     if !isnothing(endgame_options)
         haskey(opts, :endgame) && throw(ArgumentError("use either endgame or endgame_options"))
         if endgame_options isa NamedTuple
-            targets, endgame = _endgame_options(get(opts, :targets, :isolated),
-                get(opts, :profile, :default); endgame_options...)
+            targets, endgame = _endgame_options(
+                get(opts, :targets, :isolated),
+                get(opts, :profile, :default); endgame_options...
+            )
             opts = (; opts..., targets, endgame)
         else
             opts = (; opts..., endgame = endgame_options)
@@ -165,11 +173,11 @@ function _solve_options(; threading = nothing, tracker_options = nothing,
     if haskey(opts, :endgame) && opts.endgame isa Bool
         opts = (; opts..., endgame = opts.endgame ? :auto : nothing)
     end
-    opts
+    return opts
 end
 
-@noinline function _solve_options_dict(@nospecialize(kw::Base.Pairs))::Dict{Symbol,Any}
-    d = Dict{Symbol,Any}()
+@noinline function _solve_options_dict(@nospecialize(kw::Base.Pairs))::Dict{Symbol, Any}
+    d = Dict{Symbol, Any}()
     for (k, v) in pairs(kw)
         if k === :compile
             _legacy_compile(v, :solve)
@@ -194,8 +202,10 @@ end
     if !isnothing(endgame_options)
         haskey(d, :endgame) && throw(ArgumentError("use either endgame or endgame_options"))
         if endgame_options isa NamedTuple
-            d[:targets], d[:endgame] = _endgame_options(get(d, :targets, :isolated),
-                get(d, :profile, :default); endgame_options...)
+            d[:targets], d[:endgame] = _endgame_options(
+                get(d, :targets, :isolated),
+                get(d, :profile, :default); endgame_options...
+            )
         else
             d[:endgame] = endgame_options
         end
@@ -203,13 +213,15 @@ end
     if haskey(d, :endgame) && d[:endgame] isa Bool
         d[:endgame] = d[:endgame] ? :auto : nothing
     end
-    d
+    return d
 end
 
 # Keywords that the entry points of `solve` handle themselves.
-const _SOLVE_ENTRY_KWS = (:show_progress, :progress, :threading, :tracker_options, :endgame_options,
+const _SOLVE_ENTRY_KWS = (
+    :show_progress, :progress, :threading, :tracker_options, :endgame_options,
     :iterator_only, :bitmask, :stop_early_cb, :catch_interrupt, :target_subspace, :start_subspace,
-    :projective, :intrinsic, :start_parameters, :target_parameters, :seed)
+    :projective, :intrinsic, :start_parameters, :target_parameters, :seed,
+)
 
 # The number of edits (insert, delete, replace) between two words.
 function _edit_distance(a::AbstractString, b::AbstractString)
@@ -221,7 +233,7 @@ function _edit_distance(a::AbstractString, b::AbstractString)
             diag, d[j + 1] = d[j + 1], min(d[j] + 1, d[j + 1] + 1, diag + (x[i] != y[j]))
         end
     end
-    d[end]
+    return d[end]
 end
 
 # A clear error for a misspelled or unsupported keyword.
@@ -245,18 +257,20 @@ function _no_more_keywords(fname::Symbol, f, kwargs)
             Base.inferencebarrier(_unknown_keyword)(fname, k, _keyword_names(f))
         end
     end
-    nothing
+    return nothing
 end
 # Only for error messages.
 _keyword_names(f) = [k for m in methods(f) for k in Base.kwarg_decl(m) if !endswith(string(k), "...")]
 _keyword_names(names::Tuple) = names
 
-@noinline function _check_known_kwargs(@nospecialize(fn), d::Dict{Symbol,Any},
-        allowed::Tuple{Vararg{Symbol}})
+@noinline function _check_known_kwargs(
+        @nospecialize(fn), d::Dict{Symbol, Any},
+        allowed::Tuple{Vararg{Symbol}}
+    )
     for k in keys(d)
         k in allowed || _unknown_keyword(:solve, k, (allowed..., _SOLVE_ENTRY_KWS...))
     end
-    nothing
+    return nothing
 end
 
 _starts(x::AbstractVector{<:Number}) = [x]
@@ -268,9 +282,11 @@ export FiniteException
 struct FiniteException <: Exception
     dim::Int
 end
-Base.showerror(io::IO, err::FiniteException) = print(io,
+Base.showerror(io::IO, err::FiniteException) = print(
+    io,
     "There are too few equations for isolated solutions. Add ", Printing.count_string(err.dim, "equation"),
-    " or intersect with a linear subspace of codimension ", err.dim, ".")
+    " or intersect with a linear subspace of codimension ", err.dim, "."
+)
 Base.show(io::IO, e::FiniteException) = print(io, "FiniteException(", e.dim, ")")
 _throw_underdetermined(m, n) = throw(FiniteException(n - m))
 
@@ -280,7 +296,7 @@ function _check_start(x, n)
     x isa AbstractVector && length(x) == n ||
         throw(DimensionMismatch("expected a start solution with $n coordinates"))
     Base.require_one_based_indexing(x)
-    x
+    return x
 end
 # Lazy collections are checked path by path.
 _check_starts(xs, n) = nothing
@@ -293,5 +309,5 @@ function _stream_requested(iterator_only, bitmask, callback, catch_interrupt)
     else
         isnothing(bitmask) || throw(ArgumentError("bitmask requires iterator_only"))
     end
-    iterator_only || !isnothing(callback)
+    return iterator_only || !isnothing(callback)
 end

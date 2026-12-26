@@ -16,7 +16,7 @@ Random.seed!(0x8b868a97)
     R = solve(F, TotalDegree(); seed = 17, workers = 1)
     @test nsolutions(R) == 2
     @test ndistinct_certified(certification(R)) == 2
-    @test all(z -> abs(z[1]^2 + z[2]^2 - 1) < 1e-12 && abs(z[1] - z[2]) < 1e-12, solutions(R))
+    @test all(z -> abs(z[1]^2 + z[2]^2 - 1) < 1.0e-12 && abs(z[1] - z[2]) < 1.0e-12, solutions(R))
 
     S = Solver(F, TotalDegree(); seed = 17, workers = 1)
     @test nsolutions(solve(S)) == 2

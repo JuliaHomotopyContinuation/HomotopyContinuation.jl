@@ -13,7 +13,7 @@ const V2_SHARDS = [
     "v2_monodromy" => ["v2/monodromy.jl"],
 ]
 
-const UMBRELLA_SHARDS = Pair{String,Vector{String}}[
+const UMBRELLA_SHARDS = Pair{String, Vector{String}}[
     "compat_interface" => [
         "interface_test.jl",
         "interface_geometry_test.jl",
@@ -25,7 +25,7 @@ const UMBRELLA_SHARDS = Pair{String,Vector{String}}[
         "compatibility/surface.jl",
         "compatibility/shared.jl",
         "compatibility/regressions.jl",
-    "submodule_boundaries_test.jl",
+        "submodule_boundaries_test.jl",
     ],
     "integration" => [
         "progress_test.jl",
@@ -39,7 +39,7 @@ const UMBRELLA_SHARDS = Pair{String,Vector{String}}[
     ],
 ]
 
-const TEST_SHARDS = Pair{String,Vector{String}}[
+const TEST_SHARDS = Pair{String, Vector{String}}[
     UMBRELLA_SHARDS...,
     V2_SHARDS...,
 ]
@@ -51,7 +51,7 @@ function _select_test_files(spec::AbstractString)
     elseif s == "umbrella"
         return [f for (_, files) in UMBRELLA_SHARDS for f in files]
     end
-    shard_map = Dict{String,Vector{String}}(TEST_SHARDS)
+    shard_map = Dict{String, Vector{String}}(TEST_SHARDS)
     shard_map["v2"] = [f for (_, files) in V2_SHARDS for f in files]
     shard_map["v2_extensive"] = ["v2/extensive.jl"]
     selected = String[]

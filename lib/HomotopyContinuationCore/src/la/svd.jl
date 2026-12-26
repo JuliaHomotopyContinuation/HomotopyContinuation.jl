@@ -1,7 +1,7 @@
 # One-sided cyclic Jacobi for real and complex dense matrices. Work on the
 # columns of A (or A' for a wide matrix), never on a formed Gram matrix.
 # The same rotations accumulate the right singular vectors when requested.
-const _SVDScalar = Union{Float64,ComplexF64}
+const _SVDScalar = Union{Float64, ComplexF64}
 
 function _normalize_column!(A, j)
     scale = 0.0
@@ -21,11 +21,11 @@ function _normalize_column!(A, j)
     @inbounds for i in axes(A, 1)
         A[i, j] = nrm >= floatmin(Float64) ? A[i, j] / nrm : (A[i, j] / scale) / sqrt(ssq)
     end
-    nrm
+    return nrm
 end
 
 @inline function _jacobi_rotate!(A, p, q, c, sp, sq)
-    @inbounds for i in axes(A, 1)
+    return @inbounds for i in axes(A, 1)
         x, y = A[i, p], A[i, q]
         A[i, p] = c * x - sp * y
         A[i, q] = conj(sq) * x + c * y
@@ -40,7 +40,7 @@ function _jacobi_sweeps!(B::Matrix{T}, V, S, max_sweeps) where {T}
     end
     @inbounds for _ in 1:max_sweeps
         changed = false
-        for p in 1:n-1, q in p+1:n
+        for p in 1:(n - 1), q in (p + 1):n
             a, b = S[p], S[q]
             (a == 0.0 || b == 0.0) && continue
             # Normalize before computing the inner product to avoid squaring
@@ -58,7 +58,7 @@ function _jacobi_sweeps!(B::Matrix{T}, V, S, max_sweeps) where {T}
             # rotation of the smaller column survives even if ratio underflows.
             slope = copysign(2 * cross / (delta + hypot(delta, off)), b - a)
             t = slope * ratio
-            c = inv(sqrt(1 + t*t))
+            c = inv(sqrt(1 + t * t))
             large = (c * slope) * (conj(d) / cross)
             small = large * (ratio * ratio)
             sp, sq = a <= b ? (large, small) : (small, large)
@@ -76,7 +76,7 @@ function _jacobi_sweeps!(B::Matrix{T}, V, S, max_sweeps) where {T}
 end
 
 function _swap_columns!(A, p, q)
-    @inbounds for i in axes(A, 1)
+    return @inbounds for i in axes(A, 1)
         A[i, p], A[i, q] = A[i, q], A[i, p]
     end
 end
@@ -88,7 +88,7 @@ function _complete_column!(U::Matrix{T}, j) where {T}
     pivot, best = 1, Inf
     @inbounds for i in axes(U, 1)
         used = 0.0
-        for k in 1:j-1
+        for k in 1:(j - 1)
             used += abs2(U[i, k])
         end
         if used < best
@@ -96,7 +96,7 @@ function _complete_column!(U::Matrix{T}, j) where {T}
         end
     end
     U[pivot, j] = one(T)
-    @inbounds for _ in 1:2, k in 1:j-1
+    @inbounds for _ in 1:2, k in 1:(j - 1)
         d = zero(T)
         for i in axes(U, 1)
             d += conj(U[i, k]) * U[i, j]
@@ -105,11 +105,13 @@ function _complete_column!(U::Matrix{T}, j) where {T}
             U[i, j] -= U[i, k] * d
         end
     end
-    _normalize_column!(U, j) > 0.0 || throw(ErrorException("SVD basis completion failed"))
+    return _normalize_column!(U, j) > 0.0 || throw(ErrorException("SVD basis completion failed"))
 end
 
-function _jacobi_svd(A::AbstractMatrix{T}, ::Val{vectors} = Val(true);
-                     full::Bool = false, max_sweeps::Int = 100) where {T<:_SVDScalar,vectors}
+function _jacobi_svd(
+        A::AbstractMatrix{T}, ::Val{vectors} = Val(true);
+        full::Bool = false, max_sweeps::Int = 100
+    ) where {T <: _SVDScalar, vectors}
     wide = size(A, 1) < size(A, 2)
     B = wide ? Matrix{T}(adjoint(A)) : Matrix{T}(A)
     m, n = size(B)
@@ -123,7 +125,7 @@ function _jacobi_svd(A::AbstractMatrix{T}, ::Val{vectors} = Val(true);
     _jacobi_sweeps!(B, V, S, max_sweeps)
     for j in 1:n
         p = j
-        for k in j+1:n
+        for k in (j + 1):n
             S[k] > S[p] && (p = k)
         end
         if p != j
@@ -145,8 +147,8 @@ function _jacobi_svd(A::AbstractMatrix{T}, ::Val{vectors} = Val(true);
             _complete_column!(U, j)
         end
     end
-    wide ? LinearAlgebra.SVD(V, S, Matrix{T}(adjoint(U))) :
-           LinearAlgebra.SVD(U, S, Matrix{T}(adjoint(V)))
+    return wide ? LinearAlgebra.SVD(V, S, Matrix{T}(adjoint(U))) :
+        LinearAlgebra.SVD(U, S, Matrix{T}(adjoint(V)))
 end
 
 # Select methods at package load. The portable methods have no LAPACK
@@ -185,23 +187,31 @@ end
         work = Vector{ComplexF64}(undef, 1)
         info = Ref{LinearAlgebra.BlasInt}(0)
         if k > 0
-            ccall((LinearAlgebra.BLAS.@blasfunc(zgesdd_), LinearAlgebra.LAPACK.libblastrampoline), Cvoid,
-                (Ref{UInt8}, Ref{LinearAlgebra.BlasInt}, Ref{LinearAlgebra.BlasInt},
-                 Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{Float64},
-                 Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt},
-                 Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{Float64},
-                 Ptr{LinearAlgebra.BlasInt}, Ref{LinearAlgebra.BlasInt}, Clong),
+            ccall(
+                (LinearAlgebra.BLAS.@blasfunc(zgesdd_), LinearAlgebra.LAPACK.libblastrampoline), Cvoid,
+                (
+                    Ref{UInt8}, Ref{LinearAlgebra.BlasInt}, Ref{LinearAlgebra.BlasInt},
+                    Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{Float64},
+                    Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt},
+                    Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{Float64},
+                    Ptr{LinearAlgebra.BlasInt}, Ref{LinearAlgebra.BlasInt}, Clong,
+                ),
                 UInt8('S'), m, n, A, max(1, m), S, U, max(1, m), Vt, max(1, k),
-                work, -1, rwork, iwork, info, 1)
+                work, -1, rwork, iwork, info, 1
+            )
             lw = max(1, Int(real(work[1])))
-            ccall((LinearAlgebra.BLAS.@blasfunc(zgesdd_), LinearAlgebra.LAPACK.libblastrampoline), Cvoid,
-                (Ref{UInt8}, Ref{LinearAlgebra.BlasInt}, Ref{LinearAlgebra.BlasInt},
-                 Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{Float64},
-                 Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt},
-                 Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{Float64},
-                 Ptr{LinearAlgebra.BlasInt}, Ref{LinearAlgebra.BlasInt}, Clong),
+            ccall(
+                (LinearAlgebra.BLAS.@blasfunc(zgesdd_), LinearAlgebra.LAPACK.libblastrampoline), Cvoid,
+                (
+                    Ref{UInt8}, Ref{LinearAlgebra.BlasInt}, Ref{LinearAlgebra.BlasInt},
+                    Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{Float64},
+                    Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt},
+                    Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{Float64},
+                    Ptr{LinearAlgebra.BlasInt}, Ref{LinearAlgebra.BlasInt}, Clong,
+                ),
                 UInt8('N'), m, n, A, max(1, m), S, U, max(1, m), Vt, max(1, k),
-                work, -1, rwork, iwork, info, 1)
+                work, -1, rwork, iwork, info, 1
+            )
             lw = max(lw, Int(real(work[1])))
             resize!(work, lw)
         end
@@ -213,10 +223,10 @@ end
         tls = task_local_storage()
         cache = get(tls, :_hc_svd_ws, nothing)
         if cache === nothing
-            cache = Dict{Tuple{Int,Int},_SVDWorkspace}()
+            cache = Dict{Tuple{Int, Int}, _SVDWorkspace}()
             tls[:_hc_svd_ws] = cache
         end
-        d = cache::Dict{Tuple{Int,Int},_SVDWorkspace}
+        d = cache::Dict{Tuple{Int, Int}, _SVDWorkspace}
         W = get(d, (m, n), nothing)
         if W === nothing
             W = _SVDWorkspace(m, n)
@@ -230,14 +240,18 @@ end
         k = min(m, n)
         k == 0 && return LinearAlgebra.SVD(W.U, W.S, W.Vt)
         copyto!(W.A, M)
-        ccall((LinearAlgebra.BLAS.@blasfunc(zgesdd_), LinearAlgebra.LAPACK.libblastrampoline), Cvoid,
-            (Ref{UInt8}, Ref{LinearAlgebra.BlasInt}, Ref{LinearAlgebra.BlasInt},
-             Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{Float64},
-             Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt},
-             Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{Float64},
-             Ptr{LinearAlgebra.BlasInt}, Ref{LinearAlgebra.BlasInt}, Clong),
+        ccall(
+            (LinearAlgebra.BLAS.@blasfunc(zgesdd_), LinearAlgebra.LAPACK.libblastrampoline), Cvoid,
+            (
+                Ref{UInt8}, Ref{LinearAlgebra.BlasInt}, Ref{LinearAlgebra.BlasInt},
+                Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{Float64},
+                Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt},
+                Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{Float64},
+                Ptr{LinearAlgebra.BlasInt}, Ref{LinearAlgebra.BlasInt}, Clong,
+            ),
             UInt8('S'), m, n, W.A, max(1, m), W.S, W.U, max(1, m), W.Vt, max(1, k),
-            W.work, length(W.work), W.rwork, W.iwork, W.info, 1)
+            W.work, length(W.work), W.rwork, W.iwork, W.info, 1
+        )
         W.info[] == 0 || return LinearAlgebra.svd(M)
         LinearAlgebra.SVD(W.U, W.S, W.Vt)
     end
@@ -247,14 +261,18 @@ end
         k = min(m, n)
         k == 0 && return true
         copyto!(W.A, M)
-        ccall((LinearAlgebra.BLAS.@blasfunc(zgesdd_), LinearAlgebra.LAPACK.libblastrampoline), Cvoid,
-            (Ref{UInt8}, Ref{LinearAlgebra.BlasInt}, Ref{LinearAlgebra.BlasInt},
-             Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{Float64},
-             Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt},
-             Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{Float64},
-             Ptr{LinearAlgebra.BlasInt}, Ref{LinearAlgebra.BlasInt}, Clong),
+        ccall(
+            (LinearAlgebra.BLAS.@blasfunc(zgesdd_), LinearAlgebra.LAPACK.libblastrampoline), Cvoid,
+            (
+                Ref{UInt8}, Ref{LinearAlgebra.BlasInt}, Ref{LinearAlgebra.BlasInt},
+                Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{Float64},
+                Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt},
+                Ptr{ComplexF64}, Ref{LinearAlgebra.BlasInt}, Ptr{Float64},
+                Ptr{LinearAlgebra.BlasInt}, Ref{LinearAlgebra.BlasInt}, Clong,
+            ),
             UInt8('N'), m, n, W.A, max(1, m), W.S, W.U, max(1, m), W.Vt, max(1, k),
-            W.work, length(W.work), W.rwork, W.iwork, W.info, 1)
+            W.work, length(W.work), W.rwork, W.iwork, W.info, 1
+        )
         W.info[] == 0
     end
 
@@ -289,7 +307,7 @@ else
     function _nullspace(A; rtol)
         F = _svd(A; full = size(A, 1) < size(A, 2))
         r = isempty(F.S) ? 0 : count(>(rtol * F.S[1]), F.S)
-        Matrix(F.V[:, r+1:end])
+        Matrix(F.V[:, (r + 1):end])
     end
     _numerical_rank(A; atol) = count(>(atol), _svdvals(A))
     struct _SVDWorkspace end

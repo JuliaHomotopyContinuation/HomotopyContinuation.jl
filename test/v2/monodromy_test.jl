@@ -6,7 +6,7 @@
         @var t[1:d] y[1:n] u[1:n]
 
         φ = map(j -> prod(i -> t[i]^A[i, j], 1:d), 1:n)
-        Dφ = [differentiate(φ[i], t[j]) for i = 1:n, j = 1:d]
+        Dφ = [differentiate(φ[i], t[j]) for i in 1:n, j in 1:d]
 
         System([φ + y - u; Dφ' * y], parameters = u)
     end
@@ -52,14 +52,14 @@
         @test length(solutions(result)) == 21
 
         # test that timeout works
-        result_timeout = monodromy_solve(F, target_solutions_count = 21, timeout = 1e-12)
+        result_timeout = monodromy_solve(F, target_solutions_count = 21, timeout = 1.0e-12)
         @test length(solutions(result_timeout)) < 21
 
         # test input of length > 1
         x₀, p₀ = find_start_pair(F)
         result = monodromy_solve(
             F,
-            [x₀ for _ = 1:30],
+            [x₀ for _ in 1:30],
             p₀,
             target_solutions_count = 21,
             max_loops_no_progress = 50,
@@ -273,7 +273,7 @@
         F = System([f1], x)
         res = monodromy_solve(F; dim = 3, threading = false)
         @test nsolutions(res) == 6
-        @test trace(res) < 1e-6
+        @test trace(res) < 1.0e-6
         @test is_success(res)
 
         res = monodromy_solve(F; dim = 3, trace_test = false, threading = false)
@@ -284,7 +284,7 @@
             F;
             dim = 3,
             trace_test = true,
-            trace_test_tol = 1e-50,
+            trace_test_tol = 1.0e-50,
             threading = false,
         )
         @test nsolutions(res) == 6
@@ -295,13 +295,13 @@
         F = System([f1], x)
         res = monodromy_solve(F; dim = 2, compile = false)
         @test nsolutions(res) == 6
-        @test trace(res) < 1e-6
+        @test trace(res) < 1.0e-6
         @test is_success(res)
 
         F = System([f1, rand_poly(x, 3), rand_poly(x, 4)], x)
         res = monodromy_solve(F; codim = 3, compile = false)
         @test nsolutions(res) == 72
-        @test trace(res) < 1e-6
+        @test trace(res) < 1.0e-6
         @test is_success(res)
     end
 
@@ -391,7 +391,7 @@
             monodromy_options = (compile = false,),
             parameter_homotopy_options = (compile = false,),
             show_progress = false,
-            trace_tol = 1e-60,
+            trace_tol = 1.0e-60,
         )
     end
 
@@ -404,19 +404,19 @@
         # Example from
         # https://www.juliahomotopycontinuation.org/examples/symmetroids/
 
-        @var x[0:n-1] a[1:D]
-        A = map(0:n-2) do ℓ
+        @var x[0:(n - 1)] a[1:D]
+        A = map(0:(n - 2)) do ℓ
             Aᵢ = []
-            for i = 1:d
-                k = ℓ * M + sum(d - j for j = 0:i-1)
-                push!(Aᵢ, [zeros(i - 1); a[k-(d-i):k]])
+            for i in 1:d
+                k = ℓ * M + sum(d - j for j in 0:(i - 1))
+                push!(Aᵢ, [zeros(i - 1); a[(k - (d - i)):k]])
             end
             Aᵢ = hcat(Aᵢ...)
             (Aᵢ + transpose(Aᵢ)) ./ 2
         end
 
-        A₀ = [a[D-2] 0 0; 0 a[D-1] 0; 0 0 a[D]]
-        μ = x[1] .* A₀ + sum(x[i+1] .* A[i] for i = 1:n-1)
+        A₀ = [a[D - 2] 0 0; 0 a[D - 1] 0; 0 0 a[D]]
+        μ = x[1] .* A₀ + sum(x[i + 1] .* A[i] for i in 1:(n - 1))
         f = System(coefficients(det(μ), x))
 
         J₀ = jacobian(InterpretedSystem(f), randn(ComplexF64, D))
@@ -424,17 +424,17 @@
         dim_fibers = D - dimQ
         S1 = qr(randn(ComplexF64, D, D)).Q
         S = S1[:, 1:dimQ]
-        s = S1[:, dimQ+1]
+        s = S1[:, dimQ + 1]
 
         @var b[1:dimQ]
         L₁ = System(S * b + s)
-        @var k[1:N+1] f₀[1:length(f)]
+        @var k[1:(N + 1)] f₀[1:length(f)]
         b₁ = randn(ComplexF64, dimQ)
         f₁ = f(L₁(b₁))
 
         R1 = qr(randn(ComplexF64, N, N)).Q
-        R = [transpose(k[1:N]); R1[1:(dimQ-1), :]]
-        r = [k[N+1]; R[2:end, :] * f₁]
+        R = [transpose(k[1:N]); R1[1:(dimQ - 1), :]]
+        r = [k[N + 1]; R[2:end, :] * f₁]
 
         L₂ = System(R * f₀ - r, variables = f₀; parameters = k)
 
@@ -450,12 +450,12 @@
             params,
             distance = dist,
             compile = false,
-            unique_points_rtol = 1e-8,
-            unique_points_atol = 1e-14,
+            unique_points_rtol = 1.0e-8,
+            unique_points_atol = 1.0e-14,
             target_solutions_count = 305,
         )
 
-        UP = unique_points(solutions(points), distance = dist, rtol = 1e-8, atol = 1e-14)
+        UP = unique_points(solutions(points), distance = dist, rtol = 1.0e-8, atol = 1.0e-14)
 
         @test length(solutions(points)) == length(UP)
     end
@@ -466,9 +466,9 @@
         base_parameters = [1.0 + 0im]
 
         for (threading, starts) in (
-            (false, [[1.0 + 0im], [1.0 + 0im], [-1.0 + 0im], [-1.0 + 0im]]),
-            (true, [[1.0 + 0im]]),
-        )
+                (false, [[1.0 + 0im], [1.0 + 0im], [-1.0 + 0im], [-1.0 + 0im]]),
+                (true, [[1.0 + 0im]]),
+            )
             result = monodromy_solve(
                 F,
                 starts,
@@ -498,8 +498,10 @@
         # The point is regular for F at a = 1. Use the same certification
         # and insertion operations as the v3 monodromy solver.
         sys = InterpretedSystem(F)
-        pool = HC.FiberPool(1, base_parameters; mode = :certified,
-            real_system = HC.HomotopyContinuationCore.is_real_cert_system(sys, base_parameters))
+        pool = HC.FiberPool(
+            1, base_parameters; mode = :certified,
+            real_system = HC.HomotopyContinuationCore.is_real_cert_system(sys, base_parameters)
+        )
         cc = HC.HomotopyContinuationCore.certify_cache(sys)
         dc = HC.DuplicateCache(sys)
         candidate = HC.Monodromy._prepare_candidate(

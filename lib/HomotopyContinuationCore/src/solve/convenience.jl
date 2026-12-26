@@ -2,35 +2,45 @@ export real_solutions, nreal, results, failed, singular, statistics, ResultStati
     newton, NewtonResult, solution
 
 """Build a system from expressions. Specify the variable order when it matters."""
-function solve(rows::AbstractVector{<:ModelKit.Symbolic}, args...;
+function solve(
+        rows::AbstractVector{<:ModelKit.Symbolic}, args...;
         variable_ordering = nothing, variables = variable_ordering, parameters = nothing,
-        variable_groups = nothing, kwargs...)
+        variable_groups = nothing, kwargs...
+    )
     F = System(rows; variables, parameters, variable_groups)
-    solve(F, args...; kwargs...)
+    return solve(F, args...; kwargs...)
 end
 
-function solve(start::AbstractVector{<:ModelKit.Symbolic},
+function solve(
+        start::AbstractVector{<:ModelKit.Symbolic},
         target::AbstractVector{<:ModelKit.Symbolic}, starts::AbstractVector;
-        variables = nothing, kwargs...)
+        variables = nothing, kwargs...
+    )
     vars = isnothing(variables) ? ModelKit.variables([start; target]) : variables
-    solve(System(start, vars), System(target, vars), starts; kwargs...)
+    return solve(System(start, vars), System(target, vars), starts; kwargs...)
 end
 
-function certify(rows::AbstractVector{<:ModelKit.Symbolic}, args...;
-        variables = nothing, parameters = nothing, kwargs...)
-    certify(System(rows; variables, parameters), args...; kwargs...)
+function certify(
+        rows::AbstractVector{<:ModelKit.Symbolic}, args...;
+        variables = nothing, parameters = nothing, kwargs...
+    )
+    return certify(System(rows; variables, parameters), args...; kwargs...)
 end
 
-function paths_to_track(rows::AbstractVector{<:ModelKit.Symbolic}, args...;
+function paths_to_track(
+        rows::AbstractVector{<:ModelKit.Symbolic}, args...;
         variable_ordering = nothing, variables = variable_ordering, parameters = nothing,
-        variable_groups = nothing, kwargs...)
-    paths_to_track(System(rows; variables, parameters, variable_groups), args...; kwargs...)
+        variable_groups = nothing, kwargs...
+    )
+    return paths_to_track(System(rows; variables, parameters, variable_groups), args...; kwargs...)
 end
 
 """Track the supplied zeros of G to F. As in v2, `gamma = 1` preserves the supplied phase. Set `gamma = nothing` for a random phase."""
-function solve(G::_StartSystemInput, F::_StartSystemInput, starts::AbstractVector;
+function solve(
+        G::_StartSystemInput, F::_StartSystemInput, starts::AbstractVector;
         seed = nothing, γ = 1, gamma = γ, start_parameters = nothing, target_parameters = nothing,
-        projective = :auto, kwargs...)
+        projective = :auto, kwargs...
+    )
     seed = _solve_seed(seed, get(kwargs, :checkpoints, nothing))
     g = _specialize_parameters(_unwrap_modelkit_system(G), start_parameters)
     f = _specialize_parameters(_unwrap_modelkit_system(F), target_parameters)
@@ -46,22 +56,23 @@ function solve(G::_StartSystemInput, F::_StartSystemInput, starts::AbstractVecto
     size(g) == size(f) || throw(DimensionMismatch("start and target sizes differ"))
     isempty(g.parameters) && isempty(f.parameters) ||
         throw(ArgumentError("provide systems with fixed parameters"))
-    phase = isnothing(gamma) ? cis(2π*rand(Random.Xoshiro(seed))) : ComplexF64(gamma)
+    phase = isnothing(gamma) ? cis(2π * rand(Random.Xoshiro(seed))) : ComplexF64(gamma)
     isfinite(phase) && !iszero(phase) || throw(ArgumentError("expected a finite nonzero gamma"))
     g_rows = ModelKit.inline_defs(g)
     n_orig = length(g_rows) - n_fixed
     start_rows = Expression[i <= n_orig ? phase * g_rows[i] : g_rows[i] for i in eachindex(g_rows)]
     start = System(start_rows, g.variables)
-    _with_run_info(
+    return _with_run_info(
         solve(CoefficientHomotopy(InterpretedSystem(f), InterpretedSystem(start)), starts; kwargs...),
-        seed, proj_groups)
+        seed, proj_groups
+    )
 end
 
 # The path parameter `t` is the first parameter of the system.
 function _symbolic_path(H::ModelKit.Homotopy, parameters)
     length(parameters) == length(H.parameters) || throw(DimensionMismatch("invalid parameter count"))
     F = System(H.expressions, H.variables, [H.t; H.parameters]; defs = H.defs)
-    ParameterHomotopy(InterpretedSystem(F), [1; parameters], [0; parameters])
+    return ParameterHomotopy(InterpretedSystem(F), [1; parameters], [0; parameters])
 end
 
 """
@@ -80,8 +91,10 @@ julia> solution(track(T, [1.0], 1, 0))
 ```
 """
 Tracker(H::ModelKit.Homotopy; parameters = ComplexF64[], options = TrackerOptions()) =
-    Tracker(_symbolic_path(H, parameters);
-        options = options isa NamedTuple ? _tracker_options(; options...) : options)
+    Tracker(
+    _symbolic_path(H, parameters);
+    options = options isa NamedTuple ? _tracker_options(; options...) : options
+)
 
 """
     track(T::Tracker, x, t₁, t₀ = 0; options...)
@@ -92,11 +105,13 @@ track(T::Tracker, x::AbstractVector, t₁::Number, t₀::Number = 0; kwargs...) 
     track(T, x; from = t₁, to = t₀, kwargs...)
 
 """Track a symbolic homotopy from t = 1 to t = 0 with fixed parameters."""
-function solve(H::ModelKit.Homotopy, starts::AbstractVector;
-        parameters = ComplexF64[], seed = nothing, kwargs...)
+function solve(
+        H::ModelKit.Homotopy, starts::AbstractVector;
+        parameters = ComplexF64[], seed = nothing, kwargs...
+    )
     path = _symbolic_path(H, parameters)
     R = solve(path, starts; kwargs...)
-    isnothing(seed) ? R : _with_seed(R, seed)
+    return isnothing(seed) ? R : _with_seed(R, seed)
 end
 
 # Paths and results of one target, for the progress counter of v2.
@@ -110,7 +125,7 @@ function _target_results(f, targets, transform_result, flatten)
         r = f(q)
         counter === nothing || Progress.advance_paths!(counter; _target_counts(r)...)
         isnothing(transform_result) || return transform_result(r, q)
-        r isa ResultIterator ? r : (r, q)
+        return r isa ResultIterator ? r : (r, q)
     end
     values = if isnothing(scope)
         map(run_target, targets)
@@ -127,25 +142,25 @@ function _target_results(f, targets, transform_result, flatten)
         map(identity, prefix)
     end
     Progress.finish_paths!(counter)
-    flatten ? collect(Iterators.flatten(values)) : values
+    return flatten ? collect(Iterators.flatten(values)) : values
 end
 
 function _parameter_progress(n)
     counter = Progress.path_progress(:parameters, n)
     counter === nothing || Progress.batch(:parameters, 0, n)
-    counter
+    return counter
 end
 
 function _sweep_worker_count(kwargs)
     nw = _worker_count(get(kwargs, :workers, nothing), get(kwargs, :threading, nothing))
-    max(1, min(Int(nw), Threads.nthreads(:default)))
+    return max(1, min(Int(nw), Threads.nthreads(:default)))
 end
 
 function _replace_workers_kw(kwargs, workers::Int)
     nt = (; kwargs...)
     ks = Tuple(k for k in keys(nt) if k !== :workers && k !== :threading)
     vs = Tuple(getfield(nt, k) for k in ks)
-    merge(NamedTuple{ks}(vs), (; workers))
+    return merge(NamedTuple{ks}(vs), (; workers))
 end
 
 function _format_sweep_results(results, targets, transform_result, flatten)
@@ -154,27 +169,29 @@ function _format_sweep_results(results, targets, transform_result, flatten)
     else
         map((r, q) -> transform_result(r, q), results, targets)
     end
-    flatten ? collect(Iterators.flatten(values)) : values
+    return flatten ? collect(Iterators.flatten(values)) : values
 end
 
 function _solve_many_subspaces(
-    F, starts, target_subspaces;
-    start_subspace::LinearSubspace,
-    parameters = nothing,
-    intrinsic::Union{Bool,Symbol} = :auto,
-    projective::Union{Bool,Symbol} = :auto,
-    complex_twist::Symbol = :auto,
-    rng::Random.AbstractRNG = Random.Xoshiro(),
-    certify::Union{Nothing,Symbol} = nothing,
-    profile::Symbol = :default,
-    transform_result = nothing,
-    flatten::Bool = false,
-    seed = nothing,
-    kwargs...,
-)
+        F, starts, target_subspaces;
+        start_subspace::LinearSubspace,
+        parameters = nothing,
+        intrinsic::Union{Bool, Symbol} = :auto,
+        projective::Union{Bool, Symbol} = :auto,
+        complex_twist::Symbol = :auto,
+        rng::Random.AbstractRNG = Random.Xoshiro(),
+        certify::Union{Nothing, Symbol} = nothing,
+        profile::Symbol = :default,
+        transform_result = nothing,
+        flatten::Bool = false,
+        seed = nothing,
+        kwargs...,
+    )
     if get(kwargs, :iterator_only, false) || !isnothing(get(kwargs, :stop_early_cb, nothing))
-        opts = (; start_subspace, parameters, intrinsic, projective, complex_twist, rng,
-            certify, profile, kwargs...)
+        opts = (;
+            start_subspace, parameters, intrinsic, projective, complex_twist, rng,
+            certify, profile, kwargs...,
+        )
         return _target_results(target_subspaces, transform_result, flatten) do L
             _with_seed(_solve_subspace(F, starts; target_subspace = L, opts...), seed)
         end
@@ -185,12 +202,14 @@ function _solve_many_subspaces(
     # Compile the subspace homotopy (and extrinsic target certification system when intrinsic)
     # ONCE, then retarget/clone across target workers.
     base_seed = isnothing(seed) ? UInt64(rand(rng, UInt64)) : UInt64(hash(seed))
-    H1 = linear_subspace_homotopy(F, start_subspace, ts_list[1];
+    H1 = linear_subspace_homotopy(
+        F, start_subspace, ts_list[1];
         intrinsic, projective, p = parameters, complex_twist,
-        rng = Random.Xoshiro(base_seed ⊻ UInt64(1)))
+        rng = Random.Xoshiro(base_seed ⊻ UInt64(1))
+    )
     is_ext = H1 isa ExtrinsicSubspaceHomotopy
     cert_eff = _solve_certification(H1, profile, certify)
-    rtol = get(kwargs, :rtol, 1e-6)
+    rtol = get(kwargs, :rtol, 1.0e-6)
     F_ext_base = (!is_ext && cert_eff !== :none) ?
         _build_extrinsic_target_system(H1.F, codim(ts_list[1]), H1.p_fixed) : nothing
 
@@ -207,19 +226,25 @@ function _solve_many_subspaces(
         # Warm shared structural/certification sequences serially before forking workers
         homotopy_lu(H1, size(H1)...)
         F_ext_base !== nothing && certification_system(F_ext_base)
-        Hs = [k == 1 ? H1 : worker_homotopy(H1) for k = 1:nt]
+        Hs = [k == 1 ? H1 : worker_homotopy(H1) for k in 1:nt]
         F_exts = F_ext_base === nothing ? nothing :
-            [k == 1 ? F_ext_base : worker_system(F_ext_base) for k = 1:nt]
+            [k == 1 ? F_ext_base : worker_system(F_ext_base) for k in 1:nt]
         cc_exts = F_exts === nothing ? nothing :
             _make_certify_caches(F_exts, nt)
-        workers_data = [(Hs[k], F_exts === nothing ? nothing : F_exts[k],
-            cc_exts === nothing ? nothing : cc_exts[k]) for k = 1:nt]
+        workers_data = [
+            (
+                Hs[k], F_exts === nothing ? nothing : F_exts[k],
+                cc_exts === nothing ? nothing : cc_exts[k],
+            ) for k in 1:nt
+        ]
         raw_results = Vector{Any}(undef, n_targets)
         each_path(workers_data, n_targets) do wd, idx
             Hw, Fw, ccw = wd
             L = ts_list[idx]
-            retarget_subspaces!(Hw, start_subspace, L;
-                rng = Random.Xoshiro(base_seed ⊻ UInt64(idx)))
+            retarget_subspaces!(
+                Hw, start_subspace, L;
+                rng = Random.Xoshiro(base_seed ⊻ UInt64(idx))
+            )
             R = if is_ext
                 solve(Hw, starts; certify, profile, kw_in..., progress = false)
             else
@@ -234,29 +259,40 @@ function _solve_many_subspaces(
 
     cc_ext1 = F_ext_base === nothing ? nothing : certify_cache(F_ext_base)
     idx_ref = Ref(0)
-    _target_results(ts_list, transform_result, flatten) do L
+    return _target_results(ts_list, transform_result, flatten) do L
         idx = (idx_ref[] += 1)
-        idx > 1 && retarget_subspaces!(H1, start_subspace, L;
-            rng = Random.Xoshiro(base_seed ⊻ UInt64(idx)))
+        idx > 1 && retarget_subspaces!(
+            H1, start_subspace, L;
+            rng = Random.Xoshiro(base_seed ⊻ UInt64(idx))
+        )
         if is_ext
             return _with_seed(solve(H1, starts; certify, profile, kwargs..., progress = false), seed)
         end
         starts_H = Vector{ComplexF64}[start_coordinates(H1, s) for s in starts]
         R_in = solve(H1, starts_H; certify, profile, kwargs..., progress = false)
-        _with_seed(_ambient_result(R_in, H1, L, certify, profile; starts, rtol, F_ext_target = F_ext_base,
-            cert_cache = cc_ext1), seed)
+        _with_seed(
+            _ambient_result(
+                R_in, H1, L, certify, profile; starts, rtol, F_ext_target = F_ext_base,
+                cert_cache = cc_ext1
+            ), seed
+        )
     end
 end
 
-function _solve_from_starts(F, starts; p₁ = nothing, p₀ = nothing,
+function _solve_from_starts(
+        F, starts; p₁ = nothing, p₀ = nothing,
         start_parameters = p₁, target_parameters = p₀, projective = :auto,
         target_subspaces = nothing, transform_parameters = identity, transform_result = nothing,
-        flatten = false, seed = nothing, kwargs...)
+        flatten = false, seed = nothing, kwargs...
+    )
     if isnothing(start_parameters) && isnothing(target_parameters)
-        haskey(kwargs, :start_subspace) || throw(ArgumentError(
-            "to track start solutions, supply `start_parameters` and `target_parameters`, or " *
-            "`start_subspace` and `target_subspace`. To solve for fixed parameters `p`, use " *
-            "`solve(F; target_parameters = p)`"))
+        haskey(kwargs, :start_subspace) || throw(
+            ArgumentError(
+                "to track start solutions, supply `start_parameters` and `target_parameters`, or " *
+                    "`start_subspace` and `target_subspace`. To solve for fixed parameters `p`, use " *
+                    "`solve(F; target_parameters = p)`"
+            )
+        )
         opts = (; kwargs..., projective)
         if !haskey(kwargs, :rng)
             seed = _solve_seed(seed, get(kwargs, :checkpoints, nothing))
@@ -264,7 +300,7 @@ function _solve_from_starts(F, starts; p₁ = nothing, p₀ = nothing,
         end
         # Homogeneous equations on linear subspaces define points in projective space.
         if projective !== false && is_linear(kwargs[:start_subspace]) &&
-                F isa Union{ModelKit.System,ModelKit.InterpretedSystem} && isnothing(get(kwargs, :parameters, nothing)) &&
+                F isa Union{ModelKit.System, ModelKit.InterpretedSystem} && isnothing(get(kwargs, :parameters, nothing)) &&
                 all(is_linear, something(target_subspaces, (get(kwargs, :target_subspace, kwargs[:start_subspace]),)))
             sys = Slices.projective_system(F, projective === true ? true : :auto, something(seed, 0))
             if Slices.is_charted(sys)
@@ -273,8 +309,10 @@ function _solve_from_starts(F, starts; p₁ = nothing, p₀ = nothing,
             end
         end
         isnothing(target_subspaces) && return _with_seed(_solve_subspace(F, starts; opts...), seed)
-        return _solve_many_subspaces(F, starts, target_subspaces;
-            transform_result, flatten, seed, opts...)
+        return _solve_many_subspaces(
+            F, starts, target_subspaces;
+            transform_result, flatten, seed, opts...
+        )
     end
     !isnothing(start_parameters) && !isnothing(target_parameters) && isnothing(target_subspaces) ||
         throw(ArgumentError("supply start_parameters and target_parameters together"))
@@ -290,30 +328,39 @@ function _solve_from_starts(F, starts; p₁ = nothing, p₀ = nothing,
     if transform_parameters === identity && target_parameters isa AbstractVector{<:Number}
         length(target_parameters) == np || throw(DimensionMismatch("invalid target_parameters"))
         return _with_run_info(
-            solve(ParameterHomotopy(_unwrap_interpreted_system(F), start_parameters, target_parameters),
-                starts; kwargs...),
-            seed, proj_groups)
+            solve(
+                ParameterHomotopy(_unwrap_interpreted_system(F), start_parameters, target_parameters),
+                starts; kwargs...
+            ),
+            seed, proj_groups
+        )
     end
-    _solve_many_parameters(F, starts, start_parameters, target_parameters;
-        transform_parameters, transform_result, flatten, seed, proj_groups, kwargs...)
+    return _solve_many_parameters(
+        F, starts, start_parameters, target_parameters;
+        transform_parameters, transform_result, flatten, seed, proj_groups, kwargs...
+    )
 end
 
-function _solve_many_parameters(F, starts, p, targets;
+function _solve_many_parameters(
+        F, starts, p, targets;
         transform_parameters, transform_result, flatten, seed, expected = nothing,
         iterator_only = false, bitmask = nothing, stop_early_cb = nothing,
-        proj_groups = nothing, kwargs...)
+        proj_groups = nothing, kwargs...
+    )
     nw = _sweep_worker_count(kwargs)
     scope = get(task_local_storage(), _InterruptScope, nothing)
     if !iterator_only && targets isa AbstractVector && Progress.observing(:solve)
-        Progress.emit(:plan; homotopy = "Parameter Homotopy", paths = length(starts) * length(targets),
-            workers = nw)
+        Progress.emit(
+            :plan; homotopy = "Parameter Homotopy", paths = length(starts) * length(targets),
+            workers = nw
+        )
     end
     if !iterator_only && isnothing(scope) && nw > 1
         target_list = collect(targets)
         n_targets = length(target_list)
         if n_targets > 1 && (n_targets >= nw || length(starts) < 4 * nw)
             qs = Vector{Any}(undef, n_targets)
-            for idx = 1:n_targets
+            for idx in 1:n_targets
                 q = transform_parameters(target_list[idx])
                 length(q) == length(p) || throw(DimensionMismatch("invalid target_parameters"))
                 qs[idx] = q
@@ -325,7 +372,7 @@ function _solve_many_parameters(F, starts, p, targets;
             Ss = Vector{typeof(S1)}(undef, nt)
             Ss[1] = S1
             with_single_blas_thread() do
-                @sync for k = 2:nt
+                @sync for k in 2:nt
                     Threads.@spawn :default begin
                         Ss[k] = Solver(worker_system(S1.base_H.F), AutoStartSystem(); start_parameters = p, seed, kw_in...)
                     end
@@ -335,9 +382,12 @@ function _solve_many_parameters(F, starts, p, targets;
             counter = _parameter_progress(n_targets)
             each_path(Ss, n_targets) do Sw, idx
                 raw_results[idx] = _with_run_info(
-                    solve(Sw, starts; start_parameters = p, target_parameters = qs[idx], expected,
-                        stop_early_cb, progress = false),
-                    seed, proj_groups)
+                    solve(
+                        Sw, starts; start_parameters = p, target_parameters = qs[idx], expected,
+                        stop_early_cb, progress = false
+                    ),
+                    seed, proj_groups
+                )
                 counter === nothing || Progress.advance_paths!(counter; _target_counts(raw_results[idx])...)
             end
             Progress.finish_paths!(counter)
@@ -346,19 +396,23 @@ function _solve_many_parameters(F, starts, p, targets;
     end
     # Iterators can be consumed in any order. Never share a mutable target.
     S = iterator_only ? nothing : Solver(F, AutoStartSystem(); start_parameters = p, seed, kwargs...)
-    _target_results(targets, transform_result, flatten) do target
+    return _target_results(targets, transform_result, flatten) do target
         q = transform_parameters(target)
         length(q) == length(p) || throw(DimensionMismatch("invalid target_parameters"))
         if iterator_only
             T = Solver(F, AutoStartSystem(); start_parameters = p, target_parameters = q, seed, kwargs...)
             return _with_run_info(
                 solve(T, starts; iterator_only, bitmask, expected, progress = false),
-                seed, proj_groups)
+                seed, proj_groups
+            )
         end
         _with_run_info(
-            solve(S, starts; start_parameters = p, target_parameters = q, expected,
-                stop_early_cb, progress = false),
-            seed, proj_groups)
+            solve(
+                S, starts; start_parameters = p, target_parameters = q, expected,
+                stop_early_cb, progress = false
+            ),
+            seed, proj_groups
+        )
     end
 end
 
@@ -375,7 +429,7 @@ certification(R::Result) = R.certification
 Returns `true` if all coordinates of the point `x`, or of the solution of the path result `r`, are
 real and positive. For a certificate the answer is a proof.
 """
-is_positive(x::AbstractVector; tol::Real = 1e-8) = all(z -> abs(imag(z)) <= tol && real(z) > 0, x)
+is_positive(x::AbstractVector; tol::Real = 1.0e-8) = all(z -> abs(imag(z)) <= tol && real(z) > 0, x)
 is_positive(r::PathResult; kwargs...) = is_success(r) && is_positive(r.x; kwargs...)
 """
     ResultStatistics
@@ -406,7 +460,7 @@ function Base.getproperty(s::ResultStatistics, name::Symbol)
     name === :paths && return s.total
     name === :regular && return s.nonsingular
     name === :excess && return s.excess_solution
-    getfield(s, name)
+    return getfield(s, name)
 end
 Base.propertynames(::ResultStatistics, private::Bool = false) =
     (fieldnames(ResultStatistics)..., :paths, :regular, :excess)
@@ -417,8 +471,10 @@ Base.show(io::IO, ::MIME"text/plain", s::ResultStatistics) = Printing.block(io) 
     if s.singular > 0
         println(io, "• singular solutions: ", s.singular, " (", s.real_singular, " real)")
         if s.singular_with_multiplicity != s.singular
-            println(io, "• singular solutions with multiplicity: ", s.singular_with_multiplicity,
-                " (", s.real_singular_with_multiplicity, " real)")
+            println(
+                io, "• singular solutions with multiplicity: ", s.singular_with_multiplicity,
+                " (", s.real_singular_with_multiplicity, " real)"
+            )
         end
     end
     s.unsure > 0 && Printing.warnln(io, "• unsure endpoints: $(s.unsure)")
@@ -436,7 +492,7 @@ Count paths by outcome, distinct solutions and real solutions. Pass
 For a `MonodromyResult` see `MonodromyStatistics`.
 """
 statistics(R::Result; kwargs...) = ResultStatistics(R; kwargs...)
-function ResultStatistics(R::Result; real_atol = 1e-6, real_rtol = 0.0, real_tol = nothing)
+function ResultStatistics(R::Result; real_atol = 1.0e-6, real_rtol = 0.0, real_tol = nothing)
     atol = something(real_tol, real_atol)
     regular = singular_count = real_regular = real_singular = 0
     singular_paths = real_singular_paths = 0
@@ -453,11 +509,13 @@ function ResultStatistics(R::Result; real_atol = 1e-6, real_rtol = 0.0, real_tol
             real_regular += real_root
         end
     end
-    ResultStatistics(; total = ntracked(R), nonsingular = regular, singular = singular_count,
+    return ResultStatistics(;
+        total = ntracked(R), nonsingular = regular, singular = singular_count,
         singular_with_multiplicity = singular_paths, real = real_regular + real_singular,
         real_nonsingular = real_regular, real_singular,
         real_singular_with_multiplicity = real_singular_paths, at_infinity = nat_infinity(R),
-        excess_solution = nexcess_solutions(R), failed = nfailed(R), unsure = length(R.unsure), stopped = R.stopped)
+        excess_solution = nexcess_solutions(R), failed = nfailed(R), unsure = length(R.unsure), stopped = R.stopped
+    )
 end
 
 """
@@ -487,7 +545,7 @@ Base.show(io::IO, ::MIME"text/plain", r::NewtonResult) = Printing.block(io -> Pr
 
 The solution of the path result `r`, or of a [`NewtonResult`](@ref), as a `Vector{ComplexF64}`.
 """
-solution(r::Union{NewtonResult,PathResult,TrackerResult}) = r.x
+solution(r::Union{NewtonResult, PathResult, TrackerResult}) = r.x
 
 function _newton_nonzero_probe(G::InterpretedSystem, y::Vector{ComplexF64}, p)
     n = length(y)
@@ -495,12 +553,12 @@ function _newton_nonzero_probe(G::InterpretedSystem, y::Vector{ComplexF64}, p)
     nx = maximum(abs, y; init = 0.0)
     h = 0.05 * max(1.0, nx) / sqrt(Float64(max(1, n)))
     yp = Vector{ComplexF64}(undef, n)
-    @inbounds for j = 1:n
+    @inbounds for j in 1:n
         yp[j] = y[j] + h * cis(1.37 * j + 0.41)
     end
     up = Vector{ComplexF64}(undef, m)
     ModelKit.evaluate!(up, G, yp, p)
-    any(z -> isfinite(z) && !iszero(z), up)
+    return any(z -> isfinite(z) && !iszero(z), up)
 end
 
 export NewtonCache
@@ -517,7 +575,7 @@ end
 NewtonCache(F::System) = NewtonCache(CertifyCache(F))
 # An interpreted input already has writable tapes and a shared certification cache.
 # Each Newton workspace needs its own tapes as well as its own correction vector.
-NewtonCache(F::Union{InterpretedSystem,SquaredSystem}) =
+NewtonCache(F::Union{InterpretedSystem, SquaredSystem}) =
     NewtonCache(CertifyCache(worker_system(_unwrap_interpreted_system(F))))
 Base.show(io::IO, c::NewtonCache) = print(io, "NewtonCache(", join(size(c.work.F), "×"), ")")
 
@@ -536,12 +594,14 @@ Use `max_iters` for the iteration limit and
 large initial step. `contraction_factor` sets the required decrease between
 successive steps for the first `min_contraction_iters` iterations.
 """
-function newton(F::_StartSystemInput, x::AbstractVector, p = nothing,
+function newton(
+        F::_StartSystemInput, x::AbstractVector, p = nothing,
         N::AbstractNorm = InfNorm(), cache::NewtonCache = NewtonCache(F);
-        max_iters::Integer = 20, tol::Real = 1e-12, atol::Real = tol, rtol::Real = atol,
+        max_iters::Integer = 20, tol::Real = 1.0e-12, atol::Real = tol, rtol::Real = atol,
         extended_precision::Bool = true, contraction_factor::Real = 1.0,
         min_contraction_iters::Integer = typemax(Int), max_abs_norm_first_update::Real = Inf,
-        max_rel_norm_first_update::Real = max_abs_norm_first_update)
+        max_rel_norm_first_update::Real = max_abs_norm_first_update
+    )
     c = cache.work
     G = Certification.checked_cache_system(F, c)
     length(x) == size(G, 2) || throw(DimensionMismatch("invalid point dimension"))
@@ -586,6 +646,7 @@ function newton(F::_StartSystemInput, x::AbstractVector, p = nothing,
         previous = step
         y .-= c.Δ
     end
+    return
 end
 
 export fix_parameters, FixedParameterSystem
@@ -598,28 +659,32 @@ The system `F` with the parameters `p`. The same as [`fix_parameters`](@ref).
 FixedParameterSystem(F::_StartSystemInput, p::AbstractVector) = fix_parameters(F, p)
 
 function _polynomial_system(rows; parameters = nothing, variables = nothing, variable_groups = nothing)
-    System(rows; parameters, variables, variable_groups)
+    return System(rows; parameters, variables, variable_groups)
 end
-function solve(start::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike},
+function solve(
+        start::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike},
         target::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike}, starts::AbstractVector;
-        variable_ordering = nothing, variables = variable_ordering, kwargs...)
+        variable_ordering = nothing, variables = variable_ordering, kwargs...
+    )
     vars = isnothing(variables) ? ModelKit.mp_variables([collect(start); collect(target)]) : variables
-    solve(System(start; variables = vars), System(target; variables = vars), starts; kwargs...)
+    return solve(System(start; variables = vars), System(target; variables = vars), starts; kwargs...)
 end
 for op in (:solve, :certify, :paths_to_track)
-    @eval function $op(rows::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike}, args...;
+    @eval function $op(
+            rows::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike}, args...;
             parameters = nothing, variable_ordering = nothing,
-            variables = variable_ordering, variable_groups = nothing, kwargs...)
+            variables = variable_ordering, variable_groups = nothing, kwargs...
+        )
         F = _polynomial_system(rows; parameters, variables, variable_groups)
-        $op(F, args...; kwargs...)
+        return $op(F, args...; kwargs...)
     end
 end
 
 function ModelKit.compose(outer::SquaredSystem, inner::_StartSystemInput)
-    ModelKit.compose(_unwrap_modelkit_system(outer), _unwrap_modelkit_system(inner))
+    return ModelKit.compose(_unwrap_modelkit_system(outer), _unwrap_modelkit_system(inner))
 end
-function ModelKit.compose(outer::Union{System,InterpretedSystem}, inner::SquaredSystem)
-    ModelKit.compose(_unwrap_modelkit_system(outer), _unwrap_modelkit_system(inner))
+function ModelKit.compose(outer::Union{System, InterpretedSystem}, inner::SquaredSystem)
+    return ModelKit.compose(_unwrap_modelkit_system(outer), _unwrap_modelkit_system(inner))
 end
 
 """Set all parameters in a system. Retain the exact binary value of each floating point input."""
@@ -627,7 +692,7 @@ function fix_parameters(F::_StartSystemInput, p::AbstractVector)
     sys = ModelKit.exact_system(_unwrap_modelkit_system(F))
     length(sys.parameters) == length(p) || throw(DimensionMismatch("invalid parameter count"))
     rows = ModelKit.subs(ModelKit.inline_defs(sys), sys.parameters => ModelKit.exactify_lit.(p))
-    System(rows, sys.variables; variable_groups = sys.variable_groups)
+    return System(rows, sys.variables; variable_groups = sys.variable_groups)
 end
 
 export semialgebraic_solver

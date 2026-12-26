@@ -6,7 +6,7 @@ using HomotopyContinuation: HomotopyContinuationCore
     @test HomotopyContinuation.USE_LAPACK
     @test HomotopyContinuation.EXTENDED_TRACKING
     @var x p
-    F = InterpretedSystem(System([x^3-p], [x], [p]))
+    F = InterpretedSystem(System([x^3 - p], [x], [p]))
     @test F.cache.f64.eval.sequence.constants isa Vector{Number}
     @test F.cache.f64.jac isa ModelKit.Interpreter
     @test F.cache.qd === nothing

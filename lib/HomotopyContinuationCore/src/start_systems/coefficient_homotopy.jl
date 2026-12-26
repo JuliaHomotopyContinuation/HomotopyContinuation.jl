@@ -7,8 +7,8 @@ export CoefficientHomotopy
 ##############################################################################
 
 struct _CoeffWork{E}
-    tf::ModelKit.TaylorVector{4,E}
-    tg::ModelKit.TaylorVector{4,E}
+    tf::ModelKit.TaylorVector{4, E}
+    tg::ModelKit.TaylorVector{4, E}
     uG::Vector{E}
     UG::Matrix{E}
 end
@@ -21,7 +21,7 @@ as Stage 2 of the two-stage polyhedral homotopy. Because `supp(G_i) \\ {0} ≡ s
 supports full unrestricted weighted and multi-projective `ChartSpec` compactifications,
 SIMD batch tracking, and zero-allocation `DD`/`QD` rungs.
 """
-struct CoefficientHomotopy{SF,SG} <: AbstractLinearBlendHomotopy
+struct CoefficientHomotopy{SF, SG} <: AbstractLinearBlendHomotopy
     F::SF
     G::SG
     jac_subset_F::Bool
@@ -38,25 +38,25 @@ function _coeff_jac_subset_F(F, G::ModelKit.InterpretedSystem)
             v in rvi || return false
         end
     end
-    true
+    return true
 end
 
 function CoefficientHomotopy(
-    F::ModelKit.InterpretedSystem,
-    G::ModelKit.InterpretedSystem,
-)
+        F::ModelKit.InterpretedSystem,
+        G::ModelKit.InterpretedSystem,
+    )
     m, n = size(F)
     size(G) == (m, n) || throw(DimensionMismatch("F ($(size(F))) and G ($(size(G))) must have identical sizes"))
-    CoefficientHomotopy(F, G, _coeff_jac_subset_F(F, G))
+    return CoefficientHomotopy(F, G, _coeff_jac_subset_F(F, G))
 end
 
 function worker_homotopy(H::CoefficientHomotopy)
-    CoefficientHomotopy(worker_system(H.F), worker_system(H.G), H.jac_subset_F)
+    return CoefficientHomotopy(worker_system(H.F), worker_system(H.G), H.jac_subset_F)
 end
 
 function make_homotopy_work(::Type{E}, H::CoefficientHomotopy) where {E}
     m, n = size(H.F)
-    _CoeffWork{E}(
+    return _CoeffWork{E}(
         ModelKit.TaylorVector{4}(E, m),
         ModelKit.TaylorVector{4}(E, m),
         zeros(E, m),
@@ -69,8 +69,10 @@ end
 @inline _coeff_g_bufs(::CoefficientHomotopy, work::_CoeffWork) = (work.uG, work.UG)
 @inline _coeff_tg_buf(::CoefficientHomotopy, work::_CoeffWork) = work.tg
 
-function chart_homotopy(H::CoefficientHomotopy, spec::ChartSpec,
-        F_chart::ModelKit.InterpretedSystem)
+function chart_homotopy(
+        H::CoefficientHomotopy, spec::ChartSpec,
+        F_chart::ModelKit.InterpretedSystem
+    )
     f_res = _build_chart_system_with_degs(H.F.system, spec)
     g_res = _build_chart_system_with_degs(H.G.system, spec)
     (f_res === nothing || g_res === nothing) && return nothing
@@ -93,7 +95,7 @@ function chart_homotopy(H::CoefficientHomotopy, spec::ChartSpec,
         end
     end
     G_sys_final = changed ? ModelKit.System(G_eqs, zvars, ModelKit.parameters(G_csys)) : G_csys
-    CoefficientHomotopy(F_chart, ModelKit.InterpretedSystem(G_sys_final))
+    return CoefficientHomotopy(F_chart, ModelKit.InterpretedSystem(G_sys_final))
 end
 
 @inline function _blend_eval_and_jac!(u, U, H::CoefficientHomotopy, x, c, omc, aux)
@@ -133,8 +135,10 @@ end
             so, sc = real(omc), real(c)
             @inbounds for idx in eachindex(U)
                 a = U[idx]; b = UG[idx]
-                U[idx] = ComplexF64(muladd(so, real(a), sc * real(b)),
-                    muladd(so, imag(a), sc * imag(b)))
+                U[idx] = ComplexF64(
+                    muladd(so, real(a), sc * real(b)),
+                    muladd(so, imag(a), sc * imag(b))
+                )
             end
         else
             @inbounds for idx in eachindex(U)
@@ -146,26 +150,30 @@ end
         so, sc = real(omc), real(c)
         @inbounds for i in eachindex(u)
             a = u[i]; b = uG[i]
-            u[i] = ComplexF64(muladd(so, real(a), sc * real(b)),
-                muladd(so, imag(a), sc * imag(b)))
+            u[i] = ComplexF64(
+                muladd(so, real(a), sc * real(b)),
+                muladd(so, imag(a), sc * imag(b))
+            )
         end
     else
         @inbounds for i in eachindex(u)
             u[i] = omc * u[i] + c * uG[i]
         end
     end
-    nothing
+    return nothing
 end
 
-@inline function _blend_taylor!(u, ::Val{K}, H::CoefficientHomotopy, tf, tx, c0, omc0, c1, work;
-        incremental::Bool = false) where {K}
+@inline function _blend_taylor!(
+        u, ::Val{K}, H::CoefficientHomotopy, tf, tx, c0, omc0, c1, work;
+        incremental::Bool = false
+    ) where {K}
     tg_v = _coeff_tg_buf(H, work)
     ModelKit.taylor!(tg_v, Val(K), H.G, tx, nothing; incremental, assign_highest_order_only = false)
     tg = tg_v.data
     @inbounds for i in eachindex(u)
         u[i] = omc0 * tf[K + 1, i] + c0 * tg[K + 1, i] + c1 * (tg[K, i] - tf[K, i])
     end
-    nothing
+    return nothing
 end
 
 export StraightLineHomotopy
@@ -194,5 +202,5 @@ function StraightLineHomotopy(G, F; gamma::Number = 1, compile = nothing)
         throw(ArgumentError("fix the parameters with fix_parameters first"))
     isfinite(gamma) && !iszero(gamma) || throw(ArgumentError("expected a finite nonzero gamma"))
     isone(gamma) || (g = System(gamma .* ModelKit.inline_defs(g), g.variables))
-    CoefficientHomotopy(InterpretedSystem(f), InterpretedSystem(g))
+    return CoefficientHomotopy(InterpretedSystem(f), InterpretedSystem(g))
 end

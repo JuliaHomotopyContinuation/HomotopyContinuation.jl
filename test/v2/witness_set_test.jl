@@ -20,8 +20,8 @@
         @test sort(real.(solutions(W_L))) ≈ [[-2, 1], [1, -2]]
         @test linear_subspace(W_L) == L
 
-        @test trace_test(W) < 1e-8
-        @test trace_test(W_L) < 1e-8
+        @test trace_test(W) < 1.0e-8
+        @test trace_test(W_L) < 1.0e-8
     end
     @testset "projective" begin
         @var x y z
@@ -35,7 +35,7 @@
         @test degree(W) == 2
         @test solutions(W) isa Vector{Vector{ComplexF64}}
         @test results(W) isa Vector{PathResult}
-        @test trace_test(W) < 1e-8
+        @test trace_test(W) < 1.0e-8
 
         L = LinearSubspace([1 1 1])
         W_L = witness_set(W, L; compile = false)
@@ -57,12 +57,14 @@
         @var x[1:6]
         homogeneous = true
 
-        f = System([
-            rand_poly(x, 2; homogeneous = homogeneous),
-            rand_poly(x, 2; homogeneous = homogeneous),
-            rand_poly(x, 2; homogeneous = homogeneous),
-            rand_poly(x, 2; homogeneous = homogeneous),
-        ])
+        f = System(
+            [
+                rand_poly(x, 2; homogeneous = homogeneous),
+                rand_poly(x, 2; homogeneous = homogeneous),
+                rand_poly(x, 2; homogeneous = homogeneous),
+                rand_poly(x, 2; homogeneous = homogeneous),
+            ]
+        )
 
         # quadratic_surface = rand_poly([x,y,z,w], 2; homogeneous = true)
         # sextic_curve = System([cubic_surface, quadratic_surface])
@@ -71,12 +73,14 @@
         @test degree(witness_set(f; compile = false)) == 16
 
         homogeneous = false
-        f = System([
-            rand_poly(x, 2; homogeneous = homogeneous),
-            rand_poly(x, 2; homogeneous = homogeneous),
-            rand_poly(x, 2; homogeneous = homogeneous),
-            rand_poly(x, 2; homogeneous = homogeneous),
-        ])
+        f = System(
+            [
+                rand_poly(x, 2; homogeneous = homogeneous),
+                rand_poly(x, 2; homogeneous = homogeneous),
+                rand_poly(x, 2; homogeneous = homogeneous),
+                rand_poly(x, 2; homogeneous = homogeneous),
+            ]
+        )
         # quadratic_surface = rand_poly([x,y,z,w], 2; homogeneous = true)
         # sextic_curve = System([cubic_surface, quadratic_surface])
         @test degree(witness_set(f; dim = 2, compile = false)) == 16

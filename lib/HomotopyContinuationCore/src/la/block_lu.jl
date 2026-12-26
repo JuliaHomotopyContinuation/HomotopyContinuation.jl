@@ -21,15 +21,15 @@ function _max_bipartite_matching(row_vars::Vector{Vector{Int}}, rows::AbstractVe
                 return true
             end
         end
-        false
+        return false
     end
 
     matched = 0
-    for ri = 1:m
+    for ri in 1:m
         fill!(vis, false)
         augment(ri) && (matched += 1)
     end
-    (matched, col_of_row, row_of_col)
+    return (matched, col_of_row, row_of_col)
 end
 
 ####################
@@ -71,13 +71,13 @@ function _detect_block_schur(row_vars::Vector{Vector{Int}}, col_rows::Vector{Vec
 
     for d in sort!(unique(cdeg))
         d >= n && continue
-        is_loc = [cdeg[j] <= d for j = 1:n]
+        is_loc = [cdeg[j] <= d for j in 1:n]
         any(is_loc) || continue
 
         seen_c = falses(n)
-        blocks = Tuple{Vector{Int},Vector{Int}}[]
+        blocks = Tuple{Vector{Int}, Vector{Int}}[]
         row_owner = zeros(Int, n)
-        for j = 1:n
+        for j in 1:n
             (is_loc[j] && !seen_c[j]) || continue
             lcols = Int[]
             rset = Int[]
@@ -120,7 +120,7 @@ function _detect_block_schur(row_vars::Vector{Vector{Int}}, col_rows::Vector{Vec
         ldiv_cost = 2.0 * g^2 + 30.0 * length(blocks) + 30.0
         for (rs, ls) in blocks
             m, l = length(rs), length(ls)
-            for k = 1:l
+            for k in 1:l
                 fac_cost += 2.0 * (m - k) * (l - k + g)
             end
             ldiv_cost += 2.0 * (l * (m - l) + l^2 + l * g)
@@ -131,7 +131,7 @@ function _detect_block_schur(row_vars::Vector{Vector{Int}}, col_rows::Vector{Vec
             best = (; blocks, globals, global_rows, cost)
         end
     end
-    best
+    return best
 end
 
 function BlockSchurLU(spec, n::Int)
@@ -140,12 +140,14 @@ function BlockSchurLU(spec, n::Int)
     s_off = 0
     for (bi, (rs, ls)) in enumerate(spec.blocks)
         m, l = length(rs), length(ls)
-        blocks[bi] = _SchurBlock(rs, ls, s_off,
+        blocks[bi] = _SchurBlock(
+            rs, ls, s_off,
             zeros(m, l), zeros(m, l), zeros(g, m), zeros(g, m),
-            zeros(Int, l), zeros(m), zeros(m))
+            zeros(Int, l), zeros(m), zeros(m)
+        )
         s_off += m - l
     end
-    BlockSchurLU(n, blocks, spec.global_rows, spec.globals, SplitLU(g), SplitLU(n), Ref(false))
+    return BlockSchurLU(n, blocks, spec.global_rows, spec.globals, SplitLU(g), SplitLU(n), Ref(false))
 end
 
 function factorize!(F::BlockSchurLU, A::AbstractMatrix{<:Complex})
@@ -163,10 +165,10 @@ function factorize!(F::BlockSchurLU, A::AbstractMatrix{<:Complex})
             Lr, Li, Ur, Ui, piv = blk.Lr, blk.Li, blk.Ur, blk.Ui, blk.piv
             scales = blk.yr
 
-            for k = 1:l
+            for k in 1:l
                 ck = lcols[k]
                 sc = 0.0
-                for i = 1:m
+                for i in 1:m
                     ar, ai = reim(A[rows[i], ck])
                     Lr[i, k] = ar; Li[i, k] = ai
                     s2 = ar^2 + ai^2
@@ -174,50 +176,50 @@ function factorize!(F::BlockSchurLU, A::AbstractMatrix{<:Complex})
                 end
                 scales[k] = sc
             end
-            for j = 1:g
+            for j in 1:g
                 cj = globals[j]
-                for i = 1:m
+                for i in 1:m
                     Ur[j, i], Ui[j, i] = reim(A[rows[i], cj])
                 end
             end
 
-            for k = 1:l
+            for k in 1:l
                 kp = k
                 amax = Lr[k, k]^2 + Li[k, k]^2
-                for i = k+1:m
+                for i in (k + 1):m
                     a = Lr[i, k]^2 + Li[i, k]^2
                     kp, amax = ifelse(a > amax, (i, a), (kp, amax))
                 end
                 (amax > 0.0 && scales[k] * tol2 < amax < Inf) || return dense_retry!(F, A)
                 piv[k] = kp
                 if kp != k
-                    for j = 1:l
+                    for j in 1:l
                         Lr[k, j], Lr[kp, j] = Lr[kp, j], Lr[k, j]
                         Li[k, j], Li[kp, j] = Li[kp, j], Li[k, j]
                     end
-                    @simd ivdep for j = 1:g
+                    @simd ivdep for j in 1:g
                         Ur[j, k], Ur[j, kp] = Ur[j, kp], Ur[j, k]
                         Ui[j, k], Ui[j, kp] = Ui[j, kp], Ui[j, k]
                     end
                 end
                 ir, ii = Lr[k, k] / amax, -Li[k, k] / amax
                 Lr[k, k] = ir; Li[k, k] = ii
-                @simd ivdep for i = k+1:m
+                @simd ivdep for i in (k + 1):m
                     r, imv = Lr[i, k], Li[i, k]
                     Lr[i, k] = r * ir - imv * ii
                     Li[i, k] = r * ii + imv * ir
                 end
-                for j = k+1:l
+                for j in (k + 1):l
                     br, bi = Lr[k, j], Li[k, j]
-                    @simd ivdep for i = k+1:m
+                    @simd ivdep for i in (k + 1):m
                         lr, li = Lr[i, k], Li[i, k]
                         Lr[i, j] = muladd(-lr, br, muladd(li, bi, Lr[i, j]))
                         Li[i, j] = muladd(-lr, bi, muladd(-li, br, Li[i, j]))
                     end
                 end
-                for i = k+1:m
+                for i in (k + 1):m
                     lr, li = Lr[i, k], Li[i, k]
-                    @simd ivdep for j = 1:g
+                    @simd ivdep for j in 1:g
                         br, bi = Ur[j, k], Ui[j, k]
                         Ur[j, i] = muladd(-lr, br, muladd(li, bi, Ur[j, i]))
                         Ui[j, i] = muladd(-lr, bi, muladd(-li, br, Ui[j, i]))
@@ -226,8 +228,8 @@ function factorize!(F::BlockSchurLU, A::AbstractMatrix{<:Complex})
             end
 
             s_off = blk.s_offset
-            for d = 1:(m - l)
-                @simd ivdep for j = 1:g
+            for d in 1:(m - l)
+                @simd ivdep for j in 1:g
                     Sr[s_off + d, j] = Ur[j, l + d]
                     Si[s_off + d, j] = Ui[j, l + d]
                 end
@@ -237,7 +239,7 @@ function factorize!(F::BlockSchurLU, A::AbstractMatrix{<:Complex})
         grows = F.global_rows
         if !isempty(grows)
             g_off = g - length(grows)
-            for j = 1:g
+            for j in 1:g
                 cj = globals[j]
                 for d in eachindex(grows)
                     Sr[g_off + d, j], Si[g_off + d, j] = reim(A[grows[d], cj])
@@ -248,7 +250,7 @@ function factorize!(F::BlockSchurLU, A::AbstractMatrix{<:Complex})
 
     _factorize_split_in_place!(F.lu)
     LinearAlgebra.issuccess(F.lu) || return dense_retry!(F, A)
-    F
+    return F
 end
 
 function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::BlockSchurLU, b::AbstractVector)
@@ -264,26 +266,26 @@ function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::BlockSchurLU, b::A
             m, l = length(rows), length(blk.lcols)
             Lr, Li, piv = blk.Lr, blk.Li, blk.piv
             yr, yi = blk.yr, blk.yi
-            for i = 1:m
+            for i in 1:m
                 yr[i], yi[i] = reim(b[rows[i]])
             end
-            for k = 1:l
+            for k in 1:l
                 p = piv[k]
                 if p != k
                     yr[k], yr[p] = yr[p], yr[k]
                     yi[k], yi[p] = yi[p], yi[k]
                 end
             end
-            for k = 1:l
+            for k in 1:l
                 br, bi = yr[k], yi[k]
-                @simd ivdep for i = k+1:m
+                @simd ivdep for i in (k + 1):m
                     lr, li = Lr[i, k], Li[i, k]
                     yr[i] = muladd(-lr, br, muladd(li, bi, yr[i]))
                     yi[i] = muladd(-lr, bi, muladd(-li, br, yi[i]))
                 end
             end
             s_off = blk.s_offset
-            for d = 1:(m - l)
+            for d in 1:(m - l)
                 xr[s_off + d] = yr[l + d]
                 xi[s_off + d] = yi[l + d]
             end
@@ -298,7 +300,7 @@ function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::BlockSchurLU, b::A
 
         _ldiv_split_in_place!(F.lu)
 
-        for j = 1:g
+        for j in 1:g
             x[globals[j]] = complex(xr[j], xi[j])
         end
         for blk in F.blocks
@@ -306,9 +308,9 @@ function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::BlockSchurLU, b::A
             l = length(lcols)
             Lr, Li, Ur, Ui = blk.Lr, blk.Li, blk.Ur, blk.Ui
             yr, yi = blk.yr, blk.yi
-            for i = 1:l
+            for i in 1:l
                 sr, si = yr[i], yi[i]
-                @simd for j = 1:g
+                @simd for j in 1:g
                     gr, gi = xr[j], xi[j]
                     ur, ui = Ur[j, i], Ui[j, i]
                     sr = muladd(-ur, gr, muladd(ui, gi, sr))
@@ -316,24 +318,24 @@ function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::BlockSchurLU, b::A
                 end
                 yr[i] = sr; yi[i] = si
             end
-            for k = l:-1:1
+            for k in l:-1:1
                 ir, ii = Lr[k, k], Li[k, k]
                 rk, ik = yr[k], yi[k]
                 zr = rk * ir - ik * ii
                 zi = rk * ii + ik * ir
                 yr[k], yi[k] = zr, zi
-                @simd ivdep for i = 1:k-1
+                @simd ivdep for i in 1:(k - 1)
                     ur, ui = Lr[i, k], Li[i, k]
                     yr[i] = muladd(-ur, zr, muladd(ui, zi, yr[i]))
                     yi[i] = muladd(-ur, zi, muladd(-ui, zr, yi[i]))
                 end
             end
-            for k = 1:l
+            for k in 1:l
                 x[lcols[k]] = complex(yr[k], yi[k])
             end
         end
     end
-    x
+    return x
 end
 
 function ldiv_adjoint!(x::AbstractVector{<:Complex}, F::BlockSchurLU, b::AbstractVector)
@@ -344,7 +346,7 @@ function ldiv_adjoint!(x::AbstractVector{<:Complex}, F::BlockSchurLU, b::Abstrac
     g = length(globals)
 
     @inbounds begin
-        for j = 1:g
+        for j in 1:g
             xr[j], xi[j] = reim(b[globals[j]])
         end
         for blk in F.blocks
@@ -352,12 +354,12 @@ function ldiv_adjoint!(x::AbstractVector{<:Complex}, F::BlockSchurLU, b::Abstrac
             l = length(lcols)
             Lr, Li, Ur, Ui = blk.Lr, blk.Li, blk.Ur, blk.Ui
             yr, yi = blk.yr, blk.yi
-            for k = 1:l
+            for k in 1:l
                 yr[k], yi[k] = reim(b[lcols[k]])
             end
-            for k = 1:l
+            for k in 1:l
                 sr, si = yr[k], yi[k]
-                for i = 1:k-1
+                for i in 1:(k - 1)
                     ur, ui = Lr[i, k], Li[i, k]
                     sr = muladd(-ur, yr[i], muladd(-ui, yi[i], sr))
                     si = muladd(-ur, yi[i], muladd(ui, yr[i], si))
@@ -366,9 +368,9 @@ function ldiv_adjoint!(x::AbstractVector{<:Complex}, F::BlockSchurLU, b::Abstrac
                 yr[k] = sr * ir + si * ii
                 yi[k] = si * ir - sr * ii
             end
-            for i = 1:l
+            for i in 1:l
                 yir, yii = yr[i], yi[i]
-                @simd ivdep for j = 1:g
+                @simd ivdep for j in 1:g
                     ur, ui = Ur[j, i], Ui[j, i]
                     xr[j] = muladd(-ur, yir, muladd(-ui, yii, xr[j]))
                     xi[j] = muladd(-ur, yii, muladd(ui, yir, xi[j]))
@@ -384,27 +386,27 @@ function ldiv_adjoint!(x::AbstractVector{<:Complex}, F::BlockSchurLU, b::Abstrac
             Lr, Li, piv = blk.Lr, blk.Li, blk.piv
             yr, yi = blk.yr, blk.yi
             s_off = blk.s_offset
-            for d = 1:(m - l)
+            for d in 1:(m - l)
                 yr[l + d] = xr[s_off + d]
                 yi[l + d] = xi[s_off + d]
             end
-            for k = l:-1:1
+            for k in l:-1:1
                 sr, si = yr[k], yi[k]
-                for i = k+1:m
+                for i in (k + 1):m
                     lr, li = Lr[i, k], Li[i, k]
                     sr = muladd(-lr, yr[i], muladd(-li, yi[i], sr))
                     si = muladd(-lr, yi[i], muladd(li, yr[i], si))
                 end
                 yr[k] = sr; yi[k] = si
             end
-            for k = l:-1:1
+            for k in l:-1:1
                 p = piv[k]
                 if p != k
                     yr[k], yr[p] = yr[p], yr[k]
                     yi[k], yi[p] = yi[p], yi[k]
                 end
             end
-            for i = 1:m
+            for i in 1:m
                 x[rows[i]] = complex(yr[i], yi[i])
             end
         end
@@ -416,5 +418,5 @@ function ldiv_adjoint!(x::AbstractVector{<:Complex}, F::BlockSchurLU, b::Abstrac
             end
         end
     end
-    x
+    return x
 end

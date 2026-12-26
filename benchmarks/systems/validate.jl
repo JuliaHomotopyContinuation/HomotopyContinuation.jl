@@ -22,7 +22,7 @@ function symbols!(acc, ex::Expr)
     ex.head == :call || error("unsupported expression head `$(ex.head)` in `$ex`")
     ex.args[1] in OPS || error("unsupported operation `$(ex.args[1])` in `$ex`")
     foreach(a -> symbols!(acc, a), ex.args[2:end])
-    acc
+    return acc
 end
 
 evaluate(x::Number, env) = x
@@ -38,7 +38,7 @@ end
 function parse_equation(s::AbstractString)
     ex = Meta.parse(s; raise = true)
     ex isa Expr && ex.head in (:incomplete, :error) && error("cannot parse `$s`")
-    ex
+    return ex
 end
 
 function check_exponents(ex)
@@ -47,14 +47,14 @@ function check_exponents(ex)
         e = ex.args[3]
         e isa Integer && e >= 0 || error("exponent must be a nonnegative integer literal in `$ex`")
     end
-    foreach(check_exponents, ex.args[2:end])
+    return foreach(check_exponents, ex.args[2:end])
 end
 
 function check_equations(eqs, vars, params, label, errs)
     names = Set(Symbol.([vars; params]))
     # Draw moduli in [0.5, 1.0) so high-degree benchmarks (e.g. degree-1000 univariate)
     # do not spuriously overflow Float64 when the file count shifts the RNG stream.
-    env = Dict{Symbol,ComplexF64}(n => (0.5 + 0.5 * rand()) * cis(2π * rand()) for n in names)
+    env = Dict{Symbol, ComplexF64}(n => (0.5 + 0.5 * rand()) * cis(2π * rand()) for n in names)
     used = Set{Symbol}()
     nerrs = length(errs)
     for (i, s) in enumerate(eqs)
@@ -76,7 +76,7 @@ function check_equations(eqs, vars, params, label, errs)
             Symbol(v) in used || push!(errs, "$label: variable `$v` does not occur in any equation")
         end
     end
-    used
+    return used
 end
 
 function check_values(vals, params, key, errs)
@@ -86,11 +86,12 @@ function check_values(vals, params, key, errs)
         try
             ex = parse_equation(string(v))
             isempty(setdiff(symbols!(Set{Symbol}(), ex), (:im,))) || error("not a number")
-            evaluate(ex, Dict{Symbol,ComplexF64}())
+            evaluate(ex, Dict{Symbol, ComplexF64}())
         catch e
             push!(errs, "$key: cannot evaluate `$v` as a number ($(sprint(showerror, e)))")
         end
     end
+    return
 end
 
 isname(s) = s isa String && Base.isidentifier(s) && s != "im"
@@ -103,8 +104,10 @@ function validate(path)
         return ["TOML parse error: $(sprint(showerror, e))"], nothing
     end
     tierdir = basename(dirname(path))
-    for key in ("name", "tier", "description", "tags", "variables", "parameters", "equations",
-                "source", "solutions", "parametrization")
+    for key in (
+            "name", "tier", "description", "tags", "variables", "parameters", "equations",
+            "source", "solutions", "parametrization",
+        )
         haskey(d, key) || push!(errs, "missing key `$key`")
     end
     isempty(errs) || return errs, d
@@ -180,8 +183,12 @@ end
 
 function main()
     Random.seed!(0x1234)
-    files = sort([joinpath(ROOT, t, f) for t in keys(TIERS) if isdir(joinpath(ROOT, t))
-                  for f in readdir(joinpath(ROOT, t)) if endswith(f, ".toml")])
+    files = sort(
+        [
+            joinpath(ROOT, t, f) for t in keys(TIERS) if isdir(joinpath(ROOT, t))
+                for f in readdir(joinpath(ROOT, t)) if endswith(f, ".toml")
+        ]
+    )
     nbad = 0
     for f in files
         errs, d = validate(f)
@@ -196,7 +203,7 @@ function main()
         end
     end
     println("\n$(length(files) - nbad)/$(length(files)) systems valid")
-    exit(nbad == 0 ? 0 : 1)
+    return exit(nbad == 0 ? 0 : 1)
 end
 
 main()

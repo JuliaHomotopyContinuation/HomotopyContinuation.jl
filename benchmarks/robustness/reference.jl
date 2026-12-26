@@ -20,17 +20,22 @@ function eachcase(f, inputs, limit)
         F = large ? large_problem(name).F : build_system(load_system(data.system), Variable, System)
         n = length(data.start)
         n == parse(Int, count) || error("Wrong number of starts for $name")
-        ids = n <= limit ? collect(1:n) : round.(Int, range(1, n; length=limit))
-        f((; name=String(name), F, start=data.start, data.p₀, data.p₁, target=nothing), ids)
+        ids = n <= limit ? collect(1:n) : round.(Int, range(1, n; length = limit))
+        f((; name = String(name), F, start = data.start, data.p₀, data.p₁, target = nothing), ids)
     end
+    return
 end
 
 # Bind a reference to the equations, the directed route and the entire ordered
 # input, including starts that can affect scaling but were not sampled.
-signature(d, ids) = HC._checkpoint_hash((:linear, HC._checkpoint_hash(d.F),
-    d.p₀, d.p₁, d.start, ids))
+signature(d, ids) = HC._checkpoint_hash(
+    (
+        :linear, HC._checkpoint_hash(d.F),
+        d.p₀, d.p₁, d.start, ids,
+    )
+)
 
-function generate(dir, d, ids; max_steps=4096, workers=Threads.nthreads())
+function generate(dir, d, ids; max_steps = 4096, workers = Threads.nthreads())
     file = joinpath(dir, d.name * ".jls")
     key = signature(d, ids)
     if isfile(file)
@@ -39,23 +44,25 @@ function generate(dir, d, ids; max_steps=4096, workers=Threads.nthreads())
             error("Different inputs or budget for $(d.name). Use a new directory.")
         return ref
     end
-    size(d.F,1) == size(d.F,2) || error("Only square systems are supported")
+    size(d.F, 1) == size(d.F, 2) || error("Only square systems are supported")
     # Keep unsuccessful proofs too. The solver under test never selects the reference set.
-    paths = certify_paths(d.F, d.start[ids], d.p₀, d.p₁; workers, max_steps, min_step=1e-35)
-    ref = (;key, ids, max_steps, paths)
+    paths = certify_paths(d.F, d.start[ids], d.p₀, d.p₁; workers, max_steps, min_step = 1.0e-35)
+    ref = (; key, ids, max_steps, paths)
     mkpath(dir)
     serialize(file * ".tmp", ref)
     mv(file * ".tmp", file)
-    ref
+    return ref
 end
 
-function make_reference(dir, inputs=nothing, limit=64; max_steps=4096)
+function make_reference(dir, inputs = nothing, limit = 64; max_steps = 4096)
     limit >= 2 && max_steps > 0 || error("Invalid sample or step limit")
-    eachcase(inputs, limit) do d, ids
+    return eachcase(inputs, limit) do d, ids
         t = time()
         ref = generate(dir, d, ids; max_steps)
-        println(d.name, " ", count(r -> r.certified, ref.paths), "/", length(ids),
-            " ", round(time()-t;digits=2), " s")
+        println(
+            d.name, " ", count(r -> r.certified, ref.paths), "/", length(ids),
+            " ", round(time() - t; digits = 2), " s"
+        )
         flush(stdout)
     end
 end

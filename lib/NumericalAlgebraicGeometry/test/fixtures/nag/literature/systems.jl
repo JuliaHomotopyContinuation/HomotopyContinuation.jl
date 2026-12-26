@@ -24,7 +24,7 @@ function polynomial(e, names, number; bound = false)
         return polynomial(first(args), names, number; bound) / abs(polynomial(last(args), names, number))
     end
     bound && op === :- && (f = (+))
-    f((polynomial(a, names, number; bound) for a in args)...)
+    return f((polynomial(a, names, number; bound) for a in args)...)
 end
 
 function system(name)
@@ -38,13 +38,13 @@ function system(name)
     @assert length(values) == length(params)
     @assert allunique([symbols; params])
     rows = Meta.parse.(data["equations"])
-    env = Dict{Symbol,Any}(zip([symbols; params], [vars; values]))
+    env = Dict{Symbol, Any}(zip([symbols; params], [vars; values]))
     F = System(Expression[polynomial(e, env, identity) for e in rows], vars)
     function evaluate_rows(x; bound = false)
         names = Dict(zip([symbols; params], [x; values]))
-        Complex{BigFloat}[polynomial(e, names, BigFloat; bound) for e in rows]
+        return Complex{BigFloat}[polynomial(e, names, BigFloat; bound) for e in rows]
     end
-    (; F, data, evaluate_rows)
+    return (; F, data, evaluate_rows)
 end
 
 # Centered differences in 256-bit arithmetic avoid sharing the solver's
@@ -56,13 +56,13 @@ function probe(problem, seed)
     x, v = randn(rng, ComplexF64, n), randn(rng, ComplexF64, n)
     u, J = zeros(ComplexF64, m), zeros(ComplexF64, m, n)
     evaluate_and_jacobian!(u, J, InterpretedSystem(F), x)
-    setprecision(256) do
+    return setprecision(256) do
         a, b = Complex{BigFloat}.(x), Complex{BigFloat}.(v)
         h = big(2.0)^(-65)
         expected = evaluate_rows(a)
-        derivative = (evaluate_rows(a + h*b) - evaluate_rows(a - h*b)) / (2h)
+        derivative = (evaluate_rows(a + h * b) - evaluate_rows(a - h * b)) / (2h)
         relative(y, z) = Float64.(abs.(y - z) ./ max.(1, abs.(z)))
-        (; values = relative(u, expected), derivatives = relative(J*v, derivative))
+        (; values = relative(u, expected), derivatives = relative(J * v, derivative))
     end
 end
 

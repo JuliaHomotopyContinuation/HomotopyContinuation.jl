@@ -67,7 +67,7 @@ rejected_steps(r::TrackerResult) = r.rejected_steps
 
 The number of steps that the path tracker performed, accepted and rejected.
 """
-steps(r::Union{PathResult,TrackerResult}) = accepted_steps(r) + rejected_steps(r)
+steps(r::Union{PathResult, TrackerResult}) = accepted_steps(r) + rejected_steps(r)
 
 """
     last_path_point(r)
@@ -78,7 +78,7 @@ The tuple `(x, t)` with the last point of the path before the endgame. The path 
 function last_path_point(r::PathResult)
     (isnothing(r.endgame) || isempty(r.attempts)) && return nothing
     a = last(r.attempts)
-    (a.x, isnan(r.boundary) ? a.r : r.boundary)
+    return (a.x, isnan(r.boundary) ? a.r : r.boundary)
 end
 
 """
@@ -86,7 +86,7 @@ end
 
 All path results of `R` with a real solution. See also [`real_solutions`](@ref).
 """
-Base.real(R::Result; atol::Real = 1e-6, tol::Real = atol, rtol::Real = 0.0, kwargs...) =
+Base.real(R::Result; atol::Real = 1.0e-6, tol::Real = atol, rtol::Real = 0.0, kwargs...) =
     results(R; only_real = true, real_atol = tol, real_rtol = rtol, kwargs...)
 
 export start_solution, valuation, is_invalid_startvalue
@@ -109,8 +109,10 @@ An undefined coordinate gives `NaN`. Return `nothing` without power series sampl
 valuation(r::PathResult) = r.valuation
 
 """Return true if the input point failed the start check."""
-is_invalid_startvalue(r::PathResult) = r.status in (:invalid_start, :invalid_startvalue,
-    :terminated_invalid_startvalue, :terminated_invalid_startvalue_singular_jacobian)
+is_invalid_startvalue(r::PathResult) = r.status in (
+    :invalid_start, :invalid_startvalue,
+    :terminated_invalid_startvalue, :terminated_invalid_startvalue_singular_jacobian,
+)
 
 # V2 field names are views of the current record. No duplicate state.
 function Base.getproperty(r::PathResult, name::Symbol)
@@ -133,9 +135,11 @@ function Base.getproperty(r::PathResult, name::Symbol)
         isempty(r.attempts) && return 1.0
         return isnothing(r.endgame) || isnan(r.boundary) ? last(r.attempts).r : r.boundary
     end
-    getfield(r, name)
+    return getfield(r, name)
 end
 Base.propertynames(::PathResult, private::Bool = false) =
-    (fieldnames(PathResult)..., :solution, :path_number, :return_code, :singular,
-        :accuracy, :condition_jacobian, :winding_number, :last_path_point,
-        :accepted_steps, :rejected_steps, :extended_precision, :extended_precision_used, :t)
+    (
+    fieldnames(PathResult)..., :solution, :path_number, :return_code, :singular,
+    :accuracy, :condition_jacobian, :winding_number, :last_path_point,
+    :accepted_steps, :rejected_steps, :extended_precision, :extended_precision_used, :t,
+)

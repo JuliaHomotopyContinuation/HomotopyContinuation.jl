@@ -3,15 +3,15 @@ using SemialgebraicSets, DynamicPolynomials, HomotopyContinuation, Test
 
 @testset "SemialgebraicSets solver" begin
     @polyvar a b
-    legacy = HomotopyContinuation.SemialgebraicSetsHCSolver(real_atol = 1e-8, real_rtol = 1e-9)
+    legacy = HomotopyContinuation.SemialgebraicSetsHCSolver(real_atol = 1.0e-8, real_rtol = 1.0e-9)
     @test occursin("SemialgebraicSetsHCSolver", repr(legacy))
     @test sort(collect(@set a^2 == 4 legacy); by = first) ≈ [[-2.0], [2.0]]
     algo = HomotopyContinuation.semialgebraic_solver(; seed = 17, progress = false)
     V = @set a^2 == 4 && b == 1 algo
-    @test size(HomotopyContinuation.System(V)) == (2,2)
-    @test sort(collect(V); by = first) ≈ [[-2.0,1.0],[2.0,1.0]]
+    @test size(HomotopyContinuation.System(V)) == (2, 2)
+    @test sort(collect(V); by = first) ≈ [[-2.0, 1.0], [2.0, 1.0]]
     @test isempty(collect(@set a^2 == -1 algo))
-    @test isnothing(SemialgebraicSets.solve((@set a*b == 1 algo), algo))
+    @test isnothing(SemialgebraicSets.solve((@set a * b == 1 algo), algo))
 end
 
 @testset "SemialgebraicSets v2 solve and display" begin
@@ -24,7 +24,7 @@ end
     @test S == [[-1.0, -1.41], [-1.0, 1.41], [1.0, -1.41], [1.0, 1.41]]
 
     @testset "ε=$ε atol=$atol" for (ε, atol) in
-            ((1e-5, 1e-4), (1e-4, 1e-3), (1e-3, 1e-2), (1e-2, 1e-1))
+        ((1.0e-5, 1.0e-4), (1.0e-4, 1.0e-3), (1.0e-3, 1.0e-2), (1.0e-2, 1.0e-1))
         options = (; excess_residual_tol = atol, real_atol = atol, compile = false)
         @test sprint(show, SemialgebraicSetsHCSolver(; options...)) ==
             "SemialgebraicSetsHCSolver(; excess_residual_tol = $atol, real_atol = $atol, real_rtol = 0.0, compile = false)"

@@ -3,15 +3,15 @@ using HomotopyContinuationCore: endpoint_weights
     @var x y p
     # zeros 1 ± q of a near pair, plus endpoints of the same zero
     F = System([(x - 1)^2 - p^2, y - 2]; parameters = [p])
-    for q in (1e-4, 1e-7, 1e-10)
-        xs = [[1 + q + 1e-13, 2.0], [1 - q, 2.0], [1 + q - 1e-13, 2.0]]
+    for q in (1.0e-4, 1.0e-7, 1.0e-10)
+        xs = [[1 + q + 1.0e-13, 2.0], [1 - q, 2.0], [1 + q - 1.0e-13, 2.0]]
         D = duplicates!(F, xs, [q])
         @test D.cluster[1] == D.cluster[3] != D.cluster[2]
         @test isempty(D.unsure) && isempty(D.unconverged)
-        @test abs(xs[1][1] - (1 + q)) < 1e-15
+        @test abs(xs[1][1] - (1 + q)) < 1.0e-15
     end
     # beyond Float64 resolution: no verdict
-    D = duplicates!(F, [[1 + 1e-15, 2.0], [1 - 1e-15, 2.0]], [1e-15])
+    D = duplicates!(F, [[1 + 1.0e-15, 2.0], [1 - 1.0e-15, 2.0]], [1.0e-15])
     @test !isempty(D.unconverged) || !isempty(D.unsure)
 
     # an endpoint far from any zero is not converged
@@ -26,7 +26,7 @@ using HomotopyContinuationCore: endpoint_weights
     # Multi-decade regular root set: endpoint_weights preserves each coordinate's own scale.
     s1, s2 = 10.0^11, 10.0^(-21)
     F_scale = System([(s1 * x)^2 - 1, (s2 * y)^2 - 1], [x, y])
-    pts = [ComplexF64[sx * 1e-11, sy * 1e21] for sx in (-1, 1) for sy in (-1, 1)]
+    pts = [ComplexF64[sx * 1.0e-11, sy * 1.0e21] for sx in (-1, 1) for sy in (-1, 1)]
     D_scale = duplicates!(F_scale, deepcopy(pts))
     @test isempty(D_scale.unconverged) && nclusters(D_scale) == 4
 end
@@ -38,7 +38,7 @@ end
     dc = HomotopyContinuationCore.DuplicateCache(InterpretedSystem(F))
     z = ComplexF64[1, -1]
     w = [0.25, 2.0]
-    ρ = 2e-4
+    ρ = 2.0e-4
     for probes in (1, 2, 5)
         est = HomotopyContinuationCore.newton_estimate!(dc, z, nothing, w; probes, ρ)
         δ = [ρ * w[i] * HomotopyContinuationCore.Certification.probe_phase(i, probes) for i in eachindex(z)]
@@ -91,7 +91,7 @@ end
 @testset "Endpoint medians and duplicate groups" begin
     HC = HomotopyContinuationCore
     for k in (1, 2, 5, 6, 65)
-        xs = [ComplexF64[0, i == 1 ? 1e20 : 0, mod(i * 7, 11) + i * im] for i in 1:k]
+        xs = [ComplexF64[0, i == 1 ? 1.0e20 : 0, mod(i * 7, 11) + i * im] for i in 1:k]
         # Views use the generic full sort.
         ref = [view(z, :) for z in xs]
         @test endpoint_weights(xs) == endpoint_weights(ref)

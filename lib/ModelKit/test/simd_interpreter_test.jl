@@ -2,11 +2,19 @@
     @var x[1:4] p[1:4]
     shared = p[1] * x[1] + p[2] * x[2]
     tail = p[3] * x[3] - p[4] * x[4]
-    poly = System([shared + tail, shared * x[4] + tail, (x[2] + p[3])^5 - shared,
-        2x[1] * x[3] * x[4] + x[2]^3 - tail], x, p)
+    poly = System(
+        [
+            shared + tail, shared * x[4] + tail, (x[2] + p[3])^5 - shared,
+            2x[1] * x[3] * x[4] + x[2]^3 - tail,
+        ], x, p
+    )
     d = x .- circshift(x, -1) .+ p
-    rat = System([sum(p ./ d) - 1, x[1] / d[1] - x[2] / d[2] + 1 / d[1]^2,
-        x[2] / d[2] - x[3] / d[3], 1 / d[3]^2 + 1 / d[4]^2], x, p)
+    rat = System(
+        [
+            sum(p ./ d) - 1, x[1] / d[1] - x[2] / d[2] + 1 / d[1]^2,
+            x[2] / d[2] - x[3] / d[3], 1 / d[3]^2 + 1 / d[4]^2,
+        ], x, p
+    )
 
     # Pack the same eight paths in groups of N. Each path has distinct data.
     function packed_outputs(F, X, P, slope, ::Val{N}) where {N}
@@ -25,7 +33,7 @@
         u = zeros(V, 4)
         J = ones(V, 4, 4)
         for offset in 0:N:7
-            pack(A, i, j) = ModelKit._pack_cvec(ntuple(w -> A[i, j, offset+w], Val(N)))
+            pack(A, i, j) = ModelKit._pack_cvec(ntuple(w -> A[i, j, offset + w], Val(N)))
             tx = [pack(X, i, j) for i in 1:3, j in 1:4]
             tp = [pack(P, i, j) for i in 1:4, j in 1:4]
             pr = t.jac.sequence.parameters_range
@@ -36,20 +44,22 @@
                 ModelKit.execute_preloaded_p!(u, J, t.jac, tx[1, :])
             end
             for w in 1:N
-                out[1:20, offset+w] = ModelKit.lane.(vcat(u, vec(J)), w)
+                out[1:20, offset + w] = ModelKit.lane.(vcat(u, vec(J)), w)
             end
             for k in 1:3
-                ModelKit.execute_linear_predictor_fast!(u, Val(k), pred, TaylorVector{k}(tx),
-                    t.jac.tape, slope, (UInt(7), 1), k > 1, first(pr) - 1)
+                ModelKit.execute_linear_predictor_fast!(
+                    u, Val(k), pred, TaylorVector{k}(tx),
+                    t.jac.tape, slope, (UInt(7), 1), k > 1, first(pr) - 1
+                )
                 for w in 1:N
-                    out[17+4k:20+4k, offset+w] = ModelKit.lane.(u, w)
+                    out[(17 + 4k):(20 + 4k), offset + w] = ModelKit.lane.(u, w)
                 end
             end
             if t.eval.sequence.is_poly_ops
                 for k in 1:3
                     ModelKit._arc_predict!(u, t, Val(k), TaylorVector{k}(tx), TaylorVector{4}(tp))
                     for w in 1:N
-                        out[29+4k:32+4k, offset+w] = ModelKit.lane.(u, w)
+                        out[(29 + 4k):(32 + 4k), offset + w] = ModelKit.lane.(u, w)
                     end
                 end
             end
@@ -73,10 +83,10 @@
         @test C.simd4 === C.simd8 === C.predictor4 === C.predictor === nothing
         # The compiler can fuse muladd differently for each width.
         out4 = packed_outputs(F, X, P, slope, Val(4))
-        @test all(isapprox.(out, out4; atol = 2e-14, rtol = 2e-14))
+        @test all(isapprox.(out, out4; atol = 2.0e-14, rtol = 2.0e-14))
         @test C.simd8 === C.predictor === nothing
         out8 = packed_outputs(F, X, P, slope, Val(8))
-        @test all(isapprox.(out, out8; atol = 2e-14, rtol = 2e-14))
+        @test all(isapprox.(out, out8; atol = 2.0e-14, rtol = 2.0e-14))
         @test C.predictor === ModelKit._predictor_tape(C)
         @test isempty(C.other)
         @test C.predictor_plan === plan
@@ -98,14 +108,14 @@
         u, J = zeros(ComplexF64, 4), zeros(ComplexF64, 4, 4)
         for i in 1:8
             evaluate_and_jacobian!(u, J, F, X[1, :, i], P[1, :, i])
-            @test out[1:20, i] ≈ vcat(u, vec(J)) rtol = 1e-12
+            @test out[1:20, i] ≈ vcat(u, vec(J)) rtol = 1.0e-12
             tp = TaylorVector{2}(vcat(permutedims(P[1, :, i]), permutedims(slope)))
             for k in 1:3
                 taylor!(u, Val(k), F, TaylorVector{k}(X[:, :, i]), tp)
-                @test out[17+4k:20+4k, i] ≈ u rtol = 1e-12
+                @test out[(17 + 4k):(20 + 4k), i] ≈ u rtol = 1.0e-12
                 if system === poly
                     taylor!(u, Val(k), F, TaylorVector{k}(X[:, :, i]), TaylorVector{4}(P[:, :, i]))
-                    @test out[29+4k:32+4k, i] ≈ u rtol = 1e-12
+                    @test out[(29 + 4k):(32 + 4k), i] ≈ u rtol = 1.0e-12
                 end
             end
         end

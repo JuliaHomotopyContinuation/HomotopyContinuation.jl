@@ -9,9 +9,9 @@ function _valid_start_rows!(u, J, F, x, p)
         for j in eachindex(x)
             scale += abs(J[i, j]) * max(1.0, abs(x[j]))
         end
-        isfinite(u[i]) && abs(u[i]) <= 1e-3 * scale || return false
+        isfinite(u[i]) && abs(u[i]) <= 1.0e-3 * scale || return false
     end
-    true
+    return true
 end
 
 function _invalid_starts(H, starts, parameters)
@@ -35,7 +35,7 @@ function _invalid_starts(H, starts, parameters)
         y = x isa Vector{ComplexF64} ? x : Vector{ComplexF64}(x)
         _valid_start_rows!(u, J, F, y, p) || push!(invalid, i)
     end
-    invalid
+    return invalid
 end
 
 # Exclude invalid starts from tracking, duplicate detection and certification.
@@ -68,7 +68,11 @@ function _with_checked_starts(run, H, starts, parameters = nothing)
         r.start_solution = Vector{ComplexF64}(starts[i])
         records[i] = r
     end
-    clusters = [SingularCluster(good[c.members], c.point, c.multiplicity, c.windings,
-        c.consistent, c.dim, c.isolated) for c in R.clusters]
-    with_fields(R; records, conflicts = [good[c] for c in R.conflicts], unsure = good[R.unsure], clusters)
+    clusters = [
+        SingularCluster(
+            good[c.members], c.point, c.multiplicity, c.windings,
+            c.consistent, c.dim, c.isolated
+        ) for c in R.clusters
+    ]
+    return with_fields(R; records, conflicts = [good[c] for c in R.conflicts], unsure = good[R.unsure], clusters)
 end

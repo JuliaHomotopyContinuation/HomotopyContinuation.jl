@@ -13,19 +13,23 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
 
         # Adversarial near-miss: |h(1, 0)| = 1e-10 < 1e-8 passes Float64 _on_system,
         # but the circle is NOT contained in h = 0.
-        h_miss = System([x - (1 - 1e-10)], [x, y])
+        h_miss = System([x - (1 - 1.0e-10)], [x, y])
         @test NumericalAlgebraicGeometry._on_system(h_miss, W.points[1]) # old Float64 check gets tricked!
 
         # Tier 1: Arb interval exclusion proves both points are off h_miss = 0.
-        cls_t1 = NumericalAlgebraicGeometry._classify_on_equations(W.support, W.slice, h_miss, W.points;
-            certs = certificates(certification(W)), resample = false, rng = Random.Xoshiro(7))
+        cls_t1 = NumericalAlgebraicGeometry._classify_on_equations(
+            W.support, W.slice, h_miss, W.points;
+            certs = certificates(certification(W)), resample = false, rng = Random.Xoshiro(7)
+        )
         @test isempty(cls_t1.on) && cls_t1.off == [1, 2]
         @test all(==(:off_proved), cls_t1.verdicts)
 
         # Tier 2 + Tier 3 (without certs): DD spots 1e-10 as grey-zone and perturbed-slice
         # resampling moves (1, 0) along the circle where |h_miss| jumps to O(1e-5) -> :off_resampled!
-        cls_t23 = NumericalAlgebraicGeometry._classify_on_equations(W.support, W.slice, h_miss, W.points;
-            certs = nothing, resample = true, rng = Random.Xoshiro(7))
+        cls_t23 = NumericalAlgebraicGeometry._classify_on_equations(
+            W.support, W.slice, h_miss, W.points;
+            certs = nothing, resample = true, rng = Random.Xoshiro(7)
+        )
         @test isempty(cls_t23.on) && cls_t23.off == [1, 2]
         @test cls_t23.verdicts[1] === :off_resampled
         @test cls_t23.verdicts[2] === :off_dd
@@ -33,11 +37,13 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test isempty(cls_t23.grey_zone)
 
         # True containment collapses to ~1e-30 in DD -> :on_dd.
-        cls_on = NumericalAlgebraicGeometry._classify_on_equations(W.support, W.slice, circle, W.points;
-            certs = certificates(certification(W)), resample = true, rng = Random.Xoshiro(7))
+        cls_on = NumericalAlgebraicGeometry._classify_on_equations(
+            W.support, W.slice, circle, W.points;
+            certs = certificates(certification(W)), resample = true, rng = Random.Xoshiro(7)
+        )
         @test cls_on.on == [1, 2] && isempty(cls_on.off)
         @test all(==(:on_dd), cls_on.verdicts)
-        @test all(<(1e-26), cls_on.residuals)
+        @test all(<(1.0e-26), cls_on.residuals)
     end
 
     @testset "Live containment trace checksum in intersect_hypersurface" begin
@@ -46,7 +52,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         circle = System([x^2 + y^2 - 1], [x, y])
         L = LinearSubspace(ComplexF64[0 1], ComplexF64[0])
         W = witness_set(circle, L, [ComplexF64[1, 0], ComplexF64[-1, 0]])
-        D_near = intersect_hypersurface(W, x - (1 - 1e-10); seed = 17)
+        D_near = intersect_hypersurface(W, x - (1 - 1.0e-10); seed = 17)
         @test isempty(filter(V -> dim(V) == 1, D_near.sets))
         @test degree(only(filter(V -> dim(V) == 0, D_near.sets))) == 2
         crep = only(filter(r -> r.stage === :containment, D_near.reports))
@@ -60,9 +66,9 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         crep2 = only(filter(r -> r.stage === :containment, D_split.reports))
         @test length(crep2.keep) == 1 && length(crep2.cut) == 2
         @test !crep2.torn && !isnothing(crep2.trace)
-        @test crep2.trace.err_all < 1e-12
-        @test crep2.trace.err_keep < 1e-12
-        @test crep2.trace.err_cut < 1e-12
+        @test crep2.trace.err_all < 1.0e-12
+        @test crep2.trace.err_keep < 1.0e-12
+        @test crep2.trace.err_cut < 1.0e-12
         @test degree(only(filter(V -> dim(V) == 1, D_split.sets))) == 1
         @test isempty(filter(V -> dim(V) == 0, D_split.sets))
 
@@ -77,20 +83,22 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         # True overdetermined root without low-degree syzygy (y - x^2, y^5 - x^2*y^4)
         F_true = System([y - x^2, y^5 - x^2 * y^4], [x, y])
         L = LinearSubspace(ComplexF64[0 1], ComplexF64[1])
-        conf_ok = NumericalAlgebraicGeometry._confirm_overdetermined_roots(F_true, L, [ComplexF64[1, 1], ComplexF64[-1, 1]];
-            seed = UInt64(17))
+        conf_ok = NumericalAlgebraicGeometry._confirm_overdetermined_roots(
+            F_true, L, [ComplexF64[1, 1], ComplexF64[-1, 1]];
+            seed = UInt64(17)
+        )
         @test all(==(:confirmed_dd), conf_ok.verdicts)
-        @test all(<(1e-25), conf_ok.residuals)
-        @test all(<(1e-25), conf_ok.steps)
+        @test all(<(1.0e-25), conf_ok.residuals)
+        @test all(<(1.0e-25), conf_ok.steps)
 
         # Adversarial near-excess point: [1, 1] has Float64 residual 1e-9 < 1e-8 on row 3,
         # but is NOT a true common root -> DD QR fails to collapse and 2nd squaring moves it!
-        F_bad = System([x^2 - 1, y^2 - 1, y - 1 - 1e-9], [x, y])
+        F_bad = System([x^2 - 1, y^2 - 1, y - 1 - 1.0e-9], [x, y])
         L0 = LinearSubspace(zeros(ComplexF64, 0, 2), ComplexF64[])
         @test NumericalAlgebraicGeometry._on_system(F_bad, ComplexF64[1, 1]) # passes Float64 1e-8 check
         conf_bad = NumericalAlgebraicGeometry._confirm_overdetermined_roots(F_bad, L0, [ComplexF64[1, 1]]; seed = UInt64(17))
         @test only(conf_bad.verdicts) === :excess_dd
-        @test only(conf_bad.residuals) > 1e-10
+        @test only(conf_bad.residuals) > 1.0e-10
     end
 
     @testset "Exact DD affine-plane check and delayed singleton freezing" begin
@@ -99,25 +107,31 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         F_line = System([x - 2y + 3], [x, y])
         L_line = LinearSubspace(ComplexF64[0 1], ComplexF64[1])
         Fs_line = HomotopyContinuationCore.Slices._build_slice_system(F_line, 1)
-        @test MonodromyHomotopy._is_linear_component(InterpretedSystem(F_line), Fs_line,
-            HomotopyContinuationCore.Slices._subspace_to_params(L_line), ComplexF64[-1, 1], 1)
+        @test MonodromyHomotopy._is_linear_component(
+            InterpretedSystem(F_line), Fs_line,
+            HomotopyContinuationCore.Slices._subspace_to_params(L_line), ComplexF64[-1, 1], 1
+        )
 
         # Genuine 2-plane in C^3 -> true
         F_plane = System([x + y - z], [x, y, z])
         L_plane = LinearSubspace(ComplexF64[1 0 0; 0 1 0], ComplexF64[1, 2])
         Fs_plane = HomotopyContinuationCore.Slices._build_slice_system(F_plane, 2)
-        @test MonodromyHomotopy._is_linear_component(InterpretedSystem(F_plane), Fs_plane,
-            HomotopyContinuationCore.Slices._subspace_to_params(L_plane), ComplexF64[1, 2, 3], 2)
+        @test MonodromyHomotopy._is_linear_component(
+            InterpretedSystem(F_plane), Fs_plane,
+            HomotopyContinuationCore.Slices._subspace_to_params(L_plane), ComplexF64[1, 2, 3], 2
+        )
 
         # Nearly-flat parabola y - 1e-8*x^2 = 0 -> MUST return false (curved!)
-        F_flat = System([y - 1e-8 * x^2], [x, y])
+        F_flat = System([y - 1.0e-8 * x^2], [x, y])
         L_flat = LinearSubspace(ComplexF64[0 1], ComplexF64[1])
         Fs_flat = HomotopyContinuationCore.Slices._build_slice_system(F_flat, 1)
-        @test !MonodromyHomotopy._is_linear_component(InterpretedSystem(F_flat), Fs_flat,
-            HomotopyContinuationCore.Slices._subspace_to_params(L_flat), ComplexF64[1e4, 1], 1)
+        @test !MonodromyHomotopy._is_linear_component(
+            InterpretedSystem(F_flat), Fs_flat,
+            HomotopyContinuationCore.Slices._subspace_to_params(L_flat), ComplexF64[1.0e4, 1], 1
+        )
 
         # Monodromy decomposition on a gently curved parabola must merge both points (not freeze singletons).
-        F_gentle = System([y - 1e-4 * x^2], [x, y])
+        F_gentle = System([y - 1.0e-4 * x^2], [x, y])
         W_g = [ComplexF64[100.0, 1.0], ComplexF64[-100.0, 1.0]]
         r_g = monodromy_decompose!(F_gentle, copy.(W_g), L_flat; seed = 17, workers = 1)
         @test r_g.components == [[1, 2]]
@@ -127,12 +141,12 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         # A supplied point near the vertex can pass both trace tests even
         # when the other intersection is far away.
         M = LinearSubspace([1 1], [1])
-        a = 2 / (1 + sqrt(1 + 4e-8))
-        lone = witness_set(F_flat, M, [ComplexF64[a, 1e-8 * a^2]])
+        a = 2 / (1 + sqrt(1 + 4.0e-8))
+        lone = witness_set(F_flat, M, [ComplexF64[a, 1.0e-8 * a^2]])
         D = decompose(lone; seed = 17, workers = 1, recover = false)
         @test isempty(degrees(D))
         @test diagnose(D).status === :partial
-        other = -1e8 - a
+        other = -1.0e8 - a
         @test membership(lone, [other, 1 - other]; seed = 0, workers = 1) !== :nonmember
 
         # One point suffices for a genuine line in a reducible curve.
@@ -147,7 +161,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         L = LinearSubspace(ComplexF64[0 1], ComplexF64[1])
         # Irreducible cubic. The merges can be checked by tracking back.
         F3 = System([x^3 - y], [x, y])
-        W3 = [ComplexF64[cispi(2j/3), 1] for j in 0:2]
+        W3 = [ComplexF64[cispi(2j / 3), 1] for j in 0:2]
         r3 = monodromy_decompose!(F3, copy.(W3), L; seed = 17, workers = 1, verify_merges = :reverse)
         @test r3.components == [[1, 2, 3]] && all(r3.verified)
         @test !r3.merges_certified && r3.certified_merge_paths == 0 && r3.rejected_jumps == 0
@@ -179,9 +193,11 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         mloops = NamedTuple[]
         stats = Dict(:certified_merge_paths => 0, :unverified_merges => 0, :rejected_jumps => 0)
         forged_jump = [3, 2, 1, 4] # illegal swap between parabola 1 and parabola 2!
-        accepted = MonodromyHomotopy._verify_and_apply_merges!(parent, closed, forged_jump,
+        accepted = MonodromyHomotopy._verify_and_apply_merges!(
+            parent, closed, forged_jump,
             [p0, pa, pb, p0], forged_jump, W4, nothing, (), () -> cert, mloops, uncert, stats, 1;
-            verify_merges = :certified)
+            verify_merges = :certified
+        )
         @test !accepted
         @test parent == collect(1:4)
         @test stats[:rejected_jumps] == 1
@@ -227,8 +243,12 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test occursin(":slices", sprint(show, MIME"text/plain"(), diagnose(D)))
         # Endpoints on a component of larger dimension are explained.
         sphere = a^2 + b^2 + c^2 - 1
-        G = System([(b - a^2) * sphere * (a - 1//2), (c - a^3) * sphere * (b - 1//2),
-            (b - a^2) * (c - a^3) * sphere * (c - 1//2)], [a, b, c])
+        G = System(
+            [
+                (b - a^2) * sphere * (a - 1 // 2), (c - a^3) * sphere * (b - 1 // 2),
+                (b - a^2) * (c - a^3) * sphere * (c - 1 // 2),
+            ], [a, b, c]
+        )
         for seed in 1:3
             D = nid(G; seed, progress = false)
             @test degrees(D)[2] == [2] && diagnose(D).status === :recovered
@@ -236,8 +256,12 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             @test all(e -> e.outcome === :higher_dimensional, singular_events(D))
         end
         # The curves of cyclic4 are reduced, but an intermediate step is not.
-        C = System([sum(x), sum(x[i] * x[mod1(i + 1, 4)] for i in 1:4),
-            sum(x[i] * x[mod1(i + 1, 4)] * x[mod1(i + 2, 4)] for i in 1:4), prod(x) - 1], x)
+        C = System(
+            [
+                sum(x), sum(x[i] * x[mod1(i + 1, 4)] for i in 1:4),
+                sum(x[i] * x[mod1(i + 1, 4)] * x[mod1(i + 2, 4)] for i in 1:4), prod(x) - 1,
+            ], x
+        )
         @test diagnose(nid(C; seed = 1, progress = false)).status === :partial
         for seed in 1:3
             D = nid(C; sorted = :randomized, seed, progress = false)
@@ -250,19 +274,23 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @var x y z
         circle = System([z, x^2 + y^2 - 1], [x, y, z])
         W = witness_set(circle; dim = 1, seed = 1)
-        starts = [p + [0, 0, 4e-16] for p in W.points]
+        starts = [p + [0, 0, 4.0e-16] for p in W.points]
         L = rand_subspace(3; codim = 1, rng = Random.Xoshiro(5))
         for intrinsic in (true, false)
-            R = solve(circle, starts; start_subspace = W.slice, target_subspace = L, intrinsic,
-                verify = :all, progress = nothing)
+            R = solve(
+                circle, starts; start_subspace = W.slice, target_subspace = L, intrinsic,
+                verify = :all, progress = nothing
+            )
             @test all(r -> r.kind === :regular && r.reverse === :ok, R.records)
         end
         # The same for a parameter homotopy
         @var p[1:3]
         F = System([x^2 + y^2 - p[1], x * y - p[2], (z * (x + 3) + z^2 * y) * p[3]], [x, y, z], p)
-        for noise in (0.0, 1e-18, 4e-16, 1e-11)
-            R = solve(F, [ComplexF64[1 + im, 2, noise]]; start_parameters = [(1 + im)^2 + 4, 2 + 2im, 1],
-                target_parameters = [1 - im, 2im, 1 + im], targets = :all, verify = :all, progress = nothing)
+        for noise in (0.0, 1.0e-18, 4.0e-16, 1.0e-11)
+            R = solve(
+                F, [ComplexF64[1 + im, 2, noise]]; start_parameters = [(1 + im)^2 + 4, 2 + 2im, 1],
+                target_parameters = [1 - im, 2im, 1 + im], targets = :all, verify = :all, progress = nothing
+            )
             @test only(R.records).kind === :regular && only(R.records).reverse === :ok
         end
     end
@@ -310,9 +338,11 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         function check_recovery(D, expected_dims)
             report = diagnose(D)
             @test report.status === :recovered
-            @test all(e -> e.stage === :u_regeneration && e.leg == 2 &&
-                e.reason === :singular && e.action === :membership &&
-                e.outcome === :higher_dimensional, report.events)
+            @test all(
+                e -> e.stage === :u_regeneration && e.leg == 2 &&
+                    e.reason === :singular && e.action === :membership &&
+                    e.outcome === :higher_dimensional, report.events
+            )
             @test sort([e.dimension for e in report.events for _ in e.indices]) == expected_dims
             for W in witness_supersets(D)
                 C = NumericalAlgebraicGeometry._witness_certificates(W)
@@ -322,23 +352,25 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         a = x^2 + y^2 + z^2 + u^2
         b = x^3 + y^3 + z^3 + 3u^3
         c = x^4 + y^4 + 4z^4 - u^4
-        P = nid(System([a*c, b*c], [x, y, z, u]); opts...)
+        P = nid(System([a * c, b * c], [x, y, z, u]); opts...)
         @test degrees(P) == Dict(2 => [4], 1 => [6])
         # Two witnesses remain after containment. Each uses the full degree of b*c.
         @test cuts(P) == [6, 2 * 7]
         check_recovery(P, ones(Int, 8))
         @test all(w -> w.projective && length(w.support) == 3, components(P))
-        p = x*y - x^2 - z + 1
+        p = x * y - x^2 - z + 1
         q = x^4 + x^2 - y - 1
-        F = System([p*q*(x-3)*(x-5), p*q*(y-3)*(y-5), p*(z-3)*(z-5)], [x,y,z])
+        F = System([p * q * (x - 3) * (x - 5), p * q * (y - 3) * (y - 5), p * (z - 3) * (z - 5)], [x, y, z])
         M = nid(F; opts...)
-        @test degrees(M) == Dict(2 => [2], 1 => [4,4], 0 => ones(Int, 8))
+        @test degrees(M) == Dict(2 => [2], 1 => [4, 4], 0 => ones(Int, 8))
         @test cuts(M) == [2 * 8, 4 * 8]
         check_recovery(M, [zeros(Int, 8); ones(Int, 4)])
         Z = only(filter(w -> dim(w) == 0, witness_supersets(M)))
         @test ndistinct_certified(certification(Z)) == 8
-        @test all(t -> count(x -> x ≈ collect(t), solutions(Z)) == 1,
-            Iterators.product((3,5), (3,5), (3,5)))
+        @test all(
+            t -> count(x -> x ≈ collect(t), solutions(Z)) == 1,
+            Iterators.product((3, 5), (3, 5), (3, 5))
+        )
         for D in (P, M)
             for r in D.reports
                 r.stage === :partition && r.dimension > 0 || continue
@@ -348,8 +380,8 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             end
         end
         # Both forms give an isolated point (1, 0) and the line x = 0.
-        for h in (x*(x+y-1), x^2+x*y-x)
-            D = nid(System([x*y, h], [x, y]); opts...)
+        for h in (x * (x + y - 1), x^2 + x * y - x)
+            D = nid(System([x * y, h], [x, y]); opts...)
             @test cuts(D) == [2]
             @test degrees(D) == Dict(1 => [1], 0 => [1])
             @test only(only(solutions(W) for W in D if dim(W) == 0)) ≈ [1, 0]
@@ -357,8 +389,8 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         end
         # The reduced system y = x+y = 0 has a regular root. It is
         # singular on the full system and belongs to the retained line.
-        for vars in ([x,y], [x,y,z])
-            D = nid(System([x*y, x*(x+y)], vars); projective = length(vars) == 3, opts...)
+        for vars in ([x, y], [x, y, z])
+            D = nid(System([x * y, x * (x + y)], vars); projective = length(vars) == 3, opts...)
             @test degrees(D) == Dict(1 => [1])
             @test last(cuts(D)) == 2
         end
@@ -373,8 +405,10 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         L = LinearSubspace(ComplexF64[0 1], ComplexF64[0])
         layer = [NumericalAlgebraicGeometry._checked_set(extra, q, L, [ComplexF64[1, 0]]; coverage = :numerical)]
         reports = NamedTuple[]
-        NumericalAlgebraicGeometry._recover_layer!(reports, layer; seed = 17, workers = 1, trace_tol = 1e-6,
-            max_loops_no_progress = 15)
+        NumericalAlgebraicGeometry._recover_layer!(
+            reports, layer; seed = 17, workers = 1, trace_tol = 1.0e-6,
+            max_loops_no_progress = 15
+        )
         @test only(reports).accepted
         @test degree(only(layer)) == 2
     end
@@ -392,9 +426,9 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         # :unconfirmed_infinity is NOT treated as a resolved path, and distinguishes
         # winding-1 / unconverged :max_steps infinities from converged higher-winding poles.
         @test !NumericalAlgebraicGeometry._resolved_path(:unconfirmed_infinity)
-        eg_w1 = HomotopyContinuationCore.EndgameResult(:at_infinity, ComplexF64[1e4], 1, 1e-4, NaN, 1e-5, 2000, :max_steps)
-        eg_w3 = HomotopyContinuationCore.EndgameResult(:at_infinity, ComplexF64[1e4], 3, 1e-5, NaN, 1e-6, 2000, :max_steps)
-        eg_bad = HomotopyContinuationCore.EndgameResult(:at_infinity, ComplexF64[1e4], 3, 0.5, NaN, 1e-2, 2000, :max_steps)
+        eg_w1 = HomotopyContinuationCore.EndgameResult(:at_infinity, ComplexF64[1.0e4], 1, 1.0e-4, NaN, 1.0e-5, 2000, :max_steps)
+        eg_w3 = HomotopyContinuationCore.EndgameResult(:at_infinity, ComplexF64[1.0e4], 3, 1.0e-5, NaN, 1.0e-6, 2000, :max_steps)
+        eg_bad = HomotopyContinuationCore.EndgameResult(:at_infinity, ComplexF64[1.0e4], 3, 0.5, NaN, 1.0e-2, 2000, :max_steps)
         @test HomotopyContinuationCore._is_unconfirmed_infinity((; kind = :at_infinity, endgame = eg_w1))
         @test !HomotopyContinuationCore._is_unconfirmed_infinity((; kind = :at_infinity, endgame = eg_w3))
         @test HomotopyContinuationCore._is_unconfirmed_infinity((; kind = :at_infinity, endgame = eg_bad))
@@ -439,15 +473,17 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @var x p
         F = System([x - p], [x], [p])
         H = ParameterHomotopy(InterpretedSystem(F), [1], [2])
-        opts = NumericalAlgebraicGeometry._RegenOpts(1, nothing, 1, true, false, 100, 64, 3, 1e-6, false, 2, false)
+        opts = NumericalAlgebraicGeometry._RegenOpts(1, nothing, 1, true, false, 100, 64, 3, 1.0e-6, false, 2, false)
         # Identical starts force a collision. The first replacement fails the Hom2 probe.
         calls = Ref(0)
         check(w, x) = (calls[] += 1) != 3
         starts = [ComplexF64[1], ComplexF64[1]]
         info = (; stage = :u_regeneration, dimension = 0, leg = 1)
         reports = NamedTuple[]
-        ends, ok = NumericalAlgebraicGeometry.track_leg!(reports, NumericalAlgebraicGeometry._LegTracker(H, 1), starts, opts;
-            info, key = nothing, to_start = (_, x) -> x, to_ambient = (_, x) -> x, check)
+        ends, ok = NumericalAlgebraicGeometry.track_leg!(
+            reports, NumericalAlgebraicGeometry._LegTracker(H, 1), starts, opts;
+            info, key = nothing, to_start = (_, x) -> x, to_ambient = (_, x) -> x, check
+        )
         @test calls[] == 4 && !ok
         @test only(ends) ≈ [2]
         @test only(reports).probe_failed == [1]
@@ -455,8 +491,10 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test path_accounting(only(reports)).failed == 1
         @test only(NumericalAlgebraicGeometry._stage_replay_handles(1, only(reports))).reason === :probe_failed
         failed = NumericalIrreducibleDecomposition(F, WitnessSet[], WitnessSet[], reports, UInt64(1))
-        @test any(e -> e.reason === :probe_failed && e.indices == [1] &&
-            e.outcome === :unresolved, diagnose(failed).events)
+        @test any(
+            e -> e.reason === :probe_failed && e.indices == [1] &&
+                e.outcome === :unresolved, diagnose(failed).events
+        )
 
         # If both replacements pass but still coincide, try another intermediate slice.
         @var y
@@ -464,8 +502,10 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         L = LinearSubspace(ComplexF64[0 1], ComplexF64[0])
         systems = NumericalAlgebraicGeometry._StepSystems(:u_regeneration, S, y - 2)
         empty!(reports)
-        NumericalAlgebraicGeometry.intersect_with_hypersurface!(reports, systems, L, [ComplexF64[1, 0], ComplexF64[1, 0]],
-            Random.Xoshiro(1), opts)
+        NumericalAlgebraicGeometry.intersect_with_hypersurface!(
+            reports, systems, L, [ComplexF64[1, 0], ComplexF64[1, 0]],
+            Random.Xoshiro(1), opts
+        )
         @test count(r -> r.stage === :u_regeneration && r.leg == 1, reports) == 2
         @test only(filter(r -> r.stage === :retry_slice, reports)).failed_report == 1
         @test first(reports).collisions == [1, 2]
@@ -487,7 +527,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         S = System([x^2 + y^2 - 4], vars)
         L = LinearSubspace(ComplexF64[0 0 1; 1 2 0], ComplexF64[3, 1])
         pts = solutions(solve(System([expressions(S); x + 2y - 1; z - 3], vars), TotalDegree(); progress = false))
-        opts = NumericalAlgebraicGeometry._RegenOpts(1, nothing, 1, true, false, 100, 64, 3, 1e-6, false, 5, true)
+        opts = NumericalAlgebraicGeometry._RegenOpts(1, nothing, 1, true, false, 100, 64, 3, 1.0e-6, false, 5, true)
         for (method, legs) in ((:u_regeneration, [1, 2, 3]), (:regeneration, [1, 2, 1]))
             reports = NamedTuple[]
             systems = NumericalAlgebraicGeometry._StepSystems(method, S, x * y - 1)
@@ -514,8 +554,10 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             updated = rt.decomposition.reports[k]
             @test !last(updated.retries).result.certified
             @test path_accounting(updated).status === :clean
-            @test any(e -> e.reason === :surgical_retrack && e.action === :retrack &&
-                e.outcome === :numerical, diagnose(rt.decomposition).events)
+            @test any(
+                e -> e.reason === :surgical_retrack && e.action === :retrack &&
+                    e.outcome === :numerical, diagnose(rt.decomposition).events
+            )
         end
 
         # Paths that end on a retained component are singular. They are dropped. Seeds 1826
@@ -533,8 +575,10 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             expected = Dict(2 => [2], 1 => [4, 4], 0 => ones(Int, 8))
             @test degrees(D) == degrees(D; only_irreducible = false) == expected
             grid = [only(solutions(W)) for W in components(D, 0)]
-            @test all(count(v -> norm(v - [i, j, k], Inf) < 1e-8, grid) == 1
-                for i in (3, 5), j in (3, 5), k in (3, 5))
+            @test all(
+                count(v -> norm(v - [i, j, k], Inf) < 1.0e-8, grid) == 1
+                    for i in (3, 5), j in (3, 5), k in (3, 5)
+            )
             @test diagnose(D).status in (:ok, :recovered)
         end
         for method in (:u_regeneration, :regeneration), seed in 1:20
@@ -556,7 +600,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         spec = HomotopyContinuationCore.Slices._row_scale_spec(S, L)
         literal = HomotopyContinuationCore.Slices._sliced_system(S, L)
         q = first(pts)
-        @test F1(q, p) ≈ literal(q) atol = 1e-12
+        @test F1(q, p) ≈ literal(q) atol = 1.0e-12
         @test HomotopyContinuationCore.Slices._row_scales_at(spec, q) ≈ HomotopyContinuationCore.Slices._row_scales_at(HomotopyContinuationCore.Slices._row_scale_spec(literal), q)
     end
 
@@ -574,7 +618,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
             @test J ≈ jacobian(E.system, v, p)
         end
         v = ComplexF64[1 + im, 0.5, 2 - im]
-        F = System([x^5 + y - x*z], [x, y, z])
+        F = System([x^5 + y - x * z], [x, y, z])
         E = HomotopyContinuationCore.Slices._build_slice_system(F, 2)
         worker = HomotopyContinuationCore.Slices._build_slice_system(F, 2)
         @test worker.eval_ComplexF64 !== E.eval_ComplexF64
@@ -591,7 +635,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         check_program(HomotopyContinuationCore.Slices._build_slice_system(F, 1), v, ComplexF64[2, 1, 0, 3])
 
         L = LinearSubspace([0 0 1], [1])
-        support = System([(x-1)*(y+1), (y-1)*(x+1), (x-1)*(y-1)], [x, y, z])
+        support = System([(x - 1) * (y + 1), (y - 1) * (x + 1), (x - 1) * (y - 1)], [x, y, z])
         Q = NumericalAlgebraicGeometry._witness_square(support, L, false)
         @test haskey(Q.solver_cache, :evaluator)
         G = HomotopyContinuationCore.Slices._evaluator(Q)
@@ -611,9 +655,9 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test u == w
         @test ncertified(certify(HomotopyContinuationCore.Slices._evaluator(B), [ComplexF64[0, 0, 1]])) == 1
 
-        base = System([x^5 + y - x*z, z], [x, y, z])
+        base = System([x^5 + y - x * z, z], [x, y, z])
         for method in (:u_regeneration, :regeneration)
-            S = NumericalAlgebraicGeometry._StepSystems(method, base, y^3 + x*z - 1)
+            S = NumericalAlgebraicGeometry._StepSystems(method, base, y^3 + x * z - 1)
             H = NumericalAlgebraicGeometry.set_up_homotopy_system(S)
             t = ComplexF64.(1:nparameters(H))
             check_program(H, isnothing(S.u) ? v : [v; 2im], t)
@@ -640,15 +684,21 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         W = witness_set(F, L, [ComplexF64[1, 1], ComplexF64[-1, 1]])
         # The two x coordinates cancel on every parallel translate of y = 1.
         # The missing witnesses are (i, 1) and (-i, 1).
-        @test trace_test(W; seed = 17, polish = true) < 1e-12
+        @test trace_test(W; seed = 17, polish = true) < 1.0e-12
         @test membership(W, [im, 1]; seed = 17, workers = 1) === :inconclusive
-        @test isequal(membership([[1, 1], [im, 1], [0, 1]], W; workers = 1),
-            [true, missing, false])
+        @test isequal(
+            membership([[1, 1], [im, 1], [0, 1]], W; workers = 1),
+            [true, missing, false]
+        )
         for seed in (2, 7)
             D = decompose(W; seed, workers = 1)
             @test degrees(D) == Dict(1 => [4])
-            @test all(t -> count(p -> norm(p - [t, 1], Inf) < 1e-8,
-                solutions(only(components(D)))) == 1, (1, -1, im, -im))
+            @test all(
+                t -> count(
+                    p -> norm(p - [t, 1], Inf) < 1.0e-8,
+                    solutions(only(components(D)))
+                ) == 1, (1, -1, im, -im)
+            )
         end
         # With fixed labels, neither tracking mode may accept the pair as a component.
         for certified_tracking in (false, true)
@@ -671,20 +721,22 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         p0 = HomotopyContinuationCore.Slices._subspace_to_params(L)
         b_idx = 3:3
         pri4 = NumericalAlgebraicGeometry._parallel_trace_cache(F4, W4, L; seed = UInt64(17), workers = 1)
-        @test MonodromyHomotopy._partition_trace_error(pri4, [1, 3]) < 1e-12 # primary alone is fooled!
+        @test MonodromyHomotopy._partition_trace_error(pri4, [1, 3]) < 1.0e-12 # primary alone is fooled!
         sec4 = Ref{Any}(nothing)
         get_sec4() = isnothing(sec4[]) ? (sec4[] = MonodromyHomotopy._tilted_traces(Fs4, W4, p0, b_idx, 17, 1)) : sec4[]
         thr4 = Ref{Any}(nothing)
         get_thr4() = isnothing(thr4[]) ? (thr4[] = MonodromyHomotopy._tilted_traces(Fs4, W4, p0, b_idx, 17, 1; salt = 0xc6a4a7935bd1e995)) : thr4[]
         parent4 = collect(1:4)
         is_ver4 = falses(4)
-        comp_err4 = Dict{Int,Float64}()
+        comp_err4 = Dict{Int, Float64}()
         uncert4 = falses(4)
-        unions4 = MonodromyHomotopy._combine_trace_orbits!(parent4, is_ver4, comp_err4, uncert4,
-            pri4, get_sec4, get_thr4, 1e-6)
+        unions4 = MonodromyHomotopy._combine_trace_orbits!(
+            parent4, is_ver4, comp_err4, uncert4,
+            pri4, get_sec4, get_thr4, 1.0e-6
+        )
         @test length(unions4) == 1
         @test only(unions4).indices == [1, 2, 3, 4]
-        @test only(unions4).trace_error < 1e-12
+        @test only(unions4).trace_error < 1.0e-12
         @test all(is_ver4) && all(uncert4)
 
         # Case 2: two separate parabolas with 4 unmerged singletons -> finds [1,2] and [3,4], never fuses them.
@@ -698,25 +750,32 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         get_thrp() = isnothing(thrp[]) ? (thrp[] = MonodromyHomotopy._tilted_traces(Fsp, Wp, p0, b_idx, 17, 1; salt = 0xc6a4a7935bd1e995)) : thrp[]
         parentp = collect(1:4)
         is_verp = falses(4)
-        comp_errp = Dict{Int,Float64}()
+        comp_errp = Dict{Int, Float64}()
         uncertp = falses(4)
-        unionsp = MonodromyHomotopy._combine_trace_orbits!(parentp, is_verp, comp_errp, uncertp,
-            prip, get_secp, get_thrp, 1e-6)
+        unionsp = MonodromyHomotopy._combine_trace_orbits!(
+            parentp, is_verp, comp_errp, uncertp,
+            prip, get_secp, get_thrp, 1.0e-6
+        )
         @test sort([u.indices for u in unionsp]; by = first) == [[1, 2], [3, 4]]
         @test all(is_verp) && all(uncertp)
 
         # Honest provenance: :trace_union is accepted by is_irreducible but distinct from :heuristic_complete,
         # and diagnose(D) emits a :combinatorial_trace_union event.
         W_base = witness_set(F4, L, W4)
-        W_tu = WitnessSet(W_base.system, W_base.support, W_base.slice, W_base.points,
-            W_base.certification, W_base.coverage, :trace_union)
+        W_tu = WitnessSet(
+            W_base.system, W_base.support, W_base.slice, W_base.points,
+            W_base.certification, W_base.coverage, :trace_union
+        )
         @test is_irreducible(W_tu) === true
         @test W_tu.trace_status === :trace_union
-        fake_part = (; stage = :partition, dimension = 1, result = (;
-            components = [[1, 2, 3, 4]], verified = trues(1), trace_errors = [1e-30],
-            whole_trace_error = 1e-30, tracked_paths = 10, loops = 1,
-            merge_loops = NamedTuple[], trace_unions = unions4,
-            merges_certified = false, certified_merge_paths = 0, rejected_jumps = 0))
+        fake_part = (;
+            stage = :partition, dimension = 1, result = (;
+                components = [[1, 2, 3, 4]], verified = trues(1), trace_errors = [1.0e-30],
+                whole_trace_error = 1.0e-30, tracked_paths = 10, loops = 1,
+                merge_loops = NamedTuple[], trace_unions = unions4,
+                merges_certified = false, certified_merge_paths = 0, rejected_jumps = 0,
+            ),
+        )
         D_tu = NumericalIrreducibleDecomposition(F4, [W_base], [W_tu], NamedTuple[fake_part], UInt64(17))
         diag_tu = diagnose(D_tu)
         @test diag_tu.status === :recovered

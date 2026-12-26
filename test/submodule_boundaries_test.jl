@@ -16,33 +16,47 @@ const SUBMODULE_SPECS = [
     ("Printing", "printing.jl", ["printing.jl"], 2),
     ("Progress", "progress.jl", ["progress.jl"], 3),
     ("Checkpoints", "checkpoints.jl", ["checkpoints.jl"], 4),
-    ("Certification", "Certification.jl",
-        ["certification/point_sets.jl", "certification/krawczyk.jl",
-         "certification/row_relations.jl", "certification/square_up.jl",
-         "certification/duplicates.jl", "certification/root_index.jl",
-         "certification/incremental.jl", "certification/streaming.jl",
-         "certification/cache_api.jl", "Certification.jl"], 5),
+    (
+        "Certification", "Certification.jl",
+        [
+            "certification/point_sets.jl", "certification/krawczyk.jl",
+            "certification/row_relations.jl", "certification/square_up.jl",
+            "certification/duplicates.jl", "certification/root_index.jl",
+            "certification/incremental.jl", "certification/streaming.jl",
+            "certification/cache_api.jl", "Certification.jl",
+        ], 5,
+    ),
     ("HomotopyContinuation", "HomotopyContinuation.jl", String[], 6),
     ("Slices", "Slices.jl", ["homotopies/slice_trace.jl", "Slices.jl"], 7),
-    ("PolyhedralHomotopy", "PolyhedralHomotopy.jl",
-        ["start_systems/binomial_hnf.jl", "start_systems/toric_homotopy.jl",
-         "start_systems/toric_stage1.jl", "start_systems/polyhedral.jl", "PolyhedralHomotopy.jl"], 8),
-    ("CertifiedPathTracking", "CertifiedPathTracking.jl",
-        ["certification/certified_tracker.jl", "certification/certified_monodromy.jl",
-         "certification/checkpointed_paths.jl", "certification/progress.jl",
-         "certification/displays.jl", "CertifiedPathTracking.jl"], 9),
+    (
+        "PolyhedralHomotopy", "PolyhedralHomotopy.jl",
+        [
+            "start_systems/binomial_hnf.jl", "start_systems/toric_homotopy.jl",
+            "start_systems/toric_stage1.jl", "start_systems/polyhedral.jl", "PolyhedralHomotopy.jl",
+        ], 8,
+    ),
+    (
+        "CertifiedPathTracking", "CertifiedPathTracking.jl",
+        [
+            "certification/certified_tracker.jl", "certification/certified_monodromy.jl",
+            "certification/checkpointed_paths.jl", "certification/progress.jl",
+            "certification/displays.jl", "CertifiedPathTracking.jl",
+        ], 9,
+    ),
     ("Monodromy", "Monodromy.jl", ["monodromy/", "Monodromy.jl"], 10),
     ("NumericalAlgebraicGeometry", "NumericalAlgebraicGeometry.jl", ["geometry/", "NumericalAlgebraicGeometry.jl"], 11),
 ]
 
 function _active_submodules()
-    [(name, file, prefixes, rank) for (name, file, prefixes, rank) in SUBMODULE_SPECS
-        if isfile(joinpath(SRC_DIR, file))]
+    return [
+        (name, file, prefixes, rank) for (name, file, prefixes, rank) in SUBMODULE_SPECS
+            if isfile(joinpath(SRC_DIR, file))
+    ]
 end
 
 function _parse_relative_imports(path::String)
     lines = readlines(path)
-    out = Tuple{String,String,Vector{String}}[]
+    out = Tuple{String, String, Vector{String}}[]
     i = 1
     while i <= length(lines)
         m = match(r"^\s*(using|import)\s+(\.+[A-Za-z0-9_]+)\s*:\s*(.*)", lines[i])
@@ -60,7 +74,7 @@ function _parse_relative_imports(path::String)
         end
         i += 1
     end
-    out
+    return out
 end
 
 function _owner_module(relpath_src::String, active)
@@ -71,7 +85,7 @@ function _owner_module(relpath_src::String, active)
             end
         end
     end
-    "HomotopyContinuation"
+    return "HomotopyContinuation"
 end
 
 function _all_jl_files(dir::String)
@@ -82,7 +96,7 @@ function _all_jl_files(dir::String)
             endswith(n, ".jl") && push!(files, joinpath(root, n))
         end
     end
-    sort!(files)
+    return sort!(files)
 end
 
 @testset "Submodule Boundary Enforcement" begin

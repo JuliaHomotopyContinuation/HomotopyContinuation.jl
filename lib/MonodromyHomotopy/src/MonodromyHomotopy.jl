@@ -90,8 +90,10 @@ include("monodromy/linear_subspace.jl")
 include("monodromy/driver_and_verify.jl")
 include("monodromy/progress.jl")
 
-Base.show(io::IO, o::MonodromyOptions) = print(io, "MonodromyOptions(graph = :", o.graph,
-    ", stopping = :", o.stopping, ")")
+Base.show(io::IO, o::MonodromyOptions) = print(
+    io, "MonodromyOptions(graph = :", o.graph,
+    ", stopping = :", o.stopping, ")"
+)
 Base.show(io::IO, ::MIME"text/plain", o::MonodromyOptions) =
     Printing.block(io -> Printing.fieldnames_block(io, o; title = "MonodromyOptions"), io)
 

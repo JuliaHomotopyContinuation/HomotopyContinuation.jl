@@ -62,15 +62,15 @@ function status(r::TrackerResult)
     s === :terminated_invalid_startvalue && return TrackerCode.terminated_invalid_startvalue
     s === :terminated_invalid_startvalue_singular_jacobian &&
         return TrackerCode.terminated_invalid_startvalue_singular_jacobian
-    TrackerCode.terminated_unknown
+    return TrackerCode.terminated_unknown
 end
 function _current_path(T::Tracker)
     isnothing(T.current) && throw(ArgumentError("initialize the tracker with init! or track first"))
-    T.current
+    return T.current
 end
 function status(T::Tracker)
     s = _current_path(T)
-    s isa TrackerResult ? status(s) : TrackerCode.tracking
+    return s isa TrackerResult ? status(s) : TrackerCode.tracking
 end
 is_finished(T::Tracker) = _current_path(T) isa TrackerResult
 is_success(T::Tracker) = is_success(status(T))
@@ -82,7 +82,7 @@ function Base.getproperty(r::TrackerResult, name::Symbol)
     if name === :extended_precision_used
         return !isnothing(r.x_ext) || r.cost_units > r.accepted_steps + r.rejected_steps
     end
-    getfield(r, name)
+    return getfield(r, name)
 end
 Base.propertynames(::TrackerResult, private::Bool = false) =
     (fieldnames(TrackerResult)..., :solution, :return_code, :extended_precision, :extended_precision_used)
@@ -90,7 +90,7 @@ Base.propertynames(::TrackerResult, private::Bool = false) =
 # Preserve the small distance to either endpoint during continuation.
 function _path_parameter(T::Tracker, s)
     a, b = segment_endpoints(T.seg)
-    s isa TrackState && s.start_clock ? a + s.t * (b - a) : b + s.r * (a - b)
+    return s isa TrackState && s.start_clock ? a + s.t * (b - a) : b + s.r * (a - b)
 end
 
 struct TrackerState
@@ -106,7 +106,7 @@ steps(s::TrackerState) = s.accepted_steps + s.rejected_steps
 function Base.show(io::IO, s::TrackerState)
     print(io, "TrackerState(", s.code, ", t = ", Printing.preview_number(s.t, 7))
     isnan(s.segment_fraction) || print(io, ", fraction = ", Printing.preview_number(s.segment_fraction, 7))
-    print(io, ")")
+    return print(io, ")")
 end
 Base.show(io::IO, ::MIME"text/plain", s::TrackerState) = Printing.block(io) do io
     println(io, "TrackerState:")
@@ -130,7 +130,7 @@ function state(T::Tracker)
     accepted, rejected = s isa TrackerResult ?
         (s.accepted_steps, s.rejected_steps) : (s.accepted, s.rejected)
     fraction = (s isa TrackerResult || s.start_clock) ? s.t : 1.0 - s.r
-    TrackerState(copy(s.x), _path_parameter(T, s), status(T), accepted, rejected, fraction)
+    return TrackerState(copy(s.x), _path_parameter(T, s), status(T), accepted, rejected, fraction)
 end
 solution(T::Tracker) = copy(_current_path(T).x)
 
@@ -144,7 +144,7 @@ init!(T::Tracker, r::TrackerResult, t₁::Number = 1.0, t₀::Number = 0.0) =
 function init!(T::Tracker, t₀::Number)
     s = _current_path(T)
     init!(T, _resume_point(T, s), _path_parameter(T, s), t₀)
-    T
+    return T
 end
 
 function step!(T::Tracker)
@@ -152,7 +152,7 @@ function step!(T::Tracker)
     s isa TrackerResult && return false
     n = s.accepted
     p = step!(PathStepper(T, s))
-    (is_finished(p) ? p.state.accepted_steps : s.accepted) > n
+    return (is_finished(p) ? p.state.accepted_steps : s.accepted) > n
 end
 
 """
@@ -164,13 +164,15 @@ Track from `x` at `t₁` to `t₀` and return the final [`TrackerCode`](@ref). U
 current point of the tracker. A saved result or a live tracker supplies the
 point in extended precision when available.
 """
-function track!(T::Tracker, x::Union{AbstractVector,TrackerResult},
-        t₁::Number = 1.0, t₀::Number = 0.0)
-    status(track(T, x, t₁, t₀))
+function track!(
+        T::Tracker, x::Union{AbstractVector, TrackerResult},
+        t₁::Number = 1.0, t₀::Number = 0.0
+    )
+    return status(track(T, x, t₁, t₀))
 end
 function track!(T::Tracker, t₀::Number)
     s = _current_path(T)
-    track!(T, _resume_point(T, s), _path_parameter(T, s), t₀)
+    return track!(T, _resume_point(T, s), _path_parameter(T, s), t₀)
 end
 track(T::Tracker, r::TrackerResult, args...; kwargs...) = track(T, _resume_point(T, r), args...; kwargs...)
 
@@ -178,8 +180,10 @@ track(T::Tracker, r::TrackerResult, args...; kwargs...) = track(T, _resume_point
     Tracker(H::InterpretedHomotopy; kwargs...) = Tracker(H.homotopy; kwargs...)
 else
     Tracker(H::InterpretedHomotopy; parameters = ComplexF64[], options = TrackerOptions()) =
-        Tracker(InterpretedHomotopyWrapper(H; parameters);
-            options = options isa NamedTuple ? _tracker_options(; options...) : options)
+        Tracker(
+        InterpretedHomotopyWrapper(H; parameters);
+        options = options isa NamedTuple ? _tracker_options(; options...) : options
+    )
 end
 
 function _retarget_tracker!(T, p, q)
@@ -188,7 +192,7 @@ function _retarget_tracker!(T, p, q)
     retarget_homotopy!(H, something(p, H.p), something(q, H.q))
     _refresh_tracker_log_ratios!(T)
     T.current = nothing
-    T
+    return T
 end
 start_parameters!(T::Tracker, p) = _retarget_tracker!(T, p, nothing)
 target_parameters!(T::Tracker, q) = _retarget_tracker!(T, nothing, q)

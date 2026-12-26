@@ -38,10 +38,10 @@ using HomotopyContinuation, Test
     heading(d) = pkgversion(HomotopyContinuation).major == 2 ?
         "Witness set for dimension $d of degree 2" : "Affine witness set of dimension $d and degree 2"
     for (object, title) in (
-        (W, heading(1)),
-        (C, heading(0)),
-        (D, "Numerical irreducible decomposition with 1 component"),
-    )
+            (W, heading(1)),
+            (C, heading(0)),
+            (D, "Numerical irreducible decomposition with 1 component"),
+        )
         display_text = sprint(show, MIME"text/plain"(), object)
         @test startswith(display_text, title)
         abspath(PROGRAM_FILE) == (@__FILE__) && println(display_text)

@@ -5,43 +5,47 @@ using Test, HomotopyContinuationCore, CertifiedPathTracking, MonodromyHomotopy, 
     @test MonodromyOptions().graph === :arc_grid
     @test MonodromyOptions().max_active_nodes == 2
     @test MonodromyOptions().edges_per_pair == 3
-    @test MonodromyOptions(expected=3).stopping === :rounds
-    @test MonodromyOptions(target_solutions_count=3).stopping === :rounds
-    @test MonodromyOptions(reuse_loops=:none).graph === :petal
-    @test MonodromyOptions(reuse_loops=:random).graph === :K4
-    @test MonodromyOptions(graph=:K4).stopping === :rounds
-    @test MonodromyOptions(edges_per_pair=1).max_active_nodes == 3
-    @test MonodromyOptions(max_active_nodes=4).max_active_nodes == 4
-    @test_throws ArgumentError MonodromyOptions(graph=:arc_grid, stopping=:unknown)
-    @test_throws ArgumentError MonodromyOptions(graph=:arc_grid, stopping=:adaptive)
+    @test MonodromyOptions(expected = 3).stopping === :rounds
+    @test MonodromyOptions(target_solutions_count = 3).stopping === :rounds
+    @test MonodromyOptions(reuse_loops = :none).graph === :petal
+    @test MonodromyOptions(reuse_loops = :random).graph === :K4
+    @test MonodromyOptions(graph = :K4).stopping === :rounds
+    @test MonodromyOptions(edges_per_pair = 1).max_active_nodes == 3
+    @test MonodromyOptions(max_active_nodes = 4).max_active_nodes == 4
+    @test_throws ArgumentError MonodromyOptions(graph = :arc_grid, stopping = :unknown)
+    @test_throws ArgumentError MonodromyOptions(graph = :arc_grid, stopping = :adaptive)
     for graph in (:arc_grid,)
         for edges_per_pair in 1:5
             opts = MonodromyOptions(; graph, edges_per_pair)
             @test opts.stopping === (edges_per_pair >= 3 ? :connected : :rounds)
             @test opts.max_loops_no_progress == (edges_per_pair >= 3 ? 40 : 5)
         end
-        for counts in ((; expected=12), (; target_solutions_count=12),
-                       (; symmetry=SymmetryGroup(x -> -x), expected_orbits=6),
-                       (; group_action=x -> -x, target_solutions_count=6))
+        for counts in (
+                (; expected = 12), (; target_solutions_count = 12),
+                (; symmetry = SymmetryGroup(x -> -x), expected_orbits = 6),
+                (; group_action = x -> -x, target_solutions_count = 6),
+            )
             opts = MonodromyOptions(; graph, counts...)
             @test opts.stopping === :rounds
             @test opts.max_loops_no_progress == 20
         end
-        @test MonodromyOptions(; graph, stopping=:rounds).max_loops_no_progress == 5
-        @test MonodromyOptions(; graph, conjugation=true).stopping === :connected
+        @test MonodromyOptions(; graph, stopping = :rounds).max_loops_no_progress == 5
+        @test MonodromyOptions(; graph, conjugation = true).stopping === :connected
     end
 end
 
 @testset "Connected monodromy stopping" begin
     @test MonodromyOptions().max_loops_no_progress == 40
-    @test MonodromyOptions(stopping=:rounds).max_loops_no_progress == 5
-    opts = MonodromyOptions(graph=:arc_grid, stopping=:connected, max_active_nodes=2)
+    @test MonodromyOptions(stopping = :rounds).max_loops_no_progress == 5
+    opts = MonodromyOptions(graph = :arc_grid, stopping = :connected, max_active_nodes = 2)
 
     # Supply exact permutations to isolate the stopping rule from tracking.
-    function fixture(n, config=opts)
-        G = MonodromyHomotopy._build_initial_graph(1, ComplexF64[im], config, Xoshiro(45);
-            pool_mode=:kantorovich, cert_level=:mild, auto_escalate_arb=false,
-            F_cert=nothing, homogeneous_p=false, graph_kind=:arc_grid, protected_node=1)
+    function fixture(n, config = opts)
+        G = MonodromyHomotopy._build_initial_graph(
+            1, ComplexF64[im], config, Xoshiro(45);
+            pool_mode = :kantorovich, cert_level = :mild, auto_escalate_arb = false,
+            F_cert = nothing, homogeneous_p = false, graph_kind = :arc_grid, protected_node = 1
+        )
         for node in G.nodes
             node.pool.orbit_rep_point = collect(1:n)
         end
@@ -52,7 +56,7 @@ end
         e = G.edges[2]
         e.fwd = circshift(e.fwd, 1)
         e.bwd = invperm(e.fwd)
-        G.edges[3].fwd[1:2] = G.edges[3].bwd[1:2] = [2,1]
+        G.edges[3].fwd[1:2] = G.edges[3].bwd[1:2] = [2, 1]
         stats = MonodromyHomotopy.MonodromyStatistics()
         function draw(i)
             G.nodes[last(G.active_node_ids)].p[1] = i
@@ -64,11 +68,11 @@ end
     end
 
     @testset "Accumulate only fresh, closed loop groups" begin
-        @test MonodromyOptions(stopping=:connected).stopping === :connected
-        @test_throws ArgumentError MonodromyOptions(graph=:K4, stopping=:connected)
-        @test_throws ArgumentError MonodromyOptions(graph=:arc_grid, stopping=:connected, expected_orbits=3)
-        @test_throws ArgumentError MonodromyOptions(graph=:arc_grid, stopping=:connected, edges_per_pair=2)
-        connected = MonodromyOptions(graph=:arc_grid, stopping=:connected, max_active_nodes=2)
+        @test MonodromyOptions(stopping = :connected).stopping === :connected
+        @test_throws ArgumentError MonodromyOptions(graph = :K4, stopping = :connected)
+        @test_throws ArgumentError MonodromyOptions(graph = :arc_grid, stopping = :connected, expected_orbits = 3)
+        @test_throws ArgumentError MonodromyOptions(graph = :arc_grid, stopping = :connected, edges_per_pair = 2)
+        connected = MonodromyOptions(graph = :arc_grid, stopping = :connected, max_active_nodes = 2)
         @test connected.max_loops_no_progress == 40
 
         # A cycle on all but one point and a transposition inside that
@@ -94,7 +98,7 @@ end
                 omit!(G, n)
                 @test first(draw(2k)) == :continue # same parameter, no credit
                 @test G.validation.checks.clean == 2k - 1
-                @test first(draw(2k+1)) == (k == groups ? :stop : :continue)
+                @test first(draw(2k + 1)) == (k == groups ? :stop : :continue)
                 @test G.validation.checks.mixed == k
                 @test isempty(G.validation.parent)
             end
@@ -159,11 +163,13 @@ end
 
         # A refresh can give a slot a new edge ID and can change the
         # first neighbor of the newest node. Select the common anchor.
-        mesh = MonodromyOptions(graph=:arc_grid, stopping=:connected,
-            edges_per_pair=5, max_active_nodes=3)
+        mesh = MonodromyOptions(
+            graph = :arc_grid, stopping = :connected,
+            edges_per_pair = 5, max_active_nodes = 3
+        )
         G, stats, _ = fixture(1000, mesh)
         for k in 1:2
-            MonodromyHomotopy._refresh_mesh!(G, ComplexF64[10+k], mesh)
+            MonodromyHomotopy._refresh_mesh!(G, ComplexF64[10 + k], mesh)
             newest = last(G.active_node_ids)
             G.nodes[newest].pool.orbit_rep_point = collect(1:1000)
             for e in G.edges
@@ -171,10 +177,10 @@ end
             end
             slots = G.nodes[newest].incident_edges
             k0 = findfirst(id -> G.edges[id].u == 1, slots)
-            left, right = G.edges[slots[k0+1]], G.edges[slots[k0+2]]
+            left, right = G.edges[slots[k0 + 1]], G.edges[slots[k0 + 2]]
             left.fwd = circshift(collect(1:1000), 1)
             left.bwd = invperm(left.fwd)
-            right.fwd[1:2] = [2,1]
+            right.fwd[1:2] = [2, 1]
             @test first(MonodromyHomotopy._validation_decision!(G.validation, G, stats, 1000)) ==
                 (k == 1 ? :continue : :stop)
         end
@@ -192,26 +198,28 @@ end
     end
 
     @var x p
-    F = System([x^3-p], [x], [p])
-    a = 1-0.25im
-    v = ComplexF64[a^(1/3)]
-    args = (; graph=:arc_grid, max_active_nodes=2, edges_per_pair=3, seed=31,
-        workers=1, tearing=:none, stopping=:connected, progress=false)
+    F = System([x^3 - p], [x], [p])
+    a = 1 - 0.25im
+    v = ComplexF64[a^(1 / 3)]
+    args = (;
+        graph = :arc_grid, max_active_nodes = 2, edges_per_pair = 3, seed = 31,
+        workers = 1, tearing = :none, stopping = :connected, progress = false,
+    )
     direct = monodromy_solve(F, v, [a]; args...)
     @test direct.status == :heuristic_stop
     @test nsolutions(direct) == 3
     @test direct.statistics.stagnant_cycles == 20
-    limited = monodromy_solve(F, v, [a]; args..., max_loops_no_progress=1)
+    limited = monodromy_solve(F, v, [a]; args..., max_loops_no_progress = 1)
     @test limited.status == :inconclusive
     @test !is_complete(limited) && !is_heuristic_stop(limited)
-    unreachable = monodromy_solve(F, v, [a]; args..., min_solutions=4, timeout=5.0)
+    unreachable = monodromy_solve(F, v, [a]; args..., min_solutions = 4, timeout = 5.0)
     @test unreachable.status == :inconclusive
     @test unreachable.statistics.stagnant_cycles == 40
-    repeated = monodromy_solve(F, v, [a]; args..., parameter_sampler=(_, _) -> ComplexF64[-1-0.25im])
+    repeated = monodromy_solve(F, v, [a]; args..., parameter_sampler = (_, _) -> ComplexF64[-1 - 0.25im])
     @test repeated.status == :inconclusive
     store = MemoryCheckpoints()
-    save = (; args..., checkpoints=store, checkpoint_interval=0)
-    paused = monodromy_solve(F, v, [a]; save..., stop_callback=(_,_,s)->s.stagnant_cycles>=2)
+    save = (; args..., checkpoints = store, checkpoint_interval = 0)
+    paused = monodromy_solve(F, v, [a]; save..., stop_callback = (_, _, s) -> s.stagnant_cycles >= 2)
     @test paused.status == :callback_stop
     resumed = monodromy_solve(F, v, [a]; save...)
     @test resumed.status == direct.status
@@ -221,24 +229,26 @@ end
 
 @testset "Connected stopping with a graph restart" begin
     @var x p
-    F = System([x^3-p], [x], [p])
+    F = System([x^3 - p], [x], [p])
     a = 1 - 0.25im
-    v = ComplexF64[a^(1/3)]
-    args = (; graph=:arc_grid, max_active_nodes=3, edges_per_pair=3, seed=31,
-        workers=1, tearing=:none, progress=false)
+    v = ComplexF64[a^(1 / 3)]
+    args = (;
+        graph = :arc_grid, max_active_nodes = 3, edges_per_pair = 3, seed = 31,
+        workers = 1, tearing = :none, progress = false,
+    )
     direct = monodromy_solve(F, v, [a]; args...)
     @test direct.status == :heuristic_stop && nsolutions(direct) == 3
-    limited = monodromy_solve(F, v, [a]; args..., max_loops_no_progress=1)
+    limited = monodromy_solve(F, v, [a]; args..., max_loops_no_progress = 1)
     @test limited.status == :inconclusive && !is_complete(limited)
-    fixed = monodromy_solve(F, v, [a]; args..., stopping=:rounds, max_loops_no_progress=1)
+    fixed = monodromy_solve(F, v, [a]; args..., stopping = :rounds, max_loops_no_progress = 1)
     @test fixed.status === :heuristic_stop
     @test fixed.statistics.stagnant_cycles == 1
     mktempdir() do dir
-        opts = (; args..., checkpoints=dir, checkpoint_interval=0)
-        paused = monodromy_solve(F, v, [a]; opts..., stop_callback=(_,_,s)->s.stagnant_cycles>=2)
+        opts = (; args..., checkpoints = dir, checkpoint_interval = 0)
+        paused = monodromy_solve(F, v, [a]; opts..., stop_callback = (_, _, s) -> s.stagnant_cycles >= 2)
         @test paused.status == :callback_stop
         # A checkpoint made with the default uses the resolved rule.
-        resumed = monodromy_solve(F, v, [a]; opts..., stopping=:connected)
+        resumed = monodromy_solve(F, v, [a]; opts..., stopping = :connected)
         @test resumed.status == direct.status
         @test solutions(resumed) == solutions(direct)
         @test resumed.statistics.tracked_paths == direct.statistics.tracked_paths
@@ -249,16 +259,18 @@ end
     # The first four draws move only the 101st roots around zero. The
     # fifth draw exposes both signs of y. All the endpoints are distinct.
     @var x y p q
-    F = InterpretedSystem(System([x^101-p,y^2-q],[x,y],[p,q]))
+    F = InterpretedSystem(System([x^101 - p, y^2 - q], [x, y], [p, q]))
     a = 1 - 0.25im
     draws = Ref(0)
     function sample(rng, params)
         i = (draws[] += 1)
-        ComplexF64[-1-0.01i-0.25im, i <= 4 ? a + 0.005i : -1-0.25im]
+        ComplexF64[-1 - 0.01i - 0.25im, i <= 4 ? a + 0.005i : -1 - 0.25im]
     end
-    r = monodromy_solve(F, ComplexF64[a^(1/101),sqrt(a)], ComplexF64[a,a];
-        graph=:arc_grid, max_active_nodes=2, edges_per_pair=3, stopping=rule,
-        seed=31, workers=1, tearing=:none, parameter_sampler=sample, progress=false)
+    r = monodromy_solve(
+        F, ComplexF64[a^(1 / 101), sqrt(a)], ComplexF64[a, a];
+        graph = :arc_grid, max_active_nodes = 2, edges_per_pair = 3, stopping = rule,
+        seed = 31, workers = 1, tearing = :none, parameter_sampler = sample, progress = false
+    )
     @test draws[] >= 5
     @test nsolutions(r) == ndistinct_certified(certification(r)) == 202
     @test r.status == :heuristic_stop
@@ -267,9 +279,11 @@ end
 
 @testset "Connected stop loses a solution on return ($rule)" for rule in (:connected,)
     @var x y p
-    F = System([p*x^2 + x - 1, y - x - 1], [x, y], [p])
-    r = monodromy_solve(F, [1.0,2.0], [0.0]; graph=:arc_grid, max_active_nodes=2,
-        edges_per_pair=3, stopping=rule, workers=1, seed=1, tearing=:none, progress=false)
+    F = System([p * x^2 + x - 1, y - x - 1], [x, y], [p])
+    r = monodromy_solve(
+        F, [1.0, 2.0], [0.0]; graph = :arc_grid, max_active_nodes = 2,
+        edges_per_pair = 3, stopping = rule, workers = 1, seed = 1, tearing = :none, progress = false
+    )
     @test r.status == :incomplete_return
     @test !is_heuristic_stop(r)
     @test nsolutions(r) == 1

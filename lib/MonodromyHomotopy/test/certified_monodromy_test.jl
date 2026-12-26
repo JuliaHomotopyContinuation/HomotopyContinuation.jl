@@ -36,8 +36,10 @@
         tr_sub1 = certify_parallel_trace(F_red, W0[1:1], L0)
         @test tr_sub1.status === :certified_incomplete
         # Full certified decomposition
-        dec = monodromy_decompose!(F_red, copy.(W0), L0;
-            certified_tracking = true, workers = 1, seed = 123)
+        dec = monodromy_decompose!(
+            F_red, copy.(W0), L0;
+            certified_tracking = true, workers = 1, seed = 123
+        )
         @test length(dec.components) == 2
         @test sort(length.(dec.components)) == [2, 2]
         @test all(dec.verified)
@@ -72,16 +74,20 @@
         tr_16 = certify_parallel_trace(F_1e16, [x1_16], L0_16; workers = 1)
         @test tr_16.status === :heuristic_complete
         @test tr_16.defect_lower_bound == 0.0
-        dec_16 = monodromy_decompose!(F_1e16, [copy(x1_16)], L0_16;
-            certified_tracking = true, workers = 1, seed = 11)
+        dec_16 = monodromy_decompose!(
+            F_1e16, [copy(x1_16)], L0_16;
+            certified_tracking = true, workers = 1, seed = 11
+        )
         @test length(dec_16.components) == 1
         @test dec_16.trace_statuses == [:heuristic_complete]
 
         # A defect interval that includes zero can still exceed the tolerance.
-        tight = monodromy_decompose!(F_1e16, [copy(x1_16)], L0_16;
+        tight = monodromy_decompose!(
+            F_1e16, [copy(x1_16)], L0_16;
             certified_tracking = true, workers = 1, seed = 11,
-            max_loops_no_progress = 0, trace_tol = 1e-100)
-        @test only(tight.trace_errors) >= 1e-100
+            max_loops_no_progress = 0, trace_tol = 1.0e-100
+        )
+        @test only(tight.trace_errors) >= 1.0e-100
         @test !only(tight.verified)
         @test tight.trace_statuses == [:inconclusive]
 
@@ -94,8 +100,10 @@
             ComplexF64[p0_rs[2], p0_rs[1] / p0_rs[2]],
             ComplexF64[2 * p0_rs[2], p0_rs[1] / (2 * p0_rs[2])],
         ]
-        R_rs = monodromy_solve(F_red_sub, starts_rs, p0_rs;
-            max_loops_no_progress = 2, workers = 1, seed = 17)
+        R_rs = monodromy_solve(
+            F_red_sub, starts_rs, p0_rs;
+            max_loops_no_progress = 2, workers = 1, seed = 17
+        )
         @test nsolutions(R_rs) == 2
         vc_rs = verify_completeness(R_rs; certified_tracking = true, workers = 1)
         @test vc_rs.status !== :certified_incomplete
@@ -105,8 +113,10 @@
         F_subbez_2 = System([x1 * x2 - p1, x1^2 + x1 * x2 - 2 * p1 - p2], [x1, x2], [p1, p2])
         R_sb_full = monodromy_solve(F_subbez_2; seed = 9, workers = 1)
         @test nsolutions(R_sb_full) == 2
-        R_sb_inc = monodromy_solve(F_subbez_2, [R_sb_full.solutions[1]], R_sb_full.parameters;
-            expected = 1, workers = 1, seed = 9)
+        R_sb_inc = monodromy_solve(
+            F_subbez_2, [R_sb_full.solutions[1]], R_sb_full.parameters;
+            expected = 1, workers = 1, seed = 9
+        )
         @test nsolutions(R_sb_inc) == 1
         vc_sb_inc = verify_completeness(R_sb_inc; certified_tracking = true, workers = 1)
         @test vc_sb_inc.status === :certified_incomplete

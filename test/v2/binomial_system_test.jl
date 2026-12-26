@@ -9,8 +9,10 @@
         d = Int.(diag(L))
         D = HC.Float64x2
         radii = exp.(Float64.(V) \ log.(abs.(b)))
-        turns = [HC.ModelKit.xatan(D(imag(z)), D(real(z))) /
-            (2 * HC.ModelKit._XCONSTS_DD.pi) for z in b]
+        turns = [
+            HC.ModelKit.xatan(D(imag(z)), D(real(z))) /
+                (2 * HC.ModelKit._XCONSTS_DD.pi) for z in b
+        ]
         fast = max(maximum(abs, L), maximum(abs, U)) <= 64
         cell = HC.PolyhedralHomotopy._ToricCellSolver(
             Float64.(L), Float64.(U), D.(L), D.(U), inv.(D.(d)), d, radii,
@@ -63,7 +65,7 @@
         X = binomial_starts(A, b)
         @test maximum(X) do x
             maximum(abs.([prod(x .^ a) for a in eachcol(A)] - b) ./ abs.(b))
-        end < 1e-12
+        end < 1.0e-12
 
         A = [
             3 2 3 4 2 5
@@ -78,7 +80,7 @@
         X = binomial_starts(A, b)
         @test maximum(X) do x
             maximum(abs.([prod(x .^ a) for a in eachcol(A)] - b) ./ abs.(b))
-        end < 1e-12
+        end < 1.0e-12
     end
 
     @testset "General solving" begin
@@ -87,7 +89,7 @@
         X = binomial_starts(A, b)
         @test maximum(X) do x
             maximum(abs.([prod(x .^ a) for a in eachcol(A)] - b) ./ abs.(b))
-        end < 1e-12
+        end < 1.0e-12
 
         A = [
             3 2 3 4 2 5
@@ -101,7 +103,7 @@
         X = binomial_starts(A, b)
         @test maximum(X) do x
             maximum(abs.([prod(x .^ a) for a in eachcol(A)] - b) ./ abs.(b))
-        end < 1e-12
+        end < 1.0e-12
     end
 
     @testset "MixedCell" begin
@@ -116,7 +118,7 @@
         X = binomial_starts(A, b)
         @test maximum(X) do x
             maximum(abs.([prod(x .^ a) for a in eachcol(A)] - b) ./ abs.(b))
-        end < 1e-12
+        end < 1.0e-12
         @test length(X) == MixedSubdivisions.volume(cell)
 
         # Check the solver cells built by the production path as well.
@@ -126,7 +128,7 @@
             solver = starts.cells[x.cell_id]
             rhs = solver.neg_gb_over_ga
             maximum(abs.([prod(x .^ v) for v in eachrow(solver.V)] - rhs) ./ abs.(rhs))
-        end < 1e-12
+        end < 1.0e-12
     end
 
     @testset "Int128 overflow and automatic BigInt fallback" begin

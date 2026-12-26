@@ -1,10 +1,12 @@
 # Text displays for CertifiedPathTracking types (moved out of src/displays.jl).
 
-Base.show(io::IO, s::StrandSeparation) = print(io, "StrandSeparation(strands ", s.strand_a,
-    " and ", s.strand_b, " on piece ", s.piece, ", ", s.certified ? "certified" : "not certified", ")")
+Base.show(io::IO, s::StrandSeparation) = print(
+    io, "StrandSeparation(strands ", s.strand_a,
+    " and ", s.strand_b, " on piece ", s.piece, ", ", s.certified ? "certified" : "not certified", ")"
+)
 
 function Base.show(io::IO, ::MIME"text/plain", s::StrandSeparation)
-    Printing.block(io) do io
+    return Printing.block(io) do io
         println(io, "StrandSeparation:")
         Printing.fieldname(io, "certified", s.certified)
         Printing.fieldname(io, "strands", "$(s.strand_a) and $(s.strand_b)")
@@ -19,8 +21,10 @@ function Base.show(io::IO, ::MIME"text/plain", s::StrandSeparation)
 end
 
 function Base.show(io::IO, s::CertifiedTubeSegment)
-    print(io, "CertifiedTubeSegment(t ∈ [", Printing.num(Float64(s.t0)), ", ", Printing.num(Float64(s.t1)),
-        "], radius ", Printing.num(maximum(s.tube_radius; init = 0.0)), ")")
+    return print(
+        io, "CertifiedTubeSegment(t ∈ [", Printing.num(Float64(s.t0)), ", ", Printing.num(Float64(s.t1)),
+        "], radius ", Printing.num(maximum(s.tube_radius; init = 0.0)), ")"
+    )
 end
 
 function _show_enclosure(io, label, b::CertifiedBox)
@@ -28,7 +32,7 @@ function _show_enclosure(io, label, b::CertifiedBox)
     radius = maximum(b.radius; init = 0.0)
     bound = maximum(b.uniqueness_radius; init = 0.0)
     println(io, "   largest radius (Float64) → ", Printing.preview_number(radius, 6))
-    if iszero(bound) && !isempty(b.uniqueness_radius) && !isnothing(b.uniqueness_arb)
+    return if iszero(bound) && !isempty(b.uniqueness_radius) && !isnothing(b.uniqueness_arb)
         println(io, "   The Float64 uniqueness bound rounded down to zero.")
         println(io, "   See uniqueness_arb for the Arb enclosure.")
     else
@@ -37,7 +41,7 @@ function _show_enclosure(io, label, b::CertifiedBox)
 end
 
 function Base.show(io::IO, ::MIME"text/plain", b::CertifiedBox)
-    Printing.block(io) do io
+    return Printing.block(io) do io
         println(io, "CertifiedBox:")
         Printing.fieldname(io, "dimension", length(b.center))
         _show_enclosure(io, "enclosure", b)
@@ -50,7 +54,7 @@ _tracking_arithmetic(tier) = tier === :cdisk ? "Float64" :
     tier === :dddisk ? "Double-double" : tier === :arb ? "Arb" : string(tier)
 
 function Base.show(io::IO, ::MIME"text/plain", r::CertifiedPathResult)
-    Printing.block(io) do io
+    return Printing.block(io) do io
         println(io, "CertifiedPathResult:")
         line = " • return_code → " * string(r.return_code)
         r.certified ? println(io, line) : Printing.warnln(io, line)
@@ -58,8 +62,10 @@ function Base.show(io::IO, ::MIME"text/plain", r::CertifiedPathResult)
         Printing.steps(io, r.steps, r.rejections)
         r.return_code === :start_uncertified && return
         if r.steps + r.rejections > 0
-            println(io, " • peak tracking arithmetic → ", _tracking_arithmetic(r.max_tier),
-                " (", r.max_precision_bits, " bits)")
+            println(
+                io, " • peak tracking arithmetic → ", _tracking_arithmetic(r.max_tier),
+                " (", r.max_precision_bits, " bits)"
+            )
         end
         r.chart_switches > 0 && println(io, " • chart switches → ", r.chart_switches)
         Printing.fieldname(io, "dimension", length(r.start_box.center))
@@ -70,7 +76,7 @@ function Base.show(io::IO, ::MIME"text/plain", r::CertifiedPathResult)
 end
 
 function Base.show(io::IO, ::MIME"text/plain", r::CertifiedMonodromyLoop)
-    Printing.block(io) do io
+    return Printing.block(io) do io
         println(io, "CertifiedMonodromyLoop:")
         Printing.fieldname(io, "return_code", r.return_code)
         Printing.fieldname(io, "degree", length(r.base_boxes))
@@ -88,11 +94,11 @@ end
 
 # The indices refer to the displayed collection. Individual records do not
 # carry a batch number, and can be reused in other collections.
-function Base.show(io::IO, ::MIME"text/plain", records::Union{Vector{CertifiedPathResult},Vector{CertifiedMonodromyLoop}})
+function Base.show(io::IO, ::MIME"text/plain", records::Union{Vector{CertifiedPathResult}, Vector{CertifiedMonodromyLoop}})
     loops = eltype(records) === CertifiedMonodromyLoop
     isempty(records) && return print(io, eltype(records), "[]")
     labels = loops ? ["Loop", "Degree", "Status", "Paths certified", "Endpoints matched"] :
-                     ["Path", "Status", "Accepted steps", "Rejected steps"]
+        ["Path", "Status", "Accepted steps", "Rejected steps"]
     count = length(records)
     n = get(io, :limit, true) ? min(count, max(1, displaysize(io)[1] - 6)) : count
     rows = map(1:n) do i
@@ -109,29 +115,33 @@ function Base.show(io::IO, ::MIME"text/plain", records::Union{Vector{CertifiedPa
     Printing.box_table(io, labels, rows; align = :right)
     loops && any(i -> records[i].inferred_last_root > 0, 1:n) &&
         print(io, "\n* One destination was inferred.")
-    n < count && print(io, "\n⋮ (", count - n, " more)")
+    return n < count && print(io, "\n⋮ (", count - n, " more)")
 end
 
 function Base.show(io::IO, ::MIME"text/plain", G::CertifiedMonodromyGroup)
-    Printing.block(io) do io
+    return Printing.block(io) do io
         Printing.header(io, "Monodromy group of degree $(G.degree)" * (G.certified ? " (certified)" : ""))
         println(io, "• order: ", G.order)
         println(io, "• generators: ", length(G.generators), " from ", Printing.count_string(length(G.loops), "loop"))
-        println(io, "• transitive: ", G.transitive, G.transitive ? "" :
-            " (" * Printing.count_string(length(G.orbits), "orbit") * " of sizes " *
-            Printing.short_list(sort(length.(G.orbits); rev = true)) * ")")
+        println(
+            io, "• transitive: ", G.transitive, G.transitive ? "" :
+                " (" * Printing.count_string(length(G.orbits), "orbit") * " of sizes " *
+                Printing.short_list(sort(length.(G.orbits); rev = true)) * ")"
+        )
         if G.transitive
             println(io, "• primitive: ", G.primitive)
             G.primitive || isempty(G.minimal_blocks) ||
-                println(io, "• minimal block systems: ", length(G.minimal_blocks), " (block sizes ",
-                    Printing.short_list(unique(length(first(b)) for b in G.minimal_blocks)), ")")
+                println(
+                io, "• minimal block systems: ", length(G.minimal_blocks), " (block sizes ",
+                Printing.short_list(unique(length(first(b)) for b in G.minimal_blocks)), ")"
+            )
         end
         G.certified || Printing.warning(io, "• not every loop is certified")
     end
 end
 
 function Base.show(io::IO, ::MIME"text/plain", r::CertifiedTraceResult)
-    Printing.block(io) do io
+    return Printing.block(io) do io
         println(io, "CertifiedTraceResult:")
         println(io, " • status → ", r.status)
         println(io, " • trace defect ∈ [", Printing.num(r.defect_lower_bound), ", ", Printing.num(r.defect_upper_bound), "]")

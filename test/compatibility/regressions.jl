@@ -31,21 +31,23 @@ using HomotopyContinuation, Test
     @test counts.singular_with_multiplicity == counts.real_singular_with_multiplicity == 2
     @test occursin("singular solutions with multiplicity: 2 (2 real)", sprint(show, MIME"text/plain"(), counts))
     @test isempty(real_solutions(rs; only_nonsingular = true))
-    @test all(r -> isnothing(valuation(r)) || isapprox(only(valuation(r)), 0.5; atol = 1e-4), rs)
+    @test all(r -> isnothing(valuation(r)) || isapprox(only(valuation(r)), 0.5; atol = 1.0e-4), rs)
     for r in rs
         isnothing(last_path_point(r)) && continue
         z, t = last_path_point(r)
-        @test 0 < t < 1 && isapprox(only(z)^2, t; atol = 1e-8)
+        @test 0 < t < 1 && isapprox(only(z)^2, t; atol = 1.0e-8)
     end
-    S, xs = solver_startsolutions([x^2 - p], valid; parameters = [p], start_parameters = [1],
-        target_parameters = [4])
+    S, xs = solver_startsolutions(
+        [x^2 - p], valid; parameters = [p], start_parameters = [1],
+        target_parameters = [4]
+    )
     it = S(xs; iterator_only = true)
     target_parameters!(S, [9])
-    @test solutions(S(xs)) ≈ [[3.], [-3.]]
-    @test collect(solutions(it)) ≈ [[2.], [-2.]]
+    @test solutions(S(xs)) ≈ [[3.0], [-3.0]]
+    @test collect(solutions(it)) ≈ [[2.0], [-2.0]]
     it2 = solve(F, it; target_parameters = [9], iterator_only = true)
     @test occursin("on demand", repr(start_solutions(it2)))
-    @test collect(solutions(it2)) ≈ [[3.], [-3.]]
+    @test collect(solutions(it2)) ≈ [[3.0], [-3.0]]
     C = certify(F, it; show_progress = false)
     @test C isa IteratorCertificationResult
     @test npaths(C) == start_iterator_length(C) == target_iterator_length(C) == 2
@@ -59,32 +61,34 @@ end
     @var x y p t
     G = System([x^2 - 1], [x])
     H = Homotopy([x^2 - p + 3t], [x], t, [p])
-    @test solution(only(solve(FixedParameterHomotopy(H, [4]), [[1.0]]))) ≈ [2.]
-    @test size(AffineChartSystem(System([x-y], [x,y]), [1,0])) == (2,2)
-    @test size(AffineChartHomotopy(Homotopy([x-t*y], [x,y], t), [0,1])) == (2,2)
-    @test size(on_affine_chart(System([x-y], [x,y]), [1])) == (2,2)
+    @test solution(only(solve(FixedParameterHomotopy(H, [4]), [[1.0]]))) ≈ [2.0]
+    @test size(AffineChartSystem(System([x - y], [x, y]), [1, 0])) == (2, 2)
+    @test size(AffineChartHomotopy(Homotopy([x - t * y], [x, y], t), [0, 1])) == (2, 2)
+    @test size(on_affine_chart(System([x - y], [x, y]), [1])) == (2, 2)
     @test_throws DimensionMismatch on_affine_chart(G, [1])
     @test only(CompositionSystem(G, G)([2.0])) ≈ 8
     O = System([x^2 - 1, x - 1], [x])
-    Q = RandomizedSystem(O, zeros(1,1))
+    Q = RandomizedSystem(O, zeros(1, 1))
     @test Q([-1.0]) ≈ [0]
     r = only(filter(r -> real(only(solution(r))) < 0, results(solve(G))))
     @test is_excess_solution(excess_solution_check(Q)(r))
     A, b = zeros(ComplexF64, 1, 2), zeros(ComplexF64, 1)
-    L = rand_subspace!(A, b, [1,2])
-    @test A * [1,2] ≈ b
-    V = System([x-y], [x,y])
-    @test size(SlicedSystem(V, L)) == (2,2)
+    L = rand_subspace!(A, b, [1, 2])
+    @test A * [1, 2] ≈ b
+    V = System([x - y], [x, y])
+    @test size(SlicedSystem(V, L)) == (2, 2)
     c = certify_solution(G, [1.00001], nothing, CertificationCache(G))
     @test solution_candidate(c) == [1.00001]
     @test solution_approximation(c) ≈ [1]
     @test occursin("certified_solution_interval = [", sprint(show, MIME"text/plain"(), c))
     @test occursin("certified_solution_interval_after_krawczyk", sprint(show, MIME"text/plain"(), c))
-    w = WeightedNorm([1., 2.], InfNorm())
+    w = WeightedNorm([1.0, 2.0], InfNorm())
     @test occursin("WeightedNorm([1.0, 2.0], InfNorm())", sprint(show, MIME"text/plain"(), w))
-    for obj in (TrackerOptions(), EndgameOptions(), NewtonCache(G), CertificationCache(G),
-                DeflationOptions(), DetourOptions(), WeightedNorm(InfNorm(), 2), G, Q,
-                geodesic(L, L), excess_solution_check(Q), newton(G, [1.1]))
+    for obj in (
+            TrackerOptions(), EndgameOptions(), NewtonCache(G), CertificationCache(G),
+            DeflationOptions(), DetourOptions(), WeightedNorm(InfNorm(), 2), G, Q,
+            geodesic(L, L), excess_solution_check(Q), newton(G, [1.1]),
+        )
         @test 0 < length(repr(obj)) < 500
         @test !isempty(sprint(show, MIME"text/plain"(), obj))
     end
@@ -110,7 +114,7 @@ end
         @test isempty(read_parameters(IOBuffer("0\n\n")))
         points = read_solutions(IOBuffer("1.0\r\n\r\n9007199254740993\t0\r\n0.5 -1e-4"))
         @test only(points)[1] == 9007199254740993
-        @test only(points)[2] == 0.5 - 1e-4im
+        @test only(points)[2] == 0.5 - 1.0e-4im
         @test_throws ArgumentError read_solutions(IOBuffer("1.5\n\n1 0"))
         @test_throws DimensionMismatch read_solutions(IOBuffer("2\n\n1 0\n\n2 0\n3 0"))
 
@@ -135,7 +139,7 @@ end
         @test occursin("1 undecided pair", read(file, String))
         @test occursin("at most 2 distinct", sprint(show, U))
         # A certified zero can be too close to the real axis to classify.
-        near = System([x^2 + 1e-16im * x - 1], [x])
+        near = System([x^2 + 1.0e-16im * x - 1], [x])
         Cnear = certify(near, [[1.0]]; show_progress = false)
         @test ncertified(Cnear) == 1 && nreal_certified(Cnear) == ncomplex_certified(Cnear) == 0
         save(file, Cnear)

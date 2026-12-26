@@ -13,7 +13,7 @@ Random.seed!(0x8b868a97)
     r = certify_path(F, [1.0], [1.0], [4.0])
     @test r isa CertifiedPathResult
     @test r.certified
-    @test abs(r.end_box.center[1] - 2.0) < 1e-12
+    @test abs(r.end_box.center[1] - 2.0) < 1.0e-12
     @test occursin("steps (accepted / rejected)", sprint(show, MIME"text/plain"(), r))
 
     rs = certify_paths(F, [[1.0], [-1.0]], [1.0], [4.0]; workers = 1)
@@ -39,8 +39,10 @@ Random.seed!(0x8b868a97)
     @test tr.status === :certified_complete
 
     mktempdir() do dir
-        cp_res = checkpointed_certify_paths(dir, F, [[1.0], [-1.0]], [[1.0], [4.0]];
-            workers = 1)
+        cp_res = checkpointed_certify_paths(
+            dir, F, [[1.0], [-1.0]], [[1.0], [4.0]];
+            workers = 1
+        )
         @test length(cp_res.boxes) == 2
         @test all(b -> b isa CertifiedBox, cp_res.boxes)
     end

@@ -4,32 +4,38 @@
 function _finish_solver_progress(R::Result)
     cert = R.certification
     c = _result_counts(R)
-    Progress.emit(:finish; status = is_complete(R) ? :complete : :incomplete,
+    Progress.emit(
+        :finish; status = is_complete(R) ? :complete : :incomplete,
         paths = length(R.records), regular = c.nonsingular, singular = c.singular,
         real_regular = c.real_nonsingular, real_singular = c.real_singular,
         infinite = nat_infinity(R), failed = nfailed(R), excess = nexcess_solutions(R),
         distinct = c.nonsingular, retracked = sum(R.retracked),
         conflicts = length(R.conflicts), unsure = length(R.unsure), unconfirmed = nunconfirmed(R),
         ncertified = isnothing(cert) ? nothing : ncertified(cert),
-        certified = isnothing(cert) ? nothing : ndistinct_certified(cert))
-    R
+        certified = isnothing(cert) ? nothing : ndistinct_certified(cert)
+    )
+    return R
 end
 
 function _finish_solver_progress(C::CertificationResult)
-    Progress.emit(:finish; status = :finished, certified = ncertified(C), real = nreal_certified(C),
+    Progress.emit(
+        :finish; status = :finished, certified = ncertified(C), real = nreal_certified(C),
         nonreal = ncomplex_certified(C), distinct_nonreal = ndistinct_complex_certified(C),
         failed = length(C.certificates) - ncertified(C), distinct = ndistinct_certified(C),
         distinct_real = ndistinct_real_certified(C), undecided = length(C.undecided),
-        spilled = 0, file_bytes = 0)
-    C
+        spilled = 0, file_bytes = 0
+    )
+    return C
 end
 
 function _finish_solver_progress(C::CertificationSummary)
-    Progress.emit(:finish; status = :finished, certified = C.certified, real = C.real,
+    Progress.emit(
+        :finish; status = :finished, certified = C.certified, real = C.real,
         nonreal = C.nonreal, distinct_nonreal = C.distinct_nonreal,
         failed = C.failed, distinct = C.distinct, distinct_real = C.distinct_real,
-        undecided = C.undecided, spilled = C.spilled, file_bytes = C.file_bytes)
-    C
+        undecided = C.undecided, spilled = C.spilled, file_bytes = C.file_bytes
+    )
+    return C
 end
 
 struct _SolveProgress <: Progress.Mode end
@@ -38,7 +44,7 @@ Progress.register_mode!(:solve, _SolveProgress())
 Progress.finish(::_SolveProgress, ::Symbol, D) = _finish_solver_progress(D)
 function Progress.stage(::_SolveProgress, p)
     p.finished && return "done"
-    p.phase === :none ? "preparing" :
+    return p.phase === :none ? "preparing" :
         p.phase === :parameters ? "solving for parameters" :
         p.phase === :certification ? "certifying" : Progress.label(p.phase)
 end
@@ -47,7 +53,7 @@ Progress.render_lines!(::_SolveProgress, add, p, e, width::Int) = _solver_lines!
 
 function _finish_solver_progress(rs::AbstractVector)
     Progress.emit(:finish; status = :finished, outputs = length(rs))
-    rs
+    return rs
 end
 
 # Regular and singular endpoints of finished records, and how many are real.
@@ -57,13 +63,13 @@ function _outcome_counts(records, indices)
         r = records[i]
         if r.kind === :singular
             singular += 1
-            real_singular += _real_point(r.x, 1e-6, 0.0)
+            real_singular += _real_point(r.x, 1.0e-6, 0.0)
         elseif r.status === :success
             regular += 1
-            real_regular += _real_point(r.x, 1e-6, 0.0)
+            real_regular += _real_point(r.x, 1.0e-6, 0.0)
         end
     end
-    (; regular, real_regular, singular, real_singular)
+    return (; regular, real_regular, singular, real_singular)
 end
 
 # The counts a stage reports. Other stages keep their values.
@@ -76,7 +82,7 @@ const _STAGE_COUNTS = Dict(
 
 function _start_system_label(homotopy::AbstractString)
     homotopy == "Toric Homotopy" && return "polyhedral"
-    lowercase(homotopy)
+    return lowercase(homotopy)
 end
 
 function _update_solver_panel!(p, e, width)
@@ -120,7 +126,7 @@ function _update_solver_panel!(p, e, width)
         p.final = e
         return Progress.log(_solver_values(p))
     end
-    ""
+    return ""
 end
 
 _certify_only(p) = p.method == "certification"
@@ -135,7 +141,7 @@ function _phase_description(p)
     end
     p.phase === :parameters && return "Solving for $n $(Printing.plural("parameter set", n))..."
     p.phase === :none && return _certify_only(p) ? "Certifying..." : "Preparing..."
-    uppercasefirst(Progress.label(p.phase)) * " $n..."
+    return uppercasefirst(Progress.label(p.phase)) * " $n..."
 end
 
 _count(p, key) = get(p.counts, key, 0)
@@ -143,7 +149,7 @@ _count(p, key) = get(p.counts, key, 0)
 # The values below the bar, with v2's labels.
 function _solver_values(p)
     f = p.final
-    vals = Pair{String,String}[]
+    vals = Pair{String, String}[]
     if _certify_only(p)
         c = f === nothing ? _count(p, :certified) : f.certified
         r = f === nothing ? _count(p, :real_certified) : f.real
@@ -152,8 +158,14 @@ function _solver_values(p)
         distinct_real = f === nothing ? get(p.counts, :distinct_real, 0) : f.distinct_real
         iterator = get(p.counts, :iterator, 0) == 1
         if iterator
-            push!(vals, "Phase" => (f === nothing ? (p.done < p.total ? "Track paths and certify" :
-                "Check distinctness") : "Finished"))
+            push!(
+                vals, "Phase" => (
+                    f === nothing ? (
+                            p.done < p.total ? "Track paths and certify" :
+                            "Check distinctness"
+                        ) : "Finished"
+                )
+            )
             push!(vals, "Total # paths tracked" => string(p.done))
             push!(vals, "Selected paths" => string(p.total))
         else
@@ -176,8 +188,10 @@ function _solver_values(p)
         # Information that v2 did not have.
         if f !== nothing && f.undecided > 0
             # A streaming summary retains the verdict, not the list of pairs.
-            push!(vals, f.undecided isa Bool ? ("Distinctness" => "not proven") :
-                ("# undecided pairs" => string(f.undecided)))
+            push!(
+                vals, f.undecided isa Bool ? ("Distinctness" => "not proven") :
+                    ("# undecided pairs" => string(f.undecided))
+            )
         end
         spilled = f === nothing ? get(p.counts, :spilled, 0) : f.spilled
         if spilled > 0
@@ -206,14 +220,14 @@ function _solver_values(p)
         f !== nothing && f.unsure > 0 && push!(vals, "# unsure endpoints" => string(f.unsure))
         f !== nothing && f.failed > 0 && push!(vals, "# failed paths" => string(f.failed))
     end
-    Progress.extra_values!(vals, p)
+    return Progress.extra_values!(vals, p)
 end
 
 function _solver_lines!(add, p, e, width)
     Progress.meter!(add, p, e, width, _phase_description(p))
     Progress.values!(add, _solver_values(p))
     f = p.final
-    if f !== nothing && haskey(f, :status) && f.status === :incomplete
+    return if f !== nothing && haskey(f, :status) && f.status === :incomplete
         add("The result is incomplete, see is_complete and path_results", "33")
     end
 end

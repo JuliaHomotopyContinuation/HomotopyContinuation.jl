@@ -3,7 +3,7 @@ using HomotopyContinuation, Test
 
 @testset "Tracking on the public interface" begin
     @var x y a b t
-    F = System([x^2 - a, x*y - a + b]; variables = [x, y], parameters = [a, b])
+    F = System([x^2 - a, x * y - a + b]; variables = [x, y], parameters = [a, b])
     H = ParameterHomotopy(F, [1, 0], [2, 4])
     T = Tracker(H)
     start, target = [1.0, 1.0], [sqrt(2), -sqrt(2)]
@@ -29,7 +29,7 @@ using HomotopyContinuation, Test
     @test first(points) == (start, 1.0)
     @test last(points)[2] == 0.25
     @test all(points) do (z, c)
-        isapprox(z[1]^2, 2 - c; atol = 1e-8) && isapprox(z[1]*z[2], 3c - 2; atol = 1e-8)
+        isapprox(z[1]^2, 2 - c; atol = 1.0e-8) && isapprox(z[1] * z[2], 3c - 2; atol = 1.0e-8)
     end
     @test is_success(track!(T, 0.0)) && solution(T) ≈ target
     start_parameters!(T, [2, 4])
@@ -51,5 +51,5 @@ using HomotopyContinuation, Test
     @test stop isa PathResult && is_success(stop)
     @test path_number(stop) == 7 && start_solution(stop) == [1.0]
     @test solution(stop) ≈ [2.0]
-    @test residual(stop) < 1e-9
+    @test residual(stop) < 1.0e-9
 end

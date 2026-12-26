@@ -9,7 +9,7 @@ using Test
 @testset "Public ModelKit calls" begin
     @var x y a t
     vars = [x, y]
-    f = x^2 + 3x*y - 1
+    f = x^2 + 3x * y - 1
     @testset "Variables, expressions and substitution" begin
         @var z[1:2, 1:3]
         @test size(z) == (2, 3)
@@ -21,27 +21,27 @@ using Test
         @test ModelKit.to_number(Expression(3)) == 3
         @test variables(f) == vars
         @test nvariables(f) == 2
-        @test subs(f, y => a) == x^2 + 3x*a - 1
-        @test subs(f, vars => [y, a]) == y^2 + 3y*a - 1
+        @test subs(f, y => a) == x^2 + 3x * a - 1
+        @test subs(f, vars => [y, a]) == y^2 + 3y * a - 1
         @test evaluate(f, x => 2, y => 3) == 21
         @test evaluate([f, x + y], vars => [2, 3]) == [21, 5]
         dest = zeros(2)
         evaluate!(dest, [f, x + y], vars => [2, 3])
         @test dest == [21, 5]
-        @test expand((x + y)^2) == x^2 + 2x*y + y^2
+        @test expand((x + y)^2) == x^2 + 2x * y + y^2
         @test differentiate(f, x) == 2x + 3y
         @test differentiate(f, vars) == [2x + 3y, 3x]
         @test differentiate(f, x, 2) == 2
-        @test differentiate([f, x*y], vars) == [2x+3y 3x; y x]
+        @test differentiate([f, x * y], vars) == [2x + 3y 3x; y x]
         @test is_polynomial(f)
         @test !is_polynomial(f / y)
         num, den = get_num_den(f / y)
-        @test expand(num*y - den*f) == 0
+        @test expand(num * y - den * f) == 0
     end
 
     @testset "Polynomials" begin
         @test degree(f, vars) == 2
-        @test degrees([f, x*y^2], vars) == [2, 3]
+        @test degrees([f, x * y^2], vars) == [2, 3]
         @test to_dict(f, vars) == Dict([2, 0] => 1, [1, 1] => 3, [0, 0] => -1)
         @test length(monomials(vars, 2)) == 6
         @test length(monomials(vars, 2; affine = false)) == 3
@@ -55,14 +55,14 @@ using Test
         @test subs(template, coeffs => coeffs_as_dense_poly(f, vars, 2)) == f
         random_poly = rand_poly(Float64, vars, 2)
         @test subs(template, coeffs => coefficients(random_poly, vars)) == random_poly
-        supports, cs = support_coefficients(System([f, x*y], vars))
+        supports, cs = support_coefficients(System([f, x * y], vars))
         @test supports[1] == M && cs[1] == c
-        @test poly_from_exponents_coefficients(supports[2], cs[2], vars) == x*y
+        @test poly_from_exponents_coefficients(supports[2], cs[2], vars) == x * y
     end
 
-    rows = [x^2 + a*y, x*y - a]
+    rows = [x^2 + a * y, x * y - a]
     F = System(rows, vars, [a])
-    H = Homotopy([rows[1] - t, rows[2] + t*x], vars, t; parameters = [a])
+    H = Homotopy([rows[1] - t, rows[2] + t * x], vars, t; parameters = [a])
     point, params = ComplexF64[2, 3], ComplexF64[5]
     τ = 0.5
     @testset "Systems and homotopies" begin
@@ -82,7 +82,7 @@ using Test
         @test degrees(F) == [2, 2]
         @var u v
         groups = [[x, u], [y, v]]
-        G = System([x*y - u*v, x^2 + u^2]; variable_groups = groups)
+        G = System([x * y - u * v, x^2 + u^2]; variable_groups = groups)
         @test variable_groups(G) == groups
         @test is_homogeneous(G)
         @test multi_degrees(G) == [1 2; 1 0]
@@ -106,9 +106,9 @@ using Test
         @test interpreter(ComplexF64, F) isa Interpreter
         @test interpreter(ComplexF64, H) isa Interpreter
         for (model, args, expected_value, expected_jac) in (
-            (S, (point, params), [19, 1], [4 5; 3 2]),
-            (B, (point, τ, params), [18.5, 2], [4 5; 3.5 2]),
-        )
+                (S, (point, params), [19, 1], [4 5; 3 2]),
+                (B, (point, τ, params), [18.5, 2], [4 5; 3.5 2]),
+            )
             @test model(args...) ≈ expected_value
             @test evaluate(model, args...) ≈ expected_value
             @test jacobian(model, args...) ≈ expected_jac
@@ -132,9 +132,9 @@ using Test
         @test vectors(tx)[1] == point
         # Substitute x = 2 + ε, y = 3 - ε and t = τ + ε.
         for (model, args, expected) in (
-            (S, (tx, params), [19 1; -1 1; 1 -1]),
-            (B, (tx, τ, params), [18.5 2; -2 3.5; 1 0]),
-        )
+                (S, (tx, params), [19 1; -1 1; 1 -1]),
+                (B, (tx, τ, params), [18.5 2; -2 3.5; 1 0]),
+            )
             out = TaylorVector{3}(ComplexF64, 2)
             taylor!(out, Val(2), model, args...)
             for k in 1:3

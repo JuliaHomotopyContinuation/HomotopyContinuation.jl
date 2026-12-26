@@ -1,7 +1,9 @@
 export DistinctCertifiedSolutions, add_solution!, nduplicates
 
-_reindex_certificate(c, i) = SolutionCertificate(i, c.certified, c.real, c.precision,
-    c.solution, c.enclosure, c.uniqueness, c.arb_enclosure, c.arb_uniqueness, c.candidate)
+_reindex_certificate(c, i) = SolutionCertificate(
+    i, c.certified, c.real, c.precision,
+    c.solution, c.enclosure, c.uniqueness, c.arb_enclosure, c.arb_uniqueness, c.candidate
+)
 
 """
     DistinctCertifiedSolutions(F, parameters = nothing; thread_safe = false)
@@ -13,7 +15,7 @@ accumulator. Read the results after all writers finish. An unresolved
 overlap keeps both candidates. Check `distinctness_proven(d)` before using
 `length(d)` as the number of distinct roots.
 """
-mutable struct DistinctCertifiedSolutions{P,R}
+mutable struct DistinctCertifiedSolutions{P, R}
     system::InterpretedSystem
     parameters::P
     roots::R
@@ -22,32 +24,42 @@ mutable struct DistinctCertifiedSolutions{P,R}
     duplicates::Int
     failed::Int
     undecided::Bool
-    cache::Union{Nothing,CertifyCache}
-    access_lock::Union{Nothing,ReentrantLock}
+    cache::Union{Nothing, CertifyCache}
+    access_lock::Union{Nothing, ReentrantLock}
 end
-DistinctCertifiedSolutions(system::InterpretedSystem, parameters::P, roots::R,
+DistinctCertifiedSolutions(
+    system::InterpretedSystem, parameters::P, roots::R,
     index::_RootIndex, candidates::Vector{Int}, duplicates::Int, failed::Int,
-    undecided::Bool; thread_safe = false) where {P,R} =
-    DistinctCertifiedSolutions{P,R}(system, parameters, roots, index, candidates,
-        duplicates, failed, undecided, nothing, thread_safe ? ReentrantLock() : nothing)
+    undecided::Bool; thread_safe = false
+) where {P, R} =
+    DistinctCertifiedSolutions{P, R}(
+    system, parameters, roots, index, candidates,
+    duplicates, failed, undecided, nothing, thread_safe ? ReentrantLock() : nothing
+)
 
 @inline _cert_system(F::ModelKit.System) = F
 @inline _cert_system(F::ModelKit.InterpretedSystem) = F.system
 @inline _cert_system(F::SquaredSystem) = F.original.system
 
-function DistinctCertifiedSolutions(F::Union{ModelKit.System,ModelKit.InterpretedSystem,SquaredSystem},
-        p = nothing; thread_safe::Bool = false)
+function DistinctCertifiedSolutions(
+        F::Union{ModelKit.System, ModelKit.InterpretedSystem, SquaredSystem},
+        p = nothing; thread_safe::Bool = false
+    )
     sys = _cert_system(F)
     length(sys.parameters) == (isnothing(p) ? 0 : length(p)) ||
         throw(DimensionMismatch("invalid parameter count"))
-    DistinctCertifiedSolutions(InterpretedSystem(sys), deepcopy(p), SolutionCertificate[],
-        _RootIndex(size(sys, 2)), Int[], 0, 0, false; thread_safe)
+    return DistinctCertifiedSolutions(
+        InterpretedSystem(sys), deepcopy(p), SolutionCertificate[],
+        _RootIndex(size(sys, 2)), Int[], 0, 0, false; thread_safe
+    )
 end
 
 Base.length(d::DistinctCertifiedSolutions) = length(d.roots)
 Base.show(io::IO, d::DistinctCertifiedSolutions) =
-    print(io, "DistinctCertifiedSolutions with $(length(d)) distinct ",
-        Printing.plural("solution", length(d)))
+    print(
+    io, "DistinctCertifiedSolutions with $(length(d)) distinct ",
+    Printing.plural("solution", length(d))
+)
 """
     nduplicates(d)
 
@@ -66,13 +78,15 @@ Certify a candidate. Return the insertion flag, status, representative
 index and the certified midpoint if inserted. The optional v2 worker
 number `tid` no longer selects a cache. Each accumulator owns one cache.
 """
-function add_solution!(d::DistinctCertifiedSolutions, x::AbstractVector, index::Integer = 0,
+function add_solution!(
+        d::DistinctCertifiedSolutions, x::AbstractVector, index::Integer = 0,
         tid::Integer = 1; level::Symbol = :full, max_precision::Int = CERTIFY_MAX_PRECISION,
-        refine_solution::Bool = true)
+        refine_solution::Bool = true
+    )
     tid > 0 || throw(ArgumentError("expected a positive worker number"))
     guard = d.access_lock
     isnothing(guard) && return _add_solution!(d, x, index, level, max_precision, refine_solution)
-    @lock guard _add_solution!(d, x, index, level, max_precision, refine_solution)
+    return @lock guard _add_solution!(d, x, index, level, max_precision, refine_solution)
 end
 
 function _add_solution!(d, x, index, level, max_precision, refine_solution)
@@ -84,12 +98,14 @@ function _add_solution!(d, x, index, level, max_precision, refine_solution)
         d.failed += 1
         return (false, :not_certified, 0, nothing)
     end
-    _insert_certificate!(d, c; level, max_precision, cache = cc)
+    return _insert_certificate!(d, c; level, max_precision, cache = cc)
 end
 
-function _insert_certificate!(d, c; level::Symbol = :full,
+function _insert_certificate!(
+        d, c; level::Symbol = :full,
         max_precision::Int = CERTIFY_MAX_PRECISION,
-        cache::Union{Nothing,CertifyCache} = d.cache)
+        cache::Union{Nothing, CertifyCache} = d.cache
+    )
     uncertain = false
     c_orig = c
     leaf_u = _kd_gather_cert_for_insert!(d.candidates, d.index, c.enclosure)
@@ -101,7 +117,8 @@ function _insert_certificate!(d, c; level::Symbol = :full,
             cc = isnothing(cache) ? (d.cache = certify_cache(d.system)) : cache
             real_sys === nothing && (real_sys = is_real_cert_system(d.system, d.parameters))
             relation, c_ref, _ = _resolve_undecided_pair!(
-                cc, c, other, d.parameters, real_sys::Bool, max_precision)
+                cc, c, other, d.parameters, real_sys::Bool, max_precision
+            )
             c = c_ref
         end
         if relation === :same
@@ -117,7 +134,7 @@ function _insert_certificate!(d, c; level::Symbol = :full,
         _kd_insert_cert!(d.index, d.roots, length(d.roots), c.enclosure)
     end
     d.undecided |= uncertain
-    (true, uncertain ? :undecided : :certified_distinct, c.index, copy(c.solution))
+    return (true, uncertain ? :undecided : :certified_distinct, c.index, copy(c.solution))
 end
 
 function Base.merge!(dest::DistinctCertifiedSolutions, src::DistinctCertifiedSolutions)
@@ -129,7 +146,7 @@ function Base.merge!(dest::DistinctCertifiedSolutions, src::DistinctCertifiedSol
     end
     dest.failed += src.failed
     dest.duplicates += src.duplicates
-    dest
+    return dest
 end
 
 export stats, distinct_certified_solutions, distinct_certified_solutions!, ncertified_distinct
@@ -139,8 +156,10 @@ export stats, distinct_certified_solutions, distinct_certified_solutions!, ncert
 
 The number of processed, distinct, repeated and not certified solutions.
 """
-stats(d::DistinctCertifiedSolutions) = (processed = length(d) + nduplicates(d) + nfailed(d),
-    certified_distinct = length(d), duplicates = nduplicates(d), not_certified = nfailed(d))
+stats(d::DistinctCertifiedSolutions) = (
+    processed = length(d) + nduplicates(d) + nfailed(d),
+    certified_distinct = length(d), duplicates = nduplicates(d), not_certified = nfailed(d),
+)
 
 """
     ncertified_distinct(d)
@@ -156,7 +175,7 @@ lazy collection such as a [`ResultIterator`](@ref HomotopyContinuationCore.Resul
 options are those of [`certify`](@ref).
 """
 function distinct_certified_solutions(F, xs, p = nothing; kwargs...)
-    distinct_certified_solutions!(DistinctCertifiedSolutions(F, p), xs; kwargs...)
+    return distinct_certified_solutions!(DistinctCertifiedSolutions(F, p), xs; kwargs...)
 end
 cert_candidates(xs) = xs
 
@@ -165,8 +184,10 @@ cert_candidates(xs) = xs
 
 Add the distinct certified solutions of `xs` to `d`. See [`distinct_certified_solutions`](@ref).
 """
-function distinct_certified_solutions!(d::DistinctCertifiedSolutions, xs;
-        batch_size = 256, kwargs...)
+function distinct_certified_solutions!(
+        d::DistinctCertifiedSolutions, xs;
+        batch_size = 256, kwargs...
+    )
     batch_size > 0 || throw(ArgumentError("expected a positive batch size"))
     offset = length(d) + nduplicates(d) + nfailed(d)
     for batch in Iterators.partition(cert_candidates(xs), batch_size)
@@ -181,7 +202,7 @@ function distinct_certified_solutions!(d::DistinctCertifiedSolutions, xs;
         end
         offset += length(batch)
     end
-    d
+    return d
 end
 
 export nprocessed

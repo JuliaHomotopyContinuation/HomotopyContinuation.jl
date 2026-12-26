@@ -48,7 +48,7 @@
 
         N2 = nid(
             F;
-            monodromy_options = MonodromyOptions(; trace_test_tol = 1e-5),
+            monodromy_options = MonodromyOptions(; trace_test_tol = 1.0e-5),
             show_progress = false,
         )
         @test isa(N2, NumericalIrreducibleDecomposition)
@@ -164,24 +164,24 @@
             -(5 / 3) * xx_Di + (2 / 3) * xx_Da,
             (5 / 3) * xx_Di - (2 / 3) * xx_Da,
             -(1 / 3) * xx_Ya * xx_X - (2 / 3) * xx_Ya +
-            (5 / 6) * xx_Yi +
-            (6 / 5) * xx_CXY +
-            4 * xx_CXYp,
+                (5 / 6) * xx_Yi +
+                (6 / 5) * xx_CXY +
+                4 * xx_CXYp,
             -8 * xx_Da * xx_Yi + (5 / 7) * xx_G * xx_CNA + (2 / 3) * xx_Ya -
-            (49 / 30) * xx_Yi,
+                (49 / 30) * xx_Yi,
             8 * xx_Da * xx_Yi - (5 / 7) * xx_G * xx_CNA + (4 / 5) * xx_Yi,
             8 * xx_Da * xx_Yi - (5 / 7) * xx_G * xx_CNA +
-            (2 / 3) * xx_A * xx_N +
-            (4 / 5) * xx_Yi - (8 / 3) * xx_CNA,
+                (2 / 3) * xx_A * xx_N +
+                (4 / 5) * xx_Yi - (8 / 3) * xx_CNA,
             -(2 / 3) * xx_A * xx_N - (7 / 8) * xx_A * xx_X +
-            (8 / 3) * xx_CNA +
-            (5 / 7) * xx_CXA,
+                (8 / 3) * xx_CNA +
+                (5 / 7) * xx_CXA,
             -(2 / 3) * xx_A * xx_N + (8 / 3) * xx_CNA - (5 / 2) * xx_N + 1,
             -(1 / 3) * xx_Ya * xx_X - (7 / 8) * xx_A * xx_X - xx_X * xx_T - (4 / 3) * xx_X +
-            (6 / 5) * xx_CXY +
-            3 * xx_CXT +
-            (5 / 7) * xx_CXA +
-            1,
+                (6 / 5) * xx_CXY +
+                3 * xx_CXT +
+                (5 / 7) * xx_CXA +
+                1,
             (1 / 3) * xx_Ya * xx_X - (26 / 5) * xx_CXY,
             4 * xx_CXY - 4 * xx_CXYp,
             4 * xx_CXYp - 5 * xx_Xp,
@@ -224,14 +224,18 @@
             b = HC.Monodromy.slice_trace_indices(S.family)
             primary = HC.NumericalAlgebraicGeometry._parallel_trace_cache(W.support, P, W.slice; seed)
             second = HC.Monodromy.tilted_traces(S.F, P, S.p0, b, seed, 1; family = S.family)
-            third = HC.Monodromy.tilted_traces(S.F, P, S.p0, b, seed, 1;
-                family = S.family, salt = 0xc6a4a7935bd1e995)
+            third = HC.Monodromy.tilted_traces(
+                S.F, P, S.p0, b, seed, 1;
+                family = S.family, salt = 0xc6a4a7935bd1e995
+            )
             W, P, (; primary, second, third, S), MonodromyOptions().trace_tol
         end
-        on(g, P) = findall(p -> abs(System([g], [x, y])(p)[1]) < 1e-8, P)
+        on(g, P) = findall(p -> abs(System([g], [x, y])(p)[1]) < 1.0e-8, P)
         function linear(W, P, S, i)
-            HC.Monodromy.slice_is_linear(S.family, HC.InterpretedSystem(system(W)), S.F, S.p0,
-                P[i], UInt64(0x5be0f3a1))
+            HC.Monodromy.slice_is_linear(
+                S.family, HC.InterpretedSystem(system(W)), S.F, S.p0,
+                P[i], UInt64(0x5be0f3a1)
+            )
         end
         function combine(P, PT, tol, orbits)
             parent = collect(eachindex(P))
@@ -240,8 +244,10 @@
             end
             verified = falses(length(P))
             unproved = falses(length(P))
-            unions = HC.Monodromy._combine_trace_orbits!(parent, verified, Dict{Int,Float64}(),
-                unproved, PT.primary, () -> PT.second, () -> PT.third, tol)
+            unions = HC.Monodromy._combine_trace_orbits!(
+                parent, verified, Dict{Int, Float64}(),
+                unproved, PT.primary, () -> PT.second, () -> PT.third, tol
+            )
             # A numerical union has no certified path between its constituent orbits.
             sort([u.indices for u in unions]), verified, unproved
         end
@@ -256,7 +262,7 @@
         orbits = [[A[1]], [A[2]], B[1:2], [B[3]]]
         groups, verified, unproved = combine(P, PT, tol, orbits)
         @test groups == sort([A, B]) && all(verified) && all(unproved) &&
-              sort(degree.(decompose(W; seed = 0x2d4c1a73, show_progress = false))) == [2, 3]
+            sort(degree.(decompose(W; seed = 0x2d4c1a73, show_progress = false))) == [2, 3]
         # A zero trace alone does not establish minimality.
         AB = sort([A; B])
         @test split_group(PT, A, tol) == [A] && HC.Monodromy.partition_trace_error(PT.second, A) < tol
@@ -289,7 +295,7 @@
         # v2 joined them on the second swap. v3 keeps them closed. Open labels can merge.
         active = copy(parent)
         @test !swap!() && parent == eachindex(P) && HC.Monodromy._merge_numerical_loop!(active, jump, falses(length(P))) &&
-              HC.HomotopyContinuationCore.Certification.uf_find(active, l1) == HC.HomotopyContinuationCore.Certification.uf_find(active, l2)
+            HC.HomotopyContinuationCore.Certification.uf_find(active, l1) == HC.HomotopyContinuationCore.Certification.uf_find(active, l2)
     end
 
     @testset "trace_precheck!" begin
@@ -301,8 +307,10 @@
         S = HC.NumericalAlgebraicGeometry._slice_data(W, Random.Xoshiro(opts.seed))
         b = HC.Monodromy.slice_trace_indices(S.family)
         # v3 uses this polished trace before it runs a loop.
-        precheck(Q) = HC.Slices.parallel_trace_error(S.F, Q, S.p0, b,
-            Random.Xoshiro(opts.seed ⊻ 0x243f6a8885a308d3); workers = 1, polish = true)
+        precheck(Q) = HC.Slices.parallel_trace_error(
+            S.F, Q, S.p0, b,
+            Random.Xoshiro(opts.seed ⊻ 0x243f6a8885a308d3); workers = 1, polish = true
+        )
         full = HC.Monodromy._monodromy_solve_subspace(system(W), P, L; opts)
         @test precheck(P) < opts.trace_tol && is_success(full) && full.statistics.tracked_paths == 0
         @test opts.trace_tol < precheck(P[1:3]) < Inf

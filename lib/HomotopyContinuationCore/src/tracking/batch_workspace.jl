@@ -56,7 +56,7 @@ mutable struct BatchSlot
 end
 
 function BatchSlot(m::Int, n::Int, lu)
-    BatchSlot(
+    return BatchSlot(
         0,
         TrackState(Vector{ComplexF64}(undef, n), 0.05),
         Vector{ComplexF64}(undef, n),
@@ -90,10 +90,10 @@ mutable struct _ArcBatch{N}
     Δx8::Vector{ComplexVec{N}}
     dy1::Vector{ComplexVec{N}}
     dy2::Vector{ComplexVec{N}}
-    tx1::TaylorVector{1,ComplexVec{N}}
-    tx2::TaylorVector{2,ComplexVec{N}}
-    tx3::TaylorVector{3,ComplexVec{N}}
-    tp_arc::TaylorVector{4,ComplexVec{N}}
+    tx1::TaylorVector{1, ComplexVec{N}}
+    tx2::TaylorVector{2, ComplexVec{N}}
+    tx3::TaylorVector{3, ComplexVec{N}}
+    tp_arc::TaylorVector{4, ComplexVec{N}}
     scale_c::Nothing
     scale_d::Nothing
     pH::Vector{ComplexF64}
@@ -105,7 +105,7 @@ mutable struct _ArcBatch{N}
     r_buf::Vector{Float64}
     fp_buf::Vector{Bool}
     s_buf::Vector{Float64}
-    tapes::ModelKit.Tapes{Vector{ComplexVec{N}},ComplexVec{N}}
+    tapes::ModelKit.Tapes{Vector{ComplexVec{N}}, ComplexVec{N}}
 end
 
 mutable struct BatchWorkspace{N}
@@ -114,14 +114,14 @@ mutable struct BatchWorkspace{N}
     n::Int
     np::Int
     F_int::Any
-    F_sys::Union{Nothing,ModelKit.InterpretedSystem}
+    F_sys::Union{Nothing, ModelKit.InterpretedSystem}
     has_direct_param_tape::Bool
     vtable::_BatchVTable{N}
     lu8::BatchSolverLU{N}
-    schur_input::Union{Nothing,SchurTapePlan}
-    block_schur_input::Union{Nothing,BlockSchurTapePlan}
-    tri_schur_input::Union{Nothing,TriSchurTapePlan}
-    banded_input::Union{Nothing,BandedTapePlan}
+    schur_input::Union{Nothing, SchurTapePlan}
+    block_schur_input::Union{Nothing, BlockSchurTapePlan}
+    tri_schur_input::Union{Nothing, TriSchurTapePlan}
+    banded_input::Union{Nothing, BandedTapePlan}
     direct_jac::Bool
     p_in_jac::Bool
     immediate_thresh::Int
@@ -140,14 +140,14 @@ mutable struct BatchWorkspace{N}
     Δx8::Vector{ComplexVec{N}}
     dy1::Vector{ComplexVec{N}}
     dy2::Vector{ComplexVec{N}}
-    tx1::TaylorVector{1,ComplexVec{N}}
-    tx2::TaylorVector{2,ComplexVec{N}}
-    tx3::TaylorVector{3,ComplexVec{N}}
-    tp_lin::TaylorVector{2,ComplexVec{N}}
-    tp_arc::TaylorVector{4,ComplexVec{N}}
+    tx1::TaylorVector{1, ComplexVec{N}}
+    tx2::TaylorVector{2, ComplexVec{N}}
+    tx3::TaylorVector{3, ComplexVec{N}}
+    tp_lin::TaylorVector{2, ComplexVec{N}}
+    tp_arc::TaylorVector{4, ComplexVec{N}}
     # Optional row/column scaling for G(y) = c .* F(d .* y)
-    scale_c::Union{Nothing,Vector{Float64}}
-    scale_d::Union{Nothing,Vector{Float64}}
+    scale_c::Union{Nothing, Vector{Float64}}
+    scale_d::Union{Nothing, Vector{Float64}}
     # Precomputed chord parameter vectors (avoid touching ParameterHomotopy in hot loops)
     pH::Vector{ComplexF64}
     qH::Vector{ComplexF64}
@@ -168,17 +168,17 @@ mutable struct BatchWorkspace{N}
     jac_row_ptr::Vector{Int32}
     jac_col_idx::Vector{Int32}
     jac_slot_idx::Vector{Int32}
-    jac_tape::Union{Nothing,Vector{ComplexVec{N}}}
+    jac_tape::Union{Nothing, Vector{ComplexVec{N}}}
     jac_p_offset::Int
     probe_x::Vector{ComplexF64}
     probe_p::Vector{ComplexF64}
     active::Int
-    pair::Union{Nothing,_ArcBatch{2}}
-    quad::Union{Nothing,_ArcBatch{4}}
-    qr_det_lu::Union{Nothing,BatchSplitLU{N}}
+    pair::Union{Nothing, _ArcBatch{2}}
+    quad::Union{Nothing, _ArcBatch{4}}
+    qr_det_lu::Union{Nothing, BatchSplitLU{N}}
 end
 
-const _BatchBuffers = Union{BatchWorkspace,_ArcBatch}
+const _BatchBuffers = Union{BatchWorkspace, _ArcBatch}
 @inline _width(::BatchWorkspace{N}) where {N} = N
 @inline _width(::_ArcBatch{N}) where {N} = N
 
@@ -187,12 +187,14 @@ function _ArcBatch(W::BatchWorkspace, ::Val{N}) where {N}
     n, np = W.n, W.np
     H_param = unwrap_homotopy(W.homotopy)::ParameterHomotopy{ModelKit.InterpretedSystem}
     F_sys = W.F_sys::ModelKit.InterpretedSystem
-    _ArcBatch{N}(H_param, n, n, F_sys, BatchSplitLU{N}(n),
+    return _ArcBatch{N}(
+        H_param, n, n, F_sys, BatchSplitLU{N}(n),
         zeros(T, n), zeros(T, np), zeros(T, n), zeros(T, n), zeros(T, n), zeros(T, n),
         TaylorVector{1}(T, n), TaylorVector{2}(T, n), TaylorVector{3}(T, n),
         TaylorVector{4}(T, np), nothing, nothing, W.pH, W.qH, W.pq,
         W.slots, W.batch_ids, W.conv_lanes, W.r_buf, W.fp_buf, W.s_buf,
-        ModelKit.tapes(F_sys.cache, Vector{T}))
+        ModelKit.tapes(F_sys.cache, Vector{T})
+    )
 end
 
 @inline function _batch_buffers(W::BatchWorkspace, m, opts)
@@ -208,13 +210,13 @@ end
         A = W.quad
         return A === nothing ? (W.quad = _ArcBatch(W, Val(4))) : A
     end
-    W
+    return W
 end
 
 function _evaluate_factor!(A::_ArcBatch, opts::TrackerOptions)
     ModelKit.execute!(A.u8, A.lu8.M, A.tapes.jac, A.x8, A.p8)
     LA.factor_batch_split!(A.lu8)
-    nothing
+    return nothing
 end
 @inline _evaluate_factor!(A::_ArcBatch, opts::TrackerOptions, ::Bool) = _evaluate_factor!(A, opts)
 
@@ -235,18 +237,22 @@ function can_batch_track(H::AbstractHomotopy, options::TrackerOptions)
         return n <= BATCH_MAX_DENSE_N && m <= BATCH_MAX_OVERDET_M
     end
     F_int = batch_eval_target(H)
-    n <= BATCH_MAX_DENSE_N ||
+    return n <= BATCH_MAX_DENSE_N ||
         (F_int isa ModelKit.InterpretedSystem && allow_batch_schur(H) && schur_layout(F_int) !== nothing)
 end
 
-@inline function set_batch_chord!(W::BatchWorkspace{N}, ::AbstractHomotopy,
-        ca::Float64, cb::Float64, ::Bool) where {N}
+@inline function set_batch_chord!(
+        W::BatchWorkspace{N}, ::AbstractHomotopy,
+        ca::Float64, cb::Float64, ::Bool
+    ) where {N}
     W.dt8[] = ComplexVec{N}(ComplexF64(cb - ca))
-    nothing
+    return nothing
 end
 
-@inline function pack_batch_homotopy!(W::BatchWorkspace{N}, ::AbstractHomotopy,
-        ca::Float64, cb::Float64, is_chord::Bool, ::Bool) where {N}
+@inline function pack_batch_homotopy!(
+        W::BatchWorkspace{N}, ::AbstractHomotopy,
+        ca::Float64, cb::Float64, is_chord::Bool, ::Bool
+    ) where {N}
     r_buf = W.r_buf
     d = ca - cb
     om_cb = 1.0 - cb
@@ -255,252 +261,348 @@ end
     zi = ntuple(_ -> 0.0, Val(N))
     W.t8[] = ComplexVec(cr, zi)
     W.omc8[] = ComplexVec(omr, zi)
-    nothing
+    return nothing
 end
 
 @inline function batch_eval_and_jac!(W::BatchWorkspace{N}, H::AbstractHomotopy) where {N}
-    homotopy_eval_and_jac_t!(W.u8, W.U8, H, W.x8, W.t8[], W.omc8[],
-        _as_work(ComplexVec{N}, H, W.batch_work))
-    nothing
+    homotopy_eval_and_jac_t!(
+        W.u8, W.U8, H, W.x8, W.t8[], W.omc8[],
+        _as_work(ComplexVec{N}, H, W.batch_work)
+    )
+    return nothing
 end
 
-@inline function batch_taylor!(W::BatchWorkspace{N}, H::AbstractHomotopy, ::Val{K}, tx;
-        incremental::Bool = false) where {N,K}
-    homotopy_taylor_t!(W.u8, Val(K), H, tx, W.t8[], W.omc8[], W.dt8[],
-        _as_work(ComplexVec{N}, H, W.batch_work); incremental)
-    nothing
+@inline function batch_taylor!(
+        W::BatchWorkspace{N}, H::AbstractHomotopy, ::Val{K}, tx;
+        incremental::Bool = false
+    ) where {N, K}
+    homotopy_taylor_t!(
+        W.u8, Val(K), H, tx, W.t8[], W.omc8[], W.dt8[],
+        _as_work(ComplexVec{N}, H, W.batch_work); incremental
+    )
+    return nothing
 end
 
 @static if WASM_BUILD
 
-@inline _make_batch_vtable(::AbstractHomotopy, ::Any, ::Val{N}) where {N} = nothing
+    @inline _make_batch_vtable(::AbstractHomotopy, ::Any, ::Val{N}) where {N} = nothing
 
 else # !WASM_BUILD
 
-struct _BatchSetChordTramp{H,N} <: Function end
-function (::_BatchSetChordTramp{H,N})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
-        ca::Float64, cb::Float64, is_chord::Bool)::Cvoid where {H,N}
-    set_batch_chord!(unsafe_pointer_to_objref(wp)::BatchWorkspace{N},
-        _unbox_handle(H, hp), ca, cb, is_chord)
-    nothing
-end
-
-struct _BatchPackTramp{H,N} <: Function end
-function (::_BatchPackTramp{H,N})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
-        ca::Float64, cb::Float64, is_chord::Bool, for_taylor::Bool)::Cvoid where {H,N}
-    pack_batch_homotopy!(unsafe_pointer_to_objref(wp)::BatchWorkspace{N},
-        _unbox_handle(H, hp), ca, cb, is_chord, for_taylor)
-    nothing
-end
-
-struct _BatchEvalJacTramp{H,N} <: Function end
-function (::_BatchEvalJacTramp{H,N})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid})::Cvoid where {H,N}
-    batch_eval_and_jac!(unsafe_pointer_to_objref(wp)::BatchWorkspace{N},
-        _unbox_handle(H, hp))
-    nothing
-end
-
-struct _BatchChordEvalJacTramp{H,WK,N} <: Function end
-function (::_BatchChordEvalJacTramp{H,WK,N})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid})::Cvoid where {H,WK,N}
-    W = unsafe_pointer_to_objref(wp)::BatchWorkspace{N}
-    H_inner = _unbox_handle(H, hp)
-    wk = WK === Nothing ? nothing : _unbox_handle(WK, W.batch_work_ptr)
-    homotopy_eval_and_jac_t!(W.u8, W.U8, H_inner, W.x8, W.t8[], W.omc8[], wk)
-    nothing
-end
-
-struct _BatchTaylorTramp{H,N,K} <: Function end
-function (::_BatchTaylorTramp{H,N,K})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
-        txp::Ptr{Cvoid}, inc::Bool)::Cvoid where {H,N,K}
-    W = unsafe_pointer_to_objref(wp)::BatchWorkspace{N}
-    H_inner = _unbox_handle(H, hp)
-    tx = TaylorVector{K,ComplexVec{N}}(unsafe_pointer_to_objref(txp)::Matrix{ComplexVec{N}})
-    batch_taylor!(W, H_inner, Val(K), tx; incremental = inc)
-    nothing
-end
-
-struct _BatchChordTaylorTramp{H,WK,N,K} <: Function end
-function (::_BatchChordTaylorTramp{H,WK,N,K})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
-        txp::Ptr{Cvoid}, inc::Bool)::Cvoid where {H,WK,N,K}
-    W = unsafe_pointer_to_objref(wp)::BatchWorkspace{N}
-    H_inner = _unbox_handle(H, hp)
-    wk = WK === Nothing ? nothing : _unbox_handle(WK, W.batch_work_ptr)
-    tx = TaylorVector{K,ComplexVec{N}}(unsafe_pointer_to_objref(txp)::Matrix{ComplexVec{N}})
-    homotopy_taylor_t!(W.u8, Val(K), H_inner, tx, W.t8[], W.omc8[], W.dt8[], wk; incremental = inc)
-    nothing
-end
-
-struct _BatchGeoTaylorTramp{H,N} <: Function end
-function (::_BatchGeoTaylorTramp{H,N})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
-        ca::Float64, cb::Float64)::Cvoid where {H,N}
-    _pack_geo_taylor_from_p8!(unsafe_pointer_to_objref(wp)::BatchWorkspace{N},
-        _unbox_handle(H, hp), ca, cb)
-    nothing
-end
-
-struct _BatchEvalValuesTramp{H,N} <: Function end
-function (::_BatchEvalValuesTramp{H,N})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
-        up::Ptr{Cvoid}, xp::Ptr{Cvoid}, ::Bool)::Cvoid where {H,N}
-    W = unsafe_pointer_to_objref(wp)::BatchWorkspace{N}
-    H_inner = _unbox_handle(H, hp)
-    u = unsafe_pointer_to_objref(up)::Vector{ComplexVec{N}}
-    x = unsafe_pointer_to_objref(xp)::Vector{ComplexVec{N}}
-    ModelKit.evaluate!(u, batch_eval_target(H_inner), x, W.p8)
-    nothing
-end
-
-struct _BatchChordEvalTramp{H,WK,N} <: Function end
-function (::_BatchChordEvalTramp{H,WK,N})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
-        up::Ptr{Cvoid}, xp::Ptr{Cvoid}, ::Bool)::Cvoid where {H,WK,N}
-    W = unsafe_pointer_to_objref(wp)::BatchWorkspace{N}
-    H_inner = _unbox_handle(H, hp)
-    wk = WK === Nothing ? nothing : _unbox_handle(WK, W.batch_work_ptr)
-    u = unsafe_pointer_to_objref(up)::Vector{ComplexVec{N}}
-    x = unsafe_pointer_to_objref(xp)::Vector{ComplexVec{N}}
-    homotopy_eval_t!(u, H_inner, x, W.t8[], W.omc8[], wk)
-    nothing
-end
-
-struct _BatchCustomEvalValuesTramp{H,N} <: Function end
-function (::_BatchCustomEvalValuesTramp{H,N})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
-        up::Ptr{Cvoid}, xp::Ptr{Cvoid}, first_call::Bool)::Cvoid where {H,N}
-    W = unsafe_pointer_to_objref(wp)::BatchWorkspace{N}
-    H_inner = _unbox_handle(H, hp)
-    u = unsafe_pointer_to_objref(up)::Vector{ComplexVec{N}}
-    x = unsafe_pointer_to_objref(xp)::Vector{ComplexVec{N}}
-    batch_eval_values!(W, H_inner, u, x, first_call)
-    nothing
-end
-
-@generated function _batch_vtable_ptrs(::Type{H}, ::Val{N}, ::Val{GEO}, ::Val{EV},
-        ::Val{CUST_EV} = Val(false)) where {H,N,GEO,EV,CUST_EV}
-    geo_ex = GEO ? :(@cfunction($(_BatchGeoTaylorTramp{H,N}()), Cvoid,
-        (Ptr{Cvoid}, Ptr{Cvoid}, Float64, Float64))) : :C_NULL
-    ev_ex = CUST_EV ? :(@cfunction($(_BatchCustomEvalValuesTramp{H,N}()), Cvoid,
-        (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool))) :
-            EV ? :(@cfunction($(_BatchEvalValuesTramp{H,N}()), Cvoid,
-        (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool))) : :C_NULL
-    quote
-        _BatchVTable{N}(
-            @cfunction($(_BatchSetChordTramp{H,N}()), Cvoid,
-                (Ptr{Cvoid}, Ptr{Cvoid}, Float64, Float64, Bool)),
-            @cfunction($(_BatchPackTramp{H,N}()), Cvoid,
-                (Ptr{Cvoid}, Ptr{Cvoid}, Float64, Float64, Bool, Bool)),
-            @cfunction($(_BatchEvalJacTramp{H,N}()), Cvoid,
-                (Ptr{Cvoid}, Ptr{Cvoid})),
-            (
-                @cfunction($(_BatchTaylorTramp{H,N,1}()), Cvoid,
-                    (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool)),
-                @cfunction($(_BatchTaylorTramp{H,N,2}()), Cvoid,
-                    (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool)),
-                @cfunction($(_BatchTaylorTramp{H,N,3}()), Cvoid,
-                    (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool)),
-            ),
-            $geo_ex,
-            $ev_ex,
+    struct _BatchSetChordTramp{H, N} <: Function end
+    function (::_BatchSetChordTramp{H, N})(
+            wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
+            ca::Float64, cb::Float64, is_chord::Bool
+        )::Cvoid where {H, N}
+        set_batch_chord!(
+            unsafe_pointer_to_objref(wp)::BatchWorkspace{N},
+            _unbox_handle(H, hp), ca, cb, is_chord
         )
+        nothing
     end
-end
 
-@generated function _batch_chord_vtable_ptrs(::Type{H}, ::Type{WK}, ::Val{N}, ::Val{HAS_EV}) where {H,WK,N,HAS_EV}
-    ev_ex = HAS_EV ? :(@cfunction($(_BatchChordEvalTramp{H,WK,N}()), Cvoid,
-        (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool))) : :C_NULL
-    quote
-        _BatchVTable{N}(
-            @cfunction($(_BatchSetChordTramp{H,N}()), Cvoid,
-                (Ptr{Cvoid}, Ptr{Cvoid}, Float64, Float64, Bool)),
-            @cfunction($(_BatchPackTramp{H,N}()), Cvoid,
-                (Ptr{Cvoid}, Ptr{Cvoid}, Float64, Float64, Bool, Bool)),
-            @cfunction($(_BatchChordEvalJacTramp{H,WK,N}()), Cvoid,
-                (Ptr{Cvoid}, Ptr{Cvoid})),
-            (
-                @cfunction($(_BatchChordTaylorTramp{H,WK,N,1}()), Cvoid,
-                    (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool)),
-                @cfunction($(_BatchChordTaylorTramp{H,WK,N,2}()), Cvoid,
-                    (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool)),
-                @cfunction($(_BatchChordTaylorTramp{H,WK,N,3}()), Cvoid,
-                    (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool)),
-            ),
-            C_NULL,
-            $ev_ex,
+    struct _BatchPackTramp{H, N} <: Function end
+    function (::_BatchPackTramp{H, N})(
+            wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
+            ca::Float64, cb::Float64, is_chord::Bool, for_taylor::Bool
+        )::Cvoid where {H, N}
+        pack_batch_homotopy!(
+            unsafe_pointer_to_objref(wp)::BatchWorkspace{N},
+            _unbox_handle(H, hp), ca, cb, is_chord, for_taylor
         )
+        nothing
     end
-end
 
-@inline _has_batch_eval_values(W::BatchWorkspace) =
-    (_is_param_homotopy(W.homotopy) && W.F_sys !== nothing) ||
-    (!WASM_BUILD && W.vtable.eval_values != C_NULL) ||
-    W.F_int !== nothing
-@inline _supports_batch_eval_values(::AbstractHomotopy, ::Any) = true
-
-@noinline function _make_batch_vtable(H::HT, batch_work::WK, ::Val{N})::_BatchVTable{N} where {HT<:AbstractHomotopy,WK,N}
-    if _has_chord_kernel(HT)
-        has_ev = hasmethod(homotopy_eval_t!,
-            Tuple{Vector{ComplexVec{N}},HT,Vector{ComplexVec{N}},ComplexVec{N},ComplexVec{N},WK})
-        return has_ev ? _batch_chord_vtable_ptrs(HT, WK, Val(N), Val(true)) :
-                        _batch_chord_vtable_ptrs(HT, WK, Val(N), Val(false))
+    struct _BatchEvalJacTramp{H, N} <: Function end
+    function (::_BatchEvalJacTramp{H, N})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid})::Cvoid where {H, N}
+        batch_eval_and_jac!(
+            unsafe_pointer_to_objref(wp)::BatchWorkspace{N},
+            _unbox_handle(H, hp)
+        )
+        nothing
     end
-    if _supports_custom_batch(H) && _supports_batch_eval_values(H, batch_work) && hasmethod(batch_eval_values!,
-            Tuple{BatchWorkspace{N},HT,Vector{ComplexVec{N}},Vector{ComplexVec{N}},Bool})
-        return _batch_vtable_ptrs(HT, Val(N), Val(false), Val(false), Val(true))
+
+    struct _BatchChordEvalJacTramp{H, WK, N} <: Function end
+    function (::_BatchChordEvalJacTramp{H, WK, N})(wp::Ptr{Cvoid}, hp::Ptr{Cvoid})::Cvoid where {H, WK, N}
+        W = unsafe_pointer_to_objref(wp)::BatchWorkspace{N}
+        H_inner = _unbox_handle(H, hp)
+        wk = WK === Nothing ? nothing : _unbox_handle(WK, W.batch_work_ptr)
+        homotopy_eval_and_jac_t!(W.u8, W.U8, H_inner, W.x8, W.t8[], W.omc8[], wk)
+        nothing
     end
-    is_geo = _is_geo_param(H)
-    need_ev = HT <: ParameterHomotopy && !(batch_eval_target(H) isa ModelKit.InterpretedSystem)
-    if is_geo
-        need_ev ? _batch_vtable_ptrs(HT, Val(N), Val(true), Val(true)) :
-                  _batch_vtable_ptrs(HT, Val(N), Val(true), Val(false))
-    else
-        need_ev ? _batch_vtable_ptrs(HT, Val(N), Val(false), Val(true)) :
-                  _batch_vtable_ptrs(HT, Val(N), Val(false), Val(false))
+
+    struct _BatchTaylorTramp{H, N, K} <: Function end
+    function (::_BatchTaylorTramp{H, N, K})(
+            wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
+            txp::Ptr{Cvoid}, inc::Bool
+        )::Cvoid where {H, N, K}
+        W = unsafe_pointer_to_objref(wp)::BatchWorkspace{N}
+        H_inner = _unbox_handle(H, hp)
+        tx = TaylorVector{K, ComplexVec{N}}(unsafe_pointer_to_objref(txp)::Matrix{ComplexVec{N}})
+        batch_taylor!(W, H_inner, Val(K), tx; incremental = inc)
+        nothing
     end
-end
 
-init_batch_homotopy!(W::BatchWorkspace, H::OpaqueHomotopy) = init_batch_homotopy!(W, H.inner)
+    struct _BatchChordTaylorTramp{H, WK, N, K} <: Function end
+    function (::_BatchChordTaylorTramp{H, WK, N, K})(
+            wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
+            txp::Ptr{Cvoid}, inc::Bool
+        )::Cvoid where {H, WK, N, K}
+        W = unsafe_pointer_to_objref(wp)::BatchWorkspace{N}
+        H_inner = _unbox_handle(H, hp)
+        wk = WK === Nothing ? nothing : _unbox_handle(WK, W.batch_work_ptr)
+        tx = TaylorVector{K, ComplexVec{N}}(unsafe_pointer_to_objref(txp)::Matrix{ComplexVec{N}})
+        homotopy_taylor_t!(W.u8, Val(K), H_inner, tx, W.t8[], W.omc8[], W.dt8[], wk; incremental = inc)
+        nothing
+    end
 
-@inline function set_batch_chord!(W::BatchWorkspace{N}, H::OpaqueHomotopy,
-        ca::Float64, cb::Float64, is_chord::Bool) where {N}
-    GC.@preserve W H ccall(W.vtable.set_chord, Cvoid,
-        (Ptr{Cvoid}, Ptr{Cvoid}, Float64, Float64, Bool),
-        pointer_from_objref(W), H.inner_ptr, ca, cb, is_chord)
-    nothing
-end
+    struct _BatchGeoTaylorTramp{H, N} <: Function end
+    function (::_BatchGeoTaylorTramp{H, N})(
+            wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
+            ca::Float64, cb::Float64
+        )::Cvoid where {H, N}
+        _pack_geo_taylor_from_p8!(
+            unsafe_pointer_to_objref(wp)::BatchWorkspace{N},
+            _unbox_handle(H, hp), ca, cb
+        )
+        nothing
+    end
 
-@inline function pack_batch_homotopy!(W::BatchWorkspace{N}, H::OpaqueHomotopy,
-        ca::Float64, cb::Float64, is_chord::Bool, for_taylor::Bool) where {N}
-    GC.@preserve W H ccall(W.vtable.pack, Cvoid,
-        (Ptr{Cvoid}, Ptr{Cvoid}, Float64, Float64, Bool, Bool),
-        pointer_from_objref(W), H.inner_ptr, ca, cb, is_chord, for_taylor)
-    nothing
-end
+    struct _BatchEvalValuesTramp{H, N} <: Function end
+    function (::_BatchEvalValuesTramp{H, N})(
+            wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
+            up::Ptr{Cvoid}, xp::Ptr{Cvoid}, ::Bool
+        )::Cvoid where {H, N}
+        W = unsafe_pointer_to_objref(wp)::BatchWorkspace{N}
+        H_inner = _unbox_handle(H, hp)
+        u = unsafe_pointer_to_objref(up)::Vector{ComplexVec{N}}
+        x = unsafe_pointer_to_objref(xp)::Vector{ComplexVec{N}}
+        ModelKit.evaluate!(u, batch_eval_target(H_inner), x, W.p8)
+        nothing
+    end
 
-@inline function batch_eval_and_jac!(W::BatchWorkspace{N}, H::OpaqueHomotopy) where {N}
-    GC.@preserve W H ccall(W.vtable.eval_jac, Cvoid,
-        (Ptr{Cvoid}, Ptr{Cvoid}), pointer_from_objref(W), H.inner_ptr)
-    nothing
-end
+    struct _BatchChordEvalTramp{H, WK, N} <: Function end
+    function (::_BatchChordEvalTramp{H, WK, N})(
+            wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
+            up::Ptr{Cvoid}, xp::Ptr{Cvoid}, ::Bool
+        )::Cvoid where {H, WK, N}
+        W = unsafe_pointer_to_objref(wp)::BatchWorkspace{N}
+        H_inner = _unbox_handle(H, hp)
+        wk = WK === Nothing ? nothing : _unbox_handle(WK, W.batch_work_ptr)
+        u = unsafe_pointer_to_objref(up)::Vector{ComplexVec{N}}
+        x = unsafe_pointer_to_objref(xp)::Vector{ComplexVec{N}}
+        homotopy_eval_t!(u, H_inner, x, W.t8[], W.omc8[], wk)
+        nothing
+    end
 
-@inline function batch_taylor!(W::BatchWorkspace{N}, H::OpaqueHomotopy, ::Val{K},
-        tx::TaylorVector{K,ComplexVec{N}}; incremental::Bool = false) where {N,K}
-    tx_data = tx.data
-    GC.@preserve W H tx_data ccall(W.vtable.taylor[K], Cvoid,
-        (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool),
-        pointer_from_objref(W), H.inner_ptr, pointer_from_objref(tx_data), incremental)
-    nothing
-end
-@inline function batch_taylor!(W::BatchWorkspace{N}, H::OpaqueHomotopy, ::Val{K}, tx;
-        incremental::Bool = false) where {N,K}
-    batch_taylor!(W, H.inner, Val(K), tx; incremental)
-    nothing
-end
+    struct _BatchCustomEvalValuesTramp{H, N} <: Function end
+    function (::_BatchCustomEvalValuesTramp{H, N})(
+            wp::Ptr{Cvoid}, hp::Ptr{Cvoid},
+            up::Ptr{Cvoid}, xp::Ptr{Cvoid}, first_call::Bool
+        )::Cvoid where {H, N}
+        W = unsafe_pointer_to_objref(wp)::BatchWorkspace{N}
+        H_inner = _unbox_handle(H, hp)
+        u = unsafe_pointer_to_objref(up)::Vector{ComplexVec{N}}
+        x = unsafe_pointer_to_objref(xp)::Vector{ComplexVec{N}}
+        batch_eval_values!(W, H_inner, u, x, first_call)
+        nothing
+    end
 
-@inline function _pack_geo_taylor_from_p8!(W::BatchWorkspace{N}, H::OpaqueHomotopy,
-        ca::Float64, cb::Float64) where {N}
-    ptr = W.vtable.pack_geo_taylor
-    GC.@preserve W H ccall(ptr, Cvoid,
-        (Ptr{Cvoid}, Ptr{Cvoid}, Float64, Float64),
-        pointer_from_objref(W), H.inner_ptr, ca, cb)
-    nothing
-end
+    @generated function _batch_vtable_ptrs(
+            ::Type{H}, ::Val{N}, ::Val{GEO}, ::Val{EV},
+            ::Val{CUST_EV} = Val(false)
+        ) where {H, N, GEO, EV, CUST_EV}
+        geo_ex = GEO ? :(
+                @cfunction(
+                    $(_BatchGeoTaylorTramp{H, N}()), Cvoid,
+                    (Ptr{Cvoid}, Ptr{Cvoid}, Float64, Float64)
+                )
+            ) : :C_NULL
+        ev_ex = CUST_EV ? :(
+                @cfunction(
+                    $(_BatchCustomEvalValuesTramp{H, N}()), Cvoid,
+                    (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool)
+                )
+            ) :
+            EV ? :(
+                @cfunction(
+                    $(_BatchEvalValuesTramp{H, N}()), Cvoid,
+                    (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool)
+                )
+            ) : :C_NULL
+        quote
+            _BatchVTable{N}(
+                @cfunction(
+                    $(_BatchSetChordTramp{H, N}()), Cvoid,
+                    (Ptr{Cvoid}, Ptr{Cvoid}, Float64, Float64, Bool)
+                ),
+                @cfunction(
+                    $(_BatchPackTramp{H, N}()), Cvoid,
+                    (Ptr{Cvoid}, Ptr{Cvoid}, Float64, Float64, Bool, Bool)
+                ),
+                @cfunction(
+                    $(_BatchEvalJacTramp{H, N}()), Cvoid,
+                    (Ptr{Cvoid}, Ptr{Cvoid})
+                ),
+                (
+                    @cfunction(
+                        $(_BatchTaylorTramp{H, N, 1}()), Cvoid,
+                        (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool)
+                    ),
+                    @cfunction(
+                        $(_BatchTaylorTramp{H, N, 2}()), Cvoid,
+                        (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool)
+                    ),
+                    @cfunction(
+                        $(_BatchTaylorTramp{H, N, 3}()), Cvoid,
+                        (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool)
+                    ),
+                ),
+                $geo_ex,
+                $ev_ex,
+            )
+        end
+    end
+
+    @generated function _batch_chord_vtable_ptrs(::Type{H}, ::Type{WK}, ::Val{N}, ::Val{HAS_EV}) where {H, WK, N, HAS_EV}
+        ev_ex = HAS_EV ? :(
+                @cfunction(
+                    $(_BatchChordEvalTramp{H, WK, N}()), Cvoid,
+                    (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool)
+                )
+            ) : :C_NULL
+        quote
+            _BatchVTable{N}(
+                @cfunction(
+                    $(_BatchSetChordTramp{H, N}()), Cvoid,
+                    (Ptr{Cvoid}, Ptr{Cvoid}, Float64, Float64, Bool)
+                ),
+                @cfunction(
+                    $(_BatchPackTramp{H, N}()), Cvoid,
+                    (Ptr{Cvoid}, Ptr{Cvoid}, Float64, Float64, Bool, Bool)
+                ),
+                @cfunction(
+                    $(_BatchChordEvalJacTramp{H, WK, N}()), Cvoid,
+                    (Ptr{Cvoid}, Ptr{Cvoid})
+                ),
+                (
+                    @cfunction(
+                        $(_BatchChordTaylorTramp{H, WK, N, 1}()), Cvoid,
+                        (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool)
+                    ),
+                    @cfunction(
+                        $(_BatchChordTaylorTramp{H, WK, N, 2}()), Cvoid,
+                        (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool)
+                    ),
+                    @cfunction(
+                        $(_BatchChordTaylorTramp{H, WK, N, 3}()), Cvoid,
+                        (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool)
+                    ),
+                ),
+                C_NULL,
+                $ev_ex,
+            )
+        end
+    end
+
+    @inline _has_batch_eval_values(W::BatchWorkspace) =
+        (_is_param_homotopy(W.homotopy) && W.F_sys !== nothing) ||
+        (!WASM_BUILD && W.vtable.eval_values != C_NULL) ||
+        W.F_int !== nothing
+    @inline _supports_batch_eval_values(::AbstractHomotopy, ::Any) = true
+
+    @noinline function _make_batch_vtable(H::HT, batch_work::WK, ::Val{N})::_BatchVTable{N} where {HT <: AbstractHomotopy, WK, N}
+        if _has_chord_kernel(HT)
+            has_ev = hasmethod(
+                homotopy_eval_t!,
+                Tuple{Vector{ComplexVec{N}}, HT, Vector{ComplexVec{N}}, ComplexVec{N}, ComplexVec{N}, WK}
+            )
+            return has_ev ? _batch_chord_vtable_ptrs(HT, WK, Val(N), Val(true)) :
+                _batch_chord_vtable_ptrs(HT, WK, Val(N), Val(false))
+        end
+        if _supports_custom_batch(H) && _supports_batch_eval_values(H, batch_work) && hasmethod(
+                batch_eval_values!,
+                Tuple{BatchWorkspace{N}, HT, Vector{ComplexVec{N}}, Vector{ComplexVec{N}}, Bool}
+            )
+            return _batch_vtable_ptrs(HT, Val(N), Val(false), Val(false), Val(true))
+        end
+        is_geo = _is_geo_param(H)
+        need_ev = HT <: ParameterHomotopy && !(batch_eval_target(H) isa ModelKit.InterpretedSystem)
+        if is_geo
+            need_ev ? _batch_vtable_ptrs(HT, Val(N), Val(true), Val(true)) :
+                _batch_vtable_ptrs(HT, Val(N), Val(true), Val(false))
+        else
+            need_ev ? _batch_vtable_ptrs(HT, Val(N), Val(false), Val(true)) :
+                _batch_vtable_ptrs(HT, Val(N), Val(false), Val(false))
+        end
+    end
+
+    init_batch_homotopy!(W::BatchWorkspace, H::OpaqueHomotopy) = init_batch_homotopy!(W, H.inner)
+
+    @inline function set_batch_chord!(
+            W::BatchWorkspace{N}, H::OpaqueHomotopy,
+            ca::Float64, cb::Float64, is_chord::Bool
+        ) where {N}
+        GC.@preserve W H ccall(
+            W.vtable.set_chord, Cvoid,
+            (Ptr{Cvoid}, Ptr{Cvoid}, Float64, Float64, Bool),
+            pointer_from_objref(W), H.inner_ptr, ca, cb, is_chord
+        )
+        nothing
+    end
+
+    @inline function pack_batch_homotopy!(
+            W::BatchWorkspace{N}, H::OpaqueHomotopy,
+            ca::Float64, cb::Float64, is_chord::Bool, for_taylor::Bool
+        ) where {N}
+        GC.@preserve W H ccall(
+            W.vtable.pack, Cvoid,
+            (Ptr{Cvoid}, Ptr{Cvoid}, Float64, Float64, Bool, Bool),
+            pointer_from_objref(W), H.inner_ptr, ca, cb, is_chord, for_taylor
+        )
+        nothing
+    end
+
+    @inline function batch_eval_and_jac!(W::BatchWorkspace{N}, H::OpaqueHomotopy) where {N}
+        GC.@preserve W H ccall(
+            W.vtable.eval_jac, Cvoid,
+            (Ptr{Cvoid}, Ptr{Cvoid}), pointer_from_objref(W), H.inner_ptr
+        )
+        nothing
+    end
+
+    @inline function batch_taylor!(
+            W::BatchWorkspace{N}, H::OpaqueHomotopy, ::Val{K},
+            tx::TaylorVector{K, ComplexVec{N}}; incremental::Bool = false
+        ) where {N, K}
+        tx_data = tx.data
+        GC.@preserve W H tx_data ccall(
+            W.vtable.taylor[K], Cvoid,
+            (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Bool),
+            pointer_from_objref(W), H.inner_ptr, pointer_from_objref(tx_data), incremental
+        )
+        nothing
+    end
+    @inline function batch_taylor!(
+            W::BatchWorkspace{N}, H::OpaqueHomotopy, ::Val{K}, tx;
+            incremental::Bool = false
+        ) where {N, K}
+        batch_taylor!(W, H.inner, Val(K), tx; incremental)
+        nothing
+    end
+
+    @inline function _pack_geo_taylor_from_p8!(
+            W::BatchWorkspace{N}, H::OpaqueHomotopy,
+            ca::Float64, cb::Float64
+        ) where {N}
+        ptr = W.vtable.pack_geo_taylor
+        GC.@preserve W H ccall(
+            ptr, Cvoid,
+            (Ptr{Cvoid}, Ptr{Cvoid}, Float64, Float64),
+            pointer_from_objref(W), H.inner_ptr, ca, cb
+        )
+        nothing
+    end
 
 end # !WASM_BUILD
 
@@ -528,71 +630,79 @@ function BatchWorkspace(H_op::_BatchWorkspaceHomotopy, ::Val{N}) where {N}
     allow_schur = allow_batch_schur(H_op)
     layout = (m == n && allow_schur && F_sys !== nothing && size(F_sys) == (m, n)) ?
         schur_layout(F_sys) : nothing
-    blayout = (layout === nothing && m == n && allow_schur &&
-        F_sys !== nothing && size(F_sys) == (m, n)) ?
+    blayout = (
+            layout === nothing && m == n && allow_schur &&
+            F_sys !== nothing && size(F_sys) == (m, n)
+        ) ?
         block_schur_layout(F_sys) : nothing
     if blayout !== nothing && length(blayout.globals) > BATCH_MAX_BLOCK_SCHUR_G
         blayout = nothing
     end
     sc = batch_scaling(H_op)
-    crlayout = (layout === nothing && blayout === nothing && sc === nothing && m == n &&
-        allow_schur && F_sys !== nothing && size(F_sys) == (m, n)) ?
+    crlayout = (
+            layout === nothing && blayout === nothing && sc === nothing && m == n &&
+            allow_schur && F_sys !== nothing && size(F_sys) == (m, n)
+        ) ?
         const_row_layout(F_sys) : nothing
     if crlayout !== nothing && crlayout.m > BATCH_MAX_DENSE_N
         crlayout = nothing
     end
-    trlayout = (layout === nothing && blayout === nothing && crlayout === nothing && m == n &&
-        allow_schur && F_sys !== nothing && size(F_sys) == (m, n)) ?
+    trlayout = (
+            layout === nothing && blayout === nothing && crlayout === nothing && m == n &&
+            allow_schur && F_sys !== nothing && size(F_sys) == (m, n)
+        ) ?
         tri_schur_layout(F_sys) : nothing
     if trlayout !== nothing && trlayout.g > BATCH_MAX_DENSE_N
         trlayout = nothing
     end
-    bandlayout = (layout === nothing && blayout === nothing && crlayout === nothing &&
-        trlayout === nothing && m == n && allow_schur &&
-        F_sys !== nothing && size(F_sys) == (m, n)) ?
+    bandlayout = (
+            layout === nothing && blayout === nothing && crlayout === nothing &&
+            trlayout === nothing && m == n && allow_schur &&
+            F_sys !== nothing && size(F_sys) == (m, n)
+        ) ?
         banded_layout(F_sys) : nothing
     if bandlayout !== nothing && (bandlayout.kl + bandlayout.ku) > BATCH_MAX_DENSE_N
         bandlayout = nothing
     end
     if m > n
         lu8 = BatchSolverLU(BatchQR{N}(m, n))
-        slots = [BatchSlot(m, n, SplitQR(m, n)) for _ = 1:pool]
+        slots = [BatchSlot(m, n, SplitQR(m, n)) for _ in 1:pool]
         immediate_thresh = N
         qr_det_lu = BatchSplitLU{N}(n)
     elseif layout !== nothing
         lu8 = BatchSolverLU(BatchSchurLU{N}(layout))
-        slots = [BatchSlot(n, n, SchurLU(layout)) for _ = 1:pool]
+        slots = [BatchSlot(n, n, SchurLU(layout)) for _ in 1:pool]
         immediate_thresh = min(5, N)
         qr_det_lu = nothing
     elseif blayout !== nothing
         lu8 = BatchSolverLU(BatchBlockSchurLU{N}(blayout, n))
-        slots = [BatchSlot(n, n, BlockSchurLU(blayout, n)) for _ = 1:pool]
+        slots = [BatchSlot(n, n, BlockSchurLU(blayout, n)) for _ in 1:pool]
         immediate_thresh = min(5, N)
         qr_det_lu = nothing
     elseif crlayout !== nothing
         lu8 = BatchSolverLU(BatchConstRowSchurLU{N}(crlayout))
-        slots = [BatchSlot(n, n, ConstRowSchurLU(crlayout)) for _ = 1:pool]
+        slots = [BatchSlot(n, n, ConstRowSchurLU(crlayout)) for _ in 1:pool]
         immediate_thresh = min(5, N)
         qr_det_lu = nothing
     elseif trlayout !== nothing
         lu8 = BatchSolverLU(BatchTriSchurLU{N}(trlayout))
-        slots = [BatchSlot(n, n, TriSchurLU(trlayout)) for _ = 1:pool]
+        slots = [BatchSlot(n, n, TriSchurLU(trlayout)) for _ in 1:pool]
         immediate_thresh = min(5, N)
         qr_det_lu = nothing
     elseif bandlayout !== nothing
         lu8 = BatchSolverLU(BatchBandedLU{N}(bandlayout, n))
-        slots = [BatchSlot(n, n, BandedLU(bandlayout, n)) for _ = 1:pool]
+        slots = [BatchSlot(n, n, BandedLU(bandlayout, n)) for _ in 1:pool]
         immediate_thresh = min(5, N)
         qr_det_lu = nothing
     elseif _is_param_homotopy(H_op) && BATCH_MAX_DENSE_N < n ≤ BATCH_MAX_SLOT_N &&
             !WASM_BUILD && F_sys !== nothing
         lu8 = BatchSolverLU(Val(:slot), Val(N))
-        slots = [BatchSlot(n, homotopy_lu(H_op, m, n)) for _ = 1:pool]
+        slots = [BatchSlot(n, homotopy_lu(H_op, m, n)) for _ in 1:pool]
         immediate_thresh = N
         qr_det_lu = nothing
     else
         lu8 = BatchSolverLU(BatchSplitLU{N}(n))
-        slots = [BatchSlot(n, n, SplitLU(n)) for _ = 1:pool]
+        slots = [BatchSlot(n, n, SplitLU(n)) for _ in 1:pool]
         immediate_thresh = n >= 12 ? min(5, N) : N
         qr_det_lu = nothing
     end
@@ -604,12 +714,16 @@ function BatchWorkspace(H_op::_BatchWorkspaceHomotopy, ::Val{N}) where {N}
         SchurTapePlan(layout, F_sys.cache.f64.jac.sequence)
     end
     block_schur_input = if has_direct_param_tape && blayout !== nothing && F_sys.cache.f64.jac !== nothing
-        BlockSchurTapePlan(blayout, n, F_sys.cache.f64.jac.sequence,
-            length(F_sys.cache.f64.jac.tape) + 1)
+        BlockSchurTapePlan(
+            blayout, n, F_sys.cache.f64.jac.sequence,
+            length(F_sys.cache.f64.jac.tape) + 1
+        )
     end
     tri_schur_input = if has_direct_param_tape && trlayout !== nothing && F_sys.cache.f64.jac !== nothing
-        TriSchurTapePlan(trlayout, F_sys.cache.f64.jac.sequence,
-            length(F_sys.cache.f64.jac.tape) + 1)
+        TriSchurTapePlan(
+            trlayout, F_sys.cache.f64.jac.sequence,
+            length(F_sys.cache.f64.jac.tape) + 1
+        )
     end
     banded_input = if has_direct_param_tape && bandlayout !== nothing && F_sys.cache.f64.jac !== nothing
         BandedTapePlan(bandlayout, n, F_sys.cache.f64.jac.sequence)
@@ -627,7 +741,7 @@ function BatchWorkspace(H_op::_BatchWorkspaceHomotopy, ::Val{N}) where {N}
         end
         jac_row_ptr = Vector{Int32}(undef, m + 1)
         jac_row_ptr[1] = Int32(1)
-        @inbounds for i = 1:m
+        @inbounds for i in 1:m
             jac_row_ptr[i + 1] = jac_row_ptr[i] + cnts[i]
         end
         nnz = length(u_rc)
@@ -683,7 +797,7 @@ function BatchWorkspace(H_op::_BatchWorkspaceHomotopy, ::Val{N}) where {N}
         0, nothing, nothing, qr_det_lu,
     )
     init_batch_homotopy!(W, H_op)
-    W
+    return W
 end
 
 struct BatchCfg{Tag}
@@ -697,17 +811,19 @@ struct BatchCfg{Tag}
     limit::Int
     pause::Bool
     max_level::Int
-    blowup_σ::Union{Nothing,Vector{Float64}}
+    blowup_σ::Union{Nothing, Vector{Float64}}
     blowup_thresh::Float64
     dd_limit::Int
 end
 
-@inline function _batch_hit_diverging_blowup(slot::BatchSlot, x::Vector{ComplexF64},
-        r::Float64, σ::Vector{Float64}, thresh::Float64)
+@inline function _batch_hit_diverging_blowup(
+        slot::BatchSlot, x::Vector{ComplexF64},
+        r::Float64, σ::Vector{Float64}, thresh::Float64
+    )
     @inbounds for j in eachindex(x)
         _is_diverging_coord(x[j], slot.tx[2, j], r, σ[j], thresh) && return true
     end
-    false
+    return false
 end
 
 @inline _batch_update_weights!(slot::BatchSlot, opts::TrackerOptions, s::Vector{Float64}) =
@@ -836,7 +952,7 @@ end
     batch_eval_and_jac!(W, W.homotopy)
     _scale_u_and_U!(W)
     batch_factorize!(lu8, W.U8)
-    nothing
+    return nothing
 end
 
 function _pack_batch_x!(W::_BatchBuffers, m::Int, use_xhat::Bool)
@@ -846,30 +962,30 @@ function _pack_batch_x!(W::_BatchBuffers, m::Int, use_xhat::Bool)
     n = W.n
     d = W.scale_d
     if d === nothing
-        @inbounds for w = 1:_width(W)
+        @inbounds for w in 1:_width(W)
             slot = slots[batch_ids[w ≤ m ? w : 1]]
             src = use_xhat ? slot.x̂ : slot.st.x
             wi = _width(W) + w
-            for i = 1:n
+            for i in 1:n
                 zi = src[i]
-                raw_x[w, i]  = real(zi)
+                raw_x[w, i] = real(zi)
                 raw_x[wi, i] = imag(zi)
             end
         end
     else
-        @inbounds for w = 1:_width(W)
+        @inbounds for w in 1:_width(W)
             slot = slots[batch_ids[w ≤ m ? w : 1]]
             src = use_xhat ? slot.x̂ : slot.st.x
             wi = _width(W) + w
-            for i = 1:n
+            for i in 1:n
                 di = d[i]
                 zi = src[i]
-                raw_x[w, i]  = di * real(zi)
+                raw_x[w, i] = di * real(zi)
                 raw_x[wi, i] = di * imag(zi)
             end
         end
     end
-    W.x8
+    return W.x8
 end
 
 @inline function _scale_u_and_U!(W::BatchWorkspace)
@@ -878,30 +994,32 @@ end
     d = W.scale_d::Vector{Float64}
     u8, U8 = W.u8, W.U8
     m, n = W.m, W.n
-    @inbounds for j = 1:n
+    @inbounds for j in 1:n
         dj = d[j]
-        for i = 1:m
+        for i in 1:m
             U8[i, j] = (c[i] * dj) * U8[i, j]
         end
     end
-    @inbounds for i = 1:m
+    @inbounds for i in 1:m
         u8[i] = c[i] * u8[i]
     end
-    nothing
+    return nothing
 end
 
 @inline function _scale_u!(W::_BatchBuffers)
     c = W.scale_c
     c === nothing && return nothing
     u8 = W.u8
-    @inbounds for i = 1:W.m
+    @inbounds for i in 1:W.m
         u8[i] = c[i] * u8[i]
     end
-    nothing
+    return nothing
 end
 
-function _batch_needs_polish_tape(W::BatchWorkspace, w::Int, wt::Vector{Float64},
-        nrm::Float64, threshold::Float64)
+function _batch_needs_polish_tape(
+        W::BatchWorkspace, w::Int, wt::Vector{Float64},
+        nrm::Float64, threshold::Float64
+    )
     jac = ModelKit.tapes((W.F_sys::ModelKit.InterpretedSystem).cache, typeof(W.x8)).jac
     raw_t = reinterpret(reshape, Float64, jac.tape)
     raw_u = reinterpret(reshape, Float64, W.u8)
@@ -911,12 +1029,12 @@ function _batch_needs_polish_tape(W::BatchWorkspace, w::Int, wt::Vector{Float64}
     thr2 = threshold * threshold
     use_sq = isfinite(nrm2) && isfinite(thr2) && nrm2 > 0x1p-900 && nrm2 < 0x1p900 && thr2 < 0x1p900
     den2 = 0.0
-    @inbounds for i = 1:W.m
+    @inbounds for i in 1:W.m
         p1 = Int(row_ptr[i])
         p2 = Int(row_ptr[i + 1]) - 1
         p1 > p2 && continue
         s = 0.0
-        for p = p1:p2
+        for p in p1:p2
             k = Int(slot_idx[p])
             ur = raw_t[w, k]
             ui = raw_t[wi, k]
@@ -935,19 +1053,21 @@ function _batch_needs_polish_tape(W::BatchWorkspace, w::Int, wt::Vector{Float64}
             end
         end
     end
-    (den2 > 0.0 ? nrm / sqrt(den2) : 0.0) > threshold
+    return (den2 > 0.0 ? nrm / sqrt(den2) : 0.0) > threshold
 end
 
-function _batch_needs_polish(U8::Matrix{ComplexVec{N}}, u8::Vector{ComplexVec{N}},
-        w::Int, wt::Vector{Float64}, nrm::Float64, threshold::Float64) where {N}
+function _batch_needs_polish(
+        U8::Matrix{ComplexVec{N}}, u8::Vector{ComplexVec{N}},
+        w::Int, wt::Vector{Float64}, nrm::Float64, threshold::Float64
+    ) where {N}
     raw_U = reinterpret(reshape, Float64, U8)
     raw_u = reinterpret(reshape, Float64, u8)
     m, n = size(U8)
     wi = N + w
     den2 = 0.0
-    @inbounds for i = 1:m
+    @inbounds for i in 1:m
         s = 0.0
-        for j = 1:n
+        for j in 1:n
             ur = raw_U[w, i, j]
             ui = raw_U[wi, i, j]
             wj = wt[j]
@@ -964,7 +1084,7 @@ function _batch_needs_polish(U8::Matrix{ComplexVec{N}}, u8::Vector{ComplexVec{N}
             end
         end
     end
-    (den2 > 0.0 ? nrm / sqrt(den2) : 0.0) > threshold
+    return (den2 > 0.0 ? nrm / sqrt(den2) : 0.0) > threshold
 end
 
 # Abstract sink interface implemented by callers (`solve.jl`) to receive completed or

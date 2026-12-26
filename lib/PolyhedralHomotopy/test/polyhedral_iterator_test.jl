@@ -1,7 +1,11 @@
 @testset "Mixed cells in single-path solves" begin
     @var x y a[1:6]
-    F = System([(a[1]*x^2 + a[2]*y)*(a[3]*x + a[4]*y) + 1,
-                (a[1]*x^2 + a[2]*y)*(a[5]*x + a[6]*y) + 1]; parameters = a)
+    F = System(
+        [
+            (a[1] * x^2 + a[2] * y) * (a[3] * x + a[4] * y) + 1,
+            (a[1] * x^2 + a[2] * y) * (a[5] * x + a[6] * y) + 1,
+        ]; parameters = a
+    )
     p = [0.257, -0.139, -1.73, -0.199, 1.79, -1.32]
     # Seeds 578 and 1123 used to duplicate and lose a regular root respectively.
     for seed in (0, 1, 42, 578, 1123), workers in (1, 4)
@@ -14,8 +18,10 @@
         rows = collect(it)
         @test count(is_success, rows) == 3
         @test findall(is_success, rows) == findall(is_success, full.records)
-        @test all(i -> rows[i].start == i && rows[i].x ≈ full.records[i].x,
-            findall(is_success, rows))
+        @test all(
+            i -> rows[i].start == i && rows[i].x ≈ full.records[i].x,
+            findall(is_success, rows)
+        )
         @test all(x -> any(r -> is_success(r) && x ≈ r.x, rows), expected)
         i = findlast(is_success, rows)
         mask = eachindex(rows) .== i
@@ -30,8 +36,10 @@ end
 @testset "Polyhedral checkpoint restart" begin
     @var x y
     G = System([x^5 + y - 1, y^4 + x - 1], [x, y])
-    opts = (; tearing = :none, seed = 43, workers = 2,
-        targets = :all, certify = :full, batch_size = 8)
+    opts = (;
+        tearing = :none, seed = 43, workers = 2,
+        targets = :all, certify = :full, batch_size = 8,
+    )
     store = MemoryCheckpoints()
     R = solve(G, Polyhedral(); opts..., checkpoints = store)
     @test ndistinct_certified(R.certification) == 20
@@ -48,7 +56,7 @@ end
     H, starts = polyhedral_start_system(F; seed = 7)
     tc = PolyhedralHomotopy._ToricCellDupCache(H)
     zt = collect(starts[1])
-    ρ = 2e-4
+    ρ = 2.0e-4
     for probes in (2, 3)
         PolyhedralHomotopy._toric_cell_newton_estimate!(tc, H, Int(H.cell_of_path[1]), zt, tc.w; probes, ρ)
         δ = [ρ * tc.w[i] * HomotopyContinuationCore.Certification.probe_phase(i, probes) for i in eachindex(zt)]

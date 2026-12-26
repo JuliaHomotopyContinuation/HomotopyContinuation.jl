@@ -8,21 +8,23 @@ Combine a [`Tracker`](@ref) with an endgame for singular endpoints and diverging
 paths. Track a start with `track(T, x, t₁)` to get a [`PathResult`](@ref).
 Use [`solve`](@ref) for checks that compare different paths.
 """
-mutable struct EndgameTracker{T<:Tracker} <: AbstractPathTracker
+mutable struct EndgameTracker{T <: Tracker} <: AbstractPathTracker
     tracker::T
     options::EndgameOptions
-    result::Union{Nothing,PathResult}
+    result::Union{Nothing, PathResult}
 end
 function EndgameTracker(T::Tracker; options = EndgameOptions())
     opts = options isa NamedTuple ? last(_endgame_options(:all, :default; options...)) : options
     0 <= opts.boundary < 1 || throw(ArgumentError("the endgame boundary must be in [0, 1)"))
-    EndgameTracker(T, opts, nothing)
+    return EndgameTracker(T, opts, nothing)
 end
 function EndgameTracker(H; tracker_options = TrackerOptions(), options = EndgameOptions(), kwargs...)
-    EndgameTracker(Tracker(H; options = tracker_options, kwargs...); options)
+    return EndgameTracker(Tracker(H; options = tracker_options, kwargs...); options)
 end
-Base.show(io::IO, T::EndgameTracker) = print(io, "EndgameTracker(", T.tracker,
-    ", boundary = ", T.options.boundary, ", method = :", T.options.method, ")")
+Base.show(io::IO, T::EndgameTracker) = print(
+    io, "EndgameTracker(", T.tracker,
+    ", boundary = ", T.options.boundary, ", method = :", T.options.method, ")"
+)
 
 function _finish_endgame!(T::EndgameTracker)
     r = T.result::PathResult
@@ -47,7 +49,7 @@ function _finish_endgame!(T::EndgameTracker)
     r.multiplicity = Int(is_nonsingular(r))
     F, q = target_system_and_params(H)
     _fill_residuals!([r], certifiable(F), q)
-    r
+    return r
 end
 
 function init!(T::EndgameTracker, x::AbstractVector, t₁::Real = 1.0; path_number = nothing)
@@ -62,7 +64,7 @@ function init!(T::EndgameTracker, x::AbstractVector, t₁::Real = 1.0; path_numb
     r.boundary = boundary
     T.result = r
     is_finished(path) && _finish_endgame!(T)
-    T
+    return T
 end
 function status(T::EndgameTracker)
     r = T.result
@@ -70,7 +72,7 @@ function status(T::EndgameTracker)
     r.status === :tracking && return TrackerCode.tracking
     is_finite(r) && return TrackerCode.success
     r.kind === :at_infinity && return TrackerCode.at_infinity
-    isnothing(r.endgame) ? status(last(r.attempts)) : TrackerCode.endgame_failed
+    return isnothing(r.endgame) ? status(last(r.attempts)) : TrackerCode.endgame_failed
 end
 is_finished(T::EndgameTracker) = !is_tracking(status(T))
 is_success(T::EndgameTracker) = is_success(status(T))
@@ -79,7 +81,7 @@ function step!(T::EndgameTracker)
     is_finished(T) && return false
     accepted = step!(T.tracker)
     is_finished(T.tracker) && _finish_endgame!(T)
-    accepted
+    return accepted
 end
 
 """
@@ -94,25 +96,25 @@ function track(T::EndgameTracker, x::AbstractVector, t₁::Real = 1.0; path_numb
     while is_tracking(status(T))
         step!(T)
     end
-    T.result::PathResult
+    return T.result::PathResult
 end
 track(T::EndgameTracker, r::PathResult, args...; kwargs...) =
     track(T, something(r.x_ext, r.x), args...; kwargs...)
 function track!(T::EndgameTracker, x, t₁::Real = 1.0; kwargs...)
     track(T, x, t₁; kwargs...)
-    status(T)
+    return status(T)
 end
 for f in (:start_parameters!, :target_parameters!)
     @eval function $f(T::EndgameTracker, p)
         $f(T.tracker, p)
         T.result = nothing
-        T
+        return T
     end
 end
 
 # V2 accepted a positional debug flag. Report the state after the step.
-function step!(T::Union{Tracker,EndgameTracker}, debug::Bool)
+function step!(T::Union{Tracker, EndgameTracker}, debug::Bool)
     accepted = step!(T)
     debug && println(stderr, status(T), " ", solution(T))
-    accepted
+    return accepted
 end

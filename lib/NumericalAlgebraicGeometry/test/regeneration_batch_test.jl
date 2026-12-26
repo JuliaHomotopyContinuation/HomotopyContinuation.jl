@@ -6,13 +6,17 @@
     starts = [ComplexF64[cispi(i / 4), cispi(j / 4)] for i in 0:7 for j in 0:7]
     target = [ComplexF64[a * cispi(1 / 16), b] for (a, b) in starts]
     unchanged(_, x) = x
-    function run_leg(T, xs, batch_size; checkpoints = nothing, check = nothing, fail_fast = false,
-            to_start = unchanged, to_ambient = unchanged)
+    function run_leg(
+            T, xs, batch_size; checkpoints = nothing, check = nothing, fail_fast = false,
+            to_start = unchanged, to_ambient = unchanged
+        )
         opts = (; batch_size, checkpoints, checkpoint_revision = 1)
         info = (; stage = :u_regeneration, dimension = 0, leg = 2)
         reports = NamedTuple[]
-        ends, ok = NumericalAlgebraicGeometry.track_leg!(reports, T, xs, opts; info, key = nothing,
-            to_start, to_ambient, check, fail_fast)
+        ends, ok = NumericalAlgebraicGeometry.track_leg!(
+            reports, T, xs, opts; info, key = nothing,
+            to_start, to_ambient, check, fail_fast
+        )
         ends, ok, only(reports)
     end
 
@@ -35,8 +39,12 @@
     for (workers, width) in ((1, 2), (1, 3), (2, 4), (2, 6), (1, 13), (2, 64))
         ends, ok, report = run_leg(tracker(workers), starts, width)
         @test ok && all(isapprox.(ends, scalar))
-        @test all(all(r.start == i && r.endgame.kind === :regular
-            for (i, r) in enumerate(b.records)) for b in report.result)
+        @test all(
+            all(
+                r.start == i && r.endgame.kind === :regular
+                    for (i, r) in enumerate(b.records)
+            ) for b in report.result
+        )
         @test isempty(report.collisions) && isempty(report.retries)
     end
 
@@ -45,8 +53,10 @@
     W = LinearSubspace(ComplexF64[0 1], ComplexF64[im])
     G = System([x^8 - y], [x, y])
     geodesic = NumericalAlgebraicGeometry._leg_geodesic(HomotopyContinuationCore.Slices._evaluator(G), V, W, 17)
-    ends, ok, _ = run_leg(NumericalAlgebraicGeometry._LegTracker(geodesic, 2), starts[1:8:end], 8;
-        to_start = HomotopyContinuationCore.start_coordinates, to_ambient = HomotopyContinuationCore.target_extrinsic)
+    ends, ok, _ = run_leg(
+        NumericalAlgebraicGeometry._LegTracker(geodesic, 2), starts[1:8:end], 8;
+        to_start = HomotopyContinuationCore.start_coordinates, to_ambient = HomotopyContinuationCore.target_extrinsic
+    )
     @test ok && all(isapprox.(ends, [ComplexF64[z[1], im] for z in target[1:8:end]]))
 
     # A least-squares correction alone cannot validate all rows.
@@ -56,7 +66,7 @@
 
     # A bad start can converge to a regular root. Test its correction before moving.
     xs = deepcopy(starts[1:8])
-    xs[3][1] += 1e-4
+    xs[3][1] += 1.0e-4
     T = tracker(1)
     NumericalAlgebraicGeometry._set_leg_scale!(T, xs)
     ws = Ref{Any}(nothing)

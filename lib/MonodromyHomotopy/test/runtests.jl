@@ -12,11 +12,11 @@ struct _MonodromyDenseTag
 end
 function HomotopyContinuationCore.factorization_workspace(tag::_MonodromyDenseTag, H, default)
     work = zeros(ComplexF64, size(H))
-    HomotopyContinuationCore.FactorizationWorkspace(tag, default, lu!(work; check = false), work)
+    return HomotopyContinuationCore.FactorizationWorkspace(tag, default, lu!(work; check = false), work)
 end
 function HomotopyContinuationCore.factorize_jacobian!(w::HomotopyContinuationCore.FactorizationWorkspace{_MonodromyDenseTag}, J)
     Threads.atomic_add!(w.tag.calls, 1)
-    lu!(copyto!(w.data, J); check = false)
+    return lu!(copyto!(w.data, J); check = false)
 end
 
 @testset "MonodromyHomotopy custom factorization" begin
@@ -33,9 +33,11 @@ end
         @test typeof(@inferred Tracker(K, strict, false)) === T
     end
     tag = _MonodromyDenseTag(Threads.Atomic{Int}(0))
-    M = monodromy_solve(G, starts, base; graph = :petal, workers = 2, seed = 41,
+    M = monodromy_solve(
+        G, starts, base; graph = :petal, workers = 2, seed = 41,
         max_loops_no_progress = 1, tracker_options = (; factorization = tag),
-        parameter_sampler = (rng, q) -> (1 + 0.05 * rand(rng)) .* q)
+        parameter_sampler = (rng, q) -> (1 + 0.05 * rand(rng)) .* q
+    )
     @test tag.calls[] > 0
     @test M.statistics.tracked_paths == 27
     @test M.statistics.tracking_failures == 0
@@ -50,7 +52,7 @@ end
     end
     a, b = _box(1, -0.5, 0.6), _box(2, 0.5, 0.6)
     pool = MonodromyHomotopy.FiberPool(1, ComplexF64[])
-    MonodromyHomotopy._insert_pool_point!(pool, a.solution, a, HomotopyContinuationCore.NewtonEstimate(0., 0., 0., Inf), 0, 0)
+    MonodromyHomotopy._insert_pool_point!(pool, a.solution, a, HomotopyContinuationCore.NewtonEstimate(0.0, 0.0, 0.0, Inf), 0, 0)
     @test first(MonodromyHomotopy._compare_certified!(pool, 1, b, nothing)) == :undecided
     singular = HomotopyContinuationCore.certify_cache(InterpretedSystem(System([x^2], [x])))
     @test first(MonodromyHomotopy._compare_certified!(pool, 1, b, singular)) == :undecided

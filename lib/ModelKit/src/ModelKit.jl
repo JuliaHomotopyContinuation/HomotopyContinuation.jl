@@ -94,7 +94,7 @@ function _build_option(key::String, default)
     Base.PkgId(root).uuid === nothing && return default
     val = Preferences.load_preference(root, key, nothing)
     val !== nothing && return val
-    Preferences.load_preference(_UMBRELLA_UUID, key, default)
+    return Preferences.load_preference(_UMBRELLA_UUID, key, default)
 end
 
 const WASM_PROFILE = _build_option("wasm_profile", "native")::String

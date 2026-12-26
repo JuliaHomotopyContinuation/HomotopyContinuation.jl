@@ -1,43 +1,49 @@
 @testset "Slice iterators retain ambient coordinates" begin
     @var x y
-    F = System([x^2-1], [x,y])
-    starts = [[1.0,0.0],[-1.0,0.0]]
+    F = System([x^2 - 1], [x, y])
+    starts = [[1.0, 0.0], [-1.0, 0.0]]
     L(t) = LinearSubspace([0.0 1.0], [t])
-    for intrinsic in (false,true)
-        opts = (; start_subspace=L(0.0), intrinsic, projective=false, seed=17, threading=false,
-            show_progress=false)
-        its = solve(F, starts; opts..., target_subspaces=[L(1.0),L(2.0)], iterator_only=true)
-        for k in (2,1)
+    for intrinsic in (false, true)
+        opts = (;
+            start_subspace = L(0.0), intrinsic, projective = false, seed = 17, threading = false,
+            show_progress = false,
+        )
+        its = solve(F, starts; opts..., target_subspaces = [L(1.0), L(2.0)], iterator_only = true)
+        for k in (2, 1)
             pts = collect(solutions(its[k]))
             @test length(pts) == 2
             @test all(z -> length(z) == 2 && z[1]^2 ≈ 1 && z[2] ≈ k, pts)
         end
-        R = solve(F, starts; opts..., target_subspace=L(1.0),
-            stop_early_cb = r -> length(solution(r)) == 2)
+        R = solve(
+            F, starts; opts..., target_subspace = L(1.0),
+            stop_early_cb = r -> length(solution(r)) == 2
+        )
         @test R.stopped && nregular(R) == 1
         @test length(only(certificates(certification(R))).enclosure) == 2
     end
 end
 @testset "Singular and repeated roots" begin
     @var x p
-    A = System([x^2-p],[x],[p])
-    R = solve(A, [[-1.0],[1.0]]; start_parameters=[1.0], target_parameters=[0.0], show_progress=false)
-    @test nsingular(R; counting_multiplicities=true) == 2
-    @test length(singular(R)) == nsingular(R) == nsingular(R; counting_multiplicities=false) == 1
-    @test length(singular(R; multiple_results=true)) == 2
+    A = System([x^2 - p], [x], [p])
+    R = solve(A, [[-1.0], [1.0]]; start_parameters = [1.0], target_parameters = [0.0], show_progress = false)
+    @test nsingular(R; counting_multiplicities = true) == 2
+    @test length(singular(R)) == nsingular(R) == nsingular(R; counting_multiplicities = false) == 1
+    @test length(singular(R; multiple_results = true)) == 2
     @test nsolutions(R) == 0
-    @test nsolutions(R; only_singular=true) == 1
+    @test nsolutions(R; only_singular = true) == 1
     @test nfinite(R) == 2
-    @test length(solutions(R; only_nonsingular=false)) == 1
-    @test length(real_solutions(R; only_singular=true)) == 1
+    @test length(solutions(R; only_nonsingular = false)) == 1
+    @test length(real_solutions(R; only_singular = true)) == 1
 end
 
 @testset "Uncertain endpoints are excluded from solution counts" begin
     @var x p
     F = System([(x - 1)^2 - p], [x], [p])
     starts = [[1.5], [0.5]]
-    opts = (; start_parameters = [0.25], target_parameters = [0.0], endgame = nothing,
-        certify = :full, seed = 17, threading = false)
+    opts = (;
+        start_parameters = [0.25], target_parameters = [0.0], endgame = nothing,
+        certify = :full, seed = 17, threading = false,
+    )
     events = NamedTuple[]
     R = solve(F, starts; opts..., progress = e -> push!(events, e))
     @test R.unsure == [1, 2]
@@ -66,15 +72,19 @@ end
     @test nsolutions(it) == nreal(it) == nfinite(it) == 0
     @test isempty(collect(solutions(it))) && trace(it) == [0]
     callbacks = Int[]
-    stopped = solve(F, starts; opts..., show_progress = false,
-        stop_early_cb = r -> (push!(callbacks, path_number(r)); true))
+    stopped = solve(
+        F, starts; opts..., show_progress = false,
+        stop_early_cb = r -> (push!(callbacks, path_number(r)); true)
+    )
     @test isempty(callbacks) && ntracked(stopped) == 2
     @test stopped.unsure == [1, 2] && nsolutions(stopped) == 0
 
     # A conflict with an undecided first member can still have a decided representative.
     A = System([x^2 - p], [x], [p])
-    repeated = solve(A, [[1.0], [1.0], [-1.0]]; start_parameters = [1], target_parameters = [4],
-        seed = 17, threading = false, show_progress = false)
+    repeated = solve(
+        A, [[1.0], [1.0], [-1.0]]; start_parameters = [1], target_parameters = [4],
+        seed = 17, threading = false, show_progress = false
+    )
     @test repeated.conflicts == [[1, 2]]
     partial = HomotopyContinuationCore.with_fields(repeated; unsure = [1])
     @test sprint(show, partial) == "Result with 2 solutions (1 unsure endpoint)"
@@ -89,12 +99,16 @@ end
     @test path_number.(results(overlapping)) == [1]
 
     # The filtered record is at position 1, but its original path number is 2.
-    masked = solve(F, starts; opts..., iterator_only = true, bitmask = [false, true],
-        show_progress = false)
+    masked = solve(
+        F, starts; opts..., iterator_only = true, bitmask = [false, true],
+        show_progress = false
+    )
     @test path_number.(collect(masked)) == [2]
     @test isempty(collect(solutions(masked))) && nsolutions(masked) == 0
-    onward = solve(F, masked; target_parameters = [1.0], iterator_only = true,
-        show_progress = false)
+    onward = solve(
+        F, masked; target_parameters = [1.0], iterator_only = true,
+        show_progress = false
+    )
     @test is_invalid_startvalue(only(onward))
 end
 
@@ -124,8 +138,10 @@ end
         @test count(is_success, track.(solver, starts)) == 2
     end
     it = solve(F, TotalDegree(); compile = :mixed, iterator_only = true)
-    C = certify(F, it; coordinate = 1, boundaries = -3:3, max_depth = 0,
-        certify_oversized_leaves = true, leaf_size_bound = 2)
+    C = certify(
+        F, it; coordinate = 1, boundaries = -3:3, max_depth = 0,
+        certify_oversized_leaves = true, leaf_size_bound = 2
+    )
     @test ncertified(C) == ndistinct_certified(C) == 2
     @test_throws ArgumentError certify(F, it; boundaries = -3:3, max_dept = 1)
     G = System([x^2 - p], [x], [p])
