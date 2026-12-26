@@ -41,7 +41,7 @@ Base.@nospecializeinfer @noinline function _build_solver_pool(
         system_geometry(F_t.system)
     end
     nw = max(1, min(workers, Threads.nthreads(:default)))
-    Hs = [k == 1 ? H : worker_homotopy(H) for k in 1:nw]
+    Hs = _TrackerHomotopy[k == 1 ? H : worker_homotopy(H) for k in 1:nw]
     forcing = endgame !== nothing && endgame.boundary_forcing
     opts_first = endgame === nothing ? options : _first_pass_boundary_options(options, forcing)
     Ts_first = [Tracker(Hs[k], opts_first, forcing) for k in 1:nw]
@@ -49,14 +49,15 @@ Base.@nospecializeinfer @noinline function _build_solver_pool(
     Ts_retrack = map(o -> [Tracker(Hs[k]; options = o) for k in 1:nw], retrack)
     # The number of starts determines the SIMD width at the first solve.
     Ws_ref = Ref{Any}(nothing)
-    Hs_rev = nothing
+    Hs_rev::Union{Nothing, Vector{_TrackerHomotopy}} = nothing
     Ts_rev = nothing
     Ws_rev_ref = Ref{Any}(nothing)
     if verify !== :none
         rev_opts = _reverse_options(options.factorization)
         if endgame === nothing && can_reverse(H)
-            Hs_rev = [reverse(Hs[k]) for k in 1:nw]
-            Ts_rev = [Tracker(Hs_rev[k]; options = rev_opts) for k in 1:nw]
+            Hs_rev_vec = _TrackerHomotopy[reverse(Hs[k]) for k in 1:nw]
+            Hs_rev = Hs_rev_vec
+            Ts_rev = [Tracker(Hs_rev_vec[k]; options = rev_opts) for k in 1:nw]
         else
             Ts_rev = [Tracker(Hs[k]; options = rev_opts) for k in 1:nw]
         end

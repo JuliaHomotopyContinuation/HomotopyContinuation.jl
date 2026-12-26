@@ -45,25 +45,36 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - package: HomotopyContinuation
+          - package: HomotopyContinuation-static
+            project: test/quality/light
             dir: test/quality
             contracts: 'aqua explicit_imports concrete_types invalidations'
+          - package: HomotopyContinuation-analysis
+            project: test/quality
+            dir: test/quality
+            contracts: 'inference jet'
           - package: ModelKit
+            project: test/quality/light
             dir: lib/ModelKit/test/quality
             contracts: 'aqua explicit_imports concrete_types'
           - package: HomotopyContinuationCore
+            project: test/quality/light
             dir: lib/HomotopyContinuationCore/test/quality
             contracts: 'aqua explicit_imports concrete_types'
           - package: PolyhedralHomotopy
+            project: test/quality/light
             dir: lib/PolyhedralHomotopy/test/quality
             contracts: 'aqua explicit_imports concrete_types'
           - package: CertifiedPathTracking
+            project: test/quality/light
             dir: lib/CertifiedPathTracking/test/quality
             contracts: 'aqua explicit_imports concrete_types'
           - package: MonodromyHomotopy
+            project: test/quality/light
             dir: lib/MonodromyHomotopy/test/quality
             contracts: 'aqua explicit_imports concrete_types'
           - package: NumericalAlgebraicGeometry
+            project: test/quality/light
             dir: lib/NumericalAlgebraicGeometry/test/quality
             contracts: 'aqua explicit_imports concrete_types'
     steps:
@@ -80,11 +91,12 @@ jobs:
           cache-name: julia-cache;workflow=${{ github.workflow }};job=${{ github.job }};package=${{ matrix.package }}
           include-matrix: false
       - name: Set up quality test environment
-        run: julia --project=test/quality -e 'using Pkg; Pkg.instantiate()'
+        run: julia --project=${{ matrix.project }} -e 'using Pkg; Pkg.instantiate()'
       - name: Run ${{ matrix.package }} quality contracts
         run: |
           set -uo pipefail
           pkg="${{ matrix.package }}"
+          project="${{ matrix.project }}"
           dir="${{ matrix.dir }}"
           {
             echo "### Quality Contracts: \`${pkg}\`"
@@ -96,7 +108,7 @@ jobs:
           for name in ${{ matrix.contracts }}; do
             echo "::group::${pkg} / ${name}.jl"
             start=$(date +%s)
-            if julia --project=test/quality --color=yes "${dir}/${name}.jl"; then
+            if julia --project="${project}" --color=yes "${dir}/${name}.jl"; then
               status="PASS"
             else
               status="FAIL"

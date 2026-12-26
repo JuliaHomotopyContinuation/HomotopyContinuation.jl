@@ -43,7 +43,8 @@ function choose_start_strategy(
     res === nothing || return res
     return (;
         status = :ok, chosen = Polyhedral(), supports, coeffs, degs,
-        groups = groups_mh, D_mh = group_degree_matrix(supports, groups_mh),
+        groups = groups_mh,
+        D_mh = supports === nothing ? zeros(Int, 0, 0) : group_degree_matrix(supports, groups_mh),
         is_large_dag = false,
     )
 end

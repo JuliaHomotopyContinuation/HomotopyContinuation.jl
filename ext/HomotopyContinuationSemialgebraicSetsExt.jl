@@ -44,10 +44,11 @@ function SAS.solve(V::SAS.AbstractAlgebraicSet, solver::HomotopyContinuationSolv
     F = HomotopyContinuation.System(V)
     size(F, 1) >= size(F, 2) > 0 || return nothing
     R = HomotopyContinuation.solve(F; solver.options...)
+    R isa HomotopyContinuation.Result || return nothing
     return _real_solutions(F, R, solver)
 end
 
-function _real_solutions(F, R, solver)
+function _real_solutions(F, R::HomotopyContinuation.Result, solver)
     HomotopyContinuation.is_complete(R) && iszero(HomotopyContinuation.nsingular(R)) &&
         iszero(HomotopyContinuation.nfailed(R)) || return nothing
     points = HomotopyContinuation.real_solutions(R; tol = solver.real_tol, rtol = solver.real_rtol)

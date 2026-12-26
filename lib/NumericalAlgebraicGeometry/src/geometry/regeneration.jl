@@ -420,10 +420,17 @@ function intersect_with_hypersurface!(reports, S::_StepSystems, L::LinearSubspac
     geodesic_end(H, v) = target_extrinsic(H, v)
 
     x = use_u ? [S.vars; S.u] : S.vars
+    x1 = _Point[]
+    complete = false
     first_report = length(reports) + 1
-    trials = opts.retry ? opts.max_trials : 1
+    trials = max(1, opts.retry ? opts.max_trials : 1)
+    t = sample()
+    key = (Checkpoints.content_hash(E.system), start.A, start.b, target.A, target.b, t)
     for trial in 1:trials
-        t = sample()
+        if trial > 1
+            t = sample()
+            key = (Checkpoints.content_hash(E.system), start.A, start.b, target.A, target.b, t)
+        end
         fail_fast = trial < trials
         key = isnothing(opts.checkpoints) ? nothing :
             (Checkpoints.content_hash(E.system), start.A, start.b, target.A, target.b, t)
@@ -434,12 +441,14 @@ function intersect_with_hypersurface!(reports, S::_StepSystems, L::LinearSubspac
         else
             _set_leg_target!(H -> retarget_homotopy!(H, q, r), hom2)
         end
-        check(w, x) = is_success(
-            track_segment(
-                hom2.workers[w].tracker, t.K.Y' * (x - t.K.u0);
-                to = HOM2_START_CHECK_TARGET
+        check = let hom2 = hom2, K = t.K
+            (w, x) -> is_success(
+                track_segment(
+                    hom2.workers[w].tracker, K.Y' * (x - K.u0);
+                    to = HOM2_START_CHECK_TARGET
+                )
             )
-        )
+        end
         x1 = _Point[]
         complete = true
         # One slice for u-regeneration, one for each linear factor for regeneration

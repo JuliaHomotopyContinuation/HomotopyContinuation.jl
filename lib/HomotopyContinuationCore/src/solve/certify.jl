@@ -149,6 +149,7 @@ Base.@nospecializeinfer @noinline function _certify_batches(
                 continue
             end
             ncert += 1
+            representative = 0
             if !isnothing(d)
                 _, _, representative, _ = Certification.insert_certificate!(
                     d, c;

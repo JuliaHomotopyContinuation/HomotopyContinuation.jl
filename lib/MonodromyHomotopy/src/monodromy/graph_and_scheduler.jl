@@ -685,15 +685,15 @@ function _mesh_loops(G::MonodromyGraph, root_nid::Int, d::Int)
     function edge_bij(e::MonodromyEdge, is_fwd::Bool)
         arr = is_fwd ? e.fwd : e.bwd
         length(arr) >= d || return nothing
-        out = Vector{Int}(undef, d)
-        seen = falses(d)
+        perm = Vector{Int}(undef, d)
+        used = falses(d)
         @inbounds for i in 1:d
             t = arr[i]
-            (1 <= t <= d && !seen[t]) || return nothing
-            seen[t] = true
-            out[i] = t
+            (1 <= t <= d && !used[t]) || return nothing
+            used[t] = true
+            perm[i] = t
         end
-        return out
+        return perm
     end
     while !isempty(queue)
         u = popfirst!(queue)
