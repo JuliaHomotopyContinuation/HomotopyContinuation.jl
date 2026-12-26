@@ -164,13 +164,13 @@ function _solver_values(p)
         if isnothing(nr)
             push!(vals, "# certified (real)" => "$c ($r)")
         else
-            push!(vals, "# certified" => "$c " * _reality_counts(c, r, nr))
+            push!(vals, "# certified" => "$c " * Certification.reality_counts(c, r, nr))
         end
         iterator && push!(vals, "Not certified" => string(failed))
         if !isnothing(distinct)
             dn = f === nothing ? get(p.counts, :distinct_nonreal, nothing) : f.distinct_nonreal
             label = f !== nothing && f.undecided > 0 ? "# distinct (at most)" : "# distinct"
-            proof = isnothing(dn) ? "($distinct_real real)" : _reality_counts(distinct, distinct_real, dn)
+            proof = isnothing(dn) ? "($distinct_real real)" : Certification.reality_counts(distinct, distinct_real, dn)
             push!(vals, label => "$distinct $proof")
         end
         # Information that v2 did not have.

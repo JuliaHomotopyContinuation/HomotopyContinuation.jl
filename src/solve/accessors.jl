@@ -1,8 +1,7 @@
 # Accessors for the data of one path and of one certificate, as in v2.
 
 export accuracy, residual, cond, winding_number, multiplicity, steps, accepted_steps,
-    rejected_steps, last_path_point, solution_candidate, solution_approximation,
-    certified_solution_interval, is_complex, distinct_certificates, distinct_solutions
+    rejected_steps, last_path_point
 
 import LinearAlgebra: cond
 
@@ -89,92 +88,6 @@ All path results of `R` with a real solution. See also [`real_solutions`](@ref).
 """
 Base.real(R::Result; atol::Real = 1e-6, tol::Real = atol, rtol::Real = 0.0, kwargs...) =
     results(R; only_real = true, real_atol = tol, real_rtol = rtol, kwargs...)
-
-## Certificates
-
-"""
-    solution_candidate(c::SolutionCertificate)
-
-The numerical solution that `c` belongs to.
-"""
-solution_candidate(c::SolutionCertificate) = c.candidate
-
-export initial_solution, certified_solution, certified_solution_interval_after_krawczyk
-"""The v2 name for [`solution_candidate`](@ref)."""
-initial_solution(c::SolutionCertificate) = solution_candidate(c)
-"""The v2 name for [`certified_solution_interval`](@ref)."""
-certified_solution(c::SolutionCertificate) = certified_solution_interval(c)
-
-"""
-    certified_solution_interval(c::SolutionCertificate)
-
-An `Arblib.AcbMatrix` with bounds on the uniqueness region. For the disk test,
-uniqueness applies to the disks, not the corners of their rectangular bounds. Returns `nothing` if `is_certified(c)` is `false`.
-"""
-function certified_solution_interval(c::SolutionCertificate)
-    is_certified(c) || return nothing
-    isnothing(c.arb_uniqueness) || return c.arb_uniqueness
-    _interval_matrix(c.uniqueness, max(c.precision, 64))
-end
-
-"""
-    certified_solution_interval_after_krawczyk(c::SolutionCertificate)
-
-Return the tighter enclosure obtained by the Krawczyk step, or `nothing` on failure.
-For the disk test, both interval functions give rectangular bounds on the proof disks.
-"""
-function certified_solution_interval_after_krawczyk(c::SolutionCertificate)
-    is_certified(c) || return nothing
-    isnothing(c.arb_enclosure) || return c.arb_enclosure
-    _interval_matrix(c.enclosure, max(c.precision, 64))
-end
-
-function _interval_matrix(disks, prec)
-    n = length(disks)
-    v = _cball_to_acb!(AcbRefVector(n; prec), disks, Arblib.Mag())
-    I = Arblib.AcbMatrix(n, 1; prec)
-    for i in 1:n
-        I[i, 1] = v[i]
-    end
-    I
-end
-
-"""
-    solution_approximation(c::SolutionCertificate)
-
-The midpoint of [`certified_solution_interval_after_krawczyk`](@ref) as a `Vector{ComplexF64}`. Returns
-`nothing` if `is_certified(c)` is `false`.
-"""
-function solution_approximation(c::SolutionCertificate)
-    is_certified(c) || return nothing
-    isnothing(c.arb_enclosure) || return vec(ComplexF64.(c.arb_enclosure))
-    ComplexF64[d.m for d in c.enclosure]
-end
-
-"""
-    is_complex(c::SolutionCertificate)
-
-Returns `true` if `c` proves that the zero is not real. If `is_real(c)` and `is_complex(c)` are
-both `false`, the certificate does not decide this.
-"""
-is_complex(c::SolutionCertificate) = _proven_nonreal(c)
-
-"""
-    distinct_certificates(C::CertificationResult)
-
-One certificate for each distinct certified zero.
-"""
-function distinct_certificates(C::CertificationResult)
-    seen = Set{Int}()
-    [c for (c, k) in zip(C.certificates, C.classes) if k != 0 && !(k in seen) && (push!(seen, k); true)]
-end
-
-"""
-    distinct_solutions(C::CertificationResult)
-
-One numerical solution for each distinct certified zero.
-"""
-distinct_solutions(C::CertificationResult) = solution_approximation.(distinct_certificates(C))
 
 export start_solution, valuation, is_invalid_startvalue
 

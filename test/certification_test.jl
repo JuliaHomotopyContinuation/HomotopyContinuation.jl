@@ -152,7 +152,7 @@ using HomotopyContinuation: CDisk
         v = [complex(c, BigFloat(2)^-1200)]
         R = certify(L, [[1.0]], v)
         @test ncertified(R) == 1 && nreal_certified(R) == 0
-        W = HomotopyContinuation.arb_work(HomotopyContinuation.CertifyCache(L), 256)
+        W = HomotopyContinuation.Certification.arb_work(HomotopyContinuation.CertifyCache(L), 256)
         W.x̃[1] = 1
         ModelKit.execute!(W.r₀, W.eval, W.x̃, v)
         @test Bool(Arblib.contains(W.r₀[1], Arblib.Acb(complex(-δ, -1//big(2)^1200); prec=512)))
@@ -185,7 +185,7 @@ using HomotopyContinuation: CDisk
         D = ModelKit.DF64
         v = [complex(D((1.0, 2.0^-300)), D(0))]
         exact_p = 1 + inv(big(2)^300 // 1)
-        buf = HomotopyContinuation._set_acb_exact!(Arblib.AcbRefVector(1; prec=128), v, 128)
+        buf = HomotopyContinuation.Certification._set_acb_exact!(Arblib.AcbRefVector(1; prec=128), v, 128)
         @test buf[1] == Arblib.Acb(exact_p; prec=512)
 
         # For this exact parameter the polynomial is x - 1. At 128 bits the
@@ -325,10 +325,10 @@ end
     hc = HomotopyContinuation
     @var x
     cache = hc.CertifyCache(InterpretedSystem(System([x - 1], [x])))
-    W = hc.arb_work(cache, 128)
+    W = hc.Certification.arb_work(cache, 128)
     W.x̃[1] = 1
     W.C[1, 1] = 0
-    @test !first(hc.arb_krawczyk!(cache, W, nothing; refresh_on_failure = false))
+    @test !first(hc.Certification.arb_krawczyk!(cache, W, nothing; refresh_on_failure = false))
     @test iszero(W.C[1, 1])
     # A failed mixed test at the precision limit still has a full retry.
     fill!(cache.C, 0)
@@ -408,11 +408,11 @@ end
     hc = HomotopyContinuation
     @var x
     c = hc.CertifyCache(InterpretedSystem(System([x^2 + 1], [x])))
-    W = hc.arb_work(c, 128)
+    W = hc.Certification.arb_work(c, 128)
     W.C[1, 1] = 0.5
     W.x̃[1] = 1
     # The first update reaches zero, where the derivative is zero.
-    @test !first(hc.arb_krawczyk!(c, W, nothing; refresh_on_failure = false))
+    @test !first(hc.Certification.arb_krawczyk!(c, W, nothing; refresh_on_failure = false))
     @test iszero(W.x̃[1])
     @test W.C[1, 1] == Arblib.Acb(0.5)
 end
@@ -421,15 +421,15 @@ end
     hc = HomotopyContinuation
     @var x[1:4]
     c = hc.CertifyCache(InterpretedSystem(System([z - 1 for z in x], x)))
-    W = hc.arb_work(c, 128)
+    W = hc.Certification.arb_work(c, 128)
     Arblib.zero!(W.C)
     Arblib.zero!(W.J)
     W.C[1, 3] = 2im
     W.J[3, 1] = -0.5im
-    @test !hc._arb_excludes_contraction(W.C, W.J, W.mag, 4)
+    @test !hc.Certification._arb_excludes_contraction(W.C, W.J, W.mag, 4)
     # A single real radius forces a wide imaginary diagonal entry.
     Arblib.add_error!(Arblib.realref(W.J[3, 1]), Arblib.Mag(1))
-    @test hc._arb_excludes_contraction(W.C, W.J, W.mag, 4)
+    @test hc.Certification._arb_excludes_contraction(W.C, W.J, W.mag, 4)
     # A new endpoint must never inherit the residual of an old call.
     for a in (1.0, 1.5, 0.75)
         fill!(c.C, 0)
@@ -455,7 +455,7 @@ end
         end
         # A late mismatch must also refresh the earlier radius entries.
         change && (c.J[end] = CDisk(nextfloat(real(c.J[end].m)) + 0im, c.J[end].r))
-        hc._widen_krawczyk_matrix!(c)
+        hc.Certification._widen_krawczyk_matrix!(c)
         stored = map(copy, (c.Mm, c.Mr, c.S, c.Ca, c.Jm, c.Jr))
         hc.ball_krawczyk_matrix!(c)
         @test isequal(stored, (c.Mm, c.Mr, c.S, c.Ca, c.Jm, c.Jr))
@@ -488,6 +488,28 @@ end
                 mid[i, i] -= 1
             end
             @test all(abs.(big.(c.Mm) .- mid) .+ rad .<= c.Mr)
+        end
+    end
+
+    @testset "Certification Submodule Isolation" begin
+        HC = HomotopyContinuation
+        @test HC.Certification isa Module
+        @test parentmodule(SolutionCertificate) === HC.Certification
+        @test parentmodule(CertificationResult) === HC.Certification
+        @test parentmodule(CertificationSummary) === HC.Certification
+        @test parentmodule(DistinctCertifiedSolutions) === HC.Certification
+        @test parentmodule(DuplicateResult) === HC.Certification
+        @test parentmodule(HC.CertifyCache) === HC.Certification
+        @test parentmodule(HC.PackedKDTree) === HC.Certification
+        @test parentmodule(HC.SquaredSystem) === HC.Certification
+        @test parentmodule(certify) === HC.Certification
+        @test parentmodule(square_up) === HC.Certification
+        # Private Certification internals stay encapsulated inside HC.Certification
+        for priv in (:_OverdetCertState, :_RootIndex, :_RootStore, :_SparseRow,
+                     :_certificate_relation, :_tighten_undecided_certificates!,
+                     :_dense_squaring_matrix, :_kd_insert_cert!)
+            @test isdefined(HC.Certification, priv)
+            @test !isdefined(HC, priv)
         end
     end
 end

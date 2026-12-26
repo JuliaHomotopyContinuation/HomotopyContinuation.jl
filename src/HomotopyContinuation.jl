@@ -64,8 +64,42 @@ using .Checkpoints
 export CheckpointStore, MemoryCheckpoints, DirectoryCheckpoints, Checkpoint,
     CheckpointRejected, checkpoint!, checkpoint_value
 
-# Layer 1c: Core — Homotopy protocol, tracking, Krawczyk certification,
-# endgames, solve pipeline, and core start systems
+# Layer 1c: Self-contained Krawczyk/Arb certification, point sets, row relations,
+# square-up, Kantorovich duplicate detection & PackedKDTree spatial index
+include("Certification.jl")
+import .Certification:
+    SquaredSystem, certifiable, certify, excess_solution_check, is_excess_solution,
+    is_positive, certificates, ncertified, ncertified_distinct, ndistinct_certified,
+    nreal_certified, ndistinct_real_certified, ncomplex_certified,
+    ndistinct_complex_certified, distinctness_proven, duplicate_groups,
+    distinct_certificates, distinct_solutions, nfailed, nnotcertified,
+    show_straight_line_program, solutions, kd_store_coord, kd_store_rad
+using .Certification
+using .Certification: Certification,
+    CERTIFY_MAX_PRECISION, CertifyCache, DuplicateCache, NewtonEstimate,
+    PackedKDTree, WEYL_A, WEYL_B, arb_certify!, ball_krawczyk!, ball_krawczyk_matrix!,
+    certify_cache, certify_endpoint!, dd_residual!, disjoint, distinct_classes,
+    endpoint_weights, find_duplicates, inside, is_converged,
+    is_real_cert_system, is_real_system, jacobian_lu!, newton_estimate!, newton_estimates!, outer_ball,
+    overlapping_pairs, probe_phase, projection_coefficients,
+    projection_interval, refine!, sigma_reldiff, sigma_reldist, uf_find, uf_union!,
+    weighted_krawczyk_rows!, wnorm
+export CertificationCache, CertificationResult, CertificationSummary,
+    DistinctCertifiedSolutions, DuplicateResult, SolutionCertificate,
+    add_solution!, certificate_index, certificates, certification_parameters,
+    certified_solution, certified_solution_interval,
+    certified_solution_interval_after_krawczyk, certify, certify_solution,
+    distinct_certificates, distinct_certified_solutions,
+    distinct_certified_solutions!, distinct_solutions, distinctness_proven,
+    duplicate_groups, duplicates!, excess_solution_check, initial_solution,
+    is_certified, is_complex, is_excess_solution, ncertified,
+    ncertified_distinct, nclusters, ncomplex_certified, ndistinct_certified,
+    ndistinct_complex_certified, ndistinct_real_certified, nduplicates,
+    nnotcertified, nprocessed, nreal_certified, show_straight_line_program,
+    solution_approximation, solution_candidate, square_up, stats
+
+# Layer 1d: Core — Homotopy protocol, tracking, endgames, solve pipeline,
+# and core start systems
 
 # Homotopy protocol & path tracking
 include("homotopies/abstract_homotopy.jl")
@@ -90,13 +124,6 @@ include("tracking/batch_workspace.jl")
 include("homotopies/batch_parameters.jl")
 include("tracking/batch_tracker.jl")
 include("homotopies/subspace_homotopies.jl")
-
-# Point sets, Krawczyk certification & duplicate detection
-include("certification/point_sets.jl")
-include("certification/krawczyk.jl")
-include("certification/row_relations.jl")
-include("certification/square_up.jl")
-include("certification/duplicates.jl")
 
 # Endgames, multi-projective charts & LVZ deflation
 include("endgame/charts.jl")
@@ -134,10 +161,7 @@ include("start_systems/auto_solve.jl")
 include("solve/checkpoints.jl")
 include("solve/solver.jl")
 include("solve/iterator.jl")
-include("certification/root_index.jl")
-include("certification/incremental.jl")
-include("certification/streaming.jl")
-include("certification/cache_api.jl")
+include("solve/certify.jl")
 include("solve/point_search.jl")
 include("solve/convenience.jl")
 include("solve/filters.jl")

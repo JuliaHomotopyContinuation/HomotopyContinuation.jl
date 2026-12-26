@@ -1500,23 +1500,6 @@ function _projected_certificate!(c::CertifyCache, x, p, R, i, real_system)
     _with_candidate(_make_f64_cert(c, i, real, x), x)
 end
 
-function _projected_certificates(F::InterpretedSystem, p, R, points, workers)
-    n = length(points)
-    n > 0 && workers > 0 || return nothing
-    nw = min(n, workers, Threads.nthreads(:default))
-    caches = [certify_cache(k == 1 ? F : worker_system(F)) for k in 1:nw]
-    real_system = all(isreal, R) && is_real_cert_system(F, p)
-    cs = Vector{SolutionCertificate}(undef, n)
-    each_path(caches, n) do c, i
-        cert = _projected_certificate!(c, points[i], p, R, i, real_system)
-        cs[i] = isnothing(cert) ? SolutionCertificate(i, points[i]) : cert
-    end
-    all(is_certified, cs) || return nothing
-    classes, undecided = distinct_classes(cs)
-    isempty(undecided) || return nothing
-    CertificationResult(cs, classes, undecided)
-end
-
 Base.@nospecializeinfer @noinline function _certify_overdet_dispatch!(c::CertifyCache,
         od::_OverdetCertState, @nospecialize(x::AbstractVector), @nospecialize(p), index::Int,
         level::Symbol, max_precision::Int, real_system::Bool, pre_refined::Bool)::SolutionCertificate
@@ -1625,62 +1608,7 @@ distinct. The default result is a [`CertificationResult`](@ref).
 With `progress = :auto` a progress display is shown on a live terminal.
 The option `show_progress` remains available as an alias for `progress`.
 """
-function certify(F::System, xs, p = nothing; cache::Union{Nothing,CertifyCache} = nothing, kwargs...)
-    isnothing(cache) && return certify(InterpretedSystem(F), xs, p; kwargs...)
-    certify(_checked_cache_system(F, cache), xs, p; cache, kwargs...)
-end
-certify(F::InterpretedSystem, xs::AbstractVector{<:AbstractVector}, p = nothing; kwargs...) =
-    _certify_inputs(F, xs, p; kwargs...)
-certify(F::InterpretedSystem, x::AbstractVector{<:Number}, p = nothing; kwargs...) =
-    _certify_inputs(F, [x], p; kwargs...)
-
-Base.@nospecializeinfer function _certify_inputs(@nospecialize(F), @nospecialize(xs), @nospecialize(p);
-        level::Symbol = :full, max_precision::Int = CERTIFY_MAX_PRECISION,
-        @nospecialize(workers = nothing), @nospecialize(threading = nothing),
-        @nospecialize(progress = :auto), @nospecialize(show_progress = nothing),
-        @nospecialize(target_parameters = nothing), default_workers::Int = _default_workers(),
-        summary::Bool = false, batch_size::Int = 256, extended_certificate::Bool = false,
-        @nospecialize(cache::Union{Nothing,CertifyCache} = nothing),
-        refine_solution::Bool = true, projective::Bool = size(F, 1) < size(F, 2),
-        @nospecialize(variable_groups = nothing), kwargs...)
-    _no_more_keywords(:certify, _certify_inputs, kwargs)
-    F, chart = projective ? _certify_on_chart(F, variable_groups) : (F, nothing)
-    # As in v2, show progress by default, but only on a live terminal and
-    # never inside another computation with its own progress display.
-    option = Progress.option(progress, show_progress)
-    show = option === :auto ?
-        !haskey(task_local_storage(), Progress.Observer) && Progress.live_terminal(stderr) :
-        isnothing(option) ? false : option
-    with_single_blas_thread() do
-        _certify_inputs_impl(F, xs, p, level, max_precision, workers, threading, show,
-            target_parameters, default_workers, summary, batch_size, cache, refine_solution, chart)
-    end
-end
-
-Base.@nospecializeinfer @noinline function _certify_on_chart(@nospecialize(F), @nospecialize(groups))
-    sys = _unwrap_modelkit_system(F)
-    patched = _projective_input(sys, groups, 0)
-    patched === sys && return F, nothing
-    InterpretedSystem(patched), _chart_scaling(sys, patched, groups)
-end
-
-Base.@nospecializeinfer @noinline function _certify_inputs_impl(@nospecialize(F), @nospecialize(xs), @nospecialize(p),
-        level::Symbol, max_precision::Int, @nospecialize(workers), @nospecialize(threading),
-        @nospecialize(show_progress), @nospecialize(target_parameters),
-        default_workers::Int, summary::Bool, batch_size::Int, @nospecialize(cache),
-        refine_solution::Bool, @nospecialize(chart))
-    isnothing(p) || isnothing(target_parameters) ||
-        throw(ArgumentError("provide parameters either by position or with target_parameters"))
-    q = isnothing(p) ? target_parameters : p
-    nw = _worker_count(workers, threading, default_workers)
-    show_progress === false && return _certify_points_impl(F, xs, q, level, max_precision, nw,
-        summary, batch_size, false, cache, refine_solution, chart)
-    Progress.with(show_progress, :certification, F, nothing; mode = :solve) do
-        Progress.solve_stage(:certification, length(xs))
-        _certify_points_impl(F, xs, q, level, max_precision, nw, summary, batch_size,
-            true, cache, refine_solution, chart)
-    end
-end
+function certify end
 
 ## Distinctness
 
@@ -1781,6 +1709,29 @@ function _distinct_classes_sweep(certs::AbstractVector{SolutionCertificate})
     classes, undecided
 end
 
+@noinline function _acb_mid_to_qd(V::Union{Arblib.AcbRefVector,Arblib.AcbMatrix})
+    n = size(V, 1)
+    out = Vector{ComplexQD}(undef, n)
+    for i = 1:n
+        vi = V isa Arblib.AcbMatrix ? V[i, 1] : V[i]
+        re = Arblib.midref(Arblib.realref(vi))
+        im = Arblib.midref(Arblib.imagref(vi))
+        # Extract 4 non-overlapping Float64 limbs via sequential residual subtraction
+        r1 = Float64(re); t = Arblib.Arf(re; prec = 256)
+        Arblib.sub!(t, t, Arblib.Arf(r1; prec = 256), prec = 256)
+        r2 = Float64(t); Arblib.sub!(t, t, Arblib.Arf(r2; prec = 256), prec = 256)
+        r3 = Float64(t); Arblib.sub!(t, t, Arblib.Arf(r3; prec = 256), prec = 256)
+        r4 = Float64(t)
+        i1 = Float64(im); t = Arblib.Arf(im; prec = 256)
+        Arblib.sub!(t, t, Arblib.Arf(i1; prec = 256), prec = 256)
+        i2 = Float64(t); Arblib.sub!(t, t, Arblib.Arf(i2; prec = 256), prec = 256)
+        i3 = Float64(t); Arblib.sub!(t, t, Arblib.Arf(i3; prec = 256), prec = 256)
+        i4 = Float64(t)
+        out[i] = ComplexQD(Float64x4((r1, r2, r3, r4)), Float64x4((i1, i2, i3, i4)))
+    end
+    out
+end
+
 # Refine a single certified endpoint at explicit Arb precision `prec` so overlapping
 # `:undecided` pairs can be separated or merged rigorously.
 @noinline function _refine_certificate_arb!(cc::CertifyCache, c::SolutionCertificate, @nospecialize(p),
@@ -1875,3 +1826,95 @@ ndistinct_complex_certified(R::CertificationResult) =
 end
 is_positive(c::SolutionCertificate) = is_certified(c) && is_real(c) &&
     all(i -> is_positive(c, i), eachindex(c.solution))
+
+## Certificate accessors & display
+
+export solution_candidate, initial_solution, certified_solution,
+    certified_solution_interval, certified_solution_interval_after_krawczyk,
+    solution_approximation, is_complex, distinct_certificates, distinct_solutions
+
+"""
+    solution_candidate(c::SolutionCertificate)
+
+The numerical solution that `c` belongs to.
+"""
+solution_candidate(c::SolutionCertificate) = c.candidate
+
+"""The v2 name for [`solution_candidate`](@ref)."""
+initial_solution(c::SolutionCertificate) = solution_candidate(c)
+"""The v2 name for [`certified_solution_interval`](@ref)."""
+certified_solution(c::SolutionCertificate) = certified_solution_interval(c)
+
+"""
+    certified_solution_interval(c::SolutionCertificate)
+
+An `Arblib.AcbMatrix` with bounds on the uniqueness region. For the disk test,
+uniqueness applies to the disks, not the corners of their rectangular bounds. Returns `nothing` if `is_certified(c)` is `false`.
+"""
+function certified_solution_interval(c::SolutionCertificate)
+    is_certified(c) || return nothing
+    isnothing(c.arb_uniqueness) || return c.arb_uniqueness
+    _interval_matrix(c.uniqueness, max(c.precision, 64))
+end
+
+"""
+    certified_solution_interval_after_krawczyk(c::SolutionCertificate)
+
+Return the tighter enclosure obtained by the Krawczyk step, or `nothing` on failure.
+For the disk test, both interval functions give rectangular bounds on the proof disks.
+"""
+function certified_solution_interval_after_krawczyk(c::SolutionCertificate)
+    is_certified(c) || return nothing
+    isnothing(c.arb_enclosure) || return c.arb_enclosure
+    _interval_matrix(c.enclosure, max(c.precision, 64))
+end
+
+function _interval_matrix(disks, prec)
+    n = length(disks)
+    v = _cball_to_acb!(AcbRefVector(n; prec), disks, Arblib.Mag())
+    I = Arblib.AcbMatrix(n, 1; prec)
+    for i in 1:n
+        I[i, 1] = v[i]
+    end
+    I
+end
+
+"""
+    solution_approximation(c::SolutionCertificate)
+
+The midpoint of [`certified_solution_interval_after_krawczyk`](@ref) as a `Vector{ComplexF64}`. Returns
+`nothing` if `is_certified(c)` is `false`.
+"""
+function solution_approximation(c::SolutionCertificate)
+    is_certified(c) || return nothing
+    isnothing(c.arb_enclosure) || return vec(ComplexF64.(c.arb_enclosure))
+    ComplexF64[d.m for d in c.enclosure]
+end
+
+"""
+    is_complex(c::SolutionCertificate)
+
+Returns `true` if `c` proves that the zero is not real. If `is_real(c)` and `is_complex(c)` are
+both `false`, the certificate does not decide this.
+"""
+is_complex(c::SolutionCertificate) = _proven_nonreal(c)
+
+"""
+    distinct_certificates(C::CertificationResult)
+
+One certificate for each distinct certified zero.
+"""
+function distinct_certificates(C::CertificationResult)
+    seen = Set{Int}()
+    [c for (c, k) in zip(C.certificates, C.classes) if k != 0 && !(k in seen) && (push!(seen, k); true)]
+end
+
+"""
+    distinct_solutions(C::CertificationResult)
+
+One numerical solution for each distinct certified zero.
+"""
+distinct_solutions(C::CertificationResult) = solution_approximation.(distinct_certificates(C))
+
+Base.show(io::IO, c::CertifyCache) = print(io, "CertificationCache(",
+    size(c.F, 1), "×", size(c.F, 2), " system)")

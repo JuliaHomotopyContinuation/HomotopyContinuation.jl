@@ -14,7 +14,6 @@ const batch_width = _batch_width
 const batch_group = _batch_group
 const chord_c_omc_dc = _chord_c_omc_dc
 const has_reuse_homotopy_eval = _has_reuse_homotopy_eval
-const probe_phases = _probe_phases
 const track_segment = _track_segment
 const try_local_bypass = _try_local_bypass
 const track_first_batches! = _track_first_batches!
@@ -25,7 +24,6 @@ const emit_done! = _emit_done!
 const endpoint_copy! = _endpoint_copy!
 const STRICT_RULES = _STRICT_RULES
 const safety_only = _safety_only
-const overdet_consistent_step = _overdet_consistent_step
 const refresh_tracker_log_ratios! = _refresh_tracker_log_ratios!
 const refresh_endgame_worker! = _refresh_endgame_worker!
 const replace_noise_scales! = _replace_noise_scales!
@@ -54,31 +52,11 @@ const ldexp_vec! = _ldexp_vec!
 const td_pow = _td_pow
 const td_pow_jet = _td_pow_jet
 
-# 3. PackedKDTree spatial-index protocol
-const kd_insert_id! = _kd_insert_id!
-const kd_collect_all! = _kd_collect_all!
-const kd_gather_cert! = _kd_gather_cert!
-const kd_gather_scaled! = _kd_gather_scaled!
-const kd_find_first = _kd_find_first
-const kd_store_coord = _kd_store_coord
-const kd_store_rad = _kd_store_rad
-const kd_enc_coord = _kd_enc_coord
-const kd_vec_coord = _kd_vec_coord
-const kd_is_finite_enc = _kd_is_finite_enc
-
-# 4. Certification & row-relation hooks
-const certificate_relation = _certificate_relation
-const reindex_certificate = _reindex_certificate
+# 3. Certification orchestration hooks
 const projected_certificates = _projected_certificates
-const widen_krawczyk_matrix! = _widen_krawczyk_matrix!
 const make_certify_caches = _make_certify_caches
-const cball_to_acb! = _cball_to_acb!
-const SparseRow = _SparseRow
-const proves_row_rank = _proves_row_rank
-const syzygy_row_basis = _syzygy_row_basis
-const acb_mid_to_qd = _acb_mid_to_qd
 
-# 5. Tearing protocol
+# 4. Tearing protocol
 const TornPlan = _TornPlan
 const torn_plan = _torn_plan
 const maybe_tear_system = _maybe_tear_system

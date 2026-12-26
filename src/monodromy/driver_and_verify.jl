@@ -73,7 +73,7 @@ end
     nrm0 = wnorm(dc.Δ, w)
     (all(isfinite, dc.Δ) && nrm0 < 1e-2) || return nothing
     if size(dc.U, 1) > size(dc.U, 2) &&
-            !overdet_consistent_step(dc.U, dc.u, dc.LU, w, nrm0, 1e-2; endpoint = false)
+            !LA.overdet_consistent_step(dc.U, dc.u, dc.LU, w, nrm0, 1e-2; endpoint = false)
         return nothing
     end
     if cc !== nothing
@@ -84,7 +84,7 @@ end
             nrm_r = wnorm(cc.Δ, w)
             if all(isfinite, cc.Δ) && nrm_r < 1e-8 &&
                     (size(cc.U, 1) == size(cc.U, 2) ||
-                     overdet_consistent_step(cc.U, cc.u, cc.LU, w, nrm_r, 1e-8; endpoint = true))
+                     LA.overdet_consistent_step(cc.U, cc.u, cc.LU, w, nrm_r, 1e-8; endpoint = true))
                 return x_ref
             end
         end

@@ -104,10 +104,10 @@ import Arblib
     @test is_certified(hi) && !isnothing(hi.arb_enclosure)
     mirror = HomotopyContinuation.Monodromy._reflected_certificate(hi, conj.(hi.solution))
     @test precision(mirror.arb_enclosure) == precision(hi.arb_enclosure)
-    @test HomotopyContinuation._certificate_relation(hi, mirror) == :distinct
+    @test HomotopyContinuation.Certification._certificate_relation(hi, mirror) == :distinct
     other = only(certify(F,[ComplexF64[-im]],p0;level=:full).certificates)
-    @test HomotopyContinuation._certificate_relation(mirror, other) == :same
-    @test HomotopyContinuation._certificate_relation(hi, HomotopyContinuation.Monodromy._reflected_certificate(mirror, hi.solution)) == :same
+    @test HomotopyContinuation.Certification._certificate_relation(mirror, other) == :same
+    @test HomotopyContinuation.Certification._certificate_relation(hi, HomotopyContinuation.Monodromy._reflected_certificate(mirror, hi.solution)) == :same
 
     # Keep the same random draws after the first real node. A real base
     # uses a complex auxiliary node, avoiding an all-real line by default.

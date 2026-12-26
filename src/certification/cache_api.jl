@@ -11,15 +11,13 @@ const CertificationCache = CertifyCache
 CertifyCache(F::System) = CertifyCache(InterpretedSystem(F))
 
 function _checked_cache_system(F, cache::CertifyCache)
-    sys = _unwrap_modelkit_system(F)
+    sys = _cert_system(F)
     (sys === cache.F.system || sys == cache.F.system) ||
         throw(ArgumentError("certification cache belongs to a different system"))
     cache.F
 end
 
 const _CertificationSystem = Union{System,InterpretedSystem}
-certify(F::_CertificationSystem, xs, p, cache::CertifyCache; kwargs...) =
-    certify(F, xs, p; cache, kwargs...)
 
 """
     certification_parameters(p; prec = 256)

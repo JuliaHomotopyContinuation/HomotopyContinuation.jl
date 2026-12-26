@@ -354,7 +354,7 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         @test stats.arb_escalations == 2
         @test all(c -> c.precision >= 512, certificates(refined))
         @test distinctness_proven(refined) && ndistinct_certified(refined) == 2
-        @test all(i -> HomotopyContinuation._certificate_relation(refined.certificates[i],
+        @test all(i -> HomotopyContinuation.Certification._certificate_relation(refined.certificates[i],
             original.certificates[i]) === :same, 1:2)
         @test HomotopyContinuation.Monodromy._tighten_monodromy_pairs(refined, R.system, parameters(R), stats) === refined
     end

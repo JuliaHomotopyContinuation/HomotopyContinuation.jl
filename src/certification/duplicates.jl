@@ -185,7 +185,7 @@ function newton_estimate!(c::DuplicateCache, x::AbstractVector, p, w;
         nrm_final = wnorm(c.Δ, w)
     end
     if size(c.U, 1) > size(c.U, 2) &&
-            !_overdet_consistent_step(c.U, c.u, c.LU, w, nrm_final, 1e-8; endpoint = true)
+            !LA.overdet_consistent_step(c.U, c.u, c.LU, w, nrm_final, 1e-8; endpoint = true)
         return NewtonEstimate(Inf, Inf, Inf, 0.0)
     end
     β = nrm_final + 4 * eps() * wnorm(x, w)
@@ -326,4 +326,26 @@ function duplicates!(F, xs::AbstractVector{<:AbstractVector}, p = nothing;
     weights = endpoint_weights(xs), kwargs...)
     est = newton_estimates!(F, xs, p; weights, kwargs...)
     find_duplicates(xs, est; weights)
+end
+
+Base.show(io::IO, e::NewtonEstimate) = print(io, "NewtonEstimate(β = ", Printing.num(e.β),
+    ", ω = ", Printing.num(e.ω), ", r₋ = ", Printing.num(e.r₋), ", r₊ = ", Printing.num(e.r₊), ")")
+
+Base.show(io::IO, D::DuplicateResult) = print(io, "DuplicateResult(",
+    Printing.count_string(nclusters(D), "cluster"), " of ", Printing.count_string(length(D.cluster), "point"), ")")
+
+function Base.show(io::IO, ::MIME"text/plain", D::DuplicateResult)
+    Printing.block(io) do io
+        println(io, "DuplicateResult:")
+        println(io, " • points → ", length(D.cluster))
+        println(io, " • clusters → ", nclusters(D))
+        groups = Dict{Int,Vector{Int}}()
+        for (i, c) in enumerate(D.cluster)
+            push!(get!(groups, c, Int[]), i)
+        end
+        dups = sort!([g for g in values(groups) if length(g) > 1]; by = first)
+        isempty(dups) || println(io, " • duplicate groups → ", Printing.short_list(dups; max = 6))
+        isempty(D.unsure) || Printing.warnln(io, " • undecided pairs → " * Printing.short_list(D.unsure; max = 6))
+        print(io, " • unconverged points → ", isempty(D.unconverged) ? "none" : Printing.short_list(D.unconverged))
+    end
 end

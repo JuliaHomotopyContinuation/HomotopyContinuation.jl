@@ -596,7 +596,7 @@ function _prune_dropped_records!(records::Vector{PathResult}, conflicts::Vector{
         nothing
     else
         ok_after = Int[r.start for r in records if is_nonsingular(r)]
-        kept_certs = SolutionCertificate[_reindex_certificate(cert_map[idx], k) for (k, idx) in enumerate(ok_after)]
+        kept_certs = SolutionCertificate[Certification.reindex_certificate(cert_map[idx], k) for (k, idx) in enumerate(ok_after)]
         classes, undecided = distinct_classes(kept_certs)
         res = CertificationResult(kept_certs, classes, undecided)
         if merge_cert_conflicts

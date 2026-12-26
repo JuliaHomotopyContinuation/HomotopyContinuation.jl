@@ -743,42 +743,6 @@ const POLISH_UPDATES = 3
 const POLISH_CONTRACTION = 0.25
 const POLISH_DD_FACTOR = 10
 
-# Zero-extra-flop orthogonal-residual guard for overdetermined (m > n) Gauss–Newton:
-# on any consistent branch u ≈ J Δx, the triangle inequality gives
-#   |u_i| / (Σ_j |J_{i,j}| w_j) ≤ ‖Δx‖_w
-# independent of κ, row scaling D_r, and column scaling D_c. At an off-variety least-squares
-# stationary point (Jᴴ D_r² u = 0, u ≠ 0), ‖Δx‖_w → 0 while the row-normalized residual stays O(1).
-@inline function _overdet_consistent_step(U::AbstractMatrix, u::AbstractVector, LU,
-        w::Vector{Float64}, nrm::Float64, tol::Float64; endpoint::Bool = false)
-    m, n = size(U)
-    m == n && return true
-    ores = orth_residual(LU)
-    ores == 0.0 && return true
-    min_w = Inf
-    @inbounds for j = 1:n
-        wj = w[j]
-        wj < min_w && (min_w = wj)
-    end
-    ores ≤ 1e-12 * min_w && return true
-    r_eq = 0.0
-    @inbounds for i = 1:m
-        ai = abs(ComplexF64(u[i]))
-        ai == 0.0 && continue
-        s = 0.0
-        for j = 1:n
-            s += abs(ComplexF64(U[i, j])) * w[j]
-        end
-        if s > 0.0
-            ri = ai / s
-            r_eq = max(r_eq, ri)
-        else
-            return false
-        end
-    end
-    bound = endpoint ? max(1e-8, 64.0 * max(nrm, 1e-12)) : max(1e-4, 64.0 * max(nrm, tol))
-    r_eq ≤ bound
-end
-
 const CHORD_CORRECT_MIN_N = 8
 
 # A reused factorization cannot supply a new determinant or probe signature.
@@ -866,7 +830,7 @@ function correct!(T::Tracker, r′, st::TrackState, rules::RegularPathOptions = 
             k, nrm, prev, det_hard, det_early_ok)
         decision === :reject && return (false, nrm, Θ, k)
         if decision === :accept
-            return (_overdet_consistent_step(T.U, T.u, T.LU, T.w, nrm, opts.newton_tol), nrm, Θ, k)
+            return (LA.overdet_consistent_step(T.U, T.u, T.LU, T.w, nrm, opts.newton_tol), nrm, Θ, k)
         end
         prev = nrm
     end
@@ -928,7 +892,7 @@ function correct_extended!(T::Tracker, B::Extended{E}, r′, st::TrackState,
                 if all(isfinite, T.Δx)
                     nrm_s = weighted_norm(T.Δx, T.w)
                     if nrm_s ≤ max(EXT_SIMP_CONTRACTION * nrm, noise_E)
-                        if _overdet_consistent_step(B.U, B.u, B.LU, T.w, nrm_s, tol_ext)
+                        if LA.overdet_consistent_step(B.U, B.u, B.LU, T.w, nrm_s, tol_ext)
                             @inbounds for i in eachindex(T.x̂); T.x̂[i] = ComplexF64(B.x̂[i]); end
                             return (true, nrm_s, nrm_s ≤ noise_E ? NaN : nrm_s / nrm, k)
                         end
@@ -940,7 +904,7 @@ function correct_extended!(T::Tracker, B::Extended{E}, r′, st::TrackState,
             end
             if k == 1 || nrm ≤ noise_E || Θ ≤ EXT_SIMP_CONTRACTION || k == max_it
                 det_hard && return (false, nrm, Θ, k)
-                if !_overdet_consistent_step(B.U, B.u, B.LU, T.w, nrm, tol_ext)
+                if !LA.overdet_consistent_step(B.U, B.u, B.LU, T.w, nrm, tol_ext)
                     return (false, nrm, Θ, k)
                 end
                 @inbounds for i in eachindex(T.x̂); T.x̂[i] = ComplexF64(B.x̂[i]); end
@@ -949,7 +913,7 @@ function correct_extended!(T::Tracker, B::Extended{E}, r′, st::TrackState,
         elseif k > 1 && Θ / (1 - Θ) * nrm ≤ tol_ext &&
                 (Θ ≤ EXT_SIMP_CONTRACTION || k == max_it)
             det_hard && return (false, nrm, Θ, k)
-            if !_overdet_consistent_step(B.U, B.u, B.LU, T.w, nrm, tol_ext)
+            if !LA.overdet_consistent_step(B.U, B.u, B.LU, T.w, nrm, tol_ext)
                 return (false, nrm, Θ, k)
             end
             @inbounds for i in eachindex(T.x̂); T.x̂[i] = ComplexF64(B.x̂[i]); end
@@ -957,7 +921,7 @@ function correct_extended!(T::Tracker, B::Extended{E}, r′, st::TrackState,
         elseif k == max_it && (nrm ≤ opts.newton_tol ||
                 (k > 1 && Θ / (1 - Θ) * nrm ≤ opts.newton_tol))
             det_hard && return (false, nrm, Θ, k)
-            if !_overdet_consistent_step(B.U, B.u, B.LU, T.w, nrm, opts.newton_tol)
+            if !LA.overdet_consistent_step(B.U, B.u, B.LU, T.w, nrm, opts.newton_tol)
                 return (false, nrm, Θ, k)
             end
             @inbounds for i in eachindex(T.x̂); T.x̂[i] = ComplexF64(B.x̂[i]); end

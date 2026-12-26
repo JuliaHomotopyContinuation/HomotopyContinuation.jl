@@ -113,7 +113,7 @@ function SquaredSystem(F::Union{System,InterpretedSystem}, A::AbstractMatrix; id
     k = size(A, 1)
     M = identity_block ? [Matrix{ComplexF64}(LinearAlgebra.I, k, k) A] : Matrix{ComplexF64}(A)
     size(M, 2) == size(F, 1) || throw(DimensionMismatch("incompatible randomization matrix"))
-    _squared_system(_unwrap_modelkit_system(F), _unwrap_interpreted_system(F),
+    Certification.squared_system(_unwrap_modelkit_system(F), _unwrap_interpreted_system(F),
         M, :randomized, collect(1:k))
 end
 (S::SquaredSystem)(x, p = nothing) = S.squared(x, p)
@@ -133,10 +133,10 @@ original system first, or use `excess_solution_check(S, solution(r), p)`.
 function excess_solution_check!(r::PathResult, S::SquaredSystem, cache::NewtonCache = NewtonCache(S.original))
     is_finite(r) || return r
     _check_excess_system(S)
-    F = _checked_cache_system(S.original, cache.work)
+    F = Certification.checked_cache_system(S.original, cache.work)
     length(solution(r)) == size(F, 2) || throw(DimensionMismatch("invalid point dimension"))
     size(F, 1) == size(F, 2) && return r
-    if _excess_solution_check(cache.work, F, something(r.x_ext, r.x), nothing; prove = false) === :excess
+    if Certification.excess_solution_check_with_cache(cache.work, F, something(r.x_ext, r.x), nothing; prove = false) === :excess
         r.status = r.kind = :excess_solution
         r.multiplicity = 0
     end

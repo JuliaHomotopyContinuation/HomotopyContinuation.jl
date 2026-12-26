@@ -1,5 +1,3 @@
-worker_system(S::SquaredSystem) =
-    SquaredSystem(worker_system(S.squared), worker_system(S.original), S.A, S.mode, S.basis)
 worker_homotopy(H::ParameterHomotopy) =
     ParameterHomotopy(worker_system(H.F), H.p, H.q; path = H.path, bend = H.bend[])
 

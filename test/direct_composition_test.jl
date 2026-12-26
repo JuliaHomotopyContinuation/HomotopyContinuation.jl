@@ -17,7 +17,7 @@ const HC = HomotopyContinuation
         @test !haskey(Q.solver_cache, :evaluator)
         @test ncertified(C) == 5 && ndistinct_certified(C) == 4 && distinctness_proven(C)
         @test C.classes == ref.classes == [1, 2, 3, 4, 1]
-        @test all(HC._certificate_relation(a, b) === :same
+        @test all(HC.Certification._certificate_relation(a, b) === :same
             for (a, b) in zip(certificates(C), certificates(ref)))
         @test [c.candidate for c in certificates(C)] == xs
     end
@@ -35,7 +35,7 @@ const HC = HomotopyContinuation
     # Later requests for the fixed system still have the original equations.
     @test ncertified(certify(HC.Slices.evaluator(Q), xs)) == length(xs)
     cc = HC.certify_cache(spec.interp)
-    @test is_certified(HC._projected_certificate!(cc, first(xs), spec.p, projection.R, 1, false))
+    @test is_certified(HC.Certification._projected_certificate!(cc, first(xs), spec.p, projection.R, 1, false))
     @test first(HC.ball_krawczyk!(cc, first(xs), spec.p, false;
         residual = :double_double, S = projection.R))
 

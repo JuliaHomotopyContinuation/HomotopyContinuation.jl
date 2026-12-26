@@ -19,6 +19,13 @@ using ..LA: LA, SolverDDLA, SplitDDLU, SplitDDQR, factorize!, with_single_blas_t
 using ..Printing: Printing, @named_result
 using ..Progress: Progress, TerminalProgress
 using ..Checkpoints: Checkpoints, CheckpointRejected, MemoryCheckpoints
+using ..Certification: Certification, CertificationResult, CertifyCache,
+    SolutionCertificate, cball_to_acb!, certificates, certify, certify_cache,
+    certify_endpoint!, disjoint, distinctness_proven, excess_solution_check,
+    inside, is_certified, overlapping_pairs, projection_coefficients,
+    projection_interval, reindex_certificate, syzygy_row_basis, uf_find,
+    uf_union!
+import ..Certification: ncertified, ndistinct_certified, solutions
 using ..Slices: Slices
 
 using ..CertifiedPathTracking: CertifiedPathTracking, CertifiedMonodromyGroup,
@@ -36,34 +43,33 @@ import ..Monodromy: call_param_sampler, slice_is_linear, slice_key,
     slice_loop_template, slice_sample, slice_trace_indices, slice_trace_point
 
 using ..HomotopyContinuation: HomotopyContinuation,
-    BATCH_W, CertificationResult, CertifyCache, Endgame,
+    BATCH_W, Endgame,
     EndgameOptions, ExtrinsicSubspaceHomotopy, IntrinsicSubspaceHomotopy,
     LinearSubspace, ParameterHomotopy, PathResult, Result,
-    SingularCluster, Slice, SolutionCertificate, Tracker,
+    SingularCluster, Slice, Tracker,
     TrackerOptions, TrackerResult,
     CheckedBatchSink, ambient_result, batch_group, build_solver_pool,
-    cball_to_acb!, check_start, checked_bezout_product, default_workers,
+    check_start, checked_bezout_product, default_workers,
     first_pass_chunks, get_batch_workspaces, intrinsic_target_system,
     is_unconfirmed_infinity, large_subspace_shift, legacy_compile,
     no_more_keywords, projected_certificates, refresh_endgame_worker!,
-    reindex_certificate, replace_noise_scales!, resolve_solve_options,
-    solve_core, solve_seed, specialize_parameters, syzygy_row_basis,
+    replace_noise_scales!, resolve_solve_options,
+    solve_core, solve_seed, specialize_parameters,
     track_first_batches!, track_segment, with_path_point, worker_count,
-    affine, at_infinity, can_batch_track, cauchy_endgame, certificates,
-    certify, certify_cache, certify_endpoint!, clusters, disjoint, distance,
-    distinctness_proven, each_chunk, each_path, endgame, excess_solution_check, failed,
-    fixed, geodesic, initial_rung, inside, intrinsic, is_at_infinity,
-    is_certified, is_linear, is_nonsingular, is_success, linear_subspace_homotopy,
+    affine, at_infinity, can_batch_track, cauchy_endgame,
+    clusters, distance,
+    each_chunk, each_path, endgame, failed,
+    fixed, geodesic, initial_rung, intrinsic, is_at_infinity,
+    is_linear, is_nonsingular, is_success, linear_subspace_homotopy,
     multiplicities, multiplicity, newton, nonsingular, nsolutions, orbits,
-    overlapping_pairs, paths_to_track, projection_coefficients,
-    projection_interval, rand_subspace, residual, retarget_homotopy!,
+    paths_to_track, rand_subspace, residual, retarget_homotopy!,
     retarget_subspaces!, set_verdict!, singular, singular_clusters!, slice,
     solution, solve, solver, start_coordinates, steps, target_extrinsic,
-    target_system_and_params, total_degree, trace, track_endgame, uf_find,
-    uf_union!, unwrap_homotopy, with_fields, worker_homotopy
+    target_system_and_params, total_degree, trace, track_endgame,
+    unwrap_homotopy, with_fields, worker_homotopy
 import ..HomotopyContinuation:
-    add!, ambient_dim, certification, codim, dim, linear_subspace, ncertified,
-    ndistinct_certified, results, seed, slice_system, solutions, system
+    add!, ambient_dim, certification, codim, dim, linear_subspace,
+    results, seed, slice_system, system
 
 include("geometry/progress.jl")
 include("geometry/witness.jl")

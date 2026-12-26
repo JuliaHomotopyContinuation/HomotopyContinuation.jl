@@ -39,25 +39,6 @@ function Base.show(io::IO, ::MIME"text/plain", e::EndgameResult)
     end
 end
 
-Base.show(io::IO, D::DuplicateResult) = print(io, "DuplicateResult(",
-    Printing.count_string(nclusters(D), "cluster"), " of ", Printing.count_string(length(D.cluster), "point"), ")")
-
-function Base.show(io::IO, ::MIME"text/plain", D::DuplicateResult)
-    Printing.block(io) do io
-        println(io, "DuplicateResult:")
-        println(io, " • points → ", length(D.cluster))
-        println(io, " • clusters → ", nclusters(D))
-        groups = Dict{Int,Vector{Int}}()
-        for (i, c) in enumerate(D.cluster)
-            push!(get!(groups, c, Int[]), i)
-        end
-        dups = sort!([g for g in values(groups) if length(g) > 1]; by = first)
-        isempty(dups) || println(io, " • duplicate groups → ", Printing.short_list(dups; max = 6))
-        isempty(D.unsure) || Printing.warnln(io, " • undecided pairs → " * Printing.short_list(D.unsure; max = 6))
-        print(io, " • unconverged points → ", isempty(D.unconverged) ? "none" : Printing.short_list(D.unconverged))
-    end
-end
-
 ## Options, caches and checkpoint stores
 
 Base.show(io::IO, ::MIME"text/plain", o::DeflationOptions) =
@@ -65,8 +46,6 @@ Base.show(io::IO, ::MIME"text/plain", o::DeflationOptions) =
 Base.show(io::IO, ::MIME"text/plain", o::DetourOptions) =
     Printing.block(io -> Printing.fieldnames_block(io, o; title = "DetourOptions"), io)
 
-Base.show(io::IO, c::CertifyCache) = print(io, "CertificationCache(",
-    size(c.F, 1), "×", size(c.F, 2), " system)")
 function Base.show(io::IO, T::Tracker)
     H = unwrap_homotopy(T.homotopy)
     print(io, "Tracker(", size(T.homotopy, 1), "×", size(T.homotopy, 2), " ", nameof(typeof(H)), ")")
@@ -160,5 +139,3 @@ Base.show(io::IO, H::MultiHomogeneousHomotopy) = print(io, "MultiHomogeneousHomo
 Base.show(io::IO, r::DeflationResult) = print(io, "DeflationResult(",
     r.converged ? "converged" : "not converged", ", ", Printing.count_string(r.stages, "stage"),
     ", residual = ", Printing.num(r.residual), ")")
-Base.show(io::IO, e::NewtonEstimate) = print(io, "NewtonEstimate(β = ", Printing.num(e.β),
-    ", ω = ", Printing.num(e.ω), ", r₋ = ", Printing.num(e.r₋), ", r₊ = ", Printing.num(e.r₊), ")")

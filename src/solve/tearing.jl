@@ -165,29 +165,6 @@ function _lift_point_ext(
     end
 end
 
-@noinline function _acb_mid_to_qd(V::Union{Arblib.AcbRefVector,Arblib.AcbMatrix})
-    n = size(V, 1)
-    out = Vector{ComplexQD}(undef, n)
-    for i = 1:n
-        vi = V isa Arblib.AcbMatrix ? V[i, 1] : V[i]
-        re = Arblib.midref(Arblib.realref(vi))
-        im = Arblib.midref(Arblib.imagref(vi))
-        # Extract 4 non-overlapping Float64 limbs via sequential residual subtraction
-        r1 = Float64(re); t = Arblib.Arf(re; prec = 256)
-        Arblib.sub!(t, t, Arblib.Arf(r1; prec = 256), prec = 256)
-        r2 = Float64(t); Arblib.sub!(t, t, Arblib.Arf(r2; prec = 256), prec = 256)
-        r3 = Float64(t); Arblib.sub!(t, t, Arblib.Arf(r3; prec = 256), prec = 256)
-        r4 = Float64(t)
-        i1 = Float64(im); t = Arblib.Arf(im; prec = 256)
-        Arblib.sub!(t, t, Arblib.Arf(i1; prec = 256), prec = 256)
-        i2 = Float64(t); Arblib.sub!(t, t, Arblib.Arf(i2; prec = 256), prec = 256)
-        i3 = Float64(t); Arblib.sub!(t, t, Arblib.Arf(i3; prec = 256), prec = 256)
-        i4 = Float64(t)
-        out[i] = ComplexQD(Float64x4((r1, r2, r3, r4)), Float64x4((i1, i2, i3, i4)))
-    end
-    out
-end
-
 function _assemble_lifted_boxes!(
     K_full::Vector{CDisk},
     X_full::Vector{CDisk},
@@ -297,8 +274,8 @@ function _lift_certificates(
                     Arblib.set!(uniq_a[j], cc.arb_uniqueness[j, 1])
                 end
             else
-                _cball_to_acb!(enc_a, cc.enclosure, mag)
-                _cball_to_acb!(uniq_a, cc.uniqueness, mag)
+                Certification.cball_to_acb!(enc_a, cc.enclosure, mag)
+                Certification.cball_to_acb!(uniq_a, cc.uniqueness, mag)
             end
             ModelKit.execute!(K_a, ev_a, enc_a, q)
             ModelKit.execute!(W_a, ev_a, uniq_a, q)
@@ -341,7 +318,7 @@ function _lift_certificates(
                     Arblib.set!(enc_a[j], cc.arb_enclosure[j, 1])
                 end
                 ModelKit.execute!(K_a, ev_a, enc_a, q)
-                _acb_mid_to_qd(K_a)
+                Certification.acb_mid_to_qd(K_a)
             else
                 _lift_point_dd(ev_dd, cc.solution, core_idx, n_full, q_dd, x_dd_buf, out_dd_buf)
             end

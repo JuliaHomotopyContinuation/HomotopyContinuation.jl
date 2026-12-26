@@ -906,7 +906,7 @@ Base.@nospecializeinfer @noinline function _check_regular_impl(E::Endgame,
                 @inbounds for i in eachindex(y)
                     sc_ov[i] = max(abs(y[i]), E.σ[i], floatmin())
                 end
-                _overdet_consistent_step(T.U, T.u, T.LU, sc_ov, acc, REGULAR_ACCURACY; endpoint = true) ||
+                LA.overdet_consistent_step(T.U, T.u, T.LU, sc_ov, acc, REGULAR_ACCURACY; endpoint = true) ||
                     return (false, x, acc, Inf)
             end
         finally

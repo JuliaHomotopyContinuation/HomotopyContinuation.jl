@@ -31,8 +31,13 @@ DistinctCertifiedSolutions(system::InterpretedSystem, parameters::P, roots::R,
     DistinctCertifiedSolutions{P,R}(system, parameters, roots, index, candidates,
         duplicates, failed, undecided, nothing, thread_safe ? ReentrantLock() : nothing)
 
-function DistinctCertifiedSolutions(F::_StartSystemInput, p = nothing; thread_safe::Bool = false)
-    sys = _unwrap_modelkit_system(F)
+@inline _cert_system(F::ModelKit.System) = F
+@inline _cert_system(F::ModelKit.InterpretedSystem) = F.system
+@inline _cert_system(F::SquaredSystem) = F.original.system
+
+function DistinctCertifiedSolutions(F::Union{ModelKit.System,ModelKit.InterpretedSystem,SquaredSystem},
+        p = nothing; thread_safe::Bool = false)
+    sys = _cert_system(F)
     length(sys.parameters) == (isnothing(p) ? 0 : length(p)) ||
         throw(DimensionMismatch("invalid parameter count"))
     DistinctCertifiedSolutions(InterpretedSystem(sys), deepcopy(p), SolutionCertificate[],
@@ -147,12 +152,14 @@ ncertified_distinct(d::DistinctCertifiedSolutions) = length(d)
     distinct_certified_solutions(F, xs, p = nothing; options...)
 
 Certify the solutions `xs` of `F(x; p) = 0` in batches and keep only the distinct ones. `xs` can be a
-lazy collection such as a [`ResultIterator`](@ref). Returns [`DistinctCertifiedSolutions`](@ref). The
+lazy collection such as a [`ResultIterator`](@ref HomotopyContinuation.ResultIterator). Returns [`DistinctCertifiedSolutions`](@ref). The
 options are those of [`certify`](@ref).
 """
 function distinct_certified_solutions(F, xs, p = nothing; kwargs...)
     distinct_certified_solutions!(DistinctCertifiedSolutions(F, p), xs; kwargs...)
 end
+cert_candidates(xs) = xs
+
 """
     distinct_certified_solutions!(d::DistinctCertifiedSolutions, xs; options...)
 
@@ -162,7 +169,7 @@ function distinct_certified_solutions!(d::DistinctCertifiedSolutions, xs;
         batch_size = 256, kwargs...)
     batch_size > 0 || throw(ArgumentError("expected a positive batch size"))
     offset = length(d) + nduplicates(d) + nfailed(d)
-    for batch in Iterators.partition(_cert_candidates(xs), batch_size)
+    for batch in Iterators.partition(cert_candidates(xs), batch_size)
         isempty(batch) && continue
         C = certify(d.system, batch, d.parameters; batch_size, kwargs...)
         for (j, c) in enumerate(certificates(C))

@@ -543,7 +543,7 @@ function newton(F::_StartSystemInput, x::AbstractVector, p = nothing,
         min_contraction_iters::Integer = typemax(Int), max_abs_norm_first_update::Real = Inf,
         max_rel_norm_first_update::Real = max_abs_norm_first_update)
     c = cache.work
-    G = _checked_cache_system(F, c)
+    G = Certification.checked_cache_system(F, c)
     length(x) == size(G, 2) || throw(DimensionMismatch("invalid point dimension"))
     ModelKit.nparameters(G) == (isnothing(p) ? 0 : length(p)) || throw(DimensionMismatch("invalid parameters"))
     max_iters >= 0 && isfinite(atol) && isfinite(rtol) && atol >= 0 && rtol >= 0 &&

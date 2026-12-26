@@ -44,6 +44,42 @@ LinearAlgebra.issuccess(F::SplitQR) = F.nonsingular[]
 @inline orth_residual(F::SplitQR) = F.orth_res[]
 @inline orth_residual(::Any) = 0.0
 
+# Zero-extra-flop orthogonal-residual guard for overdetermined (m > n) Gauss–Newton:
+# on any consistent branch u ≈ J Δx, the triangle inequality gives
+#   |u_i| / (Σ_j |J_{i,j}| w_j) ≤ ‖Δx‖_w
+# independent of κ, row scaling D_r, and column scaling D_c. At an off-variety least-squares
+# stationary point (Jᴴ D_r² u = 0, u ≠ 0), ‖Δx‖_w → 0 while the row-normalized residual stays O(1).
+@inline function _overdet_consistent_step(U::AbstractMatrix, u::AbstractVector, LU,
+        w::Vector{Float64}, nrm::Float64, tol::Float64; endpoint::Bool = false)
+    m, n = size(U)
+    m == n && return true
+    ores = orth_residual(LU)
+    ores == 0.0 && return true
+    min_w = Inf
+    @inbounds for j = 1:n
+        wj = w[j]
+        wj < min_w && (min_w = wj)
+    end
+    ores ≤ 1e-12 * min_w && return true
+    r_eq = 0.0
+    @inbounds for i = 1:m
+        ai = abs(ComplexF64(u[i]))
+        ai == 0.0 && continue
+        s = 0.0
+        for j = 1:n
+            s += abs(ComplexF64(U[i, j])) * w[j]
+        end
+        if s > 0.0
+            ri = ai / s
+            r_eq = max(r_eq, ri)
+        else
+            return false
+        end
+    end
+    bound = endpoint ? max(1e-8, 64.0 * max(nrm, 1e-12)) : max(1e-4, 64.0 * max(nrm, tol))
+    r_eq ≤ bound
+end
+
 # Shared scalar Householder reflector algebra (used by SplitQR and BatchQR).
 @inline function _householder_step_f64(ar::Float64, ai::Float64, ν::Float64)
     β = -copysign(ν, ar)
