@@ -83,7 +83,6 @@
         for (t, other) in ((C.predictor2, C.predictor4), (C.predictor4, C.predictor))
             @test t.lin_k2 === other.lin_k2 === plan.k2
             @test t.tape !== other.tape
-            @test t.pred_scalars !== other.pred_scalars
             @test t.dirty_high !== other.dirty_high
             @test t.slope_tag !== other.slope_tag
         end
@@ -93,7 +92,7 @@
         worker = HomotopyContinuation.worker_system(F)
         fresh = ModelKit._predictor_tape(worker.cache, ModelKit.ComplexVec4)
         @test fresh.tape !== C.predictor4.tape
-        @test fresh.pred_scalars !== C.predictor4.pred_scalars
+        @test fresh.slope_tag !== C.predictor4.slope_tag
         # Compare each lane with a scalar evaluation on the original system.
         u, J = zeros(ComplexF64, 4), zeros(ComplexF64, 4, 4)
         for i in 1:8
@@ -107,6 +106,36 @@
                     taylor!(u, Val(k), F, TaylorVector{k}(X[:, :, i]), TaylorVector{4}(P[:, :, i]))
                     @test out[29+4k:32+4k, i] ≈ u rtol = 1e-12
                 end
+            end
+        end
+    end
+end
+
+@testset "The packed linear predictor preserves scalar rounding" begin
+    MK = ModelKit
+    @var z[1:12] c[1:12]
+    F = InterpretedSystem(System([sum(z .* c), sum(z[1:5] .* c[1:5]) -
+        sum(z[6:12] .* c[6:12]), z[1]^3 + c[2] * z[3] * c[4] * z[5]], z, c))
+    rng = Random.Xoshiro(779)
+    X = randn(rng, ComplexF64, 3, 12, 8)
+    P = randn(rng, ComplexF64, 12, 8)
+    slope = randn(rng, ComplexF64, 12)
+    for w in (2, 4, 8)
+        V = MK.ComplexVec{w}
+        pred = MK._predictor_tape(F.cache, V)
+        packed = [MK._pack_cvec(ntuple(j -> X[k, i, j], w)) for k in 1:3, i in 1:12]
+        p0 = [MK._pack_cvec(ntuple(j -> P[i, j], w)) for i in 1:12]
+        out = ntuple(_ -> zeros(V, 3), 3)
+        for k in 1:3
+            MK.execute_linear_predictor_fast!(out[k], Val(k), pred, TaylorVector{k}(packed),
+                p0, slope, (UInt(779), 1), k > 1)
+        end
+        ref = zeros(ComplexF64, 3)
+        for j in 1:w
+            tp = TaylorVector{2}(permutedims(hcat(P[:, j], slope)))
+            for k in 1:3
+                MK.taylor!(ref, Val(k), F, TaylorVector{k}(X[:, :, j]), tp; incremental = k > 1)
+                @test isequal(ref, MK.lane.(out[k], j))
             end
         end
     end

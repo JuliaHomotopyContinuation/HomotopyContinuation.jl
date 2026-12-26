@@ -1426,17 +1426,6 @@ struct LinTaylorInstr
     output::Int32
 end
 
-struct _LinDotSpec
-    # Back-to-back slices in `lin_dot_args` (each slice is `a:(b-1)`):
-    # [i0:i1)=+vv, [i1:i2)=+pv, [i2:i3)=+sv,
-    # [i3:i4)=-vv, [i4:i5)=-pv, [i5:i6)=-sv,
-    # [i6:i7)=+v,  [i7:i8)=+p,  [i8:i9)=+s,
-    # [i9:i10)=-v, [i10:i11)=-p, [i11:i12)=-s
-    i0::Int32; i1::Int32; i2::Int32; i3::Int32
-    i4::Int32; i5::Int32; i6::Int32; i7::Int32
-    i8::Int32; i9::Int32; i10::Int32; i11::Int32; i12::Int32
-end
-
 mutable struct TaylorTape{T}
     const sequence::InstructionSequence
     const instructions::Vector{Instruction}
@@ -1450,16 +1439,13 @@ mutable struct TaylorTape{T}
     const lin_k2::Vector{LinTaylorInstr}
     const lin_k3::Vector{LinTaylorInstr}
     const lin_runs::NTuple{3,Vector{Tuple{Int32,UInt8}}}
-    const lin_dot_specs::Vector{_LinDotSpec}
-    const lin_dot_args::Vector{Int32}
-    const pred_scalars::Vector{ComplexF64}
     const pred_live_params::Vector{Tuple{Int32,Int32}}
     const dirty_high::Base.RefValue{Bool}
     const slope_tag::Base.RefValue{Tuple{UInt,Int}}
 end
 
 function _to_ssa_instructions(seq::InstructionSequence;
-        lower_mul::Bool = false, lower_rat::Bool = false)
+        lower_rat::Bool = false)
     ninputs = last(seq.variables_range)
     column = zeros(Int32, max(seq.tape_space_needed, ninputs))
     column[1:ninputs] .= 1:ninputs
@@ -1498,30 +1484,7 @@ function _to_ssa_instructions(seq::InstructionSequence;
             a = instr.input[j]
             j > arity(op) || should_use_index_not_reference(op, j) ? a : column[a]
         end
-        if lower_mul && op === OP_CB
-            a1 = input[1]
-            t1 = (n += Int32(1))
-            push!(instructions, Instruction((a1, z0, z0, z0), OP_SQR, t1))
-            out = (n += Int32(1))
-            push!(instructions, Instruction((t1, a1, z0, z0), OP_MUL, out))
-            column[instr.output] = out
-        elseif lower_mul && op === OP_MUL3
-            a1, a2, a3 = input[1], input[2], input[3]
-            t1 = (n += Int32(1))
-            push!(instructions, Instruction((a1, a2, z0, z0), OP_MUL, t1))
-            out = (n += Int32(1))
-            push!(instructions, Instruction((t1, a3, z0, z0), OP_MUL, out))
-            column[instr.output] = out
-        elseif lower_mul && op === OP_MUL4
-            a1, a2, a3, a4 = input[1], input[2], input[3], input[4]
-            t1 = (n += Int32(1))
-            push!(instructions, Instruction((a1, a2, z0, z0), OP_MUL, t1))
-            t2 = (n += Int32(1))
-            push!(instructions, Instruction((a3, a4, z0, z0), OP_MUL, t2))
-            out = (n += Int32(1))
-            push!(instructions, Instruction((t1, t2, z0, z0), OP_MUL, out))
-            column[instr.output] = out
-        elseif lower_rat && op === OP_DIV && !(first_param <= index <= last_param)
+        if lower_rat && op === OP_DIV && !(first_param <= index <= last_param)
             inv_b = get_or_emit_inv!(input[2])
             out = (n += Int32(1))
             push!(instructions, Instruction((input[1], inv_b, z0, z0), OP_MUL, out))
@@ -1560,11 +1523,6 @@ const LIN_SPECIALIZED_OPS = (
 
 const _LIN_STOP = 0xff
 const _LIN_FALLBACK = 0xfe
-const _LIN_DOT = 0xfd
-const _LIN_DOT2 = 0xfc
-const _LIN_DOT2_ACC = 0xfb
-const _LIN_DOT2_PPAIR = 0xfa
-const _LIN_DOT2_PPAIR_ACC = 0xf9
 const _LIN_INV = 0xf8
 const _LIN_INV_D1 = 0xf7
 const _LIN_INV_D2 = 0xf6
@@ -1714,9 +1672,7 @@ function _build_linear_passes(
     (k1_scalar, k1_mixed, k2, k3, degs, dep_x)
 end
 
-function _schedule_lin_pass!(pass::Vector{LinTaylorInstr}, ncols::Int,
-        dot_specs::Union{Nothing,Vector{NTuple{8,Int32}}} = nothing,
-        dot_args::Union{Nothing,Vector{Int32}} = nothing)
+function _schedule_lin_pass!(pass::Vector{LinTaylorInstr}, ncols::Int)
     m = length(pass) - 1 # exclude trailing _LIN_STOP
     m <= 2 && return pass
     out_to_idx = zeros(Int, ncols)
@@ -1734,35 +1690,16 @@ function _schedule_lin_pass!(pass::Vector{LinTaylorInstr}, ncols::Int,
     @inbounds for u = 1:m
         ins = pass[u]
         dep_head[u] = length(dep_nodes) + 1
-        if (ins.code == _LIN_DOT || ins.code == _LIN_DOT2) && dot_specs !== nothing && dot_args !== nothing
-            nspec = ins.code == _LIN_DOT2 ? 2 : 1
-            for si = 1:nspec
-                sp = dot_specs[Int(ins.input[si])]
-                for (rlo, rhi) in ((Int(sp[1]), Int(sp[2])), (Int(sp[3]), Int(sp[4])),
-                                   (Int(sp[5]), Int(sp[6])), (Int(sp[7]), Int(sp[8])))
-                    for p = rlo:rhi
-                        col = ((Int(dot_args[p]) - 1) >> 2) + 1
-                        v = (1 <= col <= ncols) ? out_to_idx[col] : 0
-                        if v != 0 && seen[v] != u
-                            seen[v] = u
-                            push!(dep_nodes, v)
-                            pred_rem[u] += 1
-                        end
-                    end
-                end
-            end
-        else
-            op = ins.op
-            na = arity(op)
-            for k = 1:na
-                should_use_index_not_reference(op, k) && continue
-                col = Int(ins.input[k])
-                v = (1 <= col <= ncols) ? out_to_idx[col] : 0
-                if v != 0 && seen[v] != u
-                    seen[v] = u
-                    push!(dep_nodes, v)
-                    pred_rem[u] += 1
-                end
+        op = ins.op
+        na = arity(op)
+        for k = 1:na
+            should_use_index_not_reference(op, k) && continue
+            col = Int(ins.input[k])
+            v = (1 <= col <= ncols) ? out_to_idx[col] : 0
+            if v != 0 && seen[v] != u
+                seen[v] = u
+                push!(dep_nodes, v)
+                pred_rem[u] += 1
             end
         end
     end
@@ -1839,8 +1776,9 @@ end
 # Plan the instructions independently of the scalar type. A batch predictor
 # needs storage only for the columns that survive the compaction pass.
 function _taylor_plan(seq::InstructionSequence; predictor::Bool = false)
-    instructions, column, n = _to_ssa_instructions(seq;
-        lower_mul = predictor, lower_rat = predictor && seq.is_rat_ops)
+    # Preserve the product tree used by scalar Taylor evaluation. Splitting
+    # a cube or a ternary product changes the grouping of its coefficients.
+    instructions, column, n = _to_ssa_instructions(seq; lower_rat = predictor && seq.is_rat_ops)
     outputs = zeros(Int, seq.output_dim)
     for (i, k) in seq.u_assignments
         outputs[i] = column[k]
@@ -1865,7 +1803,7 @@ function TaylorTape{T}(seq::InstructionSequence; nrows::Int = TAYLOR_MAX_ORDER +
     TaylorTape{T}(seq, plan.instructions, plan.outputs, tape, plan.lin_k1_scalar,
         LinTaylorInstr[], Tuple{Int32,UInt8}[], Int32[],
         plan.lin_k1_mixed, plan.lin_k2, plan.lin_k3, plan.lin_runs,
-        _LinDotSpec[], Int32[], ComplexF64[], Tuple{Int32,Int32}[],
+        Tuple{Int32,Int32}[],
         Ref(false), Ref((UInt(0), 0)))
 end
 
@@ -1891,7 +1829,7 @@ function Base.show(io::IO, A::ArcPredictor{T}) where {T}
 end
 
 function ArcPredictor{T}(seq::InstructionSequence) where {T}
-    instructions, column, n = _to_ssa_instructions(seq; lower_mul = false)
+    instructions, column, n = _to_ssa_instructions(seq)
     outputs = zeros(Int, seq.output_dim)
     for (i, k) in seq.u_assignments
         outputs[i] = column[k]
@@ -1929,368 +1867,8 @@ function _predictor_dependencies(instructions, n)
     needs_lower
 end
 
-function _collect_lin_dot!(
-    col::Int, sgn::Int, K::Int, pass::Vector{LinTaylorInstr},
-    col_to_idx::Vector{Int}, uses::Vector{Int}, deg::Vector{Int},
-    needs_lower::BitVector, n_specs::Int,
-    pp::Vector{Int32}, np::Vector{Int32}, pt::Vector{Int32}, nt::Vector{Int32},
-    absorbed::Vector{Int}, is_root::Bool,
-)
-    u = col_to_idx[col]
-    if !is_root
-        if u == 0 || needs_lower[col] || uses[u] != 1 || pass[u].code > n_specs
-            if deg[col] >= K
-                push!(sgn > 0 ? pt : nt, Int32((K + 1) + 4 * (col - 1)))
-            end
-            return
-        end
-        op = pass[u].op
-        if !(_is_dot_root_op(op) || op === OP_NEG || op === OP_MUL || op === OP_IDENTITY)
-            if deg[col] >= K
-                push!(sgn > 0 ? pt : nt, Int32((K + 1) + 4 * (col - 1)))
-            end
-            return
-        end
-        push!(absorbed, u)
-    end
-    ins = pass[u]
-    op = ins.op
-    a1, a2, a3, a4 = Int(ins.input[1]), Int(ins.input[2]), Int(ins.input[3]), Int(ins.input[4])
-    if op === OP_IDENTITY
-        _collect_lin_dot!(a1, sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
-    elseif op === OP_NEG
-        _collect_lin_dot!(a1, -sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
-    elseif op === OP_ADD
-        _collect_lin_dot!(a1, sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
-        _collect_lin_dot!(a2, sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
-    elseif op === OP_ADD3
-        _collect_lin_dot!(a1, sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
-        _collect_lin_dot!(a2, sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
-        _collect_lin_dot!(a3, sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
-    elseif op === OP_ADD4
-        _collect_lin_dot!(a1, sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
-        _collect_lin_dot!(a2, sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
-        _collect_lin_dot!(a3, sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
-        _collect_lin_dot!(a4, sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
-    elseif op === OP_SUB
-        _collect_lin_dot!(a1, sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
-        _collect_lin_dot!(a2, -sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
-    elseif op === OP_MUL
-        dst = sgn > 0 ? pp : np
-        da, db = deg[a1], deg[a2]
-        for i = 0:K
-            j = K - i
-            if i <= da && j <= db
-                push!(dst, Int32((i + 1) + 4 * (a1 - 1)), Int32((j + 1) + 4 * (a2 - 1)))
-            end
-        end
-    elseif op === OP_MULADD
-        dst = sgn > 0 ? pp : np
-        da, db = deg[a1], deg[a2]
-        for i = 0:K
-            j = K - i
-            if i <= da && j <= db
-                push!(dst, Int32((i + 1) + 4 * (a1 - 1)), Int32((j + 1) + 4 * (a2 - 1)))
-            end
-        end
-        _collect_lin_dot!(a3, sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
-    elseif op === OP_MULSUB
-        dst = sgn > 0 ? pp : np
-        da, db = deg[a1], deg[a2]
-        for i = 0:K
-            j = K - i
-            if i <= da && j <= db
-                push!(dst, Int32((i + 1) + 4 * (a1 - 1)), Int32((j + 1) + 4 * (a2 - 1)))
-            end
-        end
-        _collect_lin_dot!(a3, -sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
-    elseif op === OP_SUBMUL
-        dst = sgn > 0 ? np : pp
-        da, db = deg[a1], deg[a2]
-        for i = 0:K
-            j = K - i
-            if i <= da && j <= db
-                push!(dst, Int32((i + 1) + 4 * (a1 - 1)), Int32((j + 1) + 4 * (a2 - 1)))
-            end
-        end
-        _collect_lin_dot!(a3, sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
-    elseif op === OP_MULMULADD
-        dst = sgn > 0 ? pp : np
-        da, db = deg[a1], deg[a2]
-        for i = 0:K
-            j = K - i
-            if i <= da && j <= db
-                push!(dst, Int32((i + 1) + 4 * (a1 - 1)), Int32((j + 1) + 4 * (a2 - 1)))
-            end
-        end
-        dc, dd = deg[a3], deg[a4]
-        for i = 0:K
-            j = K - i
-            if i <= dc && j <= dd
-                push!(dst, Int32((i + 1) + 4 * (a3 - 1)), Int32((j + 1) + 4 * (a4 - 1)))
-            end
-        end
-    else # OP_MULMULSUB
-        dst1 = sgn > 0 ? pp : np
-        dst2 = sgn > 0 ? np : pp
-        da, db = deg[a1], deg[a2]
-        for i = 0:K
-            j = K - i
-            if i <= da && j <= db
-                push!(dst1, Int32((i + 1) + 4 * (a1 - 1)), Int32((j + 1) + 4 * (a2 - 1)))
-            end
-        end
-        dc, dd = deg[a3], deg[a4]
-        for i = 0:K
-            j = K - i
-            if i <= dc && j <= dd
-                push!(dst2, Int32((i + 1) + 4 * (a3 - 1)), Int32((j + 1) + 4 * (a4 - 1)))
-            end
-        end
-    end
-    nothing
-end
-
-function _flatten_high_dot_pass!(
-    pass::Vector{LinTaylorInstr}, deg::Vector{Int}, K::Int,
-    needs_lower::BitVector, is_output::BitVector, ncols::Int,
-    dot_specs::Vector{NTuple{8,Int32}}, dot_args::Vector{Int32},
-)
-    m = length(pass) - 1 # exclude trailing _LIN_STOP
-    m <= 2 && return pass
-    n_specs = length(_LIN_PASS_SPECS[K])
-    col_to_idx = zeros(Int, ncols)
-    @inbounds for u = 1:m
-        col_to_idx[Int(pass[u].output)] = u
-    end
-    uses = zeros(Int, m)
-    @inbounds for u = 1:m
-        ins = pass[u]
-        is_output[Int(ins.output)] && (uses[u] += 1)
-        op = ins.op
-        for k = 1:arity(op)
-            should_use_index_not_reference(op, k) && continue
-            col = Int(ins.input[k])
-            v = (1 <= col <= ncols) ? col_to_idx[col] : 0
-            v != 0 && (uses[v] += 1)
-        end
-    end
-    skip = falses(m)
-    pp = Int32[]; np = Int32[]; pt = Int32[]; nt = Int32[]
-    absorbed = Int[]
-    @inbounds for u = m:-1:1
-        skip[u] && continue
-        ins = pass[u]
-        o = Int(ins.output)
-        (needs_lower[o] || ins.code > n_specs || !_is_dot_root_op(ins.op)) && continue
-        empty!(pp); empty!(np); empty!(pt); empty!(nt); empty!(absorbed)
-        _collect_lin_dot!(o, 1, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, true)
-        if length(absorbed) >= 2
-            for c in absorbed
-                skip[c] = true
-            end
-            pp1 = Int32(length(dot_args) + 1); append!(dot_args, pp); pp2 = Int32(length(dot_args))
-            np1 = Int32(length(dot_args) + 1); append!(dot_args, np); np2 = Int32(length(dot_args))
-            pt1 = Int32(length(dot_args) + 1); append!(dot_args, pt); pt2 = Int32(length(dot_args))
-            nt1 = Int32(length(dot_args) + 1); append!(dot_args, nt); nt2 = Int32(length(dot_args))
-            push!(dot_specs, (pp1, pp2, np1, np2, pt1, pt2, nt1, nt2))
-            sidx = Int32(length(dot_specs))
-            pass[u] = LinTaylorInstr((sidx, Int32(0), Int32(0), Int32(0)), OP_ADD, _LIN_DOT, ins.output)
-        end
-    end
-    if any(skip)
-        w = 0
-        @inbounds for u = 1:m
-            skip[u] && continue
-            w += 1
-            pass[w] = pass[u]
-        end
-        pass[w + 1] = pass[m + 1] # trailing _LIN_STOP
-        resize!(pass, w + 1)
-    end
-    pass
-end
-
-function _collect_lin_dot2!(
-    col::Int, sgn::Int, K::Int, pass::Vector{LinTaylorInstr},
-    col_to_idx::Vector{Int}, deg::Vector{Int},
-    can_absorb::BitVector, n_specs::Int,
-    pp_lo::Vector{Int32}, np_lo::Vector{Int32}, pt_lo::Vector{Int32}, nt_lo::Vector{Int32},
-    pp_hi::Vector{Int32}, np_hi::Vector{Int32}, pt_hi::Vector{Int32}, nt_hi::Vector{Int32},
-    absorbed::Vector{Int}, is_root::Bool,
-)
-    u = col_to_idx[col]
-    K_lo = K - 1
-    if !is_root
-        if u == 0 || !can_absorb[col] || pass[u].code > n_specs
-            if deg[col] >= K_lo
-                push!(sgn > 0 ? pt_lo : nt_lo, Int32((K_lo + 1) + 4 * (col - 1)))
-            end
-            if deg[col] >= K
-                push!(sgn > 0 ? pt_hi : nt_hi, Int32((K + 1) + 4 * (col - 1)))
-            end
-            return
-        end
-        op = pass[u].op
-        if !(_is_dot_root_op(op) || op === OP_NEG || op === OP_MUL || op === OP_IDENTITY)
-            if deg[col] >= K_lo
-                push!(sgn > 0 ? pt_lo : nt_lo, Int32((K_lo + 1) + 4 * (col - 1)))
-            end
-            if deg[col] >= K
-                push!(sgn > 0 ? pt_hi : nt_hi, Int32((K + 1) + 4 * (col - 1)))
-            end
-            return
-        end
-        push!(absorbed, u)
-    end
-    ins = pass[u]
-    op = ins.op
-    a1, a2, a3, a4 = Int(ins.input[1]), Int(ins.input[2]), Int(ins.input[3]), Int(ins.input[4])
-    if op === OP_IDENTITY
-        _collect_lin_dot2!(a1, sgn, K, pass, col_to_idx, deg, can_absorb, n_specs,
-            pp_lo, np_lo, pt_lo, nt_lo, pp_hi, np_hi, pt_hi, nt_hi, absorbed, false)
-    elseif op === OP_NEG
-        _collect_lin_dot2!(a1, -sgn, K, pass, col_to_idx, deg, can_absorb, n_specs,
-            pp_lo, np_lo, pt_lo, nt_lo, pp_hi, np_hi, pt_hi, nt_hi, absorbed, false)
-    elseif op === OP_ADD
-        _collect_lin_dot2!(a1, sgn, K, pass, col_to_idx, deg, can_absorb, n_specs,
-            pp_lo, np_lo, pt_lo, nt_lo, pp_hi, np_hi, pt_hi, nt_hi, absorbed, false)
-        _collect_lin_dot2!(a2, sgn, K, pass, col_to_idx, deg, can_absorb, n_specs,
-            pp_lo, np_lo, pt_lo, nt_lo, pp_hi, np_hi, pt_hi, nt_hi, absorbed, false)
-    elseif op === OP_ADD3
-        _collect_lin_dot2!(a1, sgn, K, pass, col_to_idx, deg, can_absorb, n_specs,
-            pp_lo, np_lo, pt_lo, nt_lo, pp_hi, np_hi, pt_hi, nt_hi, absorbed, false)
-        _collect_lin_dot2!(a2, sgn, K, pass, col_to_idx, deg, can_absorb, n_specs,
-            pp_lo, np_lo, pt_lo, nt_lo, pp_hi, np_hi, pt_hi, nt_hi, absorbed, false)
-        _collect_lin_dot2!(a3, sgn, K, pass, col_to_idx, deg, can_absorb, n_specs,
-            pp_lo, np_lo, pt_lo, nt_lo, pp_hi, np_hi, pt_hi, nt_hi, absorbed, false)
-    elseif op === OP_ADD4
-        _collect_lin_dot2!(a1, sgn, K, pass, col_to_idx, deg, can_absorb, n_specs,
-            pp_lo, np_lo, pt_lo, nt_lo, pp_hi, np_hi, pt_hi, nt_hi, absorbed, false)
-        _collect_lin_dot2!(a2, sgn, K, pass, col_to_idx, deg, can_absorb, n_specs,
-            pp_lo, np_lo, pt_lo, nt_lo, pp_hi, np_hi, pt_hi, nt_hi, absorbed, false)
-        _collect_lin_dot2!(a3, sgn, K, pass, col_to_idx, deg, can_absorb, n_specs,
-            pp_lo, np_lo, pt_lo, nt_lo, pp_hi, np_hi, pt_hi, nt_hi, absorbed, false)
-        _collect_lin_dot2!(a4, sgn, K, pass, col_to_idx, deg, can_absorb, n_specs,
-            pp_lo, np_lo, pt_lo, nt_lo, pp_hi, np_hi, pt_hi, nt_hi, absorbed, false)
-    elseif op === OP_SUB
-        _collect_lin_dot2!(a1, sgn, K, pass, col_to_idx, deg, can_absorb, n_specs,
-            pp_lo, np_lo, pt_lo, nt_lo, pp_hi, np_hi, pt_hi, nt_hi, absorbed, false)
-        _collect_lin_dot2!(a2, -sgn, K, pass, col_to_idx, deg, can_absorb, n_specs,
-            pp_lo, np_lo, pt_lo, nt_lo, pp_hi, np_hi, pt_hi, nt_hi, absorbed, false)
-    else
-        function emit_pair!(x::Int, y::Int, ps::Int)
-            dx, dy = deg[x], deg[y]
-            dlo = ps > 0 ? pp_lo : np_lo
-            for i = 0:K_lo
-                j = K_lo - i
-                if i <= dx && j <= dy
-                    push!(dlo, Int32((i + 1) + 4 * (x - 1)), Int32((j + 1) + 4 * (y - 1)))
-                end
-            end
-            dhi = ps > 0 ? pp_hi : np_hi
-            for i = 0:K
-                j = K - i
-                if i <= dx && j <= dy
-                    push!(dhi, Int32((i + 1) + 4 * (x - 1)), Int32((j + 1) + 4 * (y - 1)))
-                end
-            end
-        end
-        if op === OP_MUL
-            emit_pair!(a1, a2, sgn)
-        elseif op === OP_MULADD
-            emit_pair!(a1, a2, sgn)
-            _collect_lin_dot2!(a3, sgn, K, pass, col_to_idx, deg, can_absorb, n_specs,
-                pp_lo, np_lo, pt_lo, nt_lo, pp_hi, np_hi, pt_hi, nt_hi, absorbed, false)
-        elseif op === OP_MULSUB
-            emit_pair!(a1, a2, sgn)
-            _collect_lin_dot2!(a3, -sgn, K, pass, col_to_idx, deg, can_absorb, n_specs,
-                pp_lo, np_lo, pt_lo, nt_lo, pp_hi, np_hi, pt_hi, nt_hi, absorbed, false)
-        elseif op === OP_SUBMUL
-            emit_pair!(a1, a2, -sgn)
-            _collect_lin_dot2!(a3, sgn, K, pass, col_to_idx, deg, can_absorb, n_specs,
-                pp_lo, np_lo, pt_lo, nt_lo, pp_hi, np_hi, pt_hi, nt_hi, absorbed, false)
-        elseif op === OP_MULMULADD
-            emit_pair!(a1, a2, sgn)
-            emit_pair!(a3, a4, sgn)
-        else # OP_MULMULSUB
-            emit_pair!(a1, a2, sgn)
-            emit_pair!(a3, a4, -sgn)
-        end
-    end
-    nothing
-end
-
-function _flatten_nl_dot2_pass!(
-    pass::Vector{LinTaylorInstr}, deg::Vector{Int}, K::Int,
-    needs_lower::BitVector, ssa_add_u1::BitVector, dep_x::BitVector, ncols::Int,
-    dot_specs::Vector{NTuple{8,Int32}}, dot_args::Vector{Int32},
-)
-    m = length(pass) - 1 # exclude trailing _LIN_STOP
-    m <= 2 && return pass
-    n_specs = length(_LIN_PASS_SPECS[K])
-    col_to_idx = zeros(Int, ncols)
-    @inbounds for u = 1:m
-        col_to_idx[Int(pass[u].output)] = u
-    end
-    # At K < 3, only absorb dep_x nodes so the same node is guaranteed present and absorbed
-    # by the same root in every subsequent pass (never leaving stale rows for K+1).
-    can_absorb = BitVector(undef, ncols)
-    @inbounds for col = 1:ncols
-        can_absorb[col] = needs_lower[col] && ssa_add_u1[col] && (K == 3 || dep_x[col])
-    end
-    skip = falses(m)
-    pp_lo = Int32[]; np_lo = Int32[]; pt_lo = Int32[]; nt_lo = Int32[]
-    pp_hi = Int32[]; np_hi = Int32[]; pt_hi = Int32[]; nt_hi = Int32[]
-    absorbed = Int[]
-    @inbounds for u = m:-1:1
-        skip[u] && continue
-        ins = pass[u]
-        o = Int(ins.output)
-        (!needs_lower[o] || ins.code > n_specs || !_is_dot_root_op(ins.op)) && continue
-        empty!(pp_lo); empty!(np_lo); empty!(pt_lo); empty!(nt_lo)
-        empty!(pp_hi); empty!(np_hi); empty!(pt_hi); empty!(nt_hi)
-        empty!(absorbed)
-        _collect_lin_dot2!(o, 1, K, pass, col_to_idx, deg, can_absorb, n_specs,
-            pp_lo, np_lo, pt_lo, nt_lo, pp_hi, np_hi, pt_hi, nt_hi, absorbed, true)
-        if length(absorbed) >= 2
-            for c in absorbed
-                skip[c] = true
-            end
-            pp1 = Int32(length(dot_args) + 1); append!(dot_args, pp_lo); pp2 = Int32(length(dot_args))
-            np1 = Int32(length(dot_args) + 1); append!(dot_args, np_lo); np2 = Int32(length(dot_args))
-            pt1 = Int32(length(dot_args) + 1); append!(dot_args, pt_lo); pt2 = Int32(length(dot_args))
-            nt1 = Int32(length(dot_args) + 1); append!(dot_args, nt_lo); nt2 = Int32(length(dot_args))
-            push!(dot_specs, (pp1, pp2, np1, np2, pt1, pt2, nt1, nt2))
-            s_lo = Int32(length(dot_specs))
-            pp1 = Int32(length(dot_args) + 1); append!(dot_args, pp_hi); pp2 = Int32(length(dot_args))
-            np1 = Int32(length(dot_args) + 1); append!(dot_args, np_hi); np2 = Int32(length(dot_args))
-            pt1 = Int32(length(dot_args) + 1); append!(dot_args, pt_hi); pt2 = Int32(length(dot_args))
-            nt1 = Int32(length(dot_args) + 1); append!(dot_args, nt_hi); nt2 = Int32(length(dot_args))
-            push!(dot_specs, (pp1, pp2, np1, np2, pt1, pt2, nt1, nt2))
-            s_hi = Int32(length(dot_specs))
-            pass[u] = LinTaylorInstr((s_lo, s_hi, Int32(0), Int32(0)), OP_ADD, _LIN_DOT2, ins.output)
-        end
-    end
-    if any(skip)
-        w = 0
-        @inbounds for u = 1:m
-            skip[u] && continue
-            w += 1
-            pass[w] = pass[u]
-        end
-        pass[w + 1] = pass[m + 1]
-        resize!(pass, w + 1)
-    end
-    pass
-end
-
-# The linear batch predictor reads only coefficient K of each output.
-# A sum uses lower rows only if its result feeds a product. Trace the
-# required rows back through the SSA graph and keep all product factors.
-# High-only sum-of-products trees are flattened into `_LIN_DOT`, and single-use
-# additive-only lower-row sum-of-products trees into two-row `_LIN_DOT2`.
-# This tape is private to the predictor. Other callers can request full series.
+# The batch predictor can skip unused rows, but it must preserve the order
+# of additions. Combining independent sums changes rounding near a pole.
 const _K1S_INV = UInt8(length(HOT_OPS) + 1)
 const _K1S_HOT_CODE = let
     d = Dict{OpType,UInt8}()
@@ -2301,68 +1879,7 @@ const _K1S_HOT_CODE = let
     d
 end
 
-function _collect_k1s_dot!(
-    col::Int, sgn::Int, k1s::Vector{Instruction}, col_to_idx::Vector{Int},
-    can_absorb::BitVector, pp::Vector{Int32}, np::Vector{Int32},
-    pt::Vector{Int32}, nt::Vector{Int32}, absorbed::Vector{Int}, is_root::Bool,
-)
-    u = col_to_idx[col]
-    if !is_root
-        if u == 0 || !can_absorb[u]
-            push!(sgn > 0 ? pt : nt, Int32(1 + 4 * (col - 1)))
-            return
-        end
-        push!(absorbed, u)
-    end
-    ins = k1s[u]
-    op = ins.op
-    a1, a2, a3, a4 = Int(ins.input[1]), Int(ins.input[2]), Int(ins.input[3]), Int(ins.input[4])
-    @inline ref1(c) = Int32(1 + 4 * (c - 1))
-    if op === OP_IDENTITY
-        _collect_k1s_dot!(a1, sgn, k1s, col_to_idx, can_absorb, pp, np, pt, nt, absorbed, false)
-    elseif op === OP_NEG
-        _collect_k1s_dot!(a1, -sgn, k1s, col_to_idx, can_absorb, pp, np, pt, nt, absorbed, false)
-    elseif op === OP_ADD
-        _collect_k1s_dot!(a1, sgn, k1s, col_to_idx, can_absorb, pp, np, pt, nt, absorbed, false)
-        _collect_k1s_dot!(a2, sgn, k1s, col_to_idx, can_absorb, pp, np, pt, nt, absorbed, false)
-    elseif op === OP_ADD3
-        _collect_k1s_dot!(a1, sgn, k1s, col_to_idx, can_absorb, pp, np, pt, nt, absorbed, false)
-        _collect_k1s_dot!(a2, sgn, k1s, col_to_idx, can_absorb, pp, np, pt, nt, absorbed, false)
-        _collect_k1s_dot!(a3, sgn, k1s, col_to_idx, can_absorb, pp, np, pt, nt, absorbed, false)
-    elseif op === OP_ADD4
-        _collect_k1s_dot!(a1, sgn, k1s, col_to_idx, can_absorb, pp, np, pt, nt, absorbed, false)
-        _collect_k1s_dot!(a2, sgn, k1s, col_to_idx, can_absorb, pp, np, pt, nt, absorbed, false)
-        _collect_k1s_dot!(a3, sgn, k1s, col_to_idx, can_absorb, pp, np, pt, nt, absorbed, false)
-        _collect_k1s_dot!(a4, sgn, k1s, col_to_idx, can_absorb, pp, np, pt, nt, absorbed, false)
-    elseif op === OP_SUB
-        _collect_k1s_dot!(a1, sgn, k1s, col_to_idx, can_absorb, pp, np, pt, nt, absorbed, false)
-        _collect_k1s_dot!(a2, -sgn, k1s, col_to_idx, can_absorb, pp, np, pt, nt, absorbed, false)
-    elseif op === OP_MUL
-        push!(sgn > 0 ? pp : np, ref1(a1), ref1(a2))
-    elseif op === OP_MULADD
-        push!(sgn > 0 ? pp : np, ref1(a1), ref1(a2))
-        _collect_k1s_dot!(a3, sgn, k1s, col_to_idx, can_absorb, pp, np, pt, nt, absorbed, false)
-    elseif op === OP_MULSUB
-        push!(sgn > 0 ? pp : np, ref1(a1), ref1(a2))
-        _collect_k1s_dot!(a3, -sgn, k1s, col_to_idx, can_absorb, pp, np, pt, nt, absorbed, false)
-    elseif op === OP_SUBMUL
-        push!(sgn > 0 ? np : pp, ref1(a1), ref1(a2))
-        _collect_k1s_dot!(a3, sgn, k1s, col_to_idx, can_absorb, pp, np, pt, nt, absorbed, false)
-    elseif op === OP_MULMULADD
-        dst = sgn > 0 ? pp : np
-        push!(dst, ref1(a1), ref1(a2), ref1(a3), ref1(a4))
-    else # OP_MULMULSUB
-        push!(sgn > 0 ? pp : np, ref1(a1), ref1(a2))
-        push!(sgn > 0 ? np : pp, ref1(a3), ref1(a4))
-    end
-    nothing
-end
-
-function _build_k1s_fast(
-    tt,
-    raw_specs::Vector{NTuple{8,Int32}},
-    raw_args::Vector{Int32},
-)
+function _build_k1s_fast(tt)
     ncols = tt.ncols
     k1s = tt.lin_k1_scalar
     m = length(k1s) - 1 # exclude trailing OP_STOP
@@ -2370,97 +1887,30 @@ function _build_k1s_fast(
     if m <= 0
         return (LinTaylorInstr[stop_ins], Tuple{Int32,UInt8}[], Int32[])
     end
-    cr = tt.sequence.constants_range
-    cr_lo = isempty(cr) ? 1 : first(cr)
-    cr_hi = isempty(cr) ? 0 : last(cr)
-
-    # Identify columns externally referenced by outputs, k1m, k2, k3 (including dot specs),
-    # and columns whose row 2 (`tape[2, col]`) must be zeroed at K=1.
-    ext_ref = falses(ncols)
+    # Identify columns whose second row must be reset at the start of a step.
     needs_z2 = falses(ncols)
     @inbounds for o in tt.outputs
         if o > 0
-            ext_ref[o] = true
             needs_z2[o] = true
         end
     end
     n1 = length(_LIN_PASS_SPECS[1])
-    @inbounds for (pi, pass) in enumerate((tt.lin_k1_mixed, tt.lin_k2, tt.lin_k3))
-        for ins in pass
-            ins.code == _LIN_STOP && break
-            if ins.code == _LIN_DOT || ins.code == _LIN_DOT2
-                nspec = ins.code == _LIN_DOT2 ? 2 : 1
-                for si = 1:nspec
-                    sp = raw_specs[Int(ins.input[si])]
-                    for (a, b) in ((Int(sp[1]), Int(sp[2])), (Int(sp[3]), Int(sp[4])),
-                                   (Int(sp[5]), Int(sp[6])), (Int(sp[7]), Int(sp[8])))
-                        for j = a:b
-                            idx = Int(raw_args[j])
-                            col = ((idx - 1) >> 2) + 1
-                            if 1 <= col <= ncols
-                                ext_ref[col] = true
-                                if pi == 1 && (((idx - 1) & 3) + 1) == 2
-                                    needs_z2[col] = true
-                                end
-                            end
-                        end
-                    end
-                end
-            else
-                op = ins.op
-                na = arity(op)
-                c = Int(ins.code)
-                for k = 1:na
-                    should_use_index_not_reference(op, k) && continue
-                    col = Int(ins.input[k])
-                    (1 <= col <= ncols) || continue
-                    ext_ref[col] = true
-                    if pi == 1
-                        if c == 0 || c == _LIN_FALLBACK
-                            needs_z2[col] = true
-                        elseif c < _LIN_INV_D2
-                            sp_idx = c > n1 ? c - n1 : c
-                            bnds = _LIN_PASS_SPECS[1][sp_idx][2]
-                            bnds[k] >= 1 && (needs_z2[col] = true)
-                        end
-                    end
-                end
-            end
-        end
-    end
-
-    col_to_idx = zeros(Int, ncols)
-    @inbounds for u = 1:m
-        col_to_idx[Int(k1s[u].output)] = u
-    end
-    uses = zeros(Int, m)
-    add_only = trues(m)
-    @inbounds for u = 1:m
-        ins = k1s[u]
-        op = ins.op
-        for k = 1:arity(op)
-            should_use_index_not_reference(op, k) && continue
+    @inbounds for ins in tt.lin_k1_mixed
+        ins.code == _LIN_STOP && break
+        c = Int(ins.code)
+        for k = 1:arity(ins.op)
+            should_use_index_not_reference(ins.op, k) && continue
             col = Int(ins.input[k])
-            v = (1 <= col <= ncols) ? col_to_idx[col] : 0
-            if v != 0
-                uses[v] += 1
-                is_add = op in (OP_IDENTITY, OP_NEG, OP_ADD, OP_SUB, OP_ADD3, OP_ADD4) ||
-                    (k == 3 && op in (OP_MULADD, OP_SUBMUL, OP_MULSUB))
-                is_add || (add_only[v] = false)
+            (1 <= col <= ncols) || continue
+            if c == 0 || c == _LIN_FALLBACK
+                needs_z2[col] = true
+            elseif c < _LIN_INV_D2
+                sp_idx = c > n1 ? c - n1 : c
+                bnds = _LIN_PASS_SPECS[1][sp_idx][2]
+                bnds[k] >= 1 && (needs_z2[col] = true)
             end
         end
     end
-    can_absorb = falses(m)
-    @inbounds for u = 1:m
-        ins = k1s[u]
-        op = ins.op
-        o = Int(ins.output)
-        if !ext_ref[o] && uses[u] == 1 && add_only[u] &&
-                (_is_dot_root_op(op) || op === OP_NEG || op === OP_MUL || op === OP_IDENTITY)
-            can_absorb[u] = true
-        end
-    end
-
     fast = Vector{LinTaylorInstr}(undef, m + 1)
     @inbounds for u = 1:m
         ins = k1s[u]
@@ -2468,54 +1918,7 @@ function _build_k1s_fast(
     end
     fast[m + 1] = stop_ins
 
-    skip = falses(m)
-    pp = Int32[]; np = Int32[]; pt = Int32[]; nt = Int32[]
-    absorbed = Int[]
-    @inbounds for u = m:-1:1
-        skip[u] && continue
-        ins = k1s[u]
-        op = ins.op
-        _is_dot_root_op(op) || continue
-        empty!(pp); empty!(np); empty!(pt); empty!(nt); empty!(absorbed)
-        _collect_k1s_dot!(Int(ins.output), 1, k1s, col_to_idx, can_absorb, pp, np, pt, nt, absorbed, true)
-        has_const_mul = false
-        if isempty(absorbed) && (op === OP_MULMULADD || op === OP_MULMULSUB ||
-                op === OP_MULADD || op === OP_MULSUB || op === OP_SUBMUL)
-            for j in pp
-                col = ((Int(j) - 1) >> 2) + 1
-                cr_lo <= col <= cr_hi && (has_const_mul = true; break)
-            end
-            if !has_const_mul
-                for j in np
-                    col = ((Int(j) - 1) >> 2) + 1
-                    cr_lo <= col <= cr_hi && (has_const_mul = true; break)
-                end
-            end
-        end
-        if length(absorbed) >= 1 || has_const_mul
-            for c in absorbed
-                skip[c] = true
-            end
-            pp1 = Int32(length(raw_args) + 1); append!(raw_args, pp); pp2 = Int32(length(raw_args))
-            np1 = Int32(length(raw_args) + 1); append!(raw_args, np); np2 = Int32(length(raw_args))
-            pt1 = Int32(length(raw_args) + 1); append!(raw_args, pt); pt2 = Int32(length(raw_args))
-            nt1 = Int32(length(raw_args) + 1); append!(raw_args, nt); nt2 = Int32(length(raw_args))
-            push!(raw_specs, (pp1, pp2, np1, np2, pt1, pt2, nt1, nt2))
-            sidx = Int32(length(raw_specs))
-            fast[u] = LinTaylorInstr((sidx, Int32(0), Int32(0), Int32(0)), OP_ADD, _LIN_DOT, ins.output)
-        end
-    end
-    if any(skip)
-        w = 0
-        @inbounds for u = 1:m
-            skip[u] && continue
-            w += 1
-            fast[w] = fast[u]
-        end
-        fast[w + 1] = stop_ins
-        resize!(fast, w + 1)
-    end
-    _schedule_lin_pass!(fast, ncols, raw_specs, raw_args)
+    _schedule_lin_pass!(fast, ncols)
     runs = _build_lin_runs(fast)
     zero_cols = Int32[]
     @inbounds for u = 1:(length(fast) - 1)
@@ -2539,15 +1942,11 @@ struct _PredictorPlan
     k2::Vector{LinTaylorInstr}
     k3::Vector{LinTaylorInstr}
     runs::NTuple{3,Vector{Tuple{Int32,UInt8}}}
-    dot_specs::Vector{_LinDotSpec}
-    dot_args::Vector{Int32}
     live_params::Vector{Tuple{Int32,Int32}}
 end
 
 function _compact_predictor_plan(
     tt,
-    raw_specs::Vector{NTuple{8,Int32}},
-    raw_args::Vector{Int32},
     k1s_fast::Vector{LinTaylorInstr},
     k1s_runs::Vector{Tuple{Int32,UInt8}},
     k1_zero_cols::Vector{Int32},
@@ -2558,31 +1957,6 @@ function _compact_predictor_plan(
     pr = seq.parameters_range
     cr = seq.constants_range
     nv = length(vr)
-    nc = length(cr)
-    pr_lo = isempty(pr) ? 1 : first(pr)
-    pr_hi = isempty(pr) ? 0 : last(pr)
-    cr_lo = isempty(cr) ? 1 : first(cr)
-    cr_hi = isempty(cr) ? 0 : last(cr)
-
-    # Classify raw 4-row linear tape index `idx`:
-    #   kind 1 = uniform scalar (constant row 1 or parameter slope row 2) -> index in `pred_scalars`
-    #   kind 2 = parameter value `p0` (parameter row 1) -> index in `p0`
-    #   kind 0 = compact 4-row tape entry -> `(row, col)`
-    @inline function classify(idx::Int)
-        row = ((idx - 1) & 3) + 1
-        col = ((idx - 1) >> 2) + 1
-        if cr_lo <= col <= cr_hi && row == 1
-            return (1, col - cr_lo + 1, row, col)
-        elseif pr_lo <= col <= pr_hi
-            if row == 1
-                return (2, col - pr_lo + 1, row, col)
-            elseif row == 2
-                return (1, nc + (col - pr_lo + 1), row, col)
-            end
-        end
-        (0, 0, row, col)
-    end
-
     keep = falses(ncols)
     for c in vr
         keep[c] = true
@@ -2594,7 +1968,6 @@ function _compact_predictor_plan(
         for ins in pass
             ins.code == _LIN_STOP && break
             keep[Int(ins.output)] = true
-            (ins.code == _LIN_DOT || ins.code == _LIN_DOT2) && continue
             for k = 1:arity(ins.op)
                 should_use_index_not_reference(ins.op, k) && continue
                 c = Int(ins.input[k])
@@ -2602,32 +1975,6 @@ function _compact_predictor_plan(
             end
         end
     end
-    for sp in raw_specs
-        for (a, b) in ((Int(sp[1]), Int(sp[2])), (Int(sp[3]), Int(sp[4])))
-            j = a
-            while j <= b
-                ka, _, _, ca = classify(Int(raw_args[j]))
-                kb, _, _, cb = classify(Int(raw_args[j + 1]))
-                ka == 0 && (keep[ca] = true)
-                kb == 0 && (keep[cb] = true)
-                if ka != 0 && kb != 0
-                    if ka == 1 && kb == 2
-                        keep[cb] = true
-                    else
-                        keep[ca] = true
-                    end
-                end
-                j += 2
-            end
-        end
-        for (a, b) in ((Int(sp[5]), Int(sp[6])), (Int(sp[7]), Int(sp[8])))
-            for j = a:b
-                ka, _, _, ca = classify(Int(raw_args[j]))
-                ka == 0 && (keep[ca] = true)
-            end
-        end
-    end
-
     remap = zeros(Int32, ncols)
     for (i, c) in enumerate(vr)
         remap[c] = Int32(i)
@@ -2652,346 +1999,19 @@ function _compact_predictor_plan(
         for idx = 1:(length(pass) - 1)
             ins = pass[idx]
             out = remap[Int(ins.output)]
-            if ins.code == _LIN_DOT || ins.code == _LIN_DOT2
-                pass[idx] = LinTaylorInstr(ins.input, ins.op, ins.code, out)
-            else
-                op = ins.op
-                na = arity(op)
-                inp = ntuple(Val(4)) do k
-                    a = ins.input[k]
-                    (k <= na && !should_use_index_not_reference(op, k) && 1 <= a <= ncols) ? remap[Int(a)] : a
-                end
-                pass[idx] = LinTaylorInstr(inp, op, ins.code, out)
+            op = ins.op
+            na = arity(op)
+            inp = ntuple(Val(4)) do k
+                a = ins.input[k]
+                (k <= na && !should_use_index_not_reference(op, k) && 1 <= a <= ncols) ? remap[Int(a)] : a
             end
+            pass[idx] = LinTaylorInstr(inp, op, ins.code, out)
         end
     end
-
-    dot_specs = Vector{_LinDotSpec}(undef, length(raw_specs))
-    dot_args = Int32[]
-    sizehint!(dot_args, length(raw_args))
-    pp_vv = Int32[]; pp_pv = Int32[]; pp_sv = Int32[]
-    np_vv = Int32[]; np_pv = Int32[]; np_sv = Int32[]
-    pt_v = Int32[]; pt_p = Int32[]; pt_s = Int32[]
-    nt_v = Int32[]; nt_p = Int32[]; nt_s = Int32[]
-    @inline remap_idx(row::Int, col::Int) = Int32(row + 4 * (Int(remap[col]) - 1))
-    @inbounds for (si, sp) in enumerate(raw_specs)
-        empty!(pp_vv); empty!(pp_pv); empty!(pp_sv)
-        empty!(np_vv); empty!(np_pv); empty!(np_sv)
-        empty!(pt_v); empty!(pt_p); empty!(pt_s)
-        empty!(nt_v); empty!(nt_p); empty!(nt_s)
-        for (a, b, dvv, dpv, dsv) in ((Int(sp[1]), Int(sp[2]), pp_vv, pp_pv, pp_sv),
-                                      (Int(sp[3]), Int(sp[4]), np_vv, np_pv, np_sv))
-            j = a
-            while j <= b
-                ka, ia, ra, ca = classify(Int(raw_args[j]))
-                kb, ib, rb, cb = classify(Int(raw_args[j + 1]))
-                if ka == 0 && kb == 0
-                    push!(dvv, remap_idx(ra, ca), remap_idx(rb, cb))
-                elseif ka == 1 && kb == 0
-                    push!(dsv, Int32(ia), remap_idx(rb, cb))
-                elseif kb == 1 && ka == 0
-                    push!(dsv, Int32(ib), remap_idx(ra, ca))
-                elseif ka == 2 && kb == 0
-                    push!(dpv, Int32(ia), remap_idx(rb, cb))
-                elseif kb == 2 && ka == 0
-                    push!(dpv, Int32(ib), remap_idx(ra, ca))
-                elseif ka == 1 && kb == 2
-                    push!(dsv, Int32(ia), remap_idx(rb, cb))
-                elseif kb == 1 && ka == 2
-                    push!(dsv, Int32(ib), remap_idx(ra, ca))
-                elseif ka == 1 && kb == 1
-                    push!(dsv, Int32(ib), remap_idx(ra, ca))
-                else # ka == 2 && kb == 2
-                    push!(dpv, Int32(ib), remap_idx(ra, ca))
-                end
-                j += 2
-            end
-        end
-        for (a, b, dv, dp, ds) in ((Int(sp[5]), Int(sp[6]), pt_v, pt_p, pt_s),
-                                   (Int(sp[7]), Int(sp[8]), nt_v, nt_p, nt_s))
-            for j = a:b
-                ka, ia, ra, ca = classify(Int(raw_args[j]))
-                if ka == 0
-                    push!(dv, remap_idx(ra, ca))
-                elseif ka == 2
-                    push!(dp, Int32(ia))
-                else
-                    push!(ds, Int32(ia))
-                end
-            end
-        end
-        i0 = Int32(length(dot_args) + 1); append!(dot_args, pp_vv)
-        i1 = Int32(length(dot_args) + 1); append!(dot_args, pp_pv)
-        i2 = Int32(length(dot_args) + 1); append!(dot_args, pp_sv)
-        i3 = Int32(length(dot_args) + 1); append!(dot_args, np_vv)
-        i4 = Int32(length(dot_args) + 1); append!(dot_args, np_pv)
-        i5 = Int32(length(dot_args) + 1); append!(dot_args, np_sv)
-        i6 = Int32(length(dot_args) + 1); append!(dot_args, pt_v)
-        i7 = Int32(length(dot_args) + 1); append!(dot_args, pt_p)
-        i8 = Int32(length(dot_args) + 1); append!(dot_args, pt_s)
-        i9 = Int32(length(dot_args) + 1); append!(dot_args, nt_v)
-        i10 = Int32(length(dot_args) + 1); append!(dot_args, nt_p)
-        i11 = Int32(length(dot_args) + 1); append!(dot_args, nt_s)
-        i12 = Int32(length(dot_args) + 1)
-        dot_specs[si] = _LinDotSpec(i0, i1, i2, i3, i4, i5, i6, i7, i8, i9, i10, i11, i12)
-    end
-
-    _optimize_predictor_dot2!(tt.lin_k1_mixed, tt.lin_k2, tt.lin_k3, tt.lin_runs,
-        dot_specs, dot_args, nc)
 
     _PredictorPlan(tt.instructions, new_outputs, new_ncols, remap[cr],
         k1s_fast, k1s_runs, new_k1_zero_cols, tt.lin_k1_mixed, tt.lin_k2, tt.lin_k3,
-        tt.lin_runs, dot_specs, dot_args, pred_live_params)
-end
-
-function _spec_all_rows_lt(sp::_LinDotSpec, dot_args::Vector{Int32}, K::Int)::Bool
-    @inbounds begin
-        for j = Int(sp.i0):(Int(sp.i1) - 1)
-            (((Int(dot_args[j]) - 1) & 3) + 1) < K || return false
-        end
-        j = Int(sp.i1)
-        while j < Int(sp.i2)
-            (((Int(dot_args[j + 1]) - 1) & 3) + 1) < K || return false
-            j += 2
-        end
-        j = Int(sp.i2)
-        while j < Int(sp.i3)
-            (((Int(dot_args[j + 1]) - 1) & 3) + 1) < K || return false
-            j += 2
-        end
-        for j = Int(sp.i3):(Int(sp.i4) - 1)
-            (((Int(dot_args[j]) - 1) & 3) + 1) < K || return false
-        end
-        j = Int(sp.i4)
-        while j < Int(sp.i5)
-            (((Int(dot_args[j + 1]) - 1) & 3) + 1) < K || return false
-            j += 2
-        end
-        j = Int(sp.i5)
-        while j < Int(sp.i6)
-            (((Int(dot_args[j + 1]) - 1) & 3) + 1) < K || return false
-            j += 2
-        end
-        for j = Int(sp.i6):(Int(sp.i7) - 1)
-            (((Int(dot_args[j]) - 1) & 3) + 1) < K || return false
-        end
-        for j = Int(sp.i9):(Int(sp.i10) - 1)
-            (((Int(dot_args[j]) - 1) & 3) + 1) < K || return false
-        end
-    end
-    true
-end
-
-function _subtract_lin_dot_spec!(
-    dot_specs::Vector{_LinDotSpec},
-    dot_args::Vector{Int32},
-    s_lo::Int,
-    s_prev::Int,
-)::Int
-    sp_lo = dot_specs[s_lo]
-    sp_pr = dot_specs[s_prev]
-    pr_lo_bounds = (sp_pr.i0, sp_pr.i1, sp_pr.i2, sp_pr.i3, sp_pr.i4, sp_pr.i5,
-                    sp_pr.i6, sp_pr.i7, sp_pr.i8, sp_pr.i9, sp_pr.i10, sp_pr.i11, sp_pr.i12)
-    lo_bounds    = (sp_lo.i0, sp_lo.i1, sp_lo.i2, sp_lo.i3, sp_lo.i4, sp_lo.i5,
-                    sp_lo.i6, sp_lo.i7, sp_lo.i8, sp_lo.i9, sp_lo.i10, sp_lo.i11, sp_lo.i12)
-    # Require sp_prev to be non-empty.
-    pr_lo_bounds[13] == pr_lo_bounds[1] && return 0
-    # Quick length check across all 12 buckets.
-    @inbounds for b = 1:12
-        (pr_lo_bounds[b + 1] - pr_lo_bounds[b]) <= (lo_bounds[b + 1] - lo_bounds[b]) || return 0
-    end
-    rem_buckets = [Int32[] for _ = 1:12]
-    @inbounds for b = 1:6
-        pa, pb = Int(pr_lo_bounds[b]), Int(pr_lo_bounds[b + 1]) - 1
-        la, lb = Int(lo_bounds[b]), Int(lo_bounds[b + 1]) - 1
-        if pa > pb
-            for j = la:lb
-                push!(rem_buckets[b], dot_args[j])
-            end
-            continue
-        end
-        counts = Dict{Tuple{Int32,Int32},Int}()
-        j = pa
-        while j <= pb
-            key = (dot_args[j], dot_args[j + 1])
-            counts[key] = get(counts, key, 0) + 1
-            j += 2
-        end
-        matched = 0
-        need = (pb - pa + 1) >> 1
-        j = la
-        while j <= lb
-            key = (dot_args[j], dot_args[j + 1])
-            c = get(counts, key, 0)
-            if c > 0
-                counts[key] = c - 1
-                matched += 1
-            else
-                push!(rem_buckets[b], key[1], key[2])
-            end
-            j += 2
-        end
-        matched == need || return 0
-    end
-    @inbounds for b = 7:12
-        pa, pb = Int(pr_lo_bounds[b]), Int(pr_lo_bounds[b + 1]) - 1
-        la, lb = Int(lo_bounds[b]), Int(lo_bounds[b + 1]) - 1
-        if pa > pb
-            for j = la:lb
-                push!(rem_buckets[b], dot_args[j])
-            end
-            continue
-        end
-        counts = Dict{Int32,Int}()
-        for j = pa:pb
-            key = dot_args[j]
-            counts[key] = get(counts, key, 0) + 1
-        end
-        matched = 0
-        need = pb - pa + 1
-        for j = la:lb
-            key = dot_args[j]
-            c = get(counts, key, 0)
-            if c > 0
-                counts[key] = c - 1
-                matched += 1
-            else
-                push!(rem_buckets[b], key)
-            end
-        end
-        matched == need || return 0
-    end
-    idx = ntuple(Val(13)) do b
-        if b == 1
-            Int32(length(dot_args) + 1)
-        else
-            append!(dot_args, rem_buckets[b - 1])
-            Int32(length(dot_args) + 1)
-        end
-    end
-    push!(dot_specs, _LinDotSpec(idx...))
-    length(dot_specs)
-end
-
-function _match_lin_dot_ppair!(
-    dot_specs::Vector{_LinDotSpec},
-    dot_args::Vector{Int32},
-    s_lo::Int,
-    s_hi::Int,
-    nc::Int,
-)::Union{Nothing,NTuple{4,Int32}}
-    sp_lo = dot_specs[s_lo]
-    sp_hi = dot_specs[s_hi]
-    # sp_lo may only have pp_pv (i1..i2), np_pv (i4..i5), and at most one pt_p/nt_p matching
-    # sp_hi's pp_sv (i2..i3), np_sv (i5..i6), and optional matching pt_s/nt_s.
-    (sp_lo.i0 == sp_lo.i1 && sp_lo.i2 == sp_lo.i3 && sp_lo.i3 == sp_lo.i4 &&
-     sp_lo.i5 == sp_lo.i7 && sp_lo.i8 == sp_lo.i10 && sp_lo.i11 == sp_lo.i12) || return nothing
-    (sp_hi.i0 == sp_hi.i2 && sp_hi.i3 == sp_hi.i5 && sp_hi.i6 == sp_hi.i8 &&
-     sp_hi.i9 == sp_hi.i11) || return nothing
-    nc32 = Int32(nc)
-    n_ptp = Int(sp_lo.i8 - sp_lo.i7)
-    n_ntp = Int(sp_lo.i11 - sp_lo.i10)
-    n_pts = Int(sp_hi.i9 - sp_hi.i8)
-    n_nts = Int(sp_hi.i12 - sp_hi.i11)
-    init_pi = Int32(0)
-    if n_ptp == 0 && n_ntp == 0 && n_pts == 0 && n_nts == 0
-        init_pi = Int32(0)
-    elseif n_ptp == 1 && n_pts == 1 && n_ntp == 0 && n_nts == 0
-        pi0 = dot_args[Int(sp_lo.i7)]
-        dot_args[Int(sp_hi.i8)] == pi0 + nc32 || return nothing
-        init_pi = pi0
-    elseif n_ntp == 1 && n_nts == 1 && n_ptp == 0 && n_pts == 0
-        pi0 = dot_args[Int(sp_lo.i10)]
-        dot_args[Int(sp_hi.i11)] == pi0 + nc32 || return nothing
-        init_pi = -pi0
-    else
-        return nothing
-    end
-    npos = Int(sp_lo.i2 - sp_lo.i1)
-    nneg = Int(sp_lo.i5 - sp_lo.i4)
-    (npos + nneg >= 2) || return nothing
-    (Int(sp_hi.i3 - sp_hi.i2) == npos && Int(sp_hi.i6 - sp_hi.i5) == nneg) || return nothing
-    @inbounds for off = 0:2:(npos - 1)
-        (dot_args[Int(sp_lo.i1) + off] + nc32 == dot_args[Int(sp_hi.i2) + off] &&
-         dot_args[Int(sp_lo.i1) + off + 1] == dot_args[Int(sp_hi.i2) + off + 1]) || return nothing
-    end
-    @inbounds for off = 0:2:(nneg - 1)
-        (dot_args[Int(sp_lo.i4) + off] + nc32 == dot_args[Int(sp_hi.i5) + off] &&
-         dot_args[Int(sp_lo.i4) + off + 1] == dot_args[Int(sp_hi.i5) + off + 1]) || return nothing
-    end
-    if nneg == 0
-        return (sp_lo.i1, sp_lo.i2, sp_lo.i2, init_pi)
-    elseif npos == 0
-        return (sp_lo.i4, sp_lo.i4, sp_lo.i5, init_pi)
-    end
-    p_lo = Int32(length(dot_args) + 1)
-    @inbounds for j = Int(sp_lo.i1):(Int(sp_lo.i2) - 1)
-        push!(dot_args, dot_args[j])
-    end
-    p_mid = Int32(length(dot_args) + 1)
-    @inbounds for j = Int(sp_lo.i4):(Int(sp_lo.i5) - 1)
-        push!(dot_args, dot_args[j])
-    end
-    p_hi = Int32(length(dot_args) + 1)
-    (p_lo, p_mid, p_hi, init_pi)
-end
-
-# Optimize compacted `_LIN_DOT2` instructions across K=1,2,3:
-# 1. Subtract terms already stored in `tape[row_lo, o]` by the preceding pass (`_LIN_DOT2_ACC`)
-#    whenever every tape entry read by the preceding pass has row < K (invariant in pass K).
-# 2. Fuse matching `(p0[pi] * v, scalars[nc+pi] * v)` pairs into one shared-load pass (`_LIN_DOT2_PPAIR[_ACC]`).
-function _optimize_predictor_dot2!(
-    k1m::Vector{LinTaylorInstr},
-    k2::Vector{LinTaylorInstr},
-    k3::Vector{LinTaylorInstr},
-    lin_runs::NTuple{3,Vector{Tuple{Int32,UInt8}}},
-    dot_specs::Vector{_LinDotSpec},
-    dot_args::Vector{Int32},
-    nc::Int,
-)
-    prev_hi = Dict{Int32,Int}()
-    next_hi = Dict{Int32,Int}()
-    passes = (k1m, k2, k3)
-    for (K, pass) in enumerate(passes)
-        empty!(next_hi)
-        changed = false
-        @inbounds for idx = 1:(length(pass) - 1)
-            ins = pass[idx]
-            if ins.code == _LIN_DOT
-                next_hi[ins.output] = Int(ins.input[1])
-                continue
-            end
-            ins.code == _LIN_DOT2 || continue
-            s_lo = Int(ins.input[1])
-            s_hi = Int(ins.input[2])
-            next_hi[ins.output] = s_hi
-            acc_mode = false
-            if K >= 2
-                s_prev = get(prev_hi, ins.output, 0)
-                if s_prev > 0 && _spec_all_rows_lt(dot_specs[s_prev], dot_args, K)
-                    s_delta = _subtract_lin_dot_spec!(dot_specs, dot_args, s_lo, s_prev)
-                    if s_delta > 0
-                        s_lo = s_delta
-                        acc_mode = true
-                    end
-                end
-            end
-            pp = _match_lin_dot_ppair!(dot_specs, dot_args, s_lo, s_hi, nc)
-            if pp !== nothing
-                code = acc_mode ? _LIN_DOT2_PPAIR_ACC : _LIN_DOT2_PPAIR
-                pass[idx] = LinTaylorInstr(pp, OP_ADD, code, ins.output)
-                changed = true
-            elseif acc_mode
-                pass[idx] = LinTaylorInstr((Int32(s_lo), Int32(s_hi), Int32(0), Int32(0)), OP_ADD, _LIN_DOT2_ACC, ins.output)
-                changed = true
-            end
-        end
-        if changed
-            append!(empty!(lin_runs[K]), _build_lin_runs(pass))
-        end
-        prev_hi, next_hi = next_hi, prev_hi
-    end
-    nothing
+        tt.lin_runs, pred_live_params)
 end
 
 function _predictor_tape(seq::InstructionSequence, ::Type{T} = ComplexVec8) where {T<:_BatchScalar}
@@ -3001,67 +2021,36 @@ end
 
 function _predictor_tape(seq::InstructionSequence, ::Type{T}, plan::_PredictorPlan) where {T<:_BatchScalar}
     tape = zeros(T, 4, plan.ncols)
-    scalars = zeros(ComplexF64, length(seq.constants_range) + length(seq.parameters_range))
     for (i, c) in enumerate(seq.constants)
         cv = ComplexF64(c)
-        scalars[i] = cv
         rc = plan.constant_cols[i]
         rc != 0 && (tape[1, rc] = T(cv))
     end
     TaylorTape{T}(seq, plan.instructions, plan.outputs, tape, Instruction[],
         plan.k1s_fast, plan.k1s_runs, plan.k1_zero_cols, plan.k1_mixed, plan.k2,
-        plan.k3, plan.runs, plan.dot_specs, plan.dot_args, scalars, plan.live_params,
+        plan.k3, plan.runs, plan.live_params,
         Ref(false), Ref((UInt(0), 0)))
 end
 
 function _predictor_plan(seq::InstructionSequence)
-    tape, degs, dep_x, needs_lower = _taylor_plan(seq; predictor = true)
+    tape, _, _, needs_lower = _taylor_plan(seq; predictor = true)
     ncols = tape.ncols
     is_output = falses(ncols)
     for o in tape.outputs
         o > 0 && (is_output[o] = true)
     end
-    # Single-use, additive-slot-only nodes across the entire SSA graph (safe for `_LIN_DOT2`).
-    ssa_uses = zeros(Int, ncols)
-    ssa_add_only = trues(ncols)
-    for o in tape.outputs
-        o > 0 && (ssa_uses[o] += 1; ssa_add_only[o] = false)
-    end
-    @inbounds for ins in tape.instructions
-        op = ins.op
-        op === OP_STOP && break
-        for k = 1:arity(op)
-            should_use_index_not_reference(op, k) && continue
-            c = Int(ins.input[k])
-            (1 <= c <= ncols) || continue
-            ssa_uses[c] += 1
-            is_add_slot = op in (OP_IDENTITY, OP_NEG, OP_ADD, OP_SUB, OP_ADD3, OP_ADD4) ||
-                (k == 3 && op in (OP_MULADD, OP_SUBMUL, OP_MULSUB))
-            is_add_slot || (ssa_add_only[c] = false)
-        end
-    end
-    ssa_add_u1 = BitVector(undef, ncols)
-    @inbounds for col = 1:ncols
-        ssa_add_u1[col] = ssa_uses[col] == 1 && ssa_add_only[col]
-    end
-    raw_specs = NTuple{8,Int32}[]
-    raw_args = Int32[]
     for (K, pass) in enumerate((tape.lin_k1_mixed, tape.lin_k2, tape.lin_k3))
-        _flatten_high_dot_pass!(pass, degs[K], K, needs_lower, is_output, ncols,
-            raw_specs, raw_args)
-        _flatten_nl_dot2_pass!(pass, degs[K], K, needs_lower, ssa_add_u1, dep_x, ncols,
-            raw_specs, raw_args)
         n = length(_LIN_PASS_SPECS[K])
         for i in eachindex(pass)
             ins = pass[i]
             (ins.code > n || needs_lower[ins.output]) && continue
             pass[i] = LinTaylorInstr(ins.input, ins.op, ins.code + n, ins.output)
         end
-        _schedule_lin_pass!(pass, ncols, raw_specs, raw_args)
+        _schedule_lin_pass!(pass, ncols)
         append!(empty!(tape.lin_runs[K]), _build_lin_runs(pass))
     end
     # Prune dead `!needs_lower` instructions from `lin_k1_scalar`, but preserve any column
-    # that is an output (so `tape[2, o]` is zeroed at K=1) or still referenced by a non-dot
+    # that is an output (so `tape[2, o]` is zeroed at K=1) or still referenced by an
     # instruction in `lin_k1_mixed` (whose matched spec may widen a deg-0 slot to deg-1 and
     # read `tape[2, col]`, which `lin_k2` overwrites on previous steps).
     keep_k1s = falses(ncols)
@@ -3070,7 +2059,6 @@ function _predictor_plan(seq::InstructionSequence)
     end
     @inbounds for ins in tape.lin_k1_mixed
         ins.code == _LIN_STOP && break
-        (ins.code == _LIN_DOT || ins.code == _LIN_DOT2) && continue
         op = ins.op
         for k = 1:arity(op)
             should_use_index_not_reference(op, k) && continue
@@ -3099,8 +2087,8 @@ function _predictor_plan(seq::InstructionSequence)
     end
     k1s[w_s + 1] = k1s[end] # trailing OP_STOP
     resize!(k1s, w_s + 1)
-    k1s_fast, k1s_runs, k1_zero_cols = _build_k1s_fast(tape, raw_specs, raw_args)
-    _compact_predictor_plan(tape, raw_specs, raw_args, k1s_fast, k1s_runs, k1_zero_cols)
+    k1s_fast, k1s_runs, k1_zero_cols = _build_k1s_fast(tape)
+    _compact_predictor_plan(tape, k1s_fast, k1s_runs, k1_zero_cols)
 end
 
 taylor_coefficient(v::Number, k) = k == 0 ? v : zero(v)
@@ -3199,186 +2187,6 @@ end
     q = Ptr{UInt8}(p) + (idx - 1) * sizeof(ComplexVec{W}) + hoff
     unsafe_store!(Ptr{NTuple{2,Float64}}(q), v.r)
     unsafe_store!(Ptr{NTuple{2,Float64}}(q + W * sizeof(Float64)), v.i)
-    nothing
-end
-
-@inline function _exec_lin_dot(
-    tape::Matrix{T},
-    p0::Vector{T},
-    p0_off::Int,
-    scalars::Vector{ComplexF64},
-    args::Vector{Int32},
-    sp::_LinDotSpec,
-) where {T<:_BatchScalar}
-    @inbounds begin
-        acc = zero(T)
-        j = Int(sp.i0)
-        if j < Int(sp.i3)
-            e = Int(sp.i1)
-            while j < e
-                acc = op_muladd(tape[Int(args[j])], tape[Int(args[j + 1])], acc)
-                j += 2
-            end
-            e = Int(sp.i2)
-            while j < e
-                acc = op_muladd(p0[p0_off + Int(args[j])], tape[Int(args[j + 1])], acc)
-                j += 2
-            end
-            e = Int(sp.i3)
-            while j < e
-                acc = op_muladd(scalars[Int(args[j])], tape[Int(args[j + 1])], acc)
-                j += 2
-            end
-        end
-        if j < Int(sp.i6)
-            e = Int(sp.i4)
-            while j < e
-                acc = op_submul(tape[Int(args[j])], tape[Int(args[j + 1])], acc)
-                j += 2
-            end
-            e = Int(sp.i5)
-            while j < e
-                acc = op_submul(p0[p0_off + Int(args[j])], tape[Int(args[j + 1])], acc)
-                j += 2
-            end
-            e = Int(sp.i6)
-            while j < e
-                acc = op_submul(scalars[Int(args[j])], tape[Int(args[j + 1])], acc)
-                j += 2
-            end
-        end
-        if j < Int(sp.i12)
-            e = Int(sp.i7)
-            while j < e
-                acc = op_add(acc, tape[Int(args[j])])
-                j += 1
-            end
-            e = Int(sp.i8)
-            while j < e
-                acc = op_add(acc, p0[p0_off + Int(args[j])])
-                j += 1
-            end
-            e = Int(sp.i9)
-            while j < e
-                acc = op_add(acc, scalars[Int(args[j])])
-                j += 1
-            end
-            e = Int(sp.i10)
-            while j < e
-                acc = op_sub(acc, tape[Int(args[j])])
-                j += 1
-            end
-            e = Int(sp.i11)
-            while j < e
-                acc = op_sub(acc, p0[p0_off + Int(args[j])])
-                j += 1
-            end
-            e = Int(sp.i12)
-            while j < e
-                acc = op_sub(acc, scalars[Int(args[j])])
-                j += 1
-            end
-        end
-        acc
-    end
-end
-
-@noinline function _exec_lin_dot_run!(
-    tape::Matrix{T}, instructions::Vector{LinTaylorInstr},
-    p0::Vector{T}, p0_off::Int, scalars::Vector{ComplexF64},
-    dot_specs::Vector{_LinDotSpec}, dot_args::Vector{Int32},
-    lo::Int, hi::Int, row_hi::Int,
-) where {T<:_BatchScalar}
-    @inbounds for k = lo:hi
-        instr = instructions[k]
-        o = Int(instr.output)
-        tape[row_hi + 4 * (o - 1)] = _exec_lin_dot(tape, p0, p0_off, scalars, dot_args,
-            dot_specs[Int(instr.input[1])])
-    end
-    nothing
-end
-
-@noinline function _exec_lin_dot2_run!(
-    tape::Matrix{T}, instructions::Vector{LinTaylorInstr},
-    p0::Vector{T}, p0_off::Int, scalars::Vector{ComplexF64},
-    dot_specs::Vector{_LinDotSpec}, dot_args::Vector{Int32},
-    lo::Int, hi::Int, row_lo::Int,
-) where {T<:_BatchScalar}
-    @inbounds for k = lo:hi
-        instr = instructions[k]
-        o = Int(instr.output)
-        base = row_lo + 4 * (o - 1)
-        tape[base] = _exec_lin_dot(tape, p0, p0_off, scalars, dot_args,
-            dot_specs[Int(instr.input[1])])
-        tape[base + 1] = _exec_lin_dot(tape, p0, p0_off, scalars, dot_args,
-            dot_specs[Int(instr.input[2])])
-    end
-    nothing
-end
-
-@noinline function _exec_lin_dot2_acc_run!(
-    tape::Matrix{T}, instructions::Vector{LinTaylorInstr},
-    p0::Vector{T}, p0_off::Int, scalars::Vector{ComplexF64},
-    dot_specs::Vector{_LinDotSpec}, dot_args::Vector{Int32},
-    lo::Int, hi::Int, row_lo::Int,
-) where {T<:_BatchScalar}
-    @inbounds for k = lo:hi
-        instr = instructions[k]
-        o = Int(instr.output)
-        base = row_lo + 4 * (o - 1)
-        tape[base] = op_add(tape[base],
-            _exec_lin_dot(tape, p0, p0_off, scalars, dot_args, dot_specs[Int(instr.input[1])]))
-        tape[base + 1] = _exec_lin_dot(tape, p0, p0_off, scalars, dot_args,
-            dot_specs[Int(instr.input[2])])
-    end
-    nothing
-end
-
-@noinline function _exec_lin_dot2_ppair_run!(
-    tape::Matrix{T}, instructions::Vector{LinTaylorInstr},
-    p0::Vector{T}, p0_off::Int, scalars::Vector{ComplexF64},
-    args::Vector{Int32}, lo::Int, hi::Int, row_lo::Int, nc::Int, ::Val{ACC},
-) where {T<:_BatchScalar,ACC}
-    z = zero(T)
-    @inbounds for k = lo:hi
-        instr = instructions[k]
-        o = Int(instr.output)
-        base = row_lo + 4 * (o - 1)
-        p_lo    = Int(instr.input[1])
-        p_mid   = Int(instr.input[2])
-        p_hi    = Int(instr.input[3])
-        init_pi = Int(instr.input[4])
-        if init_pi > 0
-            pinit = p0[p0_off + init_pi]
-            acc_lo = ACC ? op_add(tape[base], pinit) : pinit
-            acc_hi = T(scalars[nc + init_pi])
-        elseif init_pi < 0
-            pi0 = -init_pi
-            pinit = p0[p0_off + pi0]
-            acc_lo = ACC ? op_sub(tape[base], pinit) : op_neg(pinit)
-            acc_hi = T(-scalars[nc + pi0])
-        else
-            acc_lo = ACC ? tape[base] : z
-            acc_hi = z
-        end
-        j = p_lo
-        while j < p_mid
-            pi = Int(args[j])
-            v = tape[Int(args[j + 1])]
-            acc_lo = op_muladd(p0[p0_off + pi], v, acc_lo)
-            acc_hi = op_muladd(scalars[nc + pi], v, acc_hi)
-            j += 2
-        end
-        while j < p_hi
-            pi = Int(args[j])
-            v = tape[Int(args[j + 1])]
-            acc_lo = op_submul(p0[p0_off + pi], v, acc_lo)
-            acc_hi = op_submul(scalars[nc + pi], v, acc_hi)
-            j += 2
-        end
-        tape[base] = acc_lo
-        tape[base + 1] = acc_hi
-    end
     nothing
 end
 
@@ -3514,7 +2322,7 @@ end
 # (5-row general `TaylorTape`) and `execute_linear_k1_4!`, `execute_linear_k2_4!`, `execute_linear_k3_4!`
 # (4-row `ComplexVec` batch predictor tape). Uses fused `op_mulmuladd` product trees,
 # 2-lane NEON (`ComplexVec{2}`) fused `lo + hi` updates for shared-read `!high_only` ops (zero
-# stack spills + half the L1 loads), `_LIN_DOT`/`_LIN_DOT2` for flattened sum-of-products trees,
+# stack spills + half the L1 loads),
 # and precomputed RLE `(stop, code)` runs for counted inner loops.
 let
     arg_syms = (:a₁, :a₂, :a₃, :a₄)
@@ -3714,7 +2522,7 @@ let
     for (K, fname) in ((1, :execute_linear_k1!), (2, :execute_linear_k2!), (3, :execute_linear_k3!))
         specs = _LIN_PASS_SPECS[K]
         n = length(specs)
-        @assert 2n < _LIN_DOT2_PPAIR_ACC
+        @assert 2n < _LIN_INV_D2
         branches = [(:(c == $(UInt8(i))), emit_run_loop(emit_case(K, op, b, false, TAYLOR_MAX_ORDER + 1, true)))
                     for (i, (op, b)) in enumerate(specs)]
         high = [(:(c == $(UInt8(i + n))), emit_run_loop(emit_case(K, op, b, true, TAYLOR_MAX_ORDER + 1, false)))
@@ -3734,10 +2542,8 @@ let
         end
     end
 
-    # Dedicated 4-row stride-4 RLE kernel for `k1s_fast` (dot-flattened, zero dead row-2 writes!).
+    # Dedicated 4-row stride-4 RLE kernel for `k1s_fast`.
     let k1s_branches = Tuple{Expr,Expr}[]
-        push!(k1s_branches, (:(c == $_LIN_DOT),
-            :(_exec_lin_dot_run!(tape, instructions, p0, p0_off, scalars, dot_specs, dot_args, lo, hi, 1))))
         push!(k1s_branches, (:(c == $_K1S_INV),
             :(_exec_k1s_inv_run!(tape, instructions, lo, hi))))
         for (i, sop) in enumerate(HOT_OPS)
@@ -3747,8 +2553,6 @@ let
         @eval @noinline function execute_k1_scalar_4!(
             tape::Matrix{T}, instructions::Vector{LinTaylorInstr},
             runs::Vector{Tuple{Int32,UInt8}},
-            p0::Vector{T}, p0_off::Int, scalars::Vector{ComplexF64},
-            dot_specs::Vector{_LinDotSpec}, dot_args::Vector{Int32},
             zero_cols::Vector{Int32},
         ) where {T<:_BatchScalar}
             size(tape, 1) == 4 || throw(DimensionMismatch("invalid 4-row Taylor tape stride"))
@@ -3773,16 +2577,6 @@ let
         specs = _LIN_PASS_SPECS[K]
         n = length(specs)
         all_branches = Tuple{Expr,Expr}[]
-        dot_body = :(_exec_lin_dot_run!(tape, instructions, p0, p0_off, scalars, dot_specs, dot_args, lo, hi, $(K + 1)))
-        dot2_body = :(_exec_lin_dot2_run!(tape, instructions, p0, p0_off, scalars, dot_specs, dot_args, lo, hi, $K))
-        dot2_acc_body = :(_exec_lin_dot2_acc_run!(tape, instructions, p0, p0_off, scalars, dot_specs, dot_args, lo, hi, $K))
-        dot2_pp_body = :(_exec_lin_dot2_ppair_run!(tape, instructions, p0, p0_off, scalars, dot_args, lo, hi, $K, nc, Val(false)))
-        dot2_ppa_body = :(_exec_lin_dot2_ppair_run!(tape, instructions, p0, p0_off, scalars, dot_args, lo, hi, $K, nc, Val(true)))
-        push!(all_branches, (:(c == $_LIN_DOT), dot_body))
-        push!(all_branches, (:(c == $_LIN_DOT2), dot2_body))
-        push!(all_branches, (:(c == $_LIN_DOT2_ACC), dot2_acc_body))
-        push!(all_branches, (:(c == $_LIN_DOT2_PPAIR), dot2_pp_body))
-        push!(all_branches, (:(c == $_LIN_DOT2_PPAIR_ACC), dot2_ppa_body))
         if K == 1
             push!(all_branches, (:(c == $_LIN_INV), :(_exec_lin_inv_k1_run!(tape, instructions, lo, hi))))
         elseif K == 2
@@ -3801,9 +2595,7 @@ let
         end
         fb = emit_run_loop(:(_exec_lin_poly_fallback!(tape, instr.op, a₁, a₂, a₃, a₄, o, Val($K), $(K - 1))))
         @eval @noinline function $fname(tape::Matrix{T}, instructions::Vector{LinTaylorInstr},
-                runs::Vector{Tuple{Int32,UInt8}},
-                p0::Vector{T}, p0_off::Int, scalars::Vector{ComplexF64},
-                dot_specs::Vector{_LinDotSpec}, dot_args::Vector{Int32}, nc::Int) where {T<:_BatchScalar}
+                runs::Vector{Tuple{Int32,UInt8}}) where {T<:_BatchScalar}
             size(tape, 1) == 4 || throw(DimensionMismatch("invalid 4-row Taylor tape stride"))
             lo = 1
             GC.@preserve tape begin
@@ -4050,8 +2842,8 @@ end
 end
 
 # Fast batch linear predictor entry point: operates on the compacted 4-row tape
-# (variables in `1:nv`), reads `p0` directly from `W.p8`, and keeps uniform chord
-# slopes + constants in the tiny L1d-resident `I.pred_scalars::Vector{ComplexF64}`.
+# (variables in `1:nv`), reads `p0` directly from `W.p8`, and reuses uniform chord
+# slopes while the solver stays on the same segment.
 function execute_linear_predictor_fast!(
     u::AbstractVector{T},
     ::Val{K},
@@ -4069,9 +2861,6 @@ function execute_linear_predictor_fast!(
     z = zero(T)
     xd = x.data
     r1, r2, r3 = I.lin_runs
-    ds, da = I.lin_dot_specs, I.lin_dot_args
-    sc = I.pred_scalars
-    nc = length(seq.constants_range)
     if K == 1 || !incremental || I.dirty_high[]
         if I.dirty_high[]
             nrows = size(tape, 1)
@@ -4091,10 +2880,6 @@ function execute_linear_predictor_fast!(
                 tape[1, Int(col)] = p0[p0_off + Int(pi)]
             end
         else
-            np = length(seq.parameters_range)
-            @inbounds for i = 1:np
-                sc[nc + i] = p_slope_sc[i]
-            end
             @inbounds for (pi, col) in live_p
                 c = Int(col)
                 pidx = Int(pi)
@@ -4104,30 +2889,30 @@ function execute_linear_predictor_fast!(
             I.slope_tag[] = slope_tag
         end
         !isempty(I.lin_k1s_runs) && execute_k1_scalar_4!(tape, I.lin_k1s_fast, I.lin_k1s_runs,
-            p0, p0_off, sc, ds, da, I.lin_k1_zero_cols)
-        execute_linear_k1_4!(tape, I.lin_k1_mixed, r1, p0, p0_off, sc, ds, da, nc)
+            I.lin_k1_zero_cols)
+        execute_linear_k1_4!(tape, I.lin_k1_mixed, r1)
         if K >= 2
             @inbounds for i = 1:nv
                 tape[2, i] = xd[2, i]; tape[3, i] = z
             end
-            execute_linear_k2_4!(tape, I.lin_k2, r2, p0, p0_off, sc, ds, da, nc)
+            execute_linear_k2_4!(tape, I.lin_k2, r2)
         end
         if K >= 3
             @inbounds for i = 1:nv
                 tape[3, i] = xd[3, i]; tape[4, i] = z
             end
-            execute_linear_k3_4!(tape, I.lin_k3, r3, p0, p0_off, sc, ds, da, nc)
+            execute_linear_k3_4!(tape, I.lin_k3, r3)
         end
     elseif K == 2
         @inbounds for i = 1:nv
             tape[2, i] = xd[2, i]; tape[3, i] = z
         end
-        execute_linear_k2_4!(tape, I.lin_k2, r2, p0, p0_off, sc, ds, da, nc)
+        execute_linear_k2_4!(tape, I.lin_k2, r2)
     else # K == 3
         @inbounds for i = 1:nv
             tape[3, i] = xd[3, i]; tape[4, i] = z
         end
-        execute_linear_k3_4!(tape, I.lin_k3, r3, p0, p0_off, sc, ds, da, nc)
+        execute_linear_k3_4!(tape, I.lin_k3, r3)
     end
     outputs = I.outputs
     @inbounds for i in eachindex(outputs)

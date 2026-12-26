@@ -51,17 +51,20 @@ relative_error(a::ComplexF64, b) = abs(a - b) / max(1.0, abs(a), abs(b))
 relative_error(a::MK.ComplexVec{W}, b) where {W} =
     maximum(j -> relative_error(MK.lane(a, j), MK.lane(b, j)), 1:W)
 
-function check_lanes(f, X, P, residual::Vector{MK.ComplexVec{W}}, J, coefficients) where {W}
+function check_lanes(f, X, P, residual::Vector{MK.ComplexVec{W}}, J, coefficients, trial) where {W}
     t = MK.tapes(f.cache, Vector{ComplexF64})
     Y = TaylorVector{4}(ComplexF64, length(X))
     Q = TaylorVector{4}(ComplexF64, length(P))
     v = zeros(ComplexF64, length(residual))
     D = zeros(ComplexF64, size(J))
-    # Run the linear passes in order. Each pass also uses the previous rows.
+    # Exercise the compact predictor used during tracking. Lanes share
+    # a chord slope, but each lane has its own point on the chord.
     linear = ntuple(_ -> similar(residual), 3)
+    pred = MK._predictor_tape(f.cache, MK.ComplexVec{W})
+    p0, slope = P.data[1, :], MK.lane.(P.data[2, :], 1)
     for k in 1:3
-        MK.taylor!(linear[k], Val(k), f, TaylorVector{k}(X), TaylorVector{2}(P);
-            incremental = k > 1)
+        MK.execute_linear_predictor_fast!(linear[k], Val(k), pred,
+            TaylorVector{k}(X), p0, slope, (objectid(P.data), trial), k > 1)
     end
     for j in 1:W
         Y.data .= MK.lane.(X.data, j)
@@ -71,10 +74,11 @@ function check_lanes(f, X, P, residual::Vector{MK.ComplexVec{W}}, J, coefficient
         @assert isequal(v, MK.lane.(residual, j))
         MK.execute!(v, D, t.jac, y, q)
         @assert isequal(D, MK.lane.(J, j))
+        params = TaylorVector{2}(permutedims(hcat(q, slope)))
         for k = 1:3
             MK._arc_predict!(v, t, Val(k), TaylorVector{k}(Y), Q)
             @assert isequal(v, MK.lane.(coefficients[k], j))
-            MK.taylor!(v, Val(k), f, TaylorVector{k}(Y), TaylorVector{2}(Q);
+            MK.taylor!(v, Val(k), f, TaylorVector{k}(Y), params;
                 incremental = k > 1)
             @assert isequal(v, MK.lane.(linear[k], j))
         end
@@ -95,7 +99,7 @@ function check_and_time(f, ::Type{T}, i) where {T}
     xs = (TaylorVector{1}(X), TaylorVector{2}(X), TaylorVector{3}(X))
     U = zeros(T, m, n)
     coefficients = ntuple(_ -> similar(u), 3)
-    for _ = 1:12
+    for trial = 1:12
         for a in (X.data, P.data), j in eachindex(a)
             a[j] = sample(rng, T)
         end
@@ -112,7 +116,7 @@ function check_and_time(f, ::Type{T}, i) where {T}
             @assert isequal(u, v)
             copyto!(coefficients[k], u)
         end
-        width == 1 || check_lanes(f, X, P, residual, U, coefficients)
+        width == 1 || check_lanes(f, X, P, residual, U, coefficients, trial)
     end
     @assert @allocated(predictor!(u, t, xs, P)) == 0
     GC.gc()
