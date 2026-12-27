@@ -61,7 +61,7 @@ commit. The [five example systems](../benchmarks/nag/examples.jl) run without th
 
 | Operation | HomotopyContinuation at the baseline | Reference implementation and design consequence |
 |---|---|---|
-| Start from equations | [Automatic selection](../src/core/start_systems/auto_solve.jl) supports total degree, multihomogeneous degree, polyhedral starts and systems with extra equations. | [Bertini](https://bertini.nd.edu/) supplies total and multihomogeneous degree starts. [v2](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/solve.jl) also supplies polyhedral starts. Reuse HomotopyContinuation's solvers after slicing. |
+| Start from equations | [Automatic selection](../src/start_systems/ab_initio.jl) supports total degree, multihomogeneous degree, polyhedral starts and systems with extra equations. | [Bertini](https://bertini.nd.edu/) supplies total and multihomogeneous degree starts. [v2](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/solve.jl) also supplies polyhedral starts. Reuse HomotopyContinuation's solvers after slicing. |
 | Track and finish paths | [Precision changes](../src/core/tracking/precision_ladder.jl), [power series](../src/core/endgame/power_series.jl), [Cauchy endgame](../src/core/endgame/cauchy.jl), charts and deflation. | Bertini has adaptive multiprecision and both endgames. [v2](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/endgame_tracker.jl) uses valuations and Hermite extrapolation. Keep each endpoint classification separate. |
 | Move a slice | [Intrinsic and extrinsic subspace homotopies](../src/core/homotopies/subspace_homotopies.jl) track points between specified slices. | Bertini provides sampling and membership. [v2 witness sets](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/witness_set.jl) bind the system, slice and points. HomotopyContinuation needs that persistent representation. |
 | Find and split witness sets | [Slice monodromy](../src/monodromy/linear_subspace.jl) can expand a seed and partition supplied points. | Bertini generates supersets, removes excess points and partitions the result. [v2](https://www.juliahomotopycontinuation.org/guides/nid/) combines regeneration and decomposition. HomotopyContinuation needs the generation and filtering stages. |
@@ -108,7 +108,7 @@ empty set. A failed computation must have a different result from both cases.
 * For variable groups of dimensions nⱼ and degree matrix D, take the
   coefficient of ∏ zⱼ^nⱼ in ∏ᵢ(∑ⱼ Dᵢⱼ zⱼ). This is a path bound for
   the grouped problem. It does not give the multidegree of each component.
-  Compare [HomotopyContinuation's implementation](../src/core/start_systems/mbezout.jl) with
+  Compare [HomotopyContinuation's implementation](../src/start_systems/mbezout.jl) with
   [v2's linear products and iterators](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/total_degree.jl).
 * For sparse systems, use mixed cells and binomial starts. Track to a
   generic coefficient system, then to the target coefficients.

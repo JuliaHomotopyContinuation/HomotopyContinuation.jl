@@ -29,6 +29,7 @@ using ..Certification: Certification, CERTIFY_MAX_PRECISION,
     uf_union!, weighted_krawczyk_rows!, widen_krawczyk_matrix!, wnorm
 import ..Certification: certify, kd_store_coord, kd_store_rad, ncertified_distinct, solutions
 using ..Slices: Slices
+using ..StartSystems: checked_bezout_product
 
 using ..CertifiedPathTracking: CertifiedPathTracking,
     CertifiedBox, CertifiedTraceResult, CertifiedTrackerWorkspace,
@@ -44,7 +45,7 @@ using ..HomotopyContinuation:
     TrackerOptions, TrackerResult, UniquePoints,
     BlockPermAction, STRICT_RULES, StartSystemInput, TornPlan,
     batch_group, batch_width, chart_scaling, chart_starts,
-    check_start, checked_bezout_product, default_workers,
+    check_start, default_workers,
     lift_certificates, lift_point_dd,
     make_certify_caches, maybe_tear_system, no_more_keywords, normalize_symmetry,
     only_interrupt, point_distance, point_groups,

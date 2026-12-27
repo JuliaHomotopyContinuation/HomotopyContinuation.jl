@@ -5,7 +5,7 @@
 # 7. Support Preparation, Archimedean Subdivision, `mixed_volume`, `polyhedral_start_system`
 ##############################################################################
 
-struct _PolyhedralBundle <: StartSystemBundle
+struct _PolyhedralBundle <: AbstractStartBundle
     H_toric::ToricHomotopy
     starts::PolyhedralStartSolutionsIterator
     F_generic::ModelKit.InterpretedSystem

@@ -132,10 +132,6 @@ Base.show(io::IO, ::MIME"text/plain", p::_StartPath) = show(io, p)
 Base.show(io::IO, a::_EndpointStarts) = print(io, "Start solutions from ",
     Printing.count_string(length(a), "path"), " (computed on demand)")
 Base.show(io::IO, ::MIME"text/plain", a::_EndpointStarts) = show(io, a)
-Base.show(io::IO, H::TotalDegreeHomotopy) =
-    print(io, "TotalDegreeHomotopy(degrees = ", Printing.short_list(H.degrees), ")")
-Base.show(io::IO, H::MultiHomogeneousHomotopy) = print(io, "MultiHomogeneousHomotopy(",
-    Printing.count_string(H.G.n, "variable"), ", ", Printing.count_string(length(H.G.groups), "group"), ")")
 Base.show(io::IO, r::DeflationResult) = print(io, "DeflationResult(",
     r.converged ? "converged" : "not converged", ", ", Printing.count_string(r.stages, "stage"),
     ", residual = ", Printing.num(r.residual), ")")

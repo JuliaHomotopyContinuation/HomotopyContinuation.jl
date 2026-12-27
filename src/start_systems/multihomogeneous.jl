@@ -1,7 +1,7 @@
-# WP-SS3 (Part 2): Linear-Product Start System, MultiHomogeneousHomotopy, SIMD, Charts & Iterator.
+# Linear-Product Start System, MultiHomogeneousHomotopy, SIMD, Charts & Iterator.
 
 ##############################################################################
-# 4. Haar Bombieri-Weyl Linear-Product Start System (Flat CSR, Zero-Alloc)
+# 1. Haar Bombieri-Weyl Linear-Product Start System (Flat CSR, Zero-Alloc)
 ##############################################################################
 
 """
@@ -306,7 +306,7 @@ function _lp_blend_taylor!(
 end
 
 ##############################################################################
-# 5. MultiHomogeneousHomotopy (F64, DD, QD, SIMD, ∏ ℙ^{m_g} Charts)
+# 2. MultiHomogeneousHomotopy (F64, DD, QD, SIMD, ∏ ℙ^{m_g} Charts)
 ##############################################################################
 
 struct _MHWork{E}
@@ -329,6 +329,12 @@ struct MultiHomogeneousHomotopy{S} <: AbstractLinearBlendHomotopy
     is_chart::Bool
     jac_subset_F::Bool
 end
+
+Base.show(io::IO, H::MultiHomogeneousHomotopy) = print(io, "MultiHomogeneousHomotopy(",
+    Printing.count_string(H.G.n, "variable"), ", ", Printing.count_string(length(H.G.groups), "group"), ")")
+
+checkpoint_start_data(H::MultiHomogeneousHomotopy) =
+    (:multihomogeneous, Checkpoints.content_hash(H.F.system), H.G)
 
 function _mh_jac_subset_F(F, G::LinearProductStartSystem)
     F isa ModelKit.InterpretedSystem || return false
@@ -359,7 +365,7 @@ function MultiHomogeneousHomotopy(
 end
 
 function worker_homotopy(H::MultiHomogeneousHomotopy)
-    MultiHomogeneousHomotopy(worker_system(H.F), H.G, H.is_chart, H.jac_subset_F)
+    MultiHomogeneousHomotopy(ModelKit.worker_system(H.F), H.G, H.is_chart, H.jac_subset_F)
 end
 
 function make_homotopy_work(::Type{E}, H::MultiHomogeneousHomotopy) where {E}
@@ -369,8 +375,8 @@ function make_homotopy_work(::Type{E}, H::MultiHomogeneousHomotopy) where {E}
 end
 @inline homotopy_work_type(::Type{E}, ::Type{<:MultiHomogeneousHomotopy}) where {E} = _MHWork{E}
 
-_is_chart_homotopy(H::MultiHomogeneousHomotopy) = H.is_chart
-@inline _blend_tf(::MultiHomogeneousHomotopy, work::_MHWork) = work.tf
+is_chart_homotopy(H::MultiHomogeneousHomotopy) = H.is_chart
+@inline blend_taylor_buf(::MultiHomogeneousHomotopy, work::_MHWork) = work.tf
 
 function homotopy_chart_spec(H::MultiHomogeneousHomotopy, x::AbstractVector{ComplexF64},
         σ::Vector{Float64}; v::Union{Nothing,Vector{Float64}} = nothing,
@@ -454,15 +460,15 @@ function chart_homotopy(H::MultiHomogeneousHomotopy, spec::ChartSpec,
     MultiHomogeneousHomotopy(F_chart, G_chart; is_chart = true)
 end
 
-@inline _blend_eval_and_jac!(u, U, H::MultiHomogeneousHomotopy, x, c, omc, work::_MHWork) =
+@inline blend_eval_and_jac!(u, U, H::MultiHomogeneousHomotopy, x, c, omc, work::_MHWork) =
     _lp_blend_eval_and_jac!(u, U, H.G, x, c, omc, work.vals, work.pref)
 
-@inline _blend_taylor!(u, ::Val{K}, H::MultiHomogeneousHomotopy, tf, tx, c0, omc0, c1, ::Any;
+@inline blend_taylor!(u, ::Val{K}, H::MultiHomogeneousHomotopy, tf, tx, c0, omc0, c1, ::Any;
         incremental::Bool = false) where {K} =
     _lp_blend_taylor!(u, Val(K), H.G, tf, tx.data, c0, omc0, c1)
 
 ##############################################################################
-# 6. Block-Factorized MultiHomogeneousStartSolutionsIterator
+# 3. Block-Factorized MultiHomogeneousStartSolutionsIterator
 ##############################################################################
 
 struct _MHAssignmentBlock
@@ -644,7 +650,6 @@ end
 function compute_scale!(s::Vector{Float64}, starts::MultiHomogeneousStartSolutionsIterator)
     k = length(starts)
     k == 0 && return s
-    n = length(s)
     nsamp = min(k, 2048)
     step = k <= nsamp ? 1 : max(1, k ÷ nsamp)
     idxs = collect(1:step:k)
@@ -657,7 +662,7 @@ function compute_scale!(s::Vector{Float64}, starts::MultiHomogeneousStartSolutio
 end
 
 ##############################################################################
-# 7. Public Helpers: `multihomogeneous_bezout_number` & `multihomogeneous_start_system`
+# 4. Public Helpers: `multihomogeneous_bezout_number` & `multihomogeneous_start_system`
 ##############################################################################
 
 function multihomogeneous_bezout_number(
@@ -676,19 +681,19 @@ Return the multi-homogeneous Bézout bound for polynomial system `F`, honoring e
 partition optimization ([`find_optimal_partition`](@ref)).
 """
 function multihomogeneous_bezout_number(
-    F::_StartSystemInput;
+    F::StartSystemInput;
     variable_groups::Union{Nothing,AbstractVector} = nothing,
     target_parameters::Union{Nothing,AbstractVector} = nothing,
 )
-    sys = _specialize_parameters(_unwrap_modelkit_system(F), target_parameters)
-    ana = _check_polynomial_and_dims(sys)
+    sys = specialize_parameters(unwrap_modelkit_system(F), target_parameters)
+    ana = check_polynomial_and_dims(sys)
     m_sys, n = size(sys)
     if m_sys > n
         S_sq = square_up(sys; mode = :matroid)
         sys = S_sq.squared.system
         ana = ModelKit.analyze_system(sys)
     end
-    explicit_groups = _resolve_variable_groups(sys, variable_groups)
+    explicit_groups = resolve_variable_groups(sys, variable_groups)
     supports = nothing
     sc = extract_polynomial_support(sys; max_terms = 50_000)
     if sc !== nothing
@@ -717,19 +722,19 @@ start solutions iterator for polynomial system `F`.
 Defaults to `scaling = :none` so `H(x, 0) = 0` is directly in `F`'s original coordinates.
 """
 function multihomogeneous_start_system(
-    F::_StartSystemInput;
+    F::StartSystemInput;
     variable_groups::Union{Nothing,AbstractVector} = nothing,
     target_parameters::Union{Nothing,AbstractVector} = nothing,
     scaling::Symbol = :none,
     seed::Union{Nothing,Integer} = nothing,
 )
     scaling in (:auto, :none) || throw(ArgumentError("scaling must be :auto or :none, got :$scaling"))
-    sys = _specialize_parameters(_unwrap_modelkit_system(F), target_parameters)
-    ana = _check_polynomial_and_dims(sys)
+    sys = specialize_parameters(unwrap_modelkit_system(F), target_parameters)
+    ana = check_polynomial_and_dims(sys)
     m_sys, n = size(sys)
     m_sys == n || throw(ArgumentError(
         "multihomogeneous_start_system requires a square system (got $m_sys × $n); use `solve` or `square_up` first."))
-    explicit_groups = _resolve_variable_groups(sys, variable_groups)
+    explicit_groups = resolve_variable_groups(sys, variable_groups)
     supports = nothing
     coeffs = nothing
     sc_ext = extract_polynomial_support(sys; max_terms = 50_000)

@@ -21,12 +21,6 @@ function certify(rows::AbstractVector{<:ModelKit.Symbolic}, args...;
     certify(System(rows; variables, parameters), args...; kwargs...)
 end
 
-function paths_to_track(rows::AbstractVector{<:ModelKit.Symbolic};
-        variable_ordering = nothing, variables = variable_ordering, parameters = nothing,
-        variable_groups = nothing, kwargs...)
-    paths_to_track(System(rows; variables, parameters, variable_groups); kwargs...)
-end
-
 """Track the supplied zeros of G to F. As in v2, `gamma = 1` preserves the supplied phase. Set `gamma = nothing` for a random phase."""
 function solve(G::_StartSystemInput, F::_StartSystemInput, starts::AbstractVector;
         seed = nothing, γ = 1, gamma = γ, start_parameters = nothing, target_parameters = nothing,
@@ -607,7 +601,7 @@ function solve(start::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike},
     vars = isnothing(variables) ? ModelKit.mp_variables([collect(start); collect(target)]) : variables
     solve(System(start; variables = vars), System(target; variables = vars), starts; kwargs...)
 end
-for op in (:solve, :certify, :paths_to_track)
+for op in (:solve, :certify)
     @eval function $op(rows::AbstractVector{<:ModelKit.MP.AbstractPolynomialLike}, args...;
             parameters = nothing, variable_ordering = nothing,
             variables = variable_ordering, variable_groups = nothing, kwargs...)

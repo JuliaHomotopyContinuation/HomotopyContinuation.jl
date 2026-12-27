@@ -1,10 +1,7 @@
-# WP-SS4 (Part 3): Stage-2 CoefficientHomotopy with Full Weighted/Multi-Projective Charts & SIMD.
+# Linear-in-`c` CoefficientHomotopy (`H(y, c) = (1 - c) F(y) + c G(y)`)
+# with weighted/multi-projective charts, SIMD, and StraightLineHomotopy constructor.
 
 export CoefficientHomotopy
-
-##############################################################################
-# 6. Stage-2 `CoefficientHomotopy`: H(y, c) = (1 - c) F̃(y) + c G̃(y)
-##############################################################################
 
 struct _CoeffWork{E}
     tf::ModelKit.TaylorVector{4,E}
@@ -17,9 +14,10 @@ end
     CoefficientHomotopy(F, G)
 
 Linear-in-`c` coefficient homotopy `H(y, c) = (1 - c) F(y) + c G(y)` (`c: 1 → 0`), used
-as Stage 2 of the two-stage polyhedral homotopy. Because `supp(G_i) \\ {0} ≡ supp(F_i) \\ {0}`,
-supports full unrestricted weighted and multi-projective `ChartSpec` compactifications,
-SIMD batch tracking, and zero-allocation `DD`/`QD` rungs.
+for `solve(G, F, starts)` and Stage 2 of the two-stage polyhedral homotopy. Because
+`supp(G_i) \\ {0} ≡ supp(F_i) \\ {0}`, supports full unrestricted weighted and
+multi-projective `ChartSpec` compactifications, SIMD batch tracking, and zero-allocation
+`DD`/`QD` rungs.
 """
 struct CoefficientHomotopy{SF,SG} <: AbstractLinearBlendHomotopy
     F::SF
@@ -65,7 +63,7 @@ function make_homotopy_work(::Type{E}, H::CoefficientHomotopy) where {E}
 end
 @inline homotopy_work_type(::Type{E}, ::Type{<:CoefficientHomotopy}) where {E} = _CoeffWork{E}
 
-@inline _blend_tf(::CoefficientHomotopy, work::_CoeffWork) = work.tf
+@inline blend_taylor_buf(::CoefficientHomotopy, work::_CoeffWork) = work.tf
 @inline _coeff_g_bufs(::CoefficientHomotopy, work::_CoeffWork) = (work.uG, work.UG)
 @inline _coeff_tg_buf(::CoefficientHomotopy, work::_CoeffWork) = work.tg
 
@@ -96,7 +94,7 @@ function chart_homotopy(H::CoefficientHomotopy, spec::ChartSpec,
     CoefficientHomotopy(F_chart, ModelKit.InterpretedSystem(G_sys_final))
 end
 
-@inline function _blend_eval_and_jac!(u, U, H::CoefficientHomotopy, x, c, omc, aux)
+@inline function blend_eval_and_jac!(u, U, H::CoefficientHomotopy, x, c, omc, aux)
     T = typeof(c)
     if T <: Complex && iszero(c)
         return nothing
@@ -157,7 +155,7 @@ end
     nothing
 end
 
-@inline function _blend_taylor!(u, ::Val{K}, H::CoefficientHomotopy, tf, tx, c0, omc0, c1, work;
+@inline function blend_taylor!(u, ::Val{K}, H::CoefficientHomotopy, tf, tx, c0, omc0, c1, work;
         incremental::Bool = false) where {K}
     tg_v = _coeff_tg_buf(H, work)
     ModelKit.taylor!(tg_v, Val(K), H.G, tx, nothing; incremental, assign_highest_order_only = false)

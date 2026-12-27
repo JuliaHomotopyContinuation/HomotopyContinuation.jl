@@ -1,5 +1,5 @@
-# WP-SS1: Support Extraction, Pre-Solve Reductions, Exact Power-of-2 Torus Preconditioning,
-# Shared Linear-Combination Segment State, and Boundary `HomotopySliceSystem`.
+# Support Extraction, Exact Power-of-2 Torus Preconditioning, Result Unscaling,
+# Ab-Initio Tearing Lifting, Chart Degree Alignment, and Torus Boundary Filtering.
 
 ##############################################################################
 # 1. Exact Overflow-Safe Power-of-2 Scaling (`ldexp`) across F64 / DD / QD
@@ -37,52 +37,8 @@ function _ldexp_vec!(x::AbstractVector{Complex{R}}, e_var::AbstractVector{<:Inte
 end
 
 ##############################################################################
-# 2. System Unwrapping, Parameter Specialization & Polynomial Support Extraction
+# 2. Polynomial Support Extraction & Degree-0 Checks
 ##############################################################################
-
-const _StartSystemInput = Union{
-    ModelKit.System,
-    ModelKit.InterpretedSystem,
-    SquaredSystem,
-}
-
-@inline _unwrap_modelkit_system(F::ModelKit.System) = F
-@inline _unwrap_modelkit_system(F::ModelKit.InterpretedSystem) = F.system
-@inline _unwrap_modelkit_system(F::SquaredSystem) = F.original.system
-
-function _unwrap_interpreted_system(F::_StartSystemInput)
-    F isa ModelKit.InterpretedSystem && return F
-    F isa SquaredSystem && return F.original
-    ModelKit.InterpretedSystem(F)
-end
-
-function _specialize_parameters(sys::ModelKit.System, p_val::Union{Nothing,AbstractVector})
-    params = ModelKit.parameters(sys)
-    isempty(params) && return sys
-    p_val === nothing && throw(ArgumentError(
-        "the system has $(Printing.count_string(length(params), "parameter")). Specify the values with `target_parameters = p`, " *
-        "or use `monodromy_solve` to solve for random parameters"))
-    length(p_val) == length(params) || throw(DimensionMismatch(
-        "Expected $(length(params)) target_parameters, got $(length(p_val))."))
-    sub_dict = Dict{ModelKit.Symbolic,Any}(params[k] => ComplexF64(p_val[k]) for k in eachindex(params))
-    new_defs = Pair{ModelKit.Variable,ModelKit.Expression}[
-        lhs => ModelKit.subs(rhs, sub_dict) for (lhs, rhs) in ModelKit.definitions(sys)
-    ]
-    new_eqs = ModelKit.Expression[ModelKit.subs(eq, sub_dict) for eq in ModelKit.expressions(sys)]
-    ModelKit.System(new_eqs, ModelKit.variables(sys), ModelKit.Variable[],
-        ModelKit.variable_groups(sys), new_defs)
-end
-
-function _check_polynomial_and_dims(sys::ModelKit.System)
-    m, n = size(sys)
-    n >= 1 || throw(ArgumentError("System must have at least 1 variable, got $m × $n."))
-    m >= n || _throw_underdetermined(m, n)
-    ana = ModelKit.analyze_system(sys)
-    ana.is_polynomial || throw(ArgumentError(
-        "Black-box start systems require polynomial equations; for non-polynomial or " *
-        "transcendental systems use ParameterHomotopy or monodromy_solve."))
-    ana
-end
 
 """
     extract_polynomial_support(F, target_parameters = nothing; max_terms = typemax(Int))
@@ -94,12 +50,12 @@ coefficients for every equation of polynomial system `F`, inlining `defs` and sp
 exceed `max_terms` (when `max_terms < typemax(Int)`).
 """
 function extract_polynomial_support(
-    F::_StartSystemInput,
+    F::StartSystemInput,
     p_val::Union{Nothing,AbstractVector} = nothing;
     max_terms::Int = typemax(Int),
 )
-    sys = _specialize_parameters(_unwrap_modelkit_system(F), p_val)
-    _check_polynomial_and_dims(sys)
+    sys = specialize_parameters(unwrap_modelkit_system(F), p_val)
+    check_polynomial_and_dims(sys)
     if max_terms < typemax(Int)
         # O(|DAG|) monomial-explosion guard (prevents OOM/hang on compact high-power circuits
         # like `algpath_waring_rank5_n15` with `(10-term sum)^15` = 1.3M terms or large dets).
@@ -187,7 +143,6 @@ end
 function _check_degree_zero_analysis(sys::ModelKit.System, ana::ModelKit.SystemAnalysis)
     m, n = size(sys)
     degs = ana.total_degrees
-    vars = ModelKit.variables(sys)
     F_eval = nothing
     x0 = nothing
     nonzero_eqs = 0
@@ -209,14 +164,6 @@ function _check_degree_zero_analysis(sys::ModelKit.System, ana::ModelKit.SystemA
     nonzero_eqs < n && throw(ArgumentError(
         "System has only $nonzero_eqs non-identically-zero equations in $n variables (underdetermined / positive-dimensional)."))
     return :ok
-end
-
-function _empty_solve_result(targets::Symbol, certify::Symbol,
-        endgame::Union{Nothing,EndgameOptions}; expected::Union{Nothing,Int} = 0)
-    seconds = Dict(:first => 0.0, :retrack => 0.0, :verify => 0.0, :certify => 0.0, :endgame => 0.0)
-    cert = certify === :none ? nothing : CertificationResult(SolutionCertificate[], Int[], Tuple{Int,Int}[])
-    Result(PathResult[], Vector{Int}[], Int[], expected, Int[], seconds, cert,
-        endgame, SingularCluster[], :none, targets)
 end
 
 ##############################################################################
@@ -484,7 +431,7 @@ function build_scaled_system(
 end
 
 function _unscale_records_and_clusters(R::Result, e_var::Vector{Int})
-    _map_records_and_clusters(R,
+    map_records_and_clusters(R,
         r -> (_ldexp_vec(r.x, e_var), r.x_ext === nothing ? nothing : _ldexp_vec(r.x_ext, e_var)),
         a -> TrackerResult(a.status, _ldexp_vec(a.x, e_var), a.t, a.accuracy,
             a.accepted_steps, a.rejected_steps, a.factorizations, a.solves,
@@ -513,7 +460,7 @@ function _unscale_solve_result(
     conflicts = [copy(c) for c in R.conflicts]
     unsure = copy(R.unsure)
     seconds = copy(R.seconds)
-    cert_out = _certify_records!(unscaled_records, conflicts, unsure, F_cert, q_cert,
+    cert_out = certify_records!(unscaled_records, conflicts, unsure, F_cert, q_cert,
         R.endgame, certify, rtol, seconds; workers)
     with_fields(R; records = unscaled_records, conflicts, unsure, seconds,
         certification = cert_out, clusters = unscaled_clusters)
@@ -534,7 +481,7 @@ function _lift_ab_initio_torn_result(
     core_idx = torn.core_var_indices
     n_full = length(torn.original.variables)
     n_core = length(core_idx)
-    plan = _torn_plan(F_sys_q, torn)
+    plan = torn_plan(F_sys_q, torn)
     F_lift = plan.F_lift
     ev_dd = ModelKit.tapes(F_lift.cache, Vector{ComplexDF64}).eval
     q_empty = ComplexF64[]
@@ -542,7 +489,7 @@ function _lift_ab_initio_torn_result(
     x_dd_buf = zeros(ComplexDF64, n_core)
     out_dd_buf = zeros(ComplexDF64, n_full)
 
-    lifted_records, lifted_clusters = _lift_torn_records_and_clusters(
+    lifted_records, lifted_clusters = lift_torn_records_and_clusters(
         R_core, F_lift, ev_dd, core_idx, n_full, q_empty, q_dd, q_dd, x_dd_buf, out_dd_buf)
     conflicts = [copy(c) for c in R_core.conflicts]
     unsure = copy(R_core.unsure)
@@ -556,7 +503,7 @@ function _lift_ab_initio_torn_result(
     elseif q_orig === nothing && R_core.certification !== nothing &&
             size(F_orig, 1) == size(F_orig, 2)
         t0 = time()
-        c = _lift_certificates(R_core.certification, F_orig, F_lift, torn, q_empty, certify,
+        c = lift_certificates(R_core.certification, F_orig, F_lift, torn, q_empty, certify,
             ev_dd, q_dd, x_dd_buf, out_dd_buf)
         for (k, cert_k) in enumerate(c.certificates)
             if cert_k.certified && k <= length(ok_idx)
@@ -565,51 +512,24 @@ function _lift_ab_initio_torn_result(
                 rec.endgame !== nothing && copyto!(rec.endgame.x, cert_k.solution)
             end
         end
-        _reconcile_cert_conflicts!(conflicts, unsure, c, ok_idx, lifted_records,
+        reconcile_cert_conflicts!(conflicts, unsure, c, ok_idx, lifted_records,
             R_core.endgame, certify, rtol)
         seconds[:certify] = get(seconds, :certify, 0.0) + (time() - t0)
         c
     else
-        _certify_records!(lifted_records, conflicts, unsure, F_orig, q_orig,
+        certify_records!(lifted_records, conflicts, unsure, F_orig, q_orig,
             R_core.endgame, certify, rtol, seconds; workers, tighten_undecided = false)
     end
 
-    _fill_residuals!(lifted_records, F_orig, q_orig)
+    fill_residuals!(lifted_records, F_orig, q_orig)
     with_fields(R_core; records = lifted_records, conflicts, unsure, seconds,
         certification = lifted_cert, clusters = lifted_clusters)
 end
 
 ##############################################################################
-# 4. Shared `AbstractLinearBlendHomotopy` Protocol (`H = (1 - c) F + c G`)
+# 4. Chart Degree Alignment (shared by TotalDegree & MultiHomogeneous)
 ##############################################################################
 
-abstract type AbstractLinearBlendHomotopy <: AbstractHomotopy end
-
-Base.size(H::AbstractLinearBlendHomotopy) = size(H.F)
-can_reverse(::AbstractLinearBlendHomotopy) = false
-supports_complex_detours(::AbstractLinearBlendHomotopy) = true
-homotopy_is_linear_t(::AbstractLinearBlendHomotopy) = true
-homotopy_param_dim(::AbstractLinearBlendHomotopy) = 0
-homotopy_lu(H::AbstractLinearBlendHomotopy, n::Integer) =
-    H.jac_subset_F ? solver_lu(H.F, n) : SolverLU(SplitLU(Int(n)))
-homotopy_lu(H::AbstractLinearBlendHomotopy, m::Integer, n::Integer) =
-    H.jac_subset_F ? solver_lu(H.F, m, n) :
-    (Int(m) > Int(n) ? SolverLU(SplitQR(Int(m), Int(n))) : SolverLU(SplitLU(Int(n))))
-allow_batch_schur(H::AbstractLinearBlendHomotopy) = H.jac_subset_F
-target_system_and_params(H::AbstractLinearBlendHomotopy) = (H.F, nothing)
-slice_system_and_params(H::AbstractLinearBlendHomotopy, r_e::Real) =
-    r_e == 0 ? (H.F, nothing) : (HomotopySliceSystem(H, Float64(r_e)), nothing)
-
-_is_chart_homotopy(::AbstractLinearBlendHomotopy) = false
-function chart_source_system(H::AbstractLinearBlendHomotopy)
-    _is_chart_homotopy(H) && return nothing
-    csys = certifiable(H.F)
-    csys isa ModelKit.InterpretedSystem &&
-        ModelKit.analyze_system(csys.system).is_polynomial ? csys.system : nothing
-end
-
-# Align chart equation clearing powers `degs[i][cg]` to exact target multidegrees `target_deg(i, cg)`
-# (shared by TotalDegreeHomotopy and MultiHomogeneousHomotopy).
 function _align_chart_degrees(
     S_orig::ModelKit.System,
     S_chart::ModelKit.System,
@@ -639,7 +559,7 @@ function _align_chart_degrees(
             ex_exp = ModelKit.expand(orig_eqs[i])
             S_row = ModelKit.System(ModelKit.Expression[ex_exp], ModelKit.variables(S_orig),
                 ModelKit.parameters(S_orig))
-            res_row = _build_chart_system_with_degs(S_row, spec)
+            res_row = build_chart_system_with_degs(S_row, spec)
             res_row === nothing && return nothing
             row_sys, row_degs = res_row
             cur_d = row_degs[1]
@@ -662,113 +582,9 @@ function _align_chart_degrees(
     ModelKit.System(eqs_c, zvars, ModelKit.parameters(S_chart))
 end
 
-# Unified generic-`E` evaluation & Taylor kernel (`E ∈ {ComplexF64, ComplexDF64, ComplexQD,
-# ComplexVec{2}, ComplexVec{4}, ComplexVec{8}}`) for all linear-blend homotopies.
-# Concrete subtypes only implement `make_homotopy_work`, `homotopy_work_type`, `_blend_tf`,
-# `_blend_eval_and_jac!`, and `_blend_taylor!`.
-@inline function homotopy_eval_and_jac_t!(u::Vector{E}, U::Matrix{E},
-        H::AbstractLinearBlendHomotopy, x::AbstractVector, c::E, omc::E, work) where {E}
-    if E <: Complex && iszero(c)
-        ModelKit.evaluate_and_jacobian!(u, U, H.F, x, nothing)
-        return nothing
-    end
-    (E <: Complex && iszero(omc)) || ModelKit.evaluate_and_jacobian!(u, U, H.F, x, nothing)
-    _blend_eval_and_jac!(u, U, H, x, c, omc, work)
-    nothing
-end
-
-@inline function homotopy_eval_t!(u::Vector{E}, H::AbstractLinearBlendHomotopy,
-        x::AbstractVector, c::E, omc::E, work) where {E}
-    if E <: Complex && iszero(c)
-        ModelKit.evaluate!(u, H.F, x, nothing)
-        return nothing
-    end
-    (E <: Complex && iszero(omc)) || ModelKit.evaluate!(u, H.F, x, nothing)
-    _blend_eval_and_jac!(u, nothing, H, x, c, omc, work)
-    nothing
-end
-
-@inline function homotopy_taylor_t!(u::Vector{E}, ::Val{K}, H::AbstractLinearBlendHomotopy,
-        tx, c0::E, omc0::E, c1::E, work; incremental::Bool = false) where {K,E}
-    tf = _blend_tf(H, work)
-    ModelKit.taylor!(tf, Val(K), H.F, tx, nothing; incremental, assign_highest_order_only = false)
-    _blend_taylor!(u, Val(K), H, tf.data, tx, c0, omc0, c1, work; incremental)
-    nothing
-end
-
-function can_batch_track(H::AbstractLinearBlendHomotopy, options::TrackerOptions)
-    _is_chart_homotopy(H) && return false
-    F_int = batch_eval_system(H.F)
-    F_int === nothing && return false
-    options.residual === :double_double && return false
-    options.predictor_order == 3 || return false
-    m, n = size(F_int)
-    n >= 1 && m == n && (n <= BATCH_MAX_DENSE_N || (H.jac_subset_F && schur_layout(F_int) !== nothing))
-end
-
-batch_eval_target(H::AbstractLinearBlendHomotopy) = batch_eval_system(H.F)
-batch_scaling(H::AbstractLinearBlendHomotopy) = batch_scaling(H.F)
-
 ##############################################################################
-# 5. Boundary Fiber `HomotopySliceSystem` (`c = r_e`) for `DuplicateCache`
+# 5. Coordinate-Hyperplane Torus Boundary Filter (`only_torus = true`)
 ##############################################################################
-
-"""
-    HomotopySliceSystem(H, r_e)
-
-Fixed-time fiber `x ↦ H(x, r_e)` of any non-parametric `AbstractHomotopy`, used by
-[`slice_system_and_params`](@ref) so boundary duplicate detection refines endpoints in
-double-double precision on the exact `c = r_e` homotopy fiber rather than `c = 0`.
-"""
-struct HomotopySliceSystem
-    H::_TrackerHomotopy
-    r_e::Float64
-    seg::_TrackerSeg
-    dd_buf::DDResidualBuf
-end
-
-function HomotopySliceSystem(H::AbstractHomotopy, r_e::Real)
-    Hs = solver_homotopy(H)
-    m, n = size(Hs)
-    seg = make_segment(Hs)
-    set_segment!(seg, Hs, 1.0, 0.0)
-    set_remaining!(seg, Hs, Float64(r_e))
-    ddb = DDResidualBuf(Hs, m, n)
-    HomotopySliceSystem(Hs, Float64(r_e), seg, ddb)
-end
-
-Base.size(S::HomotopySliceSystem) = size(S.H)
-Base.size(S::HomotopySliceSystem, d::Integer) = size(S.H)[d]
-ModelKit.parameters(::HomotopySliceSystem) = ModelKit.Variable[]
-ModelKit.nparameters(::HomotopySliceSystem) = 0
-solver_lu(S::HomotopySliceSystem, n::Integer) = homotopy_lu(S.H, n)
-solver_lu(S::HomotopySliceSystem, m::Integer, n::Integer) = homotopy_lu(S.H, m, n)
-certifiable(::HomotopySliceSystem) = nothing
-worker_system(S::HomotopySliceSystem) = HomotopySliceSystem(worker_homotopy(S.H), S.r_e)
-
-function ModelKit.evaluate_and_jacobian!(u, U, S::HomotopySliceSystem,
-        x::AbstractVector{ComplexF64}, p = nothing)
-    homotopy_eval_and_jac!(u, U, S.H, S.seg, x, S.r_e, nothing)
-    nothing
-end
-
-function ModelKit.evaluate!(u, S::HomotopySliceSystem,
-        x::AbstractVector{ComplexF64}, p = nothing)
-    homotopy_eval!(u, S.H, S.seg, x, S.r_e, nothing)
-    u
-end
-
-function ModelKit.evaluate!(u, S::HomotopySliceSystem,
-        x::AbstractVector{ComplexDF64}, p = nothing)
-    homotopy_eval!(u, S.H, S.seg, x, S.r_e, S.dd_buf)
-    u
-end
-
-# Default target & boundary-slice fiber for any custom `AbstractHomotopy` without
-# a symbolic target system (enables `DuplicateCache`, `Endgame`, and `solve` out of the box).
-target_system_and_params(H::AbstractHomotopy) = (HomotopySliceSystem(H, 0.0), nothing)
-slice_system_and_params(H::AbstractHomotopy, r_e::Real) =
-    r_e == 0 ? target_system_and_params(H) : (HomotopySliceSystem(H, Float64(r_e)), nothing)
 
 # Post-filter coordinate-hyperplane endpoints {x_j = 0} when `only_torus = true`:
 # On the algebraic torus (ℂ*)^n, {x_j = 0} lies on the boundary at infinity (∂(ℂ*)^n).
@@ -817,7 +633,7 @@ Base.@nospecializeinfer @noinline function _endpoint_on_coord_hyperplane(
             return false
         end
         for (j, b) in enumerate(cert.enclosure)
-            if !_box_excludes_zero(b)
+            if !box_excludes_zero(b)
                 if F_cert === nothing || _coord_zero_residual_ok(F_cert, q_cert, cert.solution, j)
                     return true
                 end
@@ -838,7 +654,7 @@ Base.@nospecializeinfer @noinline function _endpoint_on_coord_hyperplane(
     false
 end
 
-Base.@nospecializeinfer @noinline function _filter_torus_boundary!(
+Base.@nospecializeinfer @noinline function filter_torus_boundary!(
     R::Result;
     d_scale::Union{Nothing,Vector{Float64}} = nothing,
     F_cert::Union{Nothing,ModelKit.InterpretedSystem} = nothing,
@@ -870,7 +686,7 @@ Base.@nospecializeinfer @noinline function _filter_torus_boundary!(
         end
     end
     isempty(dropped) && return R
-    new_conflicts, new_unsure, new_cert, new_clusters = _prune_dropped_records!(
+    new_conflicts, new_unsure, new_cert, new_clusters = prune_dropped_records!(
         R.records, R.conflicts, R.unsure, R.certification, R.clusters, dropped, cert_map)
     with_fields(R; conflicts = new_conflicts, unsure = new_unsure,
         certification = new_cert, clusters = new_clusters)

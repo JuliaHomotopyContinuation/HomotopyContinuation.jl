@@ -27,6 +27,7 @@ using ..Certification: CertificationResult, CertifyCache,
     uf_union!
 import ..Certification: ncertified, ndistinct_certified, solutions
 using ..Slices: Slices
+using ..StartSystems: checked_bezout_product, paths_to_track, total_degree
 
 using ..CertifiedPathTracking: CertifiedPathTracking, CertifiedMonodromyGroup,
     CertifiedPaths, CertifiedTrackerWorkspace, boxes_disjoint,
@@ -49,7 +50,7 @@ using ..HomotopyContinuation: HomotopyContinuation,
     SingularCluster, Slice, Tracker,
     TrackerOptions, TrackerResult,
     CheckedBatchSink, ambient_result, batch_group, build_solver_pool,
-    check_start, checked_bezout_product, default_workers,
+    check_start, default_workers,
     first_pass_chunks, get_batch_workspaces, intrinsic_target_system,
     is_unconfirmed_infinity, large_subspace_shift, legacy_compile,
     no_more_keywords, projected_certificates, refresh_endgame_worker!,
@@ -62,10 +63,10 @@ using ..HomotopyContinuation: HomotopyContinuation,
     fixed, geodesic, initial_rung, intrinsic, is_at_infinity,
     is_linear, is_nonsingular, is_success, linear_subspace_homotopy,
     multiplicities, multiplicity, newton, nonsingular, nsolutions, orbits,
-    paths_to_track, rand_subspace, residual, retarget_homotopy!,
+    rand_subspace, residual, retarget_homotopy!,
     retarget_subspaces!, set_verdict!, singular, singular_clusters!, slice,
     solution, solve, solver, start_coordinates, steps, target_extrinsic,
-    target_system_and_params, total_degree, trace, track_endgame,
+    target_system_and_params, trace, track_endgame,
     unwrap_homotopy, with_fields, worker_homotopy
 import ..HomotopyContinuation:
     add!, ambient_dim, certification, codim, dim, linear_subspace,

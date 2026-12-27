@@ -1,4 +1,4 @@
-export total_degree, solver_startsolutions, start_parameters!, target_parameters!
+export solver_startsolutions, start_parameters!, target_parameters!
 
 # A start's coordinates alone can be ambiguous. In particular two mixed
 # cells can have the same binomial root. Keep the index and the owning plan.
@@ -23,14 +23,14 @@ end
 Base.broadcastable(S::Solver) = Ref(S)
 # The paths of the solver that belong to the given start solutions, `nothing` for all paths.
 function _start_indices(S::Solver, starts)
-    all_starts = S.ab_initio.starts
+    all_starts = ab_initio_starts(S.ab_initio)
     starts isa _StartPaths && starts.source === all_starts && return nothing
     all(p -> p isa _StartPath && p.source === all_starts, starts) ||
         throw(ArgumentError("use the start solutions from solver_startsolutions"))
     Int[p.index for p in starts]
 end
 function track(S::Solver, p::_StartPath)
-    !isnothing(S.ab_initio) && S.ab_initio.starts === p.source ||
+    !isnothing(S.ab_initio) && ab_initio_starts(S.ab_initio) === p.source ||
         throw(ArgumentError("start belongs to a different solver"))
     r = only(_solve_reusing(S; path_range = p.index:p.index).records)
     r.start = p.index
@@ -74,41 +74,8 @@ tracking, supply the initial fiber in `generic_parameters`.
 Set `seed` here to repeat the construction. Both `solve(solver)` and
 `solve(solver, starts)` report this seed when it is known.
 """
-function solver_startsolutions(F::_StartSystemInput; start_system = :auto,
-        generic_parameters = nothing, p₁ = nothing, start_parameters = p₁,
-        p₀ = nothing, target_parameters = p₀, projective = :auto,
-        seed = nothing, variable_groups = nothing, only_non_zero = false,
-        only_torus = only_non_zero, show_progress = false, kwargs...)
-    if !isnothing(start_parameters)
-        return solver_startsolutions(F, nothing; start_parameters, target_parameters, seed,
-            projective, variable_groups, kwargs...)
-    end
-    sys = _unwrap_modelkit_system(F)
-    if !isnothing(generic_parameters)
-        R = solve(sys; start_system, target_parameters = generic_parameters, seed, projective,
-            variable_groups, only_torus, show_progress, kwargs...)
-        S = Solver(sys; start_parameters = generic_parameters, seed = R.seed, projective, variable_groups,
-            target_parameters = something(target_parameters, generic_parameters), kwargs...)
-        S.base_starts = solutions(R)
-        S.base_p0 = copy(S.base_H.p)
-        S.start_system = R.start_system
-        return S, S.base_starts
-    end
-    patched, fixed, groups = _projective_patch_info(sys, variable_groups, seed, projective)
-    target = _specialize_parameters(patched, target_parameters)
-    m, n = size(target)
-    grouped = !isnothing(_resolve_variable_groups(target, variable_groups))
-    mode = start_system === :total_degree && grouped ? :multihomogeneous : start_system
-    # Keep chart equations separate. Mixing them into higher degree rows
-    # adds paths at infinity and changes the normalization during tracking.
-    square = m > n && (mode in (:total_degree, :multihomogeneous) || fixed > 0) ?
-        square_up(target; mode = :degree, fixed, seed) : nothing
-    opts = _solve_options(; kwargs...)
-    S = _build_nonparametric_solver(target; start_system = mode, variable_groups,
-        seed, only_torus, tearing = :none, square, opts...)
-    isnothing(groups) || (S.bootstrap_opts = (; chart = nothing, projective_groups = groups))
-    S, _StartPaths(S.ab_initio.starts)
-end
+function solver_startsolutions end
+
 function solver_startsolutions(F::_StartSystemInput, starts::Union{Nothing,AbstractVector};
         generic_parameters = nothing, p₁ = generic_parameters, start_parameters = p₁,
         p₀ = generic_parameters, target_parameters = p₀, show_progress = false, kwargs...)
@@ -163,27 +130,8 @@ function solver_startsolutions(rows::AbstractVector{<:Union{Symbolic,ModelKit.MP
         variable_groups = nothing, kwargs...)
     solver_startsolutions(System(rows; parameters, variables, variable_groups), args...; kwargs...)
 end
-"""
-    total_degree(F; options...)
+export slice, fixed
 
-A solver for the total degree start system and its start solutions. The same as
-`solver_startsolutions(F; start_system = :total_degree, options...)`.
-
-```julia
-S, starts = total_degree(F)
-results = track.(S, starts)
-```
-"""
-total_degree(F; kwargs...) = solver_startsolutions(F; start_system = :total_degree, kwargs...)
-
-export slice, total_degree_start_solutions, fixed
-
-"""
-    total_degree_start_solutions(degrees)
-
-An iterator over the solutions of `xᵢ^dᵢ = 1` for the given degrees `dᵢ`.
-"""
-total_degree_start_solutions(d) = TotalDegreeStartSolutionsIterator(d)
 """
     fixed(F::System)
 

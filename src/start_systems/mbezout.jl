@@ -1,8 +1,5 @@
-# WP-SS3: Multi-Homogeneous Bézout Bound (Mixed-Radix DP Permanent), Automatic Variable
-# Partition Discovery, Haar Bombieri-Weyl Linear-Product Start System (Zero-Safe
-# Prefix-Suffix + 8-Wide SIMD + ∏ ℙ^{m_g} Charts), and Block-Factorized Start Iterator.
-
-export multihomogeneous_bezout_number
+# Multi-Homogeneous Bézout Bound (Mixed-Radix DP Permanent) & Automatic Variable
+# Partition Discovery.
 
 ##############################################################################
 # 1. Exact Multidegree Matrix (Support-Based & Unexpanded DAG Fallback)
@@ -78,7 +75,6 @@ end
 # O(|DAG| * k) bottom-up multidegree traversal (zero polynomial expansion, preserves `defs`).
 function dag_group_degree_matrix(sys::ModelKit.System, groups::Vector{Vector{Int}})
     vars = ModelKit.variables(sys)
-    n = length(vars)
     m_eq = length(ModelKit.expressions(sys))
     k = length(groups)
     group_of_id = Dict{Int32,Int}()
@@ -384,43 +380,8 @@ function mbezout_dp(
 end
 
 ##############################################################################
-# 3. Variable Group Resolution & Automatic Partition Discovery
+# 3. Automatic Variable Partition Discovery
 ##############################################################################
-
-function _resolve_variable_groups(sys::ModelKit.System,
-        variable_groups::Union{Nothing,AbstractVector})
-    vars = ModelKit.variables(sys)
-    n = length(vars)
-    vg = variable_groups === nothing ? ModelKit.variable_groups(sys) : variable_groups
-    vg === nothing && return nothing
-    var_to_idx = Dict{ModelKit.Variable,Int}(v => j for (j, v) in enumerate(vars))
-    groups = Vector{Vector{Int}}(undef, length(vg))
-    seen = falses(n)
-    total = 0
-    for (g, grp) in enumerate(vg)
-        isempty(grp) && throw(ArgumentError("variable_groups[$g] cannot be empty."))
-        idx_g = Vector{Int}(undef, length(grp))
-        for (r, item) in enumerate(grp)
-            j = if item isa Integer
-                Int(item)
-            elseif item isa ModelKit.Variable
-                get(var_to_idx, item, 0)
-            else
-                throw(ArgumentError("variable_groups entries must be Variables or Int indices, got $(typeof(item))."))
-            end
-            (1 <= j <= n) || throw(ArgumentError("Variable $item in variable_groups is not a system variable."))
-            seen[j] && throw(ArgumentError("Variable index $j appears in multiple variable_groups."))
-            seen[j] = true
-            idx_g[r] = j
-            total += 1
-        end
-        sort!(idx_g)
-        groups[g] = idx_g
-    end
-    total == n || throw(ArgumentError("variable_groups must partition all $n variables (covered $total)."))
-    sort!(groups; by = first)
-    groups
-end
 
 # Co-occurrence check on supports: whether variables j1 and j2 ever appear together in a monomial
 function _vars_cooccur(supports::Vector{Matrix{Int32}}, j1::Int, j2::Int)
@@ -697,4 +658,3 @@ function find_optimal_partition(sys::ModelKit.System; exact_max_n::Int = 9)
     end
     _find_optimal_partition_core(n, eval_part; exact_max_n, initial_large_groups = init_large)
 end
-
