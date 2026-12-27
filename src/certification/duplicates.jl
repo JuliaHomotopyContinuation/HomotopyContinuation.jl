@@ -71,27 +71,25 @@ end
 
 # Use one buffer for all coordinates. Only the middle entries and the
 # maximum affect the result, so the remaining entries can stay unordered.
-@static if !WASM_BUILD
-    function _coordinate_scales(scale, xs::Vector{Vector{ComplexF64}})
-        n, k = length(first(xs)), length(xs)
-        v = Vector{Float64}(undef, k)
-        w = Vector{Float64}(undef, n)
-        mid = (k + 1) ÷ 2
-        for i in eachindex(w)
-            for j in eachindex(xs)
-                v[j] = abs(xs[j][i])
-            end
-            hi = maximum(v)
-            m = if isodd(k)
-                partialsort!(v, mid)
-            else
-                partialsort!(v, mid:(mid + 1))
-                (v[mid] + v[mid + 1]) / 2
-            end
-            w[i] = scale(m, hi)
+function _coordinate_scales(scale, xs::Vector{Vector{ComplexF64}})
+    n, k = length(first(xs)), length(xs)
+    v = Vector{Float64}(undef, k)
+    w = Vector{Float64}(undef, n)
+    mid = (k + 1) ÷ 2
+    for i in eachindex(w)
+        for j in eachindex(xs)
+            v[j] = abs(xs[j][i])
         end
-        w
+        hi = maximum(v)
+        m = if isodd(k)
+            partialsort!(v, mid)
+        else
+            partialsort!(v, mid:(mid + 1))
+            (v[mid] + v[mid + 1]) / 2
+        end
+        w[i] = scale(m, hi)
     end
+    return w
 end
 
 struct DuplicateCache{S}

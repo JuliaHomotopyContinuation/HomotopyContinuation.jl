@@ -1248,7 +1248,7 @@ end
     if I.sequence.is_poly_ops
         @inbounds execute_instructions_poly!(I.tape, instrs, runs)
     else
-        Base.inferencebarrier(execute_instructions!)(I.tape, instrs, runs)
+        @cold execute_instructions!(I.tape, instrs, runs)
     end
     return nothing
 end
@@ -1258,7 +1258,7 @@ end
     if I.sequence.is_poly_ops
         @inbounds execute_instructions_poly!(I.tape, instrs, runs, m)
     else
-        Base.inferencebarrier(execute_instructions!)(I.tape, instrs, runs, m)
+        @cold execute_instructions!(I.tape, instrs, runs, m)
     end
     return nothing
 end
@@ -1514,6 +1514,28 @@ mutable struct TaylorTape{T}
     const slope_tag::Base.RefValue{Tuple{UInt, Int}}
 end
 
+@inline function _to_ssa_emit_inv!(
+        instructions::Vector{Instruction},
+        n_ref::Base.RefValue{Int32},
+        im::Dict{Int32, Int32},
+        sm::Dict{Int32, Int32},
+        b::Int32,
+    )::Int32
+    z0 = Int32(0)
+    iv = get(im, b, z0)
+    iv != z0 && return iv
+    base = get(sm, b, z0)
+    if base != z0 && haskey(im, base)
+        iv = (n_ref[] += Int32(1))
+        push!(instructions, Instruction((im[base], z0, z0, z0), OP_SQR, iv))
+    else
+        iv = (n_ref[] += Int32(1))
+        push!(instructions, Instruction((b, z0, z0, z0), OP_INV, iv))
+    end
+    im[b] = iv
+    return iv
+end
+
 function _to_ssa_instructions(
         seq::InstructionSequence;
         lower_mul::Bool = false, lower_rat::Bool = false
@@ -1523,26 +1545,10 @@ function _to_ssa_instructions(
     column[1:ninputs] .= 1:ninputs
     instructions = Instruction[]
     sizehint!(instructions, length(seq.instructions))
-    n = Int32(ninputs)
+    n_ref = Ref(Int32(ninputs))
     z0 = Int32(0)
     inv_of = lower_rat ? Dict{Int32, Int32}() : nothing
     sqr_of = lower_rat ? Dict{Int32, Int32}() : nothing
-    @inline function get_or_emit_inv!(b::Int32)::Int32
-        im = inv_of::Dict{Int32, Int32}
-        iv = get(im, b, z0)
-        iv != z0 && return iv
-        sm = sqr_of::Dict{Int32, Int32}
-        base = get(sm, b, z0)
-        if base != z0 && haskey(im, base)
-            iv = (n += Int32(1))
-            push!(instructions, Instruction((im[base], z0, z0, z0), OP_SQR, iv))
-        else
-            iv = (n += Int32(1))
-            push!(instructions, Instruction((b, z0, z0, z0), OP_INV, iv))
-        end
-        im[b] = iv
-        return iv
-    end
     # Each nonempty stage ends with OP_STOP. Keep quotients that depend
     # only on the parameters or time in the same form as the scalar tape.
     # Differentiating a * inv(b) can cancel two large terms in every row.
@@ -1558,47 +1564,49 @@ function _to_ssa_instructions(
         end
         if lower_mul && op === OP_CB
             a1 = input[1]
-            t1 = (n += Int32(1))
+            t1 = (n_ref[] += Int32(1))
             push!(instructions, Instruction((a1, z0, z0, z0), OP_SQR, t1))
-            out = (n += Int32(1))
+            out = (n_ref[] += Int32(1))
             push!(instructions, Instruction((t1, a1, z0, z0), OP_MUL, out))
             column[instr.output] = out
         elseif lower_mul && op === OP_MUL3
             a1, a2, a3 = input[1], input[2], input[3]
-            t1 = (n += Int32(1))
+            t1 = (n_ref[] += Int32(1))
             push!(instructions, Instruction((a1, a2, z0, z0), OP_MUL, t1))
-            out = (n += Int32(1))
+            out = (n_ref[] += Int32(1))
             push!(instructions, Instruction((t1, a3, z0, z0), OP_MUL, out))
             column[instr.output] = out
         elseif lower_mul && op === OP_MUL4
             a1, a2, a3, a4 = input[1], input[2], input[3], input[4]
-            t1 = (n += Int32(1))
+            t1 = (n_ref[] += Int32(1))
             push!(instructions, Instruction((a1, a2, z0, z0), OP_MUL, t1))
-            t2 = (n += Int32(1))
+            t2 = (n_ref[] += Int32(1))
             push!(instructions, Instruction((a3, a4, z0, z0), OP_MUL, t2))
-            out = (n += Int32(1))
+            out = (n_ref[] += Int32(1))
             push!(instructions, Instruction((t1, t2, z0, z0), OP_MUL, out))
             column[instr.output] = out
         elseif lower_rat && op === OP_DIV && !(first_param <= index <= last_param)
-            inv_b = get_or_emit_inv!(input[2])
-            out = (n += Int32(1))
+            inv_b = _to_ssa_emit_inv!(instructions, n_ref, inv_of::Dict{Int32, Int32}, sqr_of::Dict{Int32, Int32}, input[2])
+            out = (n_ref[] += Int32(1))
             push!(instructions, Instruction((input[1], inv_b, z0, z0), OP_MUL, out))
             column[instr.output] = out
         elseif lower_rat && op === OP_INV
-            column[instr.output] = get_or_emit_inv!(input[1])
+            column[instr.output] = _to_ssa_emit_inv!(instructions, n_ref, inv_of::Dict{Int32, Int32}, sqr_of::Dict{Int32, Int32}, input[1])
         elseif lower_rat && op === OP_INVSQR
-            inv_a = get_or_emit_inv!(input[1])
-            out = (n += Int32(1))
+            inv_a = _to_ssa_emit_inv!(instructions, n_ref, inv_of::Dict{Int32, Int32}, sqr_of::Dict{Int32, Int32}, input[1])
+            out = (n_ref[] += Int32(1))
             push!(instructions, Instruction((inv_a, z0, z0, z0), OP_SQR, out))
             column[instr.output] = out
         else
-            column[instr.output] = (n += Int32(1))
-            push!(instructions, Instruction(input, op, n))
+            n_cur = (n_ref[] += Int32(1))
+            column[instr.output] = n_cur
+            push!(instructions, Instruction(input, op, n_cur))
             if lower_rat && op === OP_SQR
-                (sqr_of::Dict{Int32, Int32})[n] = input[1]
+                (sqr_of::Dict{Int32, Int32})[n_cur] = input[1]
             end
         end
     end
+    n = n_ref[]
     push!(instructions, Instruction((n, n, n, n), OP_STOP, n))
     return (instructions, column, n)
 end
@@ -1670,12 +1678,13 @@ const _LIN_PASS_SPECS = (
 # Encode `(op, d1..d4)` to its tightest matching pass-K opcode (`UInt8`).
 const _LIN_ENCODERS = ntuple(Val(3)) do K
     specs = _LIN_PASS_SPECS[K]
-    by_op = Dict{OpType, Vector{Tuple{Tuple, UInt8}}}()
+    by_op = Dict{OpType, Vector{Tuple{NTuple{4, Int}, UInt8}}}()
     for (idx, (op, b)) in enumerate(specs)
-        push!(get!(by_op, op, Tuple{Tuple, UInt8}[]), (b, UInt8(idx)))
+        b4 = ntuple(j -> j <= length(b) ? Int(b[j]) : typemax(Int), Val(4))
+        push!(get!(by_op, op, Tuple{NTuple{4, Int}, UInt8}[]), (b4, UInt8(idx)))
     end
     for v in values(by_op)
-        sort!(v; by = x -> (sum(x[1]), x[1]))
+        sort!(v; by = x -> (sum(t -> t == typemax(Int) ? 0 : t, x[1]), x[1]))
     end
     by_op
 end
@@ -1689,13 +1698,8 @@ function _encode_lin(K::Int, op::OpType, d1::Int, d2::Int, d3::Int, d4::Int)::UI
     end
     cands = get(_LIN_ENCODERS[K], op, nothing)
     cands === nothing && return _LIN_FALLBACK
-    ds = (d1, d2, d3, d4)
     for (b, code) in cands
-        ok = true
-        for j in eachindex(b)
-            ds[j] <= b[j] || (ok = false; break)
-        end
-        ok && return code
+        (d1 <= b[1] && d2 <= b[2] && d3 <= b[3] && d4 <= b[4]) && return code
     end
     return _LIN_FALLBACK
 end
@@ -1716,7 +1720,8 @@ function _canon_lin_instr(K::Int, op::OpType, a::NTuple{4, Int32}, d::NTuple{4, 
 end
 
 function _build_linear_passes(
-        seq::InstructionSequence, instructions::Vector{Instruction}, ncols::Int, lower = nothing,
+        seq::InstructionSequence, instructions::Vector{Instruction}, ncols::Int,
+        lower::Union{Nothing, BitVector} = nothing,
     )
     dep_x = _analyze_ssa(seq, instructions, ncols).dep_x
     degs = (zeros(Int, ncols), zeros(Int, ncols), zeros(Int, ncols))
@@ -4196,7 +4201,7 @@ end
                     K >= 3 && (tape[4, ti] = z)
                 end
             end
-            Base.inferencebarrier(_exec_taylor_tape_full!)(I, Val(K), false, p_or_t_taylor)
+            @cold _exec_taylor_tape_full!(I, Val(K), false, p_or_t_taylor)
         else
             @inbounds for (i, j) in enumerate(vars)
                 tape[K, j] = xd[K, i]; tape[K + 1, j] = z
@@ -4205,7 +4210,7 @@ end
                 tape[K + 1, j] = z
             end
             !isnothing(ti) && (@inbounds tape[K + 1, ti] = z)
-            Base.inferencebarrier(_exec_taylor_tape_full!)(I, Val(K), true, p_or_t_taylor)
+            @cold _exec_taylor_tape_full!(I, Val(K), true, p_or_t_taylor)
         end
         return nothing
     end
@@ -4404,7 +4409,7 @@ and `K` of `x` are read.
     if seq.is_poly_ops
         execute_taylor_tape_poly!(tape, I.instructions, Val(K), 0, scalar_end)
     else
-        Base.inferencebarrier(_exec_taylor_tape_full!)(I, Val(K), false, p_or_t_taylor)
+        @cold _exec_taylor_tape_full!(I, Val(K), false, p_or_t_taylor)
     end
     return nothing
 end
@@ -4426,7 +4431,7 @@ function execute_taylor!(
     _check_taylor_bounds(u, seq, x, p)
     z = zero(T)
     if K > 3
-        Base.inferencebarrier(_execute_taylor_simd_high!)(Val(K), I, x.data, t, p)
+        @cold _execute_taylor_simd_high!(Val(K), I, x.data, t, p)
     else
         _run_linear_taylor!(Val(K), I, x, t, p, incremental)
     end
@@ -4491,7 +4496,7 @@ end
         elseif seq.is_poly_ops
             execute_taylor_tape_poly!(tape, I.instructions, Val(K), K - 1, scalar_end)
         else
-            Base.inferencebarrier(_exec_taylor_tape_full!)(I, Val(K), true, p_or_t_taylor)
+            @cold _exec_taylor_tape_full!(I, Val(K), true, p_or_t_taylor)
         end
     else
         @inbounds for k in 0:K
@@ -4512,7 +4517,7 @@ end
         elseif seq.is_poly_ops
             execute_taylor_tape_poly!(tape, I.instructions, Val(K), 0, scalar_end)
         else
-            Base.inferencebarrier(_exec_taylor_tape_full!)(I, Val(K), false, p_or_t_taylor)
+            @cold _exec_taylor_tape_full!(I, Val(K), false, p_or_t_taylor)
         end
     end
     return nothing

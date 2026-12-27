@@ -563,6 +563,8 @@ end
 # 4. Chart Degree Alignment (shared by TotalDegree & MultiHomogeneous)
 ##############################################################################
 
+# Align chart equation clearing powers `degs[i][cg]` to exact target multidegrees `target_deg(i, cg)`
+# (shared by TotalDegreeHomotopy and MultiHomogeneousHomotopy).
 function _align_chart_degrees(
         S_orig::ModelKit.System,
         S_chart::ModelKit.System,

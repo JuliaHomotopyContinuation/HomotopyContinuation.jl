@@ -60,6 +60,8 @@ struct SystemGeometry
     n_denoms::Int
 end
 
+system_geometry(::ModelKit.InstructionSequence) = nothing
+
 function system_geometry(S::ModelKit.System)::SystemGeometry
     return ModelKit.solver_cache!(S, :geometry) do
         ana = ModelKit.analyze_system(S)

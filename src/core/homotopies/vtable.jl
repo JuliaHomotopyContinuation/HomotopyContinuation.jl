@@ -22,10 +22,13 @@
 
 @static if WASM_BUILD
 
-    const _TrackerHomotopy = ParameterHomotopy{ModelKit.InterpretedSystem}
-    const _TrackerSeg = SegmentState
-    const _BatchVTable{N} = Nothing
+    const _TrackerHomotopy = AbstractHomotopy
+    const _TrackerSeg = Any
+    struct _BatchVTable{N} end
     @inline solver_homotopy(H::AbstractHomotopy) = H
+    # WasmGC has no `@cfunction` vtables; concrete `Tracker{H,Seg,L,Tag}` specializes directly.
+    @inline OpaqueHomotopy(H::AbstractHomotopy) = H
+    const AnonymousHomotopy = OpaqueHomotopy
 
 else # !WASM_BUILD
 

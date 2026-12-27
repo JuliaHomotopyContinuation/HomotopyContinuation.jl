@@ -71,9 +71,7 @@ module CubicSystems
         T = s.T
         HomotopyContinuation.set_segment!(T.seg, T.homotopy, 1.0, 0.0)
         r = HomotopyContinuation.track_line(T, s.start; workspace = s.state)
-        if HomotopyContinuation.EXTENDED_TRACKING
-            extended[] = is_success(r) ? r.x_ext : nothing
-        end
+        extended[] = is_success(r) ? r.x_ext : nothing
         is_success(r) && return r.accepted_steps % Int32
         fill!(s.state.x, ComplexF64(NaN))
         return Int32(-1)
@@ -98,7 +96,7 @@ module CubicSystems
     function clear_endpoint!(s)
         kind[] = winding[] = Int32(0)
         accuracy[] = NaN
-        HomotopyContinuation.EXTENDED_TRACKING && (extended[] = nothing)
+        extended[] = nothing
         s.E.routes = 0
         return fill!(s.state.x, ComplexF64(NaN))
     end
@@ -111,7 +109,7 @@ module CubicSystems
         result.kind === :at_infinity && return Int32(-3)
         result.kind in (:regular, :singular) && all(isfinite, result.x) || return Int32(-2)
         copyto!(s.state.x, result.x)
-        HomotopyContinuation.EXTENDED_TRACKING && (extended[] = result.x_ext)
+        extended[] = result.x_ext
         kind[] = result.kind === :regular ? Int32(1) : Int32(2)
         winding[] = Int32(result.winding)
         accuracy[] = result.accuracy
@@ -147,7 +145,7 @@ module CubicSystems
     include("witness.jl")
     include("deflation.jl")
 
-    function build(path = joinpath(@__DIR__, "../build", HomotopyContinuation.WASM_PROFILE, "systems.wasm"))
+    function build(path = joinpath(@__DIR__, "../build/wasm/systems.wasm"))
         mkpath(dirname(path))
         config = WasmCodegen.Config(progress = true, verify = :error)
         exports = Tuple{Function, Tuple}[
@@ -164,26 +162,17 @@ module CubicSystems
             (endpoint_kind, ()), (endpoint_winding, ()),
             (endpoint_accuracy, ()),
             (endpoint_routes, ()), (coordinate, (Int32,)),
+            (follow_dd_steps, ()), (follow_qd_steps, ()),
+            (endpoint_limbs, ()), (coordinate_limb, (Int32, Int32)),
+            (set_path_budget, (Int32,)),
         ]
-        if HomotopyContinuation.EXTENDED_TRACKING
-            append!(
-                exports,
-                [
-                    (follow_dd_steps, ()), (follow_qd_steps, ()),
-                    (endpoint_limbs, ()), (coordinate_limb, (Int32, Int32)),
-                ]
-            )
-        end
-        push!(exports, (set_path_budget, (Int32,)))
         append!(exports, solver_exports)
         append!(exports, prepared_exports)
         result = WasmCodegen.compile(exports; config)
-        if HomotopyContinuation.EXTENDED_TRACKING
-            cp(
-                pkgdir(parentmodule(HomotopyContinuation.Float64x2), "LICENSE"),
-                joinpath(dirname(path), "LICENSE-MultiFloats"); force = true
-            )
-        end
+        cp(
+            pkgdir(parentmodule(HomotopyContinuation.Float64x2), "LICENSE"),
+            joinpath(dirname(path), "LICENSE-MultiFloats"); force = true
+        )
         # Use the same bit order in the JS adapter and the raw module tests.
         write(joinpath(dirname(path), "routes.txt"), join(HomotopyContinuation.ENDGAME_ROUTES, "\n") * "\n")
         write(

@@ -48,7 +48,7 @@ function cauchy_loops_hermite!(
     xs_dd = Vector{ComplexDF64}[ComplexDF64.(x)]
     c_dxs_dd = Vector{ComplexDF64}[zeros(ComplexDF64, length(x))]
     derivs_ok = true
-    keep_ext = EXTENDED_TRACKING && (seg_T !== E.segment || ρf ≥ 1.0e-3)
+    keep_ext = seg_T !== E.segment || ρf ≥ 1.0e-3
     y_cur, y_ext = copy(x), x_ext
     for k in 1:(n * max_m)
         E.cost_units ≥ E.options.max_total_cost && return (-1, xs, xs_dd, c_dxs_dd, false)
@@ -241,8 +241,7 @@ function _cauchy_radial_step_qd!(
     if !is_success(r_b) && allow_qd_retry && qd_radii_left > 0 &&
             ρ_mid ≥ 1.0e-3 && r_b.status === :step_size_too_small
         qd_radii_left -= 1
-        seg_T = qd_seg_T = @static WASM_BUILD ? _qd_segment!(E, qd_seg_T) :
-            Base.inferencebarrier(_qd_segment!)(E, qd_seg_T)
+        seg_T = qd_seg_T = @cold _qd_segment!(E, qd_seg_T)
         r_b = seg!(E, seg_T, x_from, ρ_from, ρ_mid, x_from_ext)
     end
     return (r_b, seg_T, qd_seg_T, qd_radii_left)
@@ -250,7 +249,7 @@ end
 
 # Replay from `(x_in, r_e)` with blowup pause hook so chart switching can resolve it at clean
 # scale. Returns `(endgame_result_or_nothing, path_result_or_nothing)`.
-Base.@nospecializeinfer @noinline function _replay_chart_blowup!(
+@native_nospecializeinfer @noinline function _replay_chart_blowup!(
         E::Endgame, @nospecialize(x_in::AbstractVector), r_e::Float64,
         blowup_thresh::Float64; return_seed_on_fail::Bool = false
     )
@@ -263,7 +262,7 @@ Base.@nospecializeinfer @noinline function _replay_chart_blowup!(
     (nothing, r_bl)
 end
 
-Base.@nospecializeinfer @noinline function cauchy_endgame(
+@native_nospecializeinfer @noinline function cauchy_endgame(
         E::Endgame, x::Vector{ComplexF64}, ρ_in::Real;
         ray_cs::Vector{Float64} = Float64[],
         ray_xs::Vector{Vector{ComplexF64}} = Vector{ComplexF64}[],
@@ -277,7 +276,7 @@ Base.@nospecializeinfer @noinline function cauchy_endgame(
         ray_idx = _cauchy_ray_start_index(E, ray_cs, ray_xs)
         ρ = ray_cs[ray_idx]
         x = copy(ray_xs[ray_idx])
-        EXTENDED_TRACKING && ray_xs_ext !== nothing && ray_idx ≤ length(ray_xs_ext) && ρ ≥ 1.0e-3 && (x_ext = ray_xs_ext[ray_idx])
+        ray_xs_ext !== nothing && ray_idx ≤ length(ray_xs_ext) && ρ ≥ 1.0e-3 && (x_ext = ray_xs_ext[ray_idx])
     end
     prev = nothing
     prev_loop = nothing # (xs_dd, c_dxs_dd, m, derivs_ok) for consistent re-projection on patch switch
@@ -383,8 +382,7 @@ Base.@nospecializeinfer @noinline function cauchy_endgame(
             if allow_qd_retry && !used_qd_here && qd_radii_left > 0 && ρ ≥ 1.0e-3 &&
                     has_ok && m_prev == 1
                 qd_radii_left -= 1
-                seg_T = qd_seg_T = @static WASM_BUILD ? _qd_segment!(E, qd_seg_T) :
-                    Base.inferencebarrier(_qd_segment!)(E, qd_seg_T)
+                seg_T = qd_seg_T = @cold _qd_segment!(E, qd_seg_T)
                 continue
             elseif has_ok && m_prev == 1 && ρ ≥ 1.0e-3 && bisect_left > 0
                 ρ_mid = sqrt(ρ_ok * ρ)
@@ -410,7 +408,7 @@ Base.@nospecializeinfer @noinline function cauchy_endgame(
                 abs(ray_cs[ray_idx + step_k] - ρ_next) ≤ 8 * eps(ρ_next)
             ray_idx += step_k
             x = copy(ray_xs[ray_idx])
-            x_ext = (EXTENDED_TRACKING && ray_xs_ext !== nothing && ray_idx ≤ length(ray_xs_ext) && ρ_next ≥ 1.0e-3) ? ray_xs_ext[ray_idx] : nothing
+            x_ext = (ray_xs_ext !== nothing && ray_idx ≤ length(ray_xs_ext) && ρ_next ≥ 1.0e-3) ? ray_xs_ext[ray_idx] : nothing
             ρ = ρ_next
         else
             ray_idx = 0
@@ -468,7 +466,7 @@ and a regular zero 7e-4 apart wind as a 4-cycle down to r ≈ 1e-10, as 3 and 1 
 successive radii gives the verdict (the last loop mean as the endpoint, the agreement of
 the two means as its accuracy); otherwise `R`.
 """
-Base.@nospecializeinfer @noinline function rewind(E::Endgame, @nospecialize(x::AbstractVector), r_e::Real, R::EndgameResult, k::Int)
+@native_nospecializeinfer @noinline function rewind(E::Endgame, @nospecialize(x::AbstractVector), r_e::Real, R::EndgameResult, k::Int)
     o = E.options
     ρ = r_e
     y, c = Vector{ComplexF64}(x), r_e
@@ -499,7 +497,7 @@ Base.@nospecializeinfer @noinline function rewind(E::Endgame, @nospecialize(x::A
     R
 end
 
-Base.@nospecializeinfer @noinline function _regular_only_result(
+@native_nospecializeinfer @noinline function _regular_only_result(
         E::Endgame, @nospecialize(x_in::AbstractVector), x::Vector{ComplexF64},
         r_e::Float64, res::TrackerResult, allow_endgame_detour::Bool; check_reg::Bool = true,
         confirm_valid::Bool = true
@@ -522,7 +520,7 @@ Base.@nospecializeinfer @noinline function _regular_only_result(
             prove_boundary = false, return_inf = true
         )
         ch === nothing || return ch
-        if E.certsys !== nothing && all(isfinite, res.x) &&
+        if _has_certsys(E) && all(isfinite, res.x) &&
                 (!isfinite(res.accuracy) || res.accuracy < 1.0e-5) &&
                 residual_ratio(E, res.x) < 1.0e-6
             _, q_t = target_system_and_params(E.homotopy)
@@ -590,17 +588,15 @@ Base.@nospecializeinfer @noinline function _regular_only_result(
         _polynomial_target(E) || x_in isa AbstractVector{ComplexDF64} ||
             x_in isa AbstractVector{ComplexQD}
     )
-    qd_res = @static WASM_BUILD ?
-        _try_qd_confirm_failed(E, x_in, r_e, seed_fail, res, E.steps; allow_detour = allow_qd_detour) :
-        Base.inferencebarrier(_try_qd_confirm_failed_pos)(
-            E, x_in, r_e, seed_fail, res, E.steps,
-            allow_qd_detour
-        )::Union{Nothing, EndgameResult}
+    qd_res = @cold _try_qd_confirm_failed_pos(
+        E, x_in, r_e, seed_fail, res, E.steps,
+        allow_qd_detour
+    )::Union{Nothing, EndgameResult}
     qd_res === nothing || return qd_res
     seed_fail
 end
 
-Base.@nospecializeinfer @noinline function _regular_handle_pause!(
+@native_nospecializeinfer @noinline function _regular_handle_pause!(
         E::Endgame, @nospecialize(x_in::AbstractVector), x::Vector{ComplexF64},
         r_e::Float64, st::TrackState, blowup_σ::Union{Nothing, Vector{Float64}}, blowup_thresh::Float64,
         allow_endgame_detour::Bool; allow_second_pause::Bool = true
@@ -632,7 +628,7 @@ Base.@nospecializeinfer @noinline function _regular_handle_pause!(
             ok_r, y_r, acc_r, κ_r = check_regular(E, st.x; max_cert_precision = 512)
             ok_r && sigma_reldist(y_r, st.x, E.σ) ≤ 1.0e-2 &&
                 return EndgameResult(:regular, y_r, 1, acc_r, κ_r, 0.0, E.steps, :success)
-            if _can_extend(E) && E.certsys !== nothing
+            if _can_extend(E) && _has_certsys(E)
                 if _dd_linear_singular_check!(E, st.x)
                     return EndgameResult(
                         :singular, copy(st.x), 1, rr, Inf,
@@ -722,7 +718,7 @@ function _check_positive_dimensional_ray(E, R, cs, xs)
     rr < 1.0e-8 || return nothing
     ok, root, acc, κ = check_regular(E, y)
     ok && return EndgameResult(:regular, root, 1, acc, κ, 0.0, E.steps, :success)
-    Base.inferencebarrier(_probe_endgame_posdim)(E, y)[1]::Bool || return nothing
+    (@cold _probe_endgame_posdim(E, y))[1]::Bool || return nothing
     return EndgameResult(
         :singular, copy(y), 1, failed ? rr : R.accuracy, Inf,
         failed ? cs[end] : R.radius, E.steps, :positive_dim_drop
@@ -767,7 +763,7 @@ function _needs_confirmation(E, R, defer_singular)
     return !reliable
 end
 
-Base.@nospecializeinfer @noinline function _endgame_nonregular!(
+@native_nospecializeinfer @noinline function _endgame_nonregular!(
         E::Endgame,
         @nospecialize(x_in::AbstractVector), x::Vector{ComplexF64}, r_e::Float64,
         @nospecialize(prefix), confirm_valid::Bool, defer_singular::Bool,
@@ -854,9 +850,9 @@ Base.@nospecializeinfer @noinline function _endgame_nonregular!(
     else
         ray_cs = Float64[]
         ray_xs = Vector{ComplexF64}[]
-        ray_xs_ext = EXTENDED_TRACKING ? ExtPoint[] : nothing
+        ray_xs_ext = ExtPoint[]
         R = power_series_endgame(E, x, r_e; ray_cs, ray_xs, ray_xs_ext)
-        if !WASM_BUILD && o.drop_positive_dim && _polynomial_target(E)
+        if _is_symbolic_endgame(E) && o.drop_positive_dim && _polynomial_target(E)
             result = _check_positive_dimensional_ray(E, R, ray_cs, ray_xs)
             result === nothing || return result
         end
@@ -865,9 +861,9 @@ Base.@nospecializeinfer @noinline function _endgame_nonregular!(
             @endgame_route E series_to_cauchy
             cauchy_endgame(E, x, r_e; ray_cs, ray_xs, ray_xs_ext)
         elseif fallback === :confirm_first
-            R_try = confirm(
-                E, x_in, r_e, with_fields(R; steps = E.steps); prefix,
-                allow_detour = allow_endgame_detour
+            R_try = _confirm_impl(
+                E, x_in, r_e, with_fields(R; steps = E.steps), prefix,
+                allow_endgame_detour
             )
             prefix = nothing
             if R_try.kind === :failed && o.method === :auto && o.run_cauchy
@@ -886,7 +882,7 @@ Base.@nospecializeinfer @noinline function _endgame_nonregular!(
     if o.confirm === :finite && R.kind === :at_infinity && R.confirmation === :none
         return with_fields(R; confirmation = :unconfirmed_infinity)
     end
-    confirm(E, x_in, r_e, R; prefix, allow_detour = allow_endgame_detour)
+    _confirm_impl(E, x_in, r_e, R, prefix, allow_endgame_detour)
 end
 
 _can_resume_finish(o) = o.confirm !== :none && o.finish_budget ≤ o.confirm_budget
@@ -970,7 +966,7 @@ Endgame from the point `x` of a path at remaining time `r_e` (see [`EndgameOptio
 With `defer_singular`, a singular verdict the endgame does not doubt is returned without
 the confirmation (`solve` confirms it if its cluster is not complete).
 """
-Base.@nospecializeinfer function endgame(
+@native_nospecializeinfer function endgame(
         E::Endgame, @nospecialize(x_arg::AbstractVector), r_e_in::Real = E.options.boundary;
         defer_singular::Bool = false, @nospecialize(prefix_in = :compute),
         skip_regular_finish::Bool = false, allow_endgame_detour::Bool = true
@@ -1015,17 +1011,10 @@ Base.@nospecializeinfer function endgame(
     end
     # A completed batch lane no longer owns the confirmation tracker's factors.
     confirm_valid = prefix_in === :compute || prefix_in isa _BoundaryStart
-    @static if WASM_BUILD
-        return _endgame_nonregular!(
-            E, x_in, x, r_e, prefix, confirm_valid, defer_singular,
-            allow_endgame_detour
-        )
-    else
-        return Base.inferencebarrier(_endgame_nonregular!)(
-            E, x_in, x, r_e, prefix, confirm_valid,
-            defer_singular, allow_endgame_detour
-        )::EndgameResult
-    end
+    return @cold _endgame_nonregular!(
+        E, x_in, x, r_e, prefix, confirm_valid,
+        defer_singular, allow_endgame_detour
+    )::EndgameResult
 end
 
 """
@@ -1034,18 +1023,24 @@ end
 Track the start solution `x₀` to the boundary and run the endgame from there (`nothing`
 if tracking to the boundary failed).
 """
-Base.@nospecializeinfer function track_endgame(E::Endgame, @nospecialize(x₀::AbstractVector))
+@native_nospecializeinfer function track_endgame(E::Endgame, @nospecialize(x₀::AbstractVector))
     @static if WASM_BUILD
         E.routes = 0
     end
     r = track(E.tracker, x₀; to = E.options.boundary)
     is_success(r) || return (r, nothing)
     @endgame_route E boundary
-    prefix_in = WASM_BUILD ? :compute : _boundary_start!(E, r)
+    prefix_in = _is_symbolic_endgame(E) ? _boundary_start!(E, r) : :compute
     # Subsequent derivative probes use the same workspace as the boundary track.
     E.tracker.rung[] = initial_rung(E.tracker.options)
-    result = _with_path_point(r) do x
-        endgame(E, x, E.options.boundary; prefix_in)
+    x_ext = r.x_ext
+    r_e = E.options.boundary
+    result = if x_ext isa Vector{ComplexQD}
+        endgame(E, x_ext, r_e; prefix_in)
+    elseif x_ext isa Vector{ComplexDF64}
+        endgame(E, x_ext, r_e; prefix_in)
+    else
+        endgame(E, r.x, r_e; prefix_in)
     end
     result.x === E.confirm.scratch_st.x && (result = with_fields(result; x = copy(result.x)))
     (r, result)

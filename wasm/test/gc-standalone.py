@@ -136,5 +136,5 @@ def test(path):
 
 
 if __name__ == "__main__":
-    for filename in sys.argv[1:] or ["build/float64/systems.wasm", "build/adaptive/systems.wasm"]:
+    for filename in sys.argv[1:] or ["build/wasm/systems.wasm"]:
         test(Path(filename))

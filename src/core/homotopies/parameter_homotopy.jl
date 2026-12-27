@@ -834,7 +834,7 @@ end
     if homotopy_is_linear_t(H)
         ModelKit.taylor!(u, Val(K), H.F, tx, S.tp_lin; incremental)
     else
-        Base.inferencebarrier(_param_taylor_curved!)(
+        @cold _param_taylor_curved!(
             u, Val(K), H.F, tx.data, Val(M),
             S.tp.data, incremental
         )
@@ -849,7 +849,7 @@ end
     if homotopy_is_linear_t(H)
         ModelKit.taylor!(u, Val(K), H.F, tx, B.tp_lin; incremental)
     else
-        Base.inferencebarrier(_param_taylor_curved!)(
+        @cold _param_taylor_curved!(
             u, Val(K), H.F, tx.data, Val(M),
             B.tp.data, incremental
         )

@@ -14,7 +14,11 @@ fetch() {
         return
     fi
     curl -fsSL --retry 2 -o "$tmp/source.tar.gz" "https://codeload.github.com/$repo/tar.gz/$rev"
-    printf '%s  %s\n' "$sha" "$tmp/source.tar.gz" | shasum -a 256 -c -
+    if command -v sha256sum >/dev/null 2>&1; then
+        printf '%s  %s\n' "$sha" "$tmp/source.tar.gz" | sha256sum -c -
+    else
+        printf '%s  %s\n' "$sha" "$tmp/source.tar.gz" | shasum -a 256 -c -
+    fi
     mkdir "$tmp/src"
     tar -xzf "$tmp/source.tar.gz" -C "$tmp/src" --strip-components=1
     printf '%s\n' "$rev" > "$tmp/src/.revision"

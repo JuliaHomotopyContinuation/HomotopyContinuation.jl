@@ -34,9 +34,14 @@ end
         else
             set_scale!(T_sub, [cur.x])
         end
-        x_start = cur.x_ext === nothing ? cur.x : cur.x_ext
         # track() would reset the segment and discard the restart clock.
-        res = track_line(T_sub, x_start)::TrackerResult
+        res = if cur.x_ext isa Vector{ComplexQD}
+            track_line(T_sub, cur.x_ext)::TrackerResult
+        elseif cur.x_ext isa Vector{ComplexDF64}
+            track_line(T_sub, cur.x_ext)::TrackerResult
+        else
+            track_line(T_sub, cur.x)::TrackerResult
+        end
         accepted += res.accepted_steps
         rejected += res.rejected_steps
         factorizations += res.factorizations

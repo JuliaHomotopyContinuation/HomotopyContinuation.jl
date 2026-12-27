@@ -7,7 +7,8 @@ import LinearAlgebra
 import Random
 import Serialization
 
-using ..ModelKit: ModelKit, System, InterpretedSystem, WASM_BUILD,
+using ..ModelKit: ModelKit, System, InterpretedSystem, WASM_BUILD, USE_LAPACK,
+    @cold, @native_nospecializeinfer,
     ComplexDF64, ComplexQD, BALL_U, up, l1,
     CDisk, DDDisk, abs_up, dd_abs_down, disk_dist_up, disk_dist_down,
     disk_mag, dddisk_mag,

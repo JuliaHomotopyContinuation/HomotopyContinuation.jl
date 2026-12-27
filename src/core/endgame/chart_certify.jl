@@ -265,7 +265,7 @@ function certify_chart_endpoint!(
     # Boundary proof did not establish z_{P₀} = 0. If `cert` was certified at low precision
     # (e.g. 53-bit Float64 where off-diagonal coupling noise > |z_p| for a huge finite root
     # with |z_p| ~ 1e-20..1e-60), tighten the enclosure in Arb before concluding near-infinity.
-    if level === :full
+    if !WASM_BUILD && level === :full
         z_cur = cert.solution
         prec = max(128, cert.precision * 2)
         while prec ≤ max_precision

@@ -128,7 +128,7 @@ Base.@kwdef struct TrackerOptions{Tag}
     # (Float64 until Newton stalls near the tolerance, then double-double for the rest of
     # the path and always for the final refinement at t = 1). Jacobian, LU and Taylor
     # coefficients stay Float64; this is mixed-precision iterative refinement.
-    residual::Symbol = EXTENDED_TRACKING ? :adaptive : :float64
+    residual::Symbol = :adaptive
     # :adaptive switches when a rejected attempt ended with ‖Δx‖_w ≤ stall_factor ·
     # newton_tol and contraction Θ ≥ 0.1 (rounding noise, not a too long step), or after
     # stall_rejections rejections in a row (noise far above the tolerance)
@@ -141,7 +141,7 @@ Base.@kwdef struct TrackerOptions{Tag}
     # Once at max_precision, accuracy_stalls rejections in a row (no accepted step in
     # between) that end at rounding noise (‖Δx‖_w ≤ stall_factor · newton_tol, Θ ≥ 0.1)
     # end the path with :accuracy_limit.
-    max_precision::Symbol = EXTENDED_TRACKING ? :quad_double : :float64
+    max_precision::Symbol = :quad_double
     accuracy_stalls::Int = 100
     # Corrector contract on ill-conditioned paths (off by default; the endgame turns it on).
     # Newton accepts on one update ≤ newton_tol, but its contraction region has radius
@@ -342,7 +342,7 @@ end
 @noinline _make_dd_qr(m::Int, n::Int)::SolverDDLA = SolverDDLA(SplitDDQR(m, n))
 # double-double uses SolverDDLA (SplitDDLU or SplitDDQR), quad-double uses SolverExtLA
 extended_lu(::Type{ComplexDF64}, m::Integer, n::Integer) =
-    Int(m) > Int(n) ? Base.inferencebarrier(_make_dd_qr)(Int(m), Int(n))::SolverDDLA : SolverDDLA(SplitDDLU(n))
+    Int(m) > Int(n) ? (@cold _make_dd_qr(Int(m), Int(n))::SolverDDLA) : SolverDDLA(SplitDDLU(n))
 extended_lu(::Type{E}, m::Integer, n::Integer) where {E} =
     Int(m) > Int(n) ? SolverExtLA{E}(ExtendedQR{E}(m, n)) : SolverExtLA{E}(ExtendedLU{E}(n))
 extended_lu(::Type{E}, n::Integer) where {E} = extended_lu(E, n, n)
@@ -369,6 +369,9 @@ const DEESC_MAX = 512
 const DEESC_CONTRACTION = 0.05
 const DEESC_DD_COND = 1.0e8
 const DEESC_QD_COND = 1.0e22
+# Require DD to retain ~20 clean digits at the QD point before stepping down from QD,
+# catching polynomial evaluation cancellation that leaves the Jacobian well-conditioned.
+const DEESC_QD_TOL = 1.0e-20
 
 # Rule A precision escalation thresholds (4-5 decades above DEESC_*_COND for hysteresis)
 const COND_ESCALATE_DD = 1.0e12
@@ -731,22 +734,11 @@ end
 # refinement); everything in double-double; everything in quad-double. Rungs escalate on
 # stalls and de-escalate with hysteresis after sustained clean steps.
 const F64, F64_DD_RESIDUAL, DOUBLE_DOUBLE, QUAD_DOUBLE = 0, 1, 2, 3
-const _ENDGAME_RESIDUAL = EXTENDED_TRACKING ? F64_DD_RESIDUAL : F64
+const _ENDGAME_RESIDUAL = F64_DD_RESIDUAL
 
-# Specialize the precision state itself. A runtime max_precision setting
-# cannot make reads from a mutable Ref constant for the compiler.
-struct _FixedFloat64 end
-@inline Base.getindex(::_FixedFloat64) = F64
-@inline function Base.setindex!(::_FixedFloat64, level::Int)
-    level == F64 || _extended_tracking_disabled()
-    return level
-end
-@noinline _extended_tracking_disabled() =
-    throw(ArgumentError("Use the adaptive Wasm build for higher precision"))
-const _PrecisionState = EXTENDED_TRACKING ? Base.RefValue{Int} : _FixedFloat64
-const _ResidualStorage = EXTENDED_TRACKING ? Base.RefValue{Union{Nothing, DDResidualBuf}} : Nothing
+const _PrecisionState = Base.RefValue{Int}
+const _ResidualStorage = Base.RefValue{Union{Nothing, DDResidualBuf}}
 const _DDBuffer = Extended{ComplexDF64, SolverDDLA}
-const _DDStorage = EXTENDED_TRACKING ? Base.RefValue{Union{Nothing, _DDBuffer}} : Nothing
+const _DDStorage = Base.RefValue{Union{Nothing, _DDBuffer}}
 const _QDBuffer = Extended{ComplexQD, SolverExtLA{ComplexQD}}
-const _QDStorage = !EXTENDED_TRACKING ? Nothing :
-    WASM_BUILD ? Base.RefValue{Union{Nothing, _QDBuffer}} : Base.RefValue{Any}
+const _QDStorage = WASM_BUILD ? Base.RefValue{Union{Nothing, _QDBuffer}} : Base.RefValue{Any}

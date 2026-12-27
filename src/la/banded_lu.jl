@@ -347,25 +347,25 @@ function _compute_lu_plan(F, sys::ModelKit.System, n_int::Int)
     best_cost = dense_cost
     best_spec = nothing
 
-    dbbd = Base.inferencebarrier(_detect_block_schur)(sa.row_vars, sa.col_rows, n_int)
+    dbbd = @cold _detect_block_schur(sa.row_vars, sa.col_rows, n_int)
     if dbbd !== nothing && dbbd.cost < 0.8 * dense_cost && dbbd.cost < best_cost
         best_kind = :dbbd; best_cost = dbbd.cost; best_spec = dbbd
     end
 
-    band = Base.inferencebarrier(_detect_banded)(sa.row_vars, sa.col_rows, n_int)
+    band = @cold _detect_banded(sa.row_vars, sa.col_rows, n_int)
     if band !== nothing && band.cost < 0.75 * dense_cost && band.cost < best_cost
         best_kind = :band; best_cost = band.cost; best_spec = band
     end
 
     if best_kind === :dense
-        cr = Base.inferencebarrier(_detect_const_row_schur)(F, n_int)
+        cr = @cold _detect_const_row_schur(F, n_int)
         if cr !== nothing && cr.cost < 0.75 * dense_cost && cr.cost < best_cost
             best_kind = :const_row; best_cost = cr.cost; best_spec = cr
         end
     end
 
     if best_kind === :dense
-        tri = Base.inferencebarrier(_detect_tri_schur)(sa.row_vars, sa.col_rows, n_int)
+        tri = @cold _detect_tri_schur(sa.row_vars, sa.col_rows, n_int)
         if tri !== nothing && tri.cost < 0.72 * dense_cost && tri.cost < best_cost
             best_kind = :tri_schur; best_cost = tri.cost; best_spec = tri
         end
@@ -377,15 +377,18 @@ end
 @inline function _instantiate_lu_plan(plan::Tuple{Symbol, Any}, n_int::Int)
     kind, spec = plan
     kind === :schur     && return SchurLU(spec)
-    kind === :dbbd      && return Base.inferencebarrier(BlockSchurLU)(spec, n_int)
-    kind === :band      && return Base.inferencebarrier(BandedLU)(spec, n_int)
-    kind === :const_row && return Base.inferencebarrier(ConstRowSchurLU)(spec)
-    kind === :tri_schur && return Base.inferencebarrier(TriSchurLU)(spec)
+    kind === :dbbd      && return @cold BlockSchurLU(spec, n_int)
+    kind === :band      && return @cold BandedLU(spec, n_int)
+    kind === :const_row && return @cold ConstRowSchurLU(spec::ConstRowSpec)
+    kind === :tri_schur && return @cold TriSchurLU(spec::TriSchurSpec)
     return SplitLU(n_int)
 end
 
+# Reading ENV adds a host import in WasmGC; keep structural LU enabled in Wasm.
+@inline _schur_enabled() = WASM_BUILD ? true : get(ENV, "HC_SCHUR", "1") != "0"
+
 function block_schur_layout(F)
-    (WASM_BUILD || get(ENV, "HC_SCHUR", "1") == "0") && return nothing
+    _schur_enabled() || return nothing
     sys = symbolic_system(F)
     isnothing(sys) && return nothing
     m, n = size(F)
@@ -397,7 +400,7 @@ function block_schur_layout(F)
 end
 
 function const_row_layout(F)
-    (WASM_BUILD || get(ENV, "HC_SCHUR", "1") == "0") && return nothing
+    _schur_enabled() || return nothing
     sys = symbolic_system(F)
     isnothing(sys) && return nothing
     m, n = size(F)
@@ -409,7 +412,7 @@ function const_row_layout(F)
 end
 
 function tri_schur_layout(F)
-    (WASM_BUILD || get(ENV, "HC_SCHUR", "1") == "0") && return nothing
+    _schur_enabled() || return nothing
     sys = symbolic_system(F)
     isnothing(sys) && return nothing
     m, n = size(F)
@@ -421,7 +424,7 @@ function tri_schur_layout(F)
 end
 
 function banded_layout(F)
-    (WASM_BUILD || get(ENV, "HC_SCHUR", "1") == "0") && return nothing
+    _schur_enabled() || return nothing
     sys = symbolic_system(F)
     isnothing(sys) && return nothing
     m, n = size(F)
@@ -434,7 +437,7 @@ end
 
 function make_lu(F, n::Integer)
     n_int = Int(n)
-    (WASM_BUILD || get(ENV, "HC_SCHUR", "1") == "0") && return SplitLU(n_int)
+    _schur_enabled() || return SplitLU(n_int)
 
     sys = symbolic_system(F)
     if sys !== nothing && size(F) == (n_int, n_int) && schur_model(F) === sys
@@ -547,14 +550,14 @@ end
     t == LU_SPLIT && return size(F.split::SplitLU)
     t == LU_SCHUR && return size(F.schur::SchurLU)
     t == LU_QR    && return size(F.qr::SplitQR)
-    return Base.inferencebarrier(_solver_lu_cold_size)(F)::Tuple{Int, Int}
+    return @cold _solver_lu_cold_size(F)::Tuple{Int, Int}
 end
 @inline function LinearAlgebra.issuccess(F::SolverLU)
     t = F.tag
     t == LU_SPLIT && return LinearAlgebra.issuccess(F.split::SplitLU)
     t == LU_SCHUR && return LinearAlgebra.issuccess(F.schur::SchurLU)
     t == LU_QR    && return LinearAlgebra.issuccess(F.qr::SplitQR)
-    return Base.inferencebarrier(_solver_lu_cold_issuccess)(F)::Bool
+    return @cold _solver_lu_cold_issuccess(F)::Bool
 end
 @inline function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::SolverLU, b::AbstractVector)
     t = F.tag
@@ -565,7 +568,7 @@ end
     elseif t == LU_QR
         LinearAlgebra.ldiv!(x, F.qr::SplitQR, b)
     else
-        Base.inferencebarrier(_solver_lu_cold_ldiv!)(x, F, b)
+        @cold _solver_lu_cold_ldiv!(x, F, b)
     end
     return x
 end
@@ -578,7 +581,7 @@ end
     elseif t == LU_QR
         ldiv_adjoint!(x, F.qr::SplitQR, b)
     else
-        Base.inferencebarrier(_solver_lu_cold_ldiv_adjoint!)(x, F, b)
+        @cold _solver_lu_cold_ldiv_adjoint!(x, F, b)
     end
     return x
 end
@@ -591,7 +594,7 @@ end
     elseif t == LU_QR
         factorize!(F.qr::SplitQR, A)
     else
-        Base.inferencebarrier(_solver_lu_cold_factorize!)(F, A)
+        @cold _solver_lu_cold_factorize!(F, A)
     end
     return F
 end

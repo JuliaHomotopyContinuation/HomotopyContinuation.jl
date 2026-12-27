@@ -65,7 +65,7 @@ using .HCCore: HCCore,
     OpaqueHomotopy, AnonymousHomotopy, set_scale!,
     FactorizationWorkspace, factorization_workspace, factorize_jacobian!,
     SliceSolver, SubspaceGeodesic, DeflationResult,
-    TrackState, ExtPoint, retarget_homotopy!, set_segment!, track_line
+    TrackState, ExtPoint, DenseLUOnly, retarget_homotopy!, set_segment!, track_line
 @static if WASM_BUILD
     using .HCCore: ENDGAME_ROUTES
 end

@@ -321,7 +321,7 @@ function factorize!(F::TriSchurLU, A::AbstractMatrix{<:Complex})
         end
         # Form Schur complement S = D - B * W (g × g) and factor S.
         S = F.lu
-        if S.use_lapack
+        if USE_LAPACK && S.use_lapack
             M = S.lapack_A
             fill!(M, zero(ComplexF64))
             for r in 1:g
@@ -405,7 +405,7 @@ function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::TriSchurLU, b::Abs
             y1i[i] = muladd(sr, idi, si * idr)
         end
         # 2. Form r2 = b[rem_rows] - B * y1 and solve S x2 = r2
-        if S.use_lapack
+        if USE_LAPACK && S.use_lapack
             rhs = F.rhs_buf
             for r in 1:g
                 sr, si = reim(ComplexF64(b[rem_rows[r]]))

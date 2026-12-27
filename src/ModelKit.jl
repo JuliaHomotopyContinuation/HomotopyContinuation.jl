@@ -94,16 +94,75 @@ function _build_option(key::String, default)
 end
 
 const WASM_PROFILE = _build_option("wasm_profile", "native")::String
-WASM_PROFILE in ("native", "float64", "adaptive") ||
-    throw(ArgumentError("wasm_profile must be native, float64 or adaptive"))
+WASM_PROFILE in ("native", "wasm", "adaptive") ||
+    throw(ArgumentError("wasm_profile must be native or wasm"))
 const WASM_BUILD = WASM_PROFILE != "native"
-const EXTENDED_TRACKING = WASM_PROFILE != "float64"
+const EXTENDED_TRACKING = true
 const USE_LAPACK = !WASM_BUILD && _build_option("lapack", true)::Bool
+
+# In native Julia, `Base.inferencebarrier` keeps cold paths out of hot specialization
+# and pkgimage precompilation. WasmCodegen runs `juliac --trim=safe`, which rejects
+# `Base.compilerbarrier(:type, ...)` as an unresolved dynamic call, so WASM_BUILD
+# invokes the callee directly for static whole-program inference.
+macro cold(ex)
+    WASM_BUILD && return esc(ex)
+    if ex isa Expr && ex.head === :(::) && ex.args[1] isa Expr && ex.args[1].head === :call
+        call = ex.args[1]
+        T = ex.args[2]
+        return esc(:(Base.inferencebarrier($(call.args[1]))($(call.args[2:end]...))::$T))
+    elseif ex isa Expr && ex.head === :call
+        return esc(:(Base.inferencebarrier($(ex.args[1]))($(ex.args[2:end]...))))
+    else
+        error("@cold expects a call expression, got $ex")
+    end
+end
+
+function _unwrap_nospecialize_arg(a)
+    if a isa Expr && a.head === :macrocall && length(a.args) == 3 &&
+            (a.args[1] === Symbol("@nospecialize") || a.args[1] == :(Base.@nospecialize))
+        inner = a.args[3]
+        return inner isa Expr && inner.head === :(=) ? Expr(:kw, inner.args...) : inner
+    elseif a isa Expr && a.head === :parameters
+        return Expr(:parameters, Any[_unwrap_nospecialize_arg(x) for x in a.args]...)
+    end
+    return a
+end
+
+function _strip_nospecialize_sig(sig)
+    sig isa Expr || return sig
+    if sig.head === :call
+        return Expr(:call, sig.args[1], Any[_unwrap_nospecialize_arg(a) for a in sig.args[2:end]]...)
+    elseif sig.head === :where
+        return Expr(:where, _strip_nospecialize_sig(sig.args[1]), sig.args[2:end]...)
+    elseif sig.head === :(::)
+        return Expr(:(::), _strip_nospecialize_sig(sig.args[1]), sig.args[2])
+    end
+    return sig
+end
+
+function _strip_nospecialize_def(ex)
+    ex isa Expr || return ex
+    if ex.head === :macrocall && length(ex.args) == 3
+        return Expr(:macrocall, ex.args[1], ex.args[2], _strip_nospecialize_def(ex.args[3]))
+    elseif ex.head === :function && length(ex.args) == 2
+        return Expr(:function, _strip_nospecialize_sig(ex.args[1]), ex.args[2])
+    elseif ex.head === :(=) && length(ex.args) == 2 && ex.args[1] isa Expr &&
+            ex.args[1].head in (:call, :where, :(::))
+        return Expr(:(=), _strip_nospecialize_sig(ex.args[1]), ex.args[2])
+    end
+    return ex
+end
+
+# In native Julia, `Base.@nospecializeinfer` avoids JIT specialization bloat on wrapper
+# functions. In closed-world Wasm compilation (`juliac --trim=safe`), erasing concrete
+# argument types creates unresolved dynamic calls, so WASM_BUILD specializes normally.
+macro native_nospecializeinfer(ex)
+    return WASM_BUILD ? esc(_strip_nospecialize_def(ex)) : esc(:(Base.@nospecializeinfer $ex))
+end
 
 # Extended precision for on-demand evaluation (double-double and quad-double).
 const ComplexDF64 = Complex{Float64x2}
 const ComplexQD = Complex{Float64x4}
-
 import Arblib: Arblib, Acb, AcbRef, AcbRefVector
 import LinearAlgebra
 import Serialization

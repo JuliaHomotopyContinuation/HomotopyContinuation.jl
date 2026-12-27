@@ -89,7 +89,7 @@ Base.@nospecializeinfer @noinline function _certify_points_impl(
     )
     level in (:mild, :full) || throw(ArgumentError("level must be :mild or :full"))
     workers > 0 && batch_size > 0 || throw(ArgumentError("workers and batch_size must be positive"))
-    if length(F.system.parameters) != (isnothing(p) ? 0 : length(p))
+    if length(ModelKit.parameters(F)) != (isnothing(p) ? 0 : length(p))
         xs isa ResultIterator && throw(DimensionMismatch("invalid parameter count"))
         throw(ArgumentError("invalid parameter count"))
     end

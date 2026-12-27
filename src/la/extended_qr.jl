@@ -467,14 +467,14 @@ SolverExtLA(F::SolverExtLA) = F
 @noinline _luorqr_qr_ldiv!(x::AbstractVector, F, b::AbstractVector) = (LinearAlgebra.ldiv!(x, F, b); nothing)
 
 @inline Base.size(F::LUOrQR{LU, QR}) where {LU, QR} =
-    F.is_qr ? Base.inferencebarrier(_luorqr_qr_size)(F.qr::QR)::Tuple{Int, Int} : size(F.lu::LU)
+    F.is_qr ? (@cold _luorqr_qr_size(F.qr::QR)::Tuple{Int, Int}) : size(F.lu::LU)
 @inline LinearAlgebra.issuccess(F::LUOrQR{LU, QR}) where {LU, QR} =
-    F.is_qr ? Base.inferencebarrier(_luorqr_qr_issuccess)(F.qr::QR)::Bool : LinearAlgebra.issuccess(F.lu::LU)
+    F.is_qr ? (@cold _luorqr_qr_issuccess(F.qr::QR)::Bool) : LinearAlgebra.issuccess(F.lu::LU)
 @inline orth_residual(F::LUOrQR{LU, QR}) where {LU, QR} =
-    F.is_qr ? Base.inferencebarrier(_luorqr_qr_orth)(F.qr::QR)::Float64 : 0.0
+    F.is_qr ? (@cold _luorqr_qr_orth(F.qr::QR)::Float64) : 0.0
 @inline function factorize!(F::LUOrQR{LU, QR}, A::AbstractMatrix) where {LU, QR}
     if F.is_qr
-        Base.inferencebarrier(_luorqr_qr_factorize!)(F.qr::QR, A)
+        @cold _luorqr_qr_factorize!(F.qr::QR, A)
     else
         factorize!(F.lu::LU, A)
     end
@@ -482,7 +482,7 @@ SolverExtLA(F::SolverExtLA) = F
 end
 @inline function LinearAlgebra.ldiv!(x::AbstractVector, F::LUOrQR{LU, QR}, b::AbstractVector) where {LU, QR}
     if F.is_qr
-        Base.inferencebarrier(_luorqr_qr_ldiv!)(x, F.qr::QR, b)
+        @cold _luorqr_qr_ldiv!(x, F.qr::QR, b)
     else
         LinearAlgebra.ldiv!(x, F.lu::LU, b)
     end

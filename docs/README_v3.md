@@ -24,9 +24,8 @@ The [migration guide](hc-migration.md) lists the differences.
 
 The [WebAssembly build](../wasm/README.md) solves polynomial systems offline.
 The browser parses the equations and prepares HomotopyContinuation's interpreter. Run
-`make -C wasm float64` (fast Float64 build) or `make -C wasm adaptive`
-(double-double/quad-double tracking and `DDDisk` certification for ill-conditioned
-roots) and open `wasm/build/<profile>/index.html` offline.
+`make -C wasm` (adaptive Float64/double-double/quad-double tracking and `CDisk`/`DDDisk`
+certification) and open `wasm/build/wasm/index.html` offline.
 The [library interface](../wasm/PACKAGE.md) also supports reusable parameter
 homotopies, affine slices, numerical deflation and witness sets for
 affine complete intersections.

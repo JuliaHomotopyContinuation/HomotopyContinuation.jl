@@ -4,19 +4,19 @@ JL = $(JULIA) --startup-file=no
 RUN = $(JL) --compiled-modules=existing -O0
 INIT = -e 'using Pkg; Pkg.instantiate(allow_autoprecomp=false)'
 BROWSERS ?=
-PROFILES = float64 adaptive
 
-.PHONY: all setup $(PROFILES) test check test-julia test-node test-standalone test-native
+.PHONY: all wasm build setup test check test-julia test-node test-standalone test-native
 
-all: $(PROFILES)
+all: wasm
+build: wasm
 
 setup:
 	sh setup.sh
 
-$(PROFILES): setup
-	$(JL) --project=$@ $(INIT)
-	$(RUN) --project=$@ src/systems.jl
-	node build.mjs $@
+wasm: setup
+	$(JL) --project=. $(INIT)
+	$(RUN) --project=. src/systems.jl
+	node build.mjs
 
 # test rebuilds first. check runs the same tests against existing builds.
 test: all
@@ -25,23 +25,18 @@ test: all
 check: test-julia test-node test-standalone test-native
 
 test-julia: setup
-	@set -e; for p in $(PROFILES); do \
-		$(JL) --project=$$p $(INIT); \
-		$(RUN) --project=$$p test/serial-solve.jl; \
-	done
-	$(RUN) --project=adaptive test/adaptive-endgame.jl
+	$(JL) --project=. $(INIT)
+	$(RUN) --project=. test/serial-solve.jl
+	$(RUN) --project=. test/adaptive-endgame.jl
+	$(RUN) --project=. test/wasm-core.jl
 
 test-node:
-	@set -e; for p in $(PROFILES); do \
-		if [ "$$p" = adaptive ]; then export HC_ADAPTIVE=1; else export HC_ADAPTIVE=0; fi; \
-		echo "Testing $$p"; \
-		node test/gc-solver.mjs $(BROWSERS); \
-		node test/gc-batch.mjs $(BROWSERS); \
-		node test/gc-runtime.mjs $(BROWSERS); \
-		node test/gc-routes.mjs $(BROWSERS); \
-		if [ "$$p" = adaptive ]; then node test/gc-precision.mjs $(BROWSERS); fi; \
-		if [ -n "$(BROWSERS)" ]; then node test/gc-page.mjs $(BROWSERS); fi; \
-	done
+	node test/gc-solver.mjs $(BROWSERS)
+	node test/gc-batch.mjs $(BROWSERS)
+	node test/gc-runtime.mjs $(BROWSERS)
+	node test/gc-routes.mjs $(BROWSERS)
+	node test/gc-precision.mjs $(BROWSERS)
+	@if [ -n "$(BROWSERS)" ]; then node test/gc-page.mjs $(BROWSERS); fi
 
 test-standalone:
 	uv run test/gc-standalone.py

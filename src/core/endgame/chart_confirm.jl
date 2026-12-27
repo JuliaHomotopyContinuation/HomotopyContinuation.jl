@@ -91,7 +91,7 @@ function _chart_boundary_is_singular(
     return sv[1] == 0.0 || sv[end] ≤ 1.0e-12 * sv[1]
 end
 
-Base.@nospecializeinfer @noinline function try_chart_confirm!(
+@native_nospecializeinfer @noinline function try_chart_confirm!(
         E::Endgame, st_bl::TrackState, c_start::Real,
         R::EndgameResult, s₀::Int
     )
@@ -252,7 +252,7 @@ end
 #         :near_infinity -> infinity, skipping `BoundaryProofCache` when `prove_boundary == false`),
 #    (ii) Rank-deficient equilibrated boundary J_F̃(z|_{P₀=0}) with small boundary residual
 #         -> `:singular_infinity`.
-Base.@nospecializeinfer @noinline function _run_chart_confirm!(
+@native_nospecializeinfer @noinline function _run_chart_confirm!(
         E::Endgame, spec::ChartSpec, x_bl::Vector{ComplexF64},
         σ_x::Vector{Float64}, c_sw::Float64, @nospecialize(d::Union{Nothing, Vector{Float64}}),
         R::EndgameResult, s₀::Int; allow_weighted::Bool = true,
@@ -569,7 +569,7 @@ Base.@nospecializeinfer @noinline function _run_chart_confirm!(
     nothing
 end
 
-Base.@nospecializeinfer @noinline function confirm_from_blowup!(
+@native_nospecializeinfer @noinline function confirm_from_blowup!(
         E::Endgame, st_bl::TrackState, c_start::Real,
         R::EndgameResult, s₀::Int
     )
@@ -690,11 +690,11 @@ end
     ok_s, y_s, acc_s, κ_s = check_regular(E, best_x)
     ok_s && sigma_reldist(y_s, best_x, E.σ) ≤ 1.0e-2 &&
         return EndgameResult(:regular, y_s, 1, acc_s, κ_s, 0.0, steps, r.status)
-    if _can_extend(E) && E.certsys !== nothing
+    if _can_extend(E) && _has_certsys(E)
         res_dd, _ = _try_dd_polish_regular!(E, best_x, steps, r.status)
         res_dd === nothing || return res_dd
     end
-    WASM_BUILD && return nothing
+    _is_symbolic_endgame(E) || return nothing
     return EndgameResult(:singular, copy(best_x), max(R.winding, 1), best_res, κ_s, 0.0, steps, r.status)
 end
 
@@ -758,7 +758,7 @@ end
     return with_fields(R; kind = unresolved ? :failed : R.kind, steps, confirmation = stop.status)
 end
 
-Base.@nospecializeinfer @noinline function _try_qd_confirm_failed(
+@native_nospecializeinfer @noinline function _try_qd_confirm_failed(
         E::Endgame, @nospecialize(x_in::AbstractVector),
         r_e::Float64, R::EndgameResult, r_last::TrackerResult, s₀::Int; allow_detour::Bool = true
     )
@@ -771,8 +771,11 @@ Base.@nospecializeinfer @noinline function _try_qd_confirm_failed(
         (r_last.t > 0.5 && (is_ext_in || R.accuracy > 1.0e-6)) ||
             (suspect_inf_only && r_last.t > 1.0 - 1.0e-8)
     )
-    (R.kind === :failed || (R.kind === :singular && R.winding == 1) || allow_unconf_inf) ||
-        return nothing
+    unresolved_regular = R.kind === :regular && _is_straight_reanchor_candidate(r_last)
+    (
+        R.kind === :failed || (R.kind === :singular && R.winding == 1) ||
+            unresolved_regular || allow_unconf_inf
+    ) || return nothing
     _can_extend(E) || return nothing
     r_last.status in (:step_size_too_small, :max_steps) || return nothing
     is_ext_or_huge = is_ext_in ||
@@ -856,7 +859,7 @@ Base.@nospecializeinfer @noinline function _try_qd_confirm_failed(
     nothing
 end
 
-Base.@nospecializeinfer @noinline function _confirm_handle_pause!(
+@native_nospecializeinfer @noinline function _confirm_handle_pause!(
         E::Endgame, st::TrackState, c_start::Float64,
         R::EndgameResult, s₀::Int, blowup_σ::Union{Nothing, Vector{Float64}}, blowup_thresh::Float64
     )
@@ -898,7 +901,7 @@ end
 
 # A resumed state already includes the work done before the pause. Snapshot
 # the count before drive_line mutates that state, even if it pauses again.
-Base.@nospecializeinfer function _confirm_segment!(
+@native_nospecializeinfer function _confirm_segment!(
         E::Endgame, @nospecialize(start), c_start,
         pause, blowup_σ, blowup_thresh, dd_limit
     )
@@ -913,7 +916,7 @@ Base.@nospecializeinfer function _confirm_segment!(
     res
 end
 
-Base.@nospecializeinfer @noinline function _confirm_track_or_drive!(
+@native_nospecializeinfer @noinline function _confirm_track_or_drive!(
         E::Endgame, @nospecialize(x_or_st), c_start::Float64,
         R::EndgameResult, s₀::Int, blowup_σ::Union{Nothing, Vector{Float64}},
         blowup_thresh::Float64, dd_pause::Int
@@ -924,19 +927,26 @@ Base.@nospecializeinfer @noinline function _confirm_track_or_drive!(
     _confirm_handle_pause!(E, res, c_start, R, s₀, blowup_σ, blowup_thresh)
 end
 
-Base.@nospecializeinfer @noinline _try_qd_confirm_failed_pos(
+@native_nospecializeinfer @noinline _try_qd_confirm_failed_pos(
     E::Endgame,
     @nospecialize(x_in::AbstractVector), r_e::Float64, R::EndgameResult,
     r_last::TrackerResult, s₀::Int, allow_detour::Bool
 ) =
     _try_qd_confirm_failed(E, x_in, r_e, R, r_last, s₀; allow_detour)
 
-Base.@nospecializeinfer @noinline function confirm(
+@native_nospecializeinfer @noinline function confirm(
         E::Endgame, @nospecialize(x_in::AbstractVector), r_e_in::Real, R::EndgameResult;
         @nospecialize(prefix::Union{Nothing, TrackerResult, TrackState} = nothing),
         allow_detour::Bool = true
     )
-    r_e = Float64(r_e_in)
+    _confirm_impl(E, x_in, Float64(r_e_in), R, prefix, allow_detour)
+end
+
+@native_nospecializeinfer @noinline function _confirm_impl(
+        E::Endgame, @nospecialize(x_in::AbstractVector), r_e::Float64,
+        R::EndgameResult, @nospecialize(prefix::Union{Nothing, TrackerResult, TrackState}),
+        allow_detour::Bool
+    )
     @endgame_route E confirm
     s₀ = E.steps
     E.last_cert = nothing
@@ -1007,12 +1017,10 @@ Base.@nospecializeinfer @noinline function confirm(
             end
             fb = _singular_residual_fallback(E, prefix, R, R.steps)
             fb === nothing || return fb
-            qd_res = @static WASM_BUILD ?
-                _try_qd_confirm_failed(E, x_in, r_e, R, prefix, s₀; allow_detour) :
-                Base.inferencebarrier(_try_qd_confirm_failed_pos)(
-                    E, x_in, r_e, R, prefix, s₀,
-                    allow_detour
-                )::Union{Nothing, EndgameResult}
+            qd_res = @cold _try_qd_confirm_failed_pos(
+                E, x_in, r_e, R, prefix, s₀,
+                allow_detour
+            )::Union{Nothing, EndgameResult}
             qd_res === nothing || return qd_res
             # A failed retry still consumed tracker steps.
             return _unconfirmed_result(R, prefix, R.steps + E.steps - s₀)
@@ -1040,12 +1048,10 @@ Base.@nospecializeinfer @noinline function confirm(
     end
     fb = _singular_residual_fallback(E, r, R, steps)
     fb === nothing || return fb
-    qd_res = @static WASM_BUILD ?
-        _try_qd_confirm_failed(E, x_in, r_e, R, r, s₀; allow_detour) :
-        Base.inferencebarrier(_try_qd_confirm_failed_pos)(
-            E, x_in, r_e, R, r, s₀,
-            allow_detour
-        )::Union{Nothing, EndgameResult}
+    qd_res = @cold _try_qd_confirm_failed_pos(
+        E, x_in, r_e, R, r, s₀,
+        allow_detour
+    )::Union{Nothing, EndgameResult}
     qd_res === nothing || return qd_res
     # Include unsuccessful direct retries and detours in the final count.
     _unconfirmed_result(R, r, R.steps + E.steps - s₀)

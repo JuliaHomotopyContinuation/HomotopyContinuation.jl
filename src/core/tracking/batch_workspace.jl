@@ -285,7 +285,9 @@ end
 
 @static if WASM_BUILD
 
-    @inline _make_batch_vtable(::AbstractHomotopy, ::Any, ::Val{N}) where {N} = nothing
+    @inline _has_batch_eval_values(W::BatchWorkspace) =
+        (_is_param_homotopy(W.homotopy) && W.F_sys !== nothing) || W.F_int !== nothing
+    @inline _make_batch_vtable(::AbstractHomotopy, ::Any, ::Val{N}) where {N} = _BatchVTable{N}()
 
 else # !WASM_BUILD
 

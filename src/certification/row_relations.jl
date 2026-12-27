@@ -304,6 +304,7 @@ end
 end
 
 @noinline function _proves_common_zero(od::_OverdetCertState, S, K, U, @nospecialize(p), arb = nothing)
+    WASM_BUILD && return false
     F = od.P_full.system
     rels = ModelKit.solver_cache!(F, :row_identities) do
         _row_identities(F)
@@ -317,5 +318,5 @@ end
         end::Vector{_SparseRow}
         !isempty(higher) && _proves_row_rank([rels; higher], S, X, m, n) && return true
     end
-    return Base.inferencebarrier(_proves_common_zero_fallback)(od, F, S, K, U, X, p, arb)::Bool
+    return @cold _proves_common_zero_fallback(od, F, S, K, U, X, p, arb)::Bool
 end

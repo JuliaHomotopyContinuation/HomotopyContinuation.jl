@@ -552,7 +552,7 @@ end
 ## Shared LU contract helpers: adjoint solve, explicit inverse, O(n²) 1-norm condest
 
 function _ldiv_adjoint_split_in_place!(F::SplitLU)
-    F.use_lapack && return _ldiv_lapack_in_place!(F, 'C')
+    USE_LAPACK && F.use_lapack && return _ldiv_lapack_in_place!(F, 'C')
     R, I, ipiv, xr, xi, inv_re, inv_im = F.re, F.im, F.ipiv, F.xre, F.xim, F.inv_re, F.inv_im
     n = size(R, 1)
     @inbounds begin
@@ -603,7 +603,7 @@ function ldiv_adjoint!(x::AbstractVector{<:Complex}, F::SplitLU, b::AbstractVect
     n = size(F.re, 1)
     length(x) == length(b) == n || _la_dimension_error("expected vectors of length ", n)
     n == 0 && return x
-    F.use_lapack && return _ldiv_adjoint_lapack!(x, F, b)
+    USE_LAPACK && F.use_lapack && return _ldiv_adjoint_lapack!(x, F, b)
     xr, xi = F.xre, F.xim
     @inbounds for i in 1:n
         xr[i] = real(b[i])

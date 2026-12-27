@@ -440,7 +440,7 @@ end
 function chart_source_system(H::ParameterHomotopy)
     sc = batch_scaling(H.F)
     base_csys = sc === nothing ? certifiable(H.F) : certifiable(batch_eval_system(H.F))
-    return base_csys isa ModelKit.InterpretedSystem &&
+    return base_csys isa ModelKit.InterpretedSystem && base_csys.system isa ModelKit.System &&
         ModelKit.analyze_system(base_csys.system).is_polynomial ? base_csys.system : nothing
 end
 
@@ -485,10 +485,10 @@ const _CHART_TEMPLATE_LIMIT = 16
 # New interned nodes can change operation order when we rebuild a Jacobian.
 # Discard old templates when the parent arena grows. Do not retain local nodes.
 function _solve_chart_templates(H::AbstractHomotopy)
-    WASM_BUILD && return nothing
     raw = unwrap_homotopy(H)
     raw isa ParameterHomotopy{ModelKit.InterpretedSystem} || return ChartTemplateDict()
     S = raw.F.system
+    S isa ModelKit.System || return ChartTemplateDict()
     arena = ModelKit.current_arena()
     arena === ModelKit.ARENA || return ChartTemplateDict()
     generation = lock(arena.lock) do

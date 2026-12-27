@@ -85,7 +85,7 @@ predict!(T::Tracker, h::Real) = predict!(T, Float64(h))
 function predict!(T::Tracker, h::Float64)
     rung = T.rung[]
     rung == DOUBLE_DOUBLE && return predict_extended!(T, dd_buffer(T), h)
-    rung == QUAD_DOUBLE && return Base.inferencebarrier(predict_extended!)(T, qd_buffer(T), h)
+    rung == QUAD_DOUBLE && return @cold predict_extended!(T, qd_buffer(T), h)
     return _predict_vec!(
         T.x̂, nothing, T.tx.data, T.options.predictor_order,
         _pade_predictor(T.options), h
@@ -114,7 +114,7 @@ function newton_update!(
     )
     rung = T.rung[]
     rung == DOUBLE_DOUBLE && return extended_newton_update!(T, dd_buffer(T), x, r, st; reuse_at)
-    rung == QUAD_DOUBLE && return Base.inferencebarrier(_qd_newton_update!)(T, x, r, st, reuse_at)::Bool
+    rung == QUAD_DOUBLE && return @cold _qd_newton_update!(T, x, r, st, reuse_at)::Bool
     H, S = T.homotopy, T.seg
     _homotopy_eval_and_jac!(float_residual, T.U, H, S, x, r, nothing, reuse_at)
     if rung == F64_DD_RESIDUAL
@@ -232,7 +232,7 @@ function taylor_coefficients!(
     ok = if rung == DOUBLE_DOUBLE
         extended_taylor_coefficients!(T, dd_buffer(T), x, r, st; order, reuse_at)
     elseif rung == QUAD_DOUBLE
-        Base.inferencebarrier(_qd_taylor_coefficients!)(T, x, r, st, order, reuse_at)::Bool
+        @cold _qd_taylor_coefficients!(T, x, r, st, order, reuse_at)::Bool
     else
         _homotopy_prepare_taylor!(T.homotopy, T.seg, r, nothing, reuse_at)
         X = T.tx.data
@@ -376,7 +376,7 @@ function extended_taylor_coefficients!(
         order::Int = T.options.predictor_order, reuse_at::Bool = false
     ) where {E, LA}
     L === B && return _extended_taylor_coefficients_same!(T, B, x_in, at, st, order, reuse_at)
-    return Base.inferencebarrier(_extended_taylor_coefficients_mixed!)(T, B, x_in, at, st, L, order, reuse_at)::Bool
+    return @cold _extended_taylor_coefficients_mixed!(T, B, x_in, at, st, L, order, reuse_at)::Bool
 end
 
 @inline function _ext_taylor_solve_same!(
@@ -441,9 +441,9 @@ end
     homotopy_is_linear_t(T.homotopy) && return _ext_taylor_linear_orders!(T, B, at, st, order, nothing)
     if at isa Float64
         B.at_f64 = at
-        return Base.inferencebarrier(_extended_taylor_curved_same!)(T, B, nothing, st, order)::Bool
+        return @cold _extended_taylor_curved_same!(T, B, nothing, st, order)::Bool
     end
-    return Base.inferencebarrier(_extended_taylor_curved_same!)(T, B, at, st, order)::Bool
+    return @cold _extended_taylor_curved_same!(T, B, at, st, order)::Bool
 end
 
 @noinline function _extended_taylor_coefficients_mixed!(
@@ -775,7 +775,7 @@ extended_cond_lower_bound(B::Extended, w::Vector{Float64}, nrm::Float64) =
 function cond_lower_bound(T::Tracker, nrm)
     rung = T.rung[]
     rung == DOUBLE_DOUBLE && return extended_cond_lower_bound(dd_buffer(T), T.w, Float64(nrm))
-    rung == QUAD_DOUBLE && return Base.inferencebarrier(extended_cond_lower_bound)(qd_buffer(T), T.w, Float64(nrm))::Float64
+    rung == QUAD_DOUBLE && return @cold extended_cond_lower_bound(qd_buffer(T), T.w, Float64(nrm))::Float64
     U, u, w = T.U, T.u, T.w
     den2 = 0.0
     @inbounds for i in eachindex(u)
@@ -856,7 +856,7 @@ end
 function correct!(T::Tracker, r′, st::TrackState, rules::RegularPathOptions = _REGULAR_OFF)
     rung = T.rung[]
     rung == DOUBLE_DOUBLE && return correct_extended!(T, dd_buffer(T), r′, st, rules)
-    rung == QUAD_DOUBLE && return Base.inferencebarrier(correct_extended!)(T, qd_buffer(T), r′, st, rules)::Tuple{Bool, Float64, Float64, Int}
+    rung == QUAD_DOUBLE && return @cold correct_extended!(T, qd_buffer(T), r′, st, rules)::Tuple{Bool, Float64, Float64, Int}
     opts = T.options
     interior = rung == F64 && !st.start_clock && r′ isa Float64 && r′ > 0
     use_det = _use_det(rules)

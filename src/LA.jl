@@ -3,7 +3,7 @@ module LA
 import LinearAlgebra
 using MultiFloats: Float64x2, Float64x4
 using ..ModelKit: ModelKit, InterpretedSystem,
-    WASM_BUILD, USE_LAPACK,
+    WASM_BUILD, USE_LAPACK, @cold,
     ComplexDF64, ComplexQD, ComplexVec, ComplexVec8,
     dd_complex, dd_limbs, dd_submul_limbs, op_muladd
 
