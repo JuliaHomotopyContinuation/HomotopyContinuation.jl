@@ -46,7 +46,7 @@ worker_system(S::SquaredSystem) =
 function Base.show(io::IO, S::SquaredSystem)
     m, n = size(S.original)
     r = size(S.squared, 1)
-    print(io, "SquaredSystem(", m, "×", n, " → ", r, "×", n, ", mode=:", S.mode, ")")
+    return print(io, "SquaredSystem(", m, "×", n, " → ", r, "×", n, ", mode=:", S.mode, ")")
 end
 
 function _dense_squaring_matrix(sys::ModelKit.System, seed_u64::UInt64)
@@ -54,32 +54,32 @@ function _dense_squaring_matrix(sys::ModelKit.System, seed_u64::UInt64)
     np = ModelKit.nparameters(sys)
     FI = ModelKit.InterpretedSystem(sys)
     rng = Random.Xoshiro(seed_u64)
-    x_rand = ComplexF64[complex(randn(rng), randn(rng)) / sqrt(2.0) for _ = 1:n]
+    x_rand = ComplexF64[complex(randn(rng), randn(rng)) / sqrt(2.0) for _ in 1:n]
     p_rand = np == 0 ? nothing :
-        ComplexF64[complex(randn(rng), randn(rng)) / sqrt(2.0) for _ = 1:np]
+        ComplexF64[complex(randn(rng), randn(rng)) / sqrt(2.0) for _ in 1:np]
     u_buf = zeros(ComplexF64, m)
     J = zeros(ComplexF64, m, n)
     ModelKit.evaluate_and_jacobian!(u_buf, J, FI, x_rand, p_rand)
 
-    row_norms = Float64[LinearAlgebra.norm(@view J[i, :]) for i = 1:m]
+    row_norms = Float64[LinearAlgebra.norm(@view J[i, :]) for i in 1:m]
     # Equilibrated column-pivoted Gram–Schmidt on J' to pick full-rank row basis B
     JT = zeros(ComplexF64, n, m)
     cn = zeros(Float64, m)
     piv = collect(1:m)
-    for i = 1:m
+    for i in 1:m
         if row_norms[i] > 0.0 && isfinite(row_norms[i])
             inv_rn = inv(row_norms[i])
-            for j = 1:n
+            for j in 1:n
                 JT[j, i] = conj(J[i, j]) * inv_rn
             end
             cn[i] = 1.0
         end
     end
     r = 0
-    for k = 1:min(m, n)
+    for k in 1:min(m, n)
         best_l = k
         best_n = cn[piv[k]]
-        for l = k+1:m
+        for l in (k + 1):m
             if cn[piv[l]] > best_n
                 best_n = cn[piv[l]]
                 best_l = l
@@ -92,7 +92,7 @@ function _dense_squaring_matrix(sys::ModelKit.System, seed_u64::UInt64)
         nv > 100 * eps(Float64) * sqrt(n) || break
         JT[:, ck] ./= nv
         r = k
-        for l = k+1:m
+        for l in (k + 1):m
             cl = piv[l]
             dot = LinearAlgebra.dot(@view(JT[:, ck]), @view(JT[:, cl]))
             JT[:, cl] .-= dot .* @view(JT[:, ck])
@@ -108,7 +108,7 @@ function _dense_squaring_matrix(sys::ModelKit.System, seed_u64::UInt64)
     for (k, b) in enumerate(basis)
         A[k, b] = one(ComplexF64)
     end
-    for j = 1:m
+    for j in 1:m
         in_basis[j] && continue
         sj = row_norms[j] > 0.0 ? row_norms[j] : 1.0
         for (k, b) in enumerate(basis)
@@ -117,7 +117,7 @@ function _dense_squaring_matrix(sys::ModelKit.System, seed_u64::UInt64)
             A[k, j] = γ * (sb / sj)
         end
     end
-    (A, basis)
+    return (A, basis)
 end
 
 """
@@ -134,8 +134,10 @@ Square up an overdetermined system `F` (`m ≥ n`) into a square `n × n` (or ra
   multiples of the remaining equations to them. Set `fixed` to retain
   that many final equations without change, for example chart equations.
 """
-function square_up(F::Union{ModelKit.System,ModelKit.InterpretedSystem};
-        mode::Symbol = :matroid, seed = nothing, fixed::Integer = 0)
+function square_up(
+        F::Union{ModelKit.System, ModelKit.InterpretedSystem};
+        mode::Symbol = :matroid, seed = nothing, fixed::Integer = 0
+    )
     mode in (:matroid, :dense, :degree) || throw(ArgumentError("unknown squaring mode $mode"))
     sys = F isa ModelKit.System ? F : F.system
     m, n = size(sys)
@@ -154,27 +156,27 @@ function square_up(F::Union{ModelKit.System,ModelKit.InterpretedSystem};
     elseif mode === :degree
         # Mix the unused rows into rows of equal or higher degree.
         k = n - fixed
-        perm = sortperm(degrees(sys)[1:m-fixed]; rev = true)
-        basis = [perm[1:k]; collect(m-fixed+1:m)]
+        perm = sortperm(degrees(sys)[1:(m - fixed)]; rev = true)
+        basis = [perm[1:k]; collect((m - fixed + 1):m)]
         A = zeros(ComplexF64, n, m)
         for (i, j) in enumerate(basis)
-            A[i,j] = 1
+            A[i, j] = 1
         end
-        A[1:k, perm[k+1:end]] = randn(Random.Xoshiro(seed_u64), ComplexF64, k, m-n)
+        A[1:k, perm[(k + 1):end]] = randn(Random.Xoshiro(seed_u64), ComplexF64, k, m - n)
         (A, basis)
     else
         _dense_squaring_matrix(sys, seed_u64)
     end
-    _squared_system(sys, F_orig, A, mode, basis)
+    return _squared_system(sys, F_orig, A, mode, basis)
 end
 
 function _squared_system(sys, F_orig, A, mode, basis)
     m = length(sys)
     r = size(A, 1)
     squared_exprs = Vector{ModelKit.Expression}(undef, r)
-    for k = 1:r
+    for k in 1:r
         terms = ModelKit.Expression[]
-        for j = 1:m
+        for j in 1:m
             c = A[k, j]
             iszero(c) && continue
             if c == one(ComplexF64)
@@ -185,10 +187,12 @@ function _squared_system(sys, F_orig, A, mode, basis)
         end
         squared_exprs[k] = isempty(terms) ? ModelKit.Expression(0) : sum(terms)
     end
-    sq_sys = ModelKit.System(squared_exprs, sys.variables, sys.parameters,
-        sys.variable_groups, sys.defs)
+    sq_sys = ModelKit.System(
+        squared_exprs, sys.variables, sys.parameters,
+        sys.variable_groups, sys.defs
+    )
     F_sq = ModelKit.InterpretedSystem(sq_sys)
-    SquaredSystem(F_sq, F_orig, A, mode, basis)
+    return SquaredSystem(F_sq, F_orig, A, mode, basis)
 end
 
 """
@@ -207,22 +211,26 @@ Returns `:excess`, `:true_solution`, or `:undecided`:
   can give `:true_solution` only after a common root proof.
 """
 function excess_solution_check(F_orig::ModelKit.System, x::AbstractVector, p = nothing; kw...)
-    excess_solution_check(ModelKit.InterpretedSystem(F_orig), x, p; kw...)
+    return excess_solution_check(ModelKit.InterpretedSystem(F_orig), x, p; kw...)
 end
 function excess_solution_check(S::SquaredSystem, x::AbstractVector, p = nothing; kw...)
-    excess_solution_check(S.original, x, p; kw...)
+    return excess_solution_check(S.original, x, p; kw...)
 end
-function excess_solution_check(F_orig::ModelKit.InterpretedSystem, x::AbstractVector,
-        p = nothing; cert::Union{Nothing,SolutionCertificate} = nothing,
-        tol::Float64 = 1e-6, max_precision::Int = CERTIFY_MAX_PRECISION)
+function excess_solution_check(
+        F_orig::ModelKit.InterpretedSystem, x::AbstractVector,
+        p = nothing; cert::Union{Nothing, SolutionCertificate} = nothing,
+        tol::Float64 = 1.0e-6, max_precision::Int = CERTIFY_MAX_PRECISION
+    )
     size(F_orig, 1) == size(F_orig, 2) && return :true_solution
-    _excess_solution_check(certify_cache(F_orig), F_orig, x, p; cert, tol, max_precision, prove = true)
+    return _excess_solution_check(certify_cache(F_orig), F_orig, x, p; cert, tol, max_precision, prove = true)
 end
 
 # A filter only needs to reject excess roots. Keep a small residual undecided
 # unless the caller explicitly requests a common-zero proof.
-function _excess_solution_check(cc, F_orig, x, p; prove, cert = nothing,
-        tol = 1e-6, max_precision = CERTIFY_MAX_PRECISION)
+function _excess_solution_check(
+        cc, F_orig, x, p; prove, cert = nothing,
+        tol = 1.0e-6, max_precision = CERTIFY_MAX_PRECISION
+    )
     all(isfinite, x) || return :undecided
     m = size(F_orig, 1)
     od = cc.overdet::_OverdetCertState
@@ -256,9 +264,9 @@ function _excess_solution_check(cc, F_orig, x, p; prove, cert = nothing,
     # rather than falling back to 1.0.
     n = size(F_orig, 2)
     zero_jac_rows = Int[]
-    @inbounds for i = 1:m
+    @inbounds for i in 1:m
         has_nz = false
-        for j = 1:n
+        for j in 1:n
             if !iszero(cc.U[i, j])
                 has_nz = true
                 break
@@ -270,7 +278,7 @@ function _excess_solution_check(cc, F_orig, x, p; prove, cert = nothing,
         nx = maximum(abs, x_f64; init = 0.0)
         h = 0.05 * max(1.0, nx) / sqrt(Float64(max(1, n)))
         x_probe = Vector{ComplexF64}(undef, n)
-        @inbounds for j = 1:n
+        @inbounds for j in 1:n
             x_probe[j] = x_f64[j] + h * cis(1.37 * j + 0.41)
         end
         u_probe = Vector{ComplexF64}(undef, m)
@@ -286,14 +294,14 @@ function _excess_solution_check(cc, F_orig, x, p; prove, cert = nothing,
     cc.xd .= x
     ModelKit.evaluate!(cc.ud, F_orig, cc.xd, isnothing(p) ? nothing : cc.pd)
     r_max = 0.0
-    @inbounds for i = 1:m
+    @inbounds for i in 1:m
         ri = abs(ComplexF64(cc.ud[i])) / od.row_scale[i]
         isfinite(ri) || return :undecided
         ri > r_max && (r_max = ri)
     end
     r_max ≤ tol || return :excess
     prove || return :undecided
-    is_certified(certify_endpoint!(cc, x, p, 0; max_precision)) ? :true_solution : :undecided
+    return is_certified(certify_endpoint!(cc, x, p, 0; max_precision)) ? :true_solution : :undecided
 end
 
 """

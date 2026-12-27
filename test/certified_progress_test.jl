@@ -13,7 +13,7 @@ function check_finish(events, status, paths)
     @test e.cancelled == count(r -> r.return_code === :cancelled, paths)
     @test e.steps == sum(r -> r.steps, paths; init = 0)
     @test e.rejections == sum(r -> r.rejections, paths; init = 0)
-    e
+    return e
 end
 
 function check_batches(events, total, legs)
@@ -24,6 +24,7 @@ function check_batches(events, total, legs)
     for leg in 1:legs
         @test any(e -> e.leg == leg && e.done == total, batches)
     end
+    return
 end
 
 @testset "Certified tracking progress" begin
@@ -95,8 +96,10 @@ end
 
         # With one worker the second path cannot start before the first has finished.
         empty!(events)
-        short = certify_monodromy_loop(F, starts, loops[1]; workers = 1,
-            complete_proper_fiber = true, progress = observe)
+        short = certify_monodromy_loop(
+            F, starts, loops[1]; workers = 1,
+            complete_proper_fiber = true, progress = observe
+        )
         @test short.certified && short.permutation == full.permutation
         @test short.inferred_last_root == 2
         e = check_finish(events, :certified, short.path_results)
@@ -113,8 +116,10 @@ end
 
         # A replay checks the base roots again, but tracks no paths.
         empty!(events)
-        replay = certify_monodromy_group(F, starts, reverse(loops);
-            checkpoints = store, workers = 1, progress = observe)
+        replay = certify_monodromy_group(
+            F, starts, reverse(loops);
+            checkpoints = store, workers = 1, progress = observe
+        )
         @test replay.certified && group_order(replay) == group_order(G)
         @test [l.permutation for l in replay.loops] == [[1, 2], [2, 1]]
         @test [e.source for e in events if e.kind === :checkpoint && e.stage === :certified_loop] ==
@@ -146,8 +151,10 @@ end
         store = MemoryCheckpoints()
         for (workers, cached) in ((1, false), (2, true))
             empty!(events)
-            run = checkpointed_certify_paths(store, F, starts, [1, 4, 9];
-                batch_size = 1, workers, progress = observe)
+            run = checkpointed_certify_paths(
+                store, F, starts, [1, 4, 9];
+                batch_size = 1, workers, progress = observe
+            )
             @test [only(b.center) for b in run.boxes] ≈ [3, -3]
             sources = [e.source for e in events if e.kind === :checkpoint]
             @test sources == [h.source for h in run.history]
@@ -158,14 +165,18 @@ end
             @test (e.paths, e.certified, e.failed, e.cancelled) == (2, 2, 0, 0)
         end
         empty!(events)
-        @test_throws CheckpointRejected checkpointed_certify_paths(store, F, starts,
-            [1, 4, 9]; max_steps = 1, retry = false, progress = observe)
+        @test_throws CheckpointRejected checkpointed_certify_paths(
+            store, F, starts,
+            [1, 4, 9]; max_steps = 1, retry = false, progress = observe
+        )
         @test first(events).kind === :start && last(events).kind === :stopped
         @test !any(e -> e.kind === :finish, events)
         io = IOBuffer()
         live = TerminalProgress(io; live = true, color = false, interval = 0)
-        @test_throws CheckpointRejected checkpointed_certify_paths(MemoryCheckpoints(),
-            F, starts, [1, 4, 9]; max_steps = 1, retry = false, progress = live)
+        @test_throws CheckpointRejected checkpointed_certify_paths(
+            MemoryCheckpoints(),
+            F, starts, [1, 4, 9]; max_steps = 1, retry = false, progress = live
+        )
         @test occursin("Stopped (CheckpointRejected)", String(take!(io)))
     end
 
@@ -173,27 +184,36 @@ end
         # Compare actual terminal frames. Only the phase labels and durations may differ.
         function bars(run, time_label)
             io = IOBuffer()
-            live = TerminalProgress(IOContext(io, :displaysize => (24, 120));
-                live = true, color = false, interval = 0)
+            live = TerminalProgress(
+                IOContext(io, :displaysize => (24, 120));
+                live = true, color = false, interval = 0
+            )
             run(live)
             output = String(take!(io))
             @test occursin(time_label, output)
             frames = replace(output, time_label => "Time:", r"\d+:\d\d:\d\d" => "h:mm:ss")
             unique([m.match for m in eachmatch(r"[━─]+ +(?:0/2 +0|2/2 +100)% +Time: h:mm:ss", frames)])
         end
-        ordinary = bars(o -> solve(F, starts; start_parameters = [1], target_parameters = [4],
-            progress = o), "Phase time:")
+        ordinary = bars(
+            o -> solve(
+                F, starts; start_parameters = [1], target_parameters = [4],
+                progress = o
+            ), "Phase time:"
+        )
         certified = bars(o -> certify_paths(F, starts, 1, 4; progress = o), "Time:")
         @test length(ordinary) == 2 && ordinary == certified
 
         for (title, n, run) in (
-            ("certified tracking", 1, (; kw...) -> certify_path(F, [1], 1, 4; kw...)),
-            ("certified tracking", 2, (; kw...) -> certify_paths(F, starts, 1, 4; kw...)),
-            ("certified monodromy", 2, (; kw...) -> certify_monodromy_loop(F, starts, loops[1]; kw...)),
-            ("certified monodromy", 4, (; kw...) -> certify_monodromy_group(F, starts, loops; kw...)),
-            ("certified tracking", 2, (; kw...) -> checkpointed_certify_paths(
-                MemoryCheckpoints(), F, starts, [1, 4, 9]; kw...)),
-        )
+                ("certified tracking", 1, (; kw...) -> certify_path(F, [1], 1, 4; kw...)),
+                ("certified tracking", 2, (; kw...) -> certify_paths(F, starts, 1, 4; kw...)),
+                ("certified monodromy", 2, (; kw...) -> certify_monodromy_loop(F, starts, loops[1]; kw...)),
+                ("certified monodromy", 4, (; kw...) -> certify_monodromy_group(F, starts, loops; kw...)),
+                (
+                    "certified tracking", 2, (; kw...) -> checkpointed_certify_paths(
+                        MemoryCheckpoints(), F, starts, [1, 4, 9]; kw...
+                    ),
+                ),
+            )
             mktemp() do _, err
                 redirect_stderr(err) do
                     run(progress = :auto)
@@ -229,8 +249,10 @@ end
         certify_paths(F, starts, 1, 4; max_steps = 1, progress = io)
         @test occursin("First failure: step limit", String(take!(io)))
         # A small terminal must retain the outcome, even with no room for counters.
-        tiny = TerminalProgress(IOContext(io, :displaysize => (3, 15));
-            live = true, color = false, interval = 0)
+        tiny = TerminalProgress(
+            IOContext(io, :displaysize => (3, 15));
+            live = true, color = false, interval = 0
+        )
         certify_paths(F, starts, 1, 4; progress = tiny)
         @test endswith(String(take!(io)), "done\n2/2  100%\n")
         certify_monodromy_loop(F, starts, loops[1]; max_steps = 1, progress = tiny)

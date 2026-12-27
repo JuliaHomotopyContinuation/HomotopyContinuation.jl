@@ -19,35 +19,35 @@ const DF64 = Float64x2
 # `two_prod` is also used by the double-double balls (`DDDisk`).
 @inline function two_prod(a::T, b::T) where {T}
     p = a * b
-    p, fma(a, b, -p)
+    return p, fma(a, b, -p)
 end
 @inline function two_sum(a::T, b::T) where {T}
     s = a + b
     a′ = s - b
     b′ = s - a′
-    s, (a - a′) + (b - b′)
+    return s, (a - a′) + (b - b′)
 end
 
 # Accumulator state (s, e): s is the running sum of high parts, e the accumulated errors.
 @inline function _dd_start(a::T, b::T) where {T}
     (ah, al), (bh, bl) = _limbs(a), _limbs(b)
     p, ep = two_prod(ah, bh)
-    p, ep + fma(ah, bl, al * bh)
+    return p, ep + fma(ah, bl, al * bh)
 end
 @inline _dd_start(z::DF64) = _limbs(z)
 @inline function _dd_add(s, e, a::T, b::T) where {T}
     (ah, al), (bh, bl) = _limbs(a), _limbs(b)
     p, ep = two_prod(ah, bh)
     s, es = two_sum(s, p)
-    s, e + es + ep + fma(ah, bl, al * bh)
+    return s, e + es + ep + fma(ah, bl, al * bh)
 end
 @inline function _dd_add(s, e, z)
     zh, zl = _limbs(z)
     s, ez = two_sum(s, zh)
-    s, e + ez + zl
+    return s, e + ez + zl
 end
 # `two_sum`, not `fast_two_sum`: after cancellation |e| may exceed |s|.
-@inline _dd_finish((s, e)::Tuple{Float64,Float64}) = DF64(two_sum(s, e))
+@inline _dd_finish((s, e)::Tuple{Float64, Float64}) = DF64(two_sum(s, e))
 
 # a*b + c*d
 @inline _dd_dot(a, b, c, d) = _dd_finish(_dd_add(_dd_start(a, b)..., c, d))
@@ -71,7 +71,7 @@ end
 # Pair the real and imaginary dot products. Each lane keeps the scalar
 # order of products, error terms and renormalization.
 @static if !WASM_BUILD
-    const _DDPair = MultiFloats.MultiFloatVec{2,Float64,2}
+    const _DDPair = MultiFloats.MultiFloatVec{2, Float64, 2}
     @inline _limbs(x::_DDPair) = x._limbs
     @inline _dd_start(z::_DDPair) = _limbs(z)
 
@@ -90,14 +90,14 @@ end
 
 @inline function op_add(x::ComplexDF64, y::ComplexDF64)
     @static !WASM_BUILD && return _dd_complex_finish(_dd_add(_dd_start(_DDPair(reim(x)))..., _DDPair(reim(y))))
-    Complex(_dd_sum(real(x), real(y)), _dd_sum(imag(x), imag(y)))
+    return Complex(_dd_sum(real(x), real(y)), _dd_sum(imag(x), imag(y)))
 end
 @inline function op_add3(x::ComplexDF64, y::ComplexDF64, z::ComplexDF64)
     @static if !WASM_BUILD
         p = _dd_add(_dd_start(_DDPair(reim(x)))..., _DDPair(reim(y)))
         return _dd_complex_finish(_dd_add(p..., _DDPair(reim(z))))
     end
-    Complex(_dd_sum(real(x), real(y), real(z)), _dd_sum(imag(x), imag(y), imag(z)))
+    return Complex(_dd_sum(real(x), real(y), real(z)), _dd_sum(imag(x), imag(y), imag(z)))
 end
 @inline function op_add4(a::ComplexDF64, b::ComplexDF64, c::ComplexDF64, d::ComplexDF64)
     @static if !WASM_BUILD
@@ -105,7 +105,7 @@ end
         p2 = _dd_add(p1..., _DDPair(reim(c)))
         return _dd_complex_finish(_dd_add(p2..., _DDPair(reim(d))))
     end
-    Complex(
+    return Complex(
         _dd_sum(real(a), real(b), real(c), real(d)),
         _dd_sum(imag(a), imag(b), imag(c), imag(d)),
     )
@@ -115,7 +115,7 @@ end
     @static !WASM_BUILD && return _dd_complex_finish(_dd_complex_product(x, y))
     a, b = reim(x)
     c, d = reim(y)
-    Complex(_dd_dot(a, c, -b, d), _dd_dot(a, d, b, c))
+    return Complex(_dd_dot(a, c, -b, d), _dd_dot(a, d, b, c))
 end
 
 @inline function op_muladd(x::ComplexDF64, y::ComplexDF64, z::ComplexDF64)
@@ -124,7 +124,7 @@ end
     end
     a, b = reim(x)
     c, d = reim(y)
-    Complex(_dd_dot(a, c, -b, d, real(z)), _dd_dot(a, d, b, c, imag(z)))
+    return Complex(_dd_dot(a, c, -b, d, real(z)), _dd_dot(a, d, b, c, imag(z)))
 end
 
 @inline function op_mulmuladd(x::ComplexDF64, y::ComplexDF64, z::ComplexDF64, w::ComplexDF64)
@@ -136,7 +136,7 @@ end
         p = _dd_add(_dd_complex_product(x, y)..., _DDPair(e, e), _DDPair(g, h))
         return _dd_complex_finish(_dd_add(p..., _DDPair(-f, f), _DDPair(h, g)))
     end
-    Complex(_dd_dot4(a, c, -b, d, e, g, -f, h), _dd_dot4(a, d, b, c, e, h, f, g))
+    return Complex(_dd_dot4(a, c, -b, d, e, g, -f, h), _dd_dot4(a, d, b, c, e, h, f, g))
 end
 
 @inline function op_sqr(z::ComplexDF64)
@@ -145,7 +145,7 @@ end
         p = _dd_start(_DDPair(a, _dd_twice(a)), _DDPair(a, b))
         return _dd_complex_finish(_dd_add(p..., _DDPair(-b, zero(DF64)), _DDPair(b, zero(DF64))))
     end
-    Complex(_dd_dot(a, a, -b, b), _dd_twice(_dd_finish(_dd_start(a, b))))
+    return Complex(_dd_dot(a, a, -b, b), _dd_twice(_dd_finish(_dd_start(a, b))))
 end
 
 @inline _dd_in_fast_window(m::Float64) = 0x1p-450 <= m <= 0x1p450
@@ -159,8 +159,10 @@ end
     sh = -exponent(m)
     as, bs = ldexp(a, sh), ldexp(b, sh)
     inv_d = inv(_dd_dot(as, as, bs, bs))
-    Complex(ldexp(_dd_finish(_dd_start(as, inv_d)), sh),
-            ldexp(_dd_finish(_dd_start(-bs, inv_d)), sh))
+    return Complex(
+        ldexp(_dd_finish(_dd_start(as, inv_d)), sh),
+        ldexp(_dd_finish(_dd_start(-bs, inv_d)), sh)
+    )
 end
 
 @inline function op_inv(z::ComplexDF64)
@@ -171,7 +173,7 @@ end
         @static !WASM_BUILD && return _dd_complex_finish(_dd_start(_DDPair(a, -b), _DDPair(inv_d, inv_d)))
         return Complex(_dd_finish(_dd_start(a, inv_d)), _dd_finish(_dd_start(-b, inv_d)))
     end
-    _dd_inv_scaled(z)
+    return _dd_inv_scaled(z)
 end
 
 @noinline function _dd_div_scaled(x::ComplexDF64, y::ComplexDF64)
@@ -193,8 +195,10 @@ end
     re = _dd_dot(as, cs, bs, ds)
     im = _dd_dot(bs, cs, -as, ds)
     sh = sy - sx
-    Complex(ldexp(_dd_finish(_dd_start(re, inv_den)), sh),
-            ldexp(_dd_finish(_dd_start(im, inv_den)), sh))
+    return Complex(
+        ldexp(_dd_finish(_dd_start(re, inv_den)), sh),
+        ldexp(_dd_finish(_dd_start(im, inv_den)), sh)
+    )
 end
 
 @inline function op_div(x::ComplexDF64, y::ComplexDF64)
@@ -212,7 +216,7 @@ end
         im = _dd_dot(b, c, -a, d)
         return Complex(_dd_finish(_dd_start(re, inv_den)), _dd_finish(_dd_start(im, inv_den)))
     end
-    _dd_div_scaled(x, y)
+    return _dd_div_scaled(x, y)
 end
 # Limb-level kernels for the split double-double LU (`SplitDDLU`), which stores the limbs
 # of the real and imaginary parts in separate Float64 matrices.
@@ -229,5 +233,5 @@ end
     end
     re = _dd_finish(_dd_add(_dd_add(_dd_start(DF64((crh, crl)))..., -lr, ur)..., li, ui))
     im = _dd_finish(_dd_add(_dd_add(_dd_start(DF64((cih, cil)))..., -lr, ui)..., -li, ur))
-    (_limbs(re)..., _limbs(im)...)
+    return (_limbs(re)..., _limbs(im)...)
 end

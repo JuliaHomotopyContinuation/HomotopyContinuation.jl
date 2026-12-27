@@ -2,13 +2,15 @@
 
 function _finish_monodromy_progress(R::MonodromyResult)
     s = R.statistics
-    Progress.emit(:finish; R.status, solutions = nsolutions(R), orbits = norbits(R),
+    Progress.emit(
+        :finish; R.status, solutions = nsolutions(R), orbits = norbits(R),
         paths = s.tracked_paths, cycles = s.completed_cycles, failures = s.tracking_failures,
         R.trace_error, estimate = s.estimated_solutions,
         current_loop = _solutions_current_loop(s, norbits(R)), last_loop = _solutions_last_loop(s),
         no_change = _loops_no_change(s, norbits(R)),
-        certified = isnothing(R.certification) ? nothing : ndistinct_certified(R.certification))
-    R
+        certified = isnothing(R.certification) ? nothing : ndistinct_certified(R.certification)
+    )
+    return R
 end
 
 # Capture a coherent snapshot under the scheduler lock. Deliver it outside
@@ -24,12 +26,14 @@ _discovery_monitor() = Progress.observing(:monodromy) ?
 
 Base.@nospecializeinfer @noinline function _discovery_snapshot_ui_active(
         m::_DiscoveryMonitor, @nospecialize(G), @nospecialize(opts), @nospecialize(stats),
-        @nospecialize(progress), force::Bool)
+        @nospecialize(progress), force::Bool
+    )
     now = time_ns()
     force || now - m.sampled >= 50_000_000 || return nothing
     m.sampled = now
     _, orbs, sols = _best_active_node(G)
-    (; solutions = sols, orbits = orbs, opts.expected, opts.expected_orbits, graph = G.graph_kind,
+    (;
+        solutions = sols, orbits = orbs, opts.expected, opts.expected_orbits, graph = G.graph_kind,
         nodes = length(G.active_node_ids), paths = stats.tracked_paths,
         cycles = stats.completed_cycles, stagnant = stats.stagnant_cycles,
         limit = opts.max_loops_no_progress, failures = stats.tracking_failures,
@@ -37,11 +41,14 @@ Base.@nospecializeinfer @noinline function _discovery_snapshot_ui_active(
         current_loop = _solutions_current_loop(stats, orbs),
         last_loop = _solutions_last_loop(stats), no_change = _loops_no_change(stats, orbs),
         saved = isnothing(progress) ? 0 : progress.writes[],
-        reused = !isnothing(progress) && progress.resumed)
+        reused = !isnothing(progress) && progress.resumed,
+    )
 end
 
-Base.@nospecializeinfer function _discovery_snapshot_ui(@nospecialize(m), @nospecialize(G),
-        @nospecialize(opts), @nospecialize(stats), @nospecialize(progress); force::Bool = false)
+Base.@nospecializeinfer function _discovery_snapshot_ui(
+        @nospecialize(m), @nospecialize(G),
+        @nospecialize(opts), @nospecialize(stats), @nospecialize(progress); force::Bool = false
+    )
     isnothing(m) && return nothing
     Base.inferencebarrier(_discovery_snapshot_ui_active)(m::_DiscoveryMonitor, G, opts, stats, progress, force)
 end
@@ -66,14 +73,14 @@ function _monodromy_head(p, e)
     sols = f !== nothing ? f.solutions : d === nothing ? 0 : d.solutions
     orbs = f !== nothing ? f.orbits : d === nothing ? 0 : d.orbits
     label = orbs != sols ? "Solutions (modulo group action) found: $orbs" : "Solutions found: $sols"
-    (label, "Time: " * Progress.v2_time(e.elapsed))
+    return (label, "Time: " * Progress.v2_time(e.elapsed))
 end
 
 function _monodromy_values(p)
     d = p.discovery
     f = p.final
     src = f !== nothing ? f : d
-    vals = Pair{String,String}[]
+    vals = Pair{String, String}[]
     src === nothing && return Progress.extra_values!(vals, p)
     push!(vals, "tracked paths" => string(src.paths))
     push!(vals, "solutions in current (last) loop" => "$(src.current_loop) ($(src.last_loop))")
@@ -87,7 +94,7 @@ function _monodromy_values(p)
         isfinite(f.trace_error) &&
             push!(vals, "trace error" => string(round(f.trace_error; sigdigits = 3)))
     end
-    Progress.extra_values!(vals, p)
+    return Progress.extra_values!(vals, p)
 end
 
 function _update_monodromy_panel!(p, e)
@@ -107,7 +114,7 @@ function _update_monodromy_panel!(p, e)
         return first(_monodromy_head(p, e)) * "   " *
             Progress.log(_monodromy_values(p))
     end
-    ""
+    return ""
 end
 
 function _monodromy_lines!(add, p, e)
@@ -115,7 +122,7 @@ function _monodromy_lines!(add, p, e)
     label, timing = _monodromy_head(p, e)
     add(label * "    " * timing, final ? "32" : "1")
     Progress.values!(add, _monodromy_values(p))
-    if final && p.final.status in (:invalid_start, :failed)
+    return if final && p.final.status in (:invalid_start, :failed)
         add("No valid start solution", "1;33")
     end
 end

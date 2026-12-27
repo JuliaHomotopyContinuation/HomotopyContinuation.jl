@@ -8,18 +8,22 @@ function _base_progress(d)
     _observing_proofs() || return nothing
     counter = Progress.path_progress(:base_fiber, d)
     Progress.batch(:base_fiber, 0, d)
-    counter
+    return counter
 end
 
-const _EMPTY_PROOF_COUNTS = (paths = 0, certified = 0, failed = 0, cancelled = 0,
-    steps = 0, rejections = 0, matched = 0)
+const _EMPTY_PROOF_COUNTS = (
+    paths = 0, certified = 0, failed = 0, cancelled = 0,
+    steps = 0, rejections = 0, matched = 0,
+)
 
 function _add_proof(c, r::CertifiedPathResult, matched = false)
     cancelled = r.return_code === :cancelled
-    (; paths = c.paths + 1, certified = c.certified + r.certified,
+    return (;
+        paths = c.paths + 1, certified = c.certified + r.certified,
         failed = c.failed + (!r.certified && !cancelled), cancelled = c.cancelled + cancelled,
         steps = c.steps + r.steps, rejections = c.rejections + r.rejections,
-        matched = c.matched + matched)
+        matched = c.matched + matched,
+    )
 end
 
 mutable struct _ProofCounter
@@ -34,41 +38,43 @@ function _proof_counter(total, leg = 1, legs = 1)
     _observing_proofs() || return nothing
     counts = _EMPTY_PROOF_COUNTS
     Progress.emit(:batch; stage = :certified_paths, done = 0, total, leg, legs, counts)
-    _ProofCounter(Progress.observer(), total, leg, legs, counts)
+    return _ProofCounter(Progress.observer(), total, leg, legs, counts)
 end
 
 function _proof_completed!(counter::_ProofCounter, result, matched = false)
     # Update the outcome and the progress position together. A snapshot must
     # never include results from a later batch or arrive out of order.
-    lock(counter.observer.lock) do
+    return lock(counter.observer.lock) do
         counts = counter.counts = _add_proof(counter.counts, result, matched)
         done, total = counts.paths, counter.total
         if done == total || done % Progress.stride(total) == 0
-            Progress.emit_to(counter.observer, :batch; stage = :certified_paths,
-                done, total, counter.leg, counter.legs, counts)
+            Progress.emit_to(
+                counter.observer, :batch; stage = :certified_paths,
+                done, total, counter.leg, counter.legs, counts
+            )
         end
     end
 end
 
 # Recount the actual records, including proofs read from a checkpoint. An
 # inferred permutation entry is a valid destination but has no path proof.
-function _finish_proof_progress(r::Union{CertifiedPathResult,Vector{CertifiedPathResult}})
+function _finish_proof_progress(r::Union{CertifiedPathResult, Vector{CertifiedPathResult}})
     records = r isa CertifiedPathResult ? (r,) : r
     counts = foldl(_add_proof, records; init = _EMPTY_PROOF_COUNTS)
     status = counts.certified == counts.paths ? :certified : :incomplete
     code = status === :certified ? status : first(p.return_code for p in records if !p.certified)
     Progress.emit(:finish; status, counts..., return_code = code)
-    r
+    return r
 end
 
 function _loop_counts(loop::CertifiedMonodromyLoop, counts = _EMPTY_PROOF_COUNTS)
     for (i, path) in enumerate(loop.path_results)
         counts = _add_proof(counts, path, path.certified && loop.permutation[i] != 0)
     end
-    counts
+    return counts
 end
 
-function _finish_proof_progress(r::Union{CertifiedMonodromyLoop,CertifiedMonodromyGroup})
+function _finish_proof_progress(r::Union{CertifiedMonodromyLoop, CertifiedMonodromyGroup})
     records = r isa CertifiedMonodromyLoop ? (r,) : r.loops
     counts = _EMPTY_PROOF_COUNTS
     loops = certified_loops = inferred = 0
@@ -81,17 +87,21 @@ function _finish_proof_progress(r::Union{CertifiedMonodromyLoop,CertifiedMonodro
         inferred += loop.inferred_last_root != 0
         counts = _loop_counts(loop, counts)
     end
-    Progress.emit(:finish; status = r.certified ? :certified : :incomplete, return_code = code,
-        counts..., loops, certified_loops, inferred)
-    r
+    Progress.emit(
+        :finish; status = r.certified ? :certified : :incomplete, return_code = code,
+        counts..., loops, certified_loops, inferred
+    )
+    return r
 end
 
 function _finish_proof_progress(r::CertifiedPaths)
     # Checkpointed batches verify each leg before advancing to the next.
     paths = length(r.boxes)
-    Progress.emit(:finish; status = :certified, return_code = :certified, paths,
-        certified = paths, failed = 0, cancelled = 0)
-    r
+    Progress.emit(
+        :finish; status = :certified, return_code = :certified, paths,
+        certified = paths, failed = 0, cancelled = 0
+    )
+    return r
 end
 
 function _update_proof_panel!(p, e)
@@ -129,11 +139,11 @@ function _update_proof_panel!(p, e)
         p.done = p.total = e.paths
         return Progress.title(p) * "   " * Progress.log(_proof_values(p))
     end
-    ""
+    return ""
 end
 
 function _proof_values(p)
-    vals = Pair{String,String}[]
+    vals = Pair{String, String}[]
     f = p.final
     counts = isnothing(f) ? p.counts : f
     if p.finished || p.phase === :certified_paths
@@ -152,7 +162,7 @@ function _proof_values(p)
             haskey(counts, :steps)
         push!(vals, "Steps (accepted / rejected)" => "$(counts[:steps]) / $(counts[:rejections])")
     end
-    Progress.extra_values!(vals, p)
+    return Progress.extra_values!(vals, p)
 end
 
 function _proof_lines!(add, p, e, width)
@@ -165,7 +175,7 @@ function _proof_lines!(add, p, e, width)
     else
         add("Time: " * Progress.v2_time(e.elapsed))
     end
-    Progress.values!(add, _proof_values(p))
+    return Progress.values!(add, _proof_values(p))
 end
 
 struct _ProofProgress <: Progress.Mode end
@@ -174,13 +184,13 @@ Progress.register_mode!(:certified_monodromy, _ProofProgress())
 
 function Progress.start_event(::_ProofProgress, mode::Symbol, method::Symbol, F, seed)
     m, n = size(HCCore.extract_modelkit_system(F))
-    Progress.emit(:start; mode, method, equations = m, variables = n, seed)
+    return Progress.emit(:start; mode, method, equations = m, variables = n, seed)
 end
 Progress.finish(::_ProofProgress, ::Symbol, D) = _finish_proof_progress(D)
 function Progress.stage(::_ProofProgress, p)
     p.warning && return "incomplete"
     p.finished && return "done"
-    isempty(p.stage) ? "preparing" : p.stage
+    return isempty(p.stage) ? "preparing" : p.stage
 end
 Progress.update_panel!(::_ProofProgress, p, e, ::Int) = _update_proof_panel!(p, e)
 Progress.render_lines!(::_ProofProgress, add, p, e, width::Int) = _proof_lines!(add, p, e, width)

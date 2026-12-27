@@ -31,22 +31,30 @@ CertificationSummary(c, real, failed, d, dr, undecided, spilled, bytes) =
     CertificationSummary(c, real, 0, failed, d, dr, 0, undecided, spilled, bytes)
 function Base.show(io::IO, s::CertificationSummary)
     bound = s.undecided ? "at most " : ""
-    print(io, "CertificationSummary(", s.certified, " certified, ", bound, s.distinct, " distinct)")
+    return print(io, "CertificationSummary(", s.certified, " certified, ", bound, s.distinct, " distinct)")
 end
 
 Base.show(io::IO, ::MIME"text/plain", s::CertificationSummary) = Printing.block(io) do io
     Printing.header(io, "CertificationSummary")
-    println(io, "• $(s.certified) certified $(Printing.plural("interval", s.certified)) ",
-        _reality_counts(s.certified, s.real, s.nonreal))
+    println(
+        io, "• $(s.certified) certified $(Printing.plural("interval", s.certified)) ",
+        _reality_counts(s.certified, s.real, s.nonreal)
+    )
     println(io, "• $(s.failed) not certified")
     bound = s.undecided ? "at most " : ""
-    println(io, "• $bound$(s.distinct) distinct certified $(Printing.plural("interval", s.distinct)) ",
-        _reality_counts(s.distinct, s.distinct_real, s.distinct_nonreal))
+    println(
+        io, "• $bound$(s.distinct) distinct certified $(Printing.plural("interval", s.distinct)) ",
+        _reality_counts(s.distinct, s.distinct_real, s.distinct_nonreal)
+    )
     # Information that v2 did not have.
-    s.undecided && Printing.warnln(io,
-        "• distinctness not proven (overlapping intervals), see distinctness_proven")
-    s.spilled > 0 && println(io, "• $(s.spilled) $(Printing.plural("certificate", s.spilled)) ",
-        "moved to disk ($(Base.format_bytes(s.file_bytes)))")
+    s.undecided && Printing.warnln(
+        io,
+        "• distinctness not proven (overlapping intervals), see distinctness_proven"
+    )
+    s.spilled > 0 && println(
+        io, "• $(s.spilled) $(Printing.plural("certificate", s.spilled)) ",
+        "moved to disk ($(Base.format_bytes(s.file_bytes)))"
+    )
 end
 
 ncertified(s::CertificationSummary) = s.certified
@@ -102,34 +110,34 @@ function Base.push!(r::_RootStore, c::SolutionCertificate)
         empty!(r.recent)
     end
     push!(r.recent, c)
-    r
+    return r
 end
 
 function Base.getindex(r::_RootStore, i::Int)
-    i > length(r.offsets) && return r.recent[i-length(r.offsets)]
+    i > length(r.offsets) && return r.recent[i - length(r.offsets)]
     seek(r.io, r.offsets[i])
     read(r.io, Bool) && return Serialization.deserialize(r.io)::SolutionCertificate
     index, real, precision = read(r.io, Int), read(r.io, Bool), read(r.io, Int)
     enc = read!(r.io, Vector{CDisk}(undef, r.dimension))
     uniq = read!(r.io, similar(enc))
-    SolutionCertificate(index, true, real, precision, [b.m for b in enc], enc, uniq)
+    return SolutionCertificate(index, true, real, precision, [b.m for b in enc], enc, uniq)
 end
 
 @inline function _kd_store_coord(r::_RootStore, id::Int, ax::Int32)::Float64
     noff = length(r.offsets)
     enc = id > noff ? @inbounds(r.recent[id - noff]).enclosure : r[id].enclosure
-    _kd_enc_coord(enc, ax)
+    return _kd_enc_coord(enc, ax)
 end
 @inline function _kd_store_rad(r::_RootStore, id::Int, ax::Int32)::Float64
     noff = length(r.offsets)
     enc = id > noff ? @inbounds(r.recent[id - noff]).enclosure : r[id].enclosure
-    _kd_enc_rad(enc, ax)
+    return _kd_enc_rad(enc, ax)
 end
 
 function _kd_snapshot(r::_RootStore, pts::Vector{Int32}, lo::Int, hi::Int)
     noff = length(r.offsets)
     has_spilled = false
-    @inbounds for i = lo:hi
+    @inbounds for i in lo:hi
         if Int(pts[i]) <= noff
             has_spilled = true
             break
@@ -139,17 +147,17 @@ function _kd_snapshot(r::_RootStore, pts::Vector{Int32}, lo::Int, hi::Int)
     # Load each needed certificate once in ascending id order for sequential disk reads.
     cnt = hi - lo + 1
     ids = Vector{Int32}(undef, cnt)
-    @inbounds for i = 1:cnt
+    @inbounds for i in 1:cnt
         ids[i] = pts[lo + i - 1]
     end
     sort!(ids)
     certs = Vector{SolutionCertificate}(undef, cnt)
-    id_to_pos = Dict{Int32,Int}()
+    id_to_pos = Dict{Int32, Int}()
     sizehint!(id_to_pos, cnt)
-    @inbounds for i = 1:cnt
+    @inbounds for i in 1:cnt
         id = ids[i]
         certs[i] = r[Int(id)]
         id_to_pos[id] = i
     end
-    _CertBatchView(certs, id_to_pos)
+    return _CertBatchView(certs, id_to_pos)
 end

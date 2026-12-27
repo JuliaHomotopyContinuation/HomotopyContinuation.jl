@@ -8,19 +8,21 @@ function labelled_paths()
     F = System([x^16 - p, y^16 - 1], [x, y], [p])
     starts = [ComplexF64[cispi(i / 8), cispi(j / 8)] for j in 0:15 for i in 0:15]
     targets = [ComplexF64[a * cispi(1 / 32), b] for (a, b) in starts]
-    F, starts, targets
+    return F, starts, targets
 end
 
 function measure_paths(F, xs, targets)
-    t = @timed solve(F, xs; start_parameters = [1], target_parameters = [im],
-        threading = false, show_progress = false, seed = UInt32(17))
+    t = @timed solve(
+        F, xs; start_parameters = [1], target_parameters = [im],
+        threading = false, show_progress = false, seed = UInt32(17)
+    )
     paths = path_results(t.value)
     @assert length(paths) == length(xs)
     for (i, path) in enumerate(paths)
         @assert path_number(path) == i && is_success(path)
-        @assert norm(solution(path) - targets[i], Inf) < 1e-10
+        @assert norm(solution(path) - targets[i], Inf) < 1.0e-10
     end
-    (μs = t.time * 1e6, bytes = t.bytes, jit = t.compile_time)
+    return (μs = t.time * 1.0e6, bytes = t.bytes, jit = t.compile_time)
 end
 
 function benchmark_paths(repeats = 21)
@@ -30,13 +32,20 @@ function benchmark_paths(repeats = 21)
     println("paths\tmedian_us\tallocated_bytes\tmax_compilation_s")
     for n in (1, 2, 3, 4, 6, 7, 8, 16, 48, 64, 256)
         xs = starts[1:n]
-        for _ = 1:2
+        for _ in 1:2
             measure_paths(F, xs, targets)
         end
         samples = [measure_paths(F, xs, targets) for _ in 1:repeats]
-        println(join((n, median(getproperty.(samples, :μs)), median(getproperty.(samples, :bytes)),
-            maximum(getproperty.(samples, :jit))), '\t'))
+        println(
+            join(
+                (
+                    n, median(getproperty.(samples, :μs)), median(getproperty.(samples, :bytes)),
+                    maximum(getproperty.(samples, :jit)),
+                ), '\t'
+            )
+        )
     end
+    return
 end
 
 abspath(PROGRAM_FILE) == (@__FILE__) && benchmark_paths()

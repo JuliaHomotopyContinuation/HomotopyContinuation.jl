@@ -37,8 +37,10 @@ function setup(name, large)
     @assert all(x -> length(x) == size(F, 2) && all(isfinite, x), d.start)
     H = ParameterHomotopy(F, d.p₀, d.p₁)
     # Count the scalar instruction sequences before any path tracking.
-    meta = (length(first(d.start)), length(d.p₀), length(F.cache.f64.eval.sequence.instructions),
-            length(F.cache.f64.jac.sequence.instructions))
+    meta = (
+        length(first(d.start)), length(d.p₀), length(F.cache.f64.eval.sequence.instructions),
+        length(F.cache.f64.jac.sequence.instructions),
+    )
     return H, d, bytes2hex(open(sha256, file)), digest((d.start, d.p₀, d.p₁)), meta
 end
 
@@ -61,18 +63,26 @@ function measure(name, rep, large, H, d, hash, input_hash, meta)
     s = r.seconds
     steps(x) = isnothing(x.endgame) ? 0 : x.endgame.steps
     infinity_steps = sum((steps(x) for x in r.records if x.kind === :at_infinity); init = 0)
-    println(join((name, rep, t.time, t.bytes, t.gctime, t.compile_time,
-        length(starts), nregular(r), nsingular(r), nfailed(r), sum(r.retracked; init = 0),
-        get(s, :first, 0.), get(s, :endgame, 0.), get(s, :verify, 0.), hash, h, meta...,
-        input_hash, nat_infinity(r), nunconfirmed(r), sum(steps, r.records), infinity_steps,
-        r.normalized), '\t'))
-    flush(stdout)
+    println(
+        join(
+            (
+                name, rep, t.time, t.bytes, t.gctime, t.compile_time,
+                length(starts), nregular(r), nsingular(r), nfailed(r), sum(r.retracked; init = 0),
+                get(s, :first, 0.0), get(s, :endgame, 0.0), get(s, :verify, 0.0), hash, h, meta...,
+                input_hash, nat_infinity(r), nunconfirmed(r), sum(steps, r.records), infinity_steps,
+                r.normalized,
+            ), '\t'
+        )
+    )
+    return flush(stdout)
 end
 
 function run_worker()
-    println("system\trep\ttime_s\tbytes\tgc_s\tcompile_s\tpaths\tregular\tsingular\tfailed\tretracked\t" *
-        "first_s\tendgame_s\tverify_s\tinput_sha256\tendpoint_sha256\tvariables\tparameters\t" *
-        "eval_ops\tjac_ops\tordered_sha256\tinfinity\tunconfirmed\tendgame_steps\tinfinity_steps\tnormalized")
+    println(
+        "system\trep\ttime_s\tbytes\tgc_s\tcompile_s\tpaths\tregular\tsingular\tfailed\tretracked\t" *
+            "first_s\tendgame_s\tverify_s\tinput_sha256\tendpoint_sha256\tvariables\tparameters\t" *
+            "eval_ops\tjac_ops\tordered_sha256\tinfinity\tunconfirmed\tendgame_steps\tinfinity_steps\tnormalized"
+    )
     flush(stdout)
     previous = nothing
     state = nothing
@@ -85,5 +95,6 @@ function run_worker()
         end
         measure(name, parse(Int, rep), large, state...)
     end
+    return
 end
 run_worker()

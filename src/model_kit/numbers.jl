@@ -1,14 +1,14 @@
 # Overflow-safe exact vs. inexact numeric literal arithmetic for SymbolicKit.
 
-const ExactReal = Union{Int64,BigInt,Rational{Int64},Rational{BigInt}}
-const ExactComplex = Union{Complex{Int64},Complex{BigInt},Complex{Rational{Int64}},Complex{Rational{BigInt}}}
-const ExactNum = Union{ExactReal,ExactComplex}
+const ExactReal = Union{Int64, BigInt, Rational{Int64}, Rational{BigInt}}
+const ExactComplex = Union{Complex{Int64}, Complex{BigInt}, Complex{Rational{Int64}}, Complex{Rational{BigInt}}}
+const ExactNum = Union{ExactReal, ExactComplex}
 
-const InexactReal = Union{Float64,BigFloat}
-const InexactComplex = Union{ComplexF64,Complex{BigFloat}}
-const InexactNum = Union{InexactReal,InexactComplex}
+const InexactReal = Union{Float64, BigFloat}
+const InexactComplex = Union{ComplexF64, Complex{BigFloat}}
+const InexactNum = Union{InexactReal, InexactComplex}
 
-const LitNum = Union{ExactNum,InexactNum}
+const LitNum = Union{ExactNum, InexactNum}
 
 is_exact_num(::ExactNum) = true
 is_exact_num(::InexactNum) = false
@@ -19,7 +19,7 @@ is_exact_num(::InexactNum) = false
 function _canon_rat(r::Rational)
     num, den = numerator(r), denominator(r)
     den == 1 && return _canon_int(num)
-    (typemin(Int64) < num < typemax(Int64) && typemin(Int64) < den < typemax(Int64)) ?
+    return (typemin(Int64) < num < typemax(Int64) && typemin(Int64) < den < typemax(Int64)) ?
         Rational{Int64}(Int64(num), Int64(den)) : Rational{BigInt}(BigInt(num), BigInt(den))
 end
 
@@ -37,7 +37,7 @@ end
 @inline canonical_lit(x::Integer) = _canon_int(x)
 @inline canonical_lit(x::Rational) = _canon_rat(x)
 @inline canonical_lit(x::Float64) = iszero(x) ? 0.0 : x
-@inline canonical_lit(x::Union{Float16,Float32}) = canonical_lit(Float64(x))
+@inline canonical_lit(x::Union{Float16, Float32}) = canonical_lit(Float64(x))
 @inline canonical_lit(x::BigFloat) = iszero(x) ? zero(BigFloat) : x
 @inline canonical_lit(x::AbstractFloat) = canonical_lit(BigFloat(x))
 
@@ -47,8 +47,10 @@ Base.@nospecializeinfer function canonical_lit(@nospecialize(z::Complex))
     T = promote_type(typeof(re), typeof(im_p))
     if T === BigFloat
         return _with_bf_prec(re, im_p) do
-            Complex{BigFloat}(re isa BigFloat ? re : BigFloat(re),
-                              im_p isa BigFloat ? im_p : BigFloat(im_p))
+            Complex{BigFloat}(
+                re isa BigFloat ? re : BigFloat(re),
+                im_p isa BigFloat ? im_p : BigFloat(im_p)
+            )
         end
     elseif T === Float64 || T === Int64 || T === BigInt || T === Rational{Int64} || T === Rational{BigInt}
         return Complex{T}(convert(T, re), convert(T, im_p))
@@ -56,7 +58,7 @@ Base.@nospecializeinfer function canonical_lit(@nospecialize(z::Complex))
     Complex{Rational{BigInt}}(Rational{BigInt}(re), Rational{BigInt}(im_p))
 end
 
-Base.@nospecializeinfer _to_big_exact(@nospecialize(x::Union{Int64,BigInt})) = BigInt(x)
+Base.@nospecializeinfer _to_big_exact(@nospecialize(x::Union{Int64, BigInt})) = BigInt(x)
 Base.@nospecializeinfer _to_big_exact(@nospecialize(x::Rational)) = Rational{BigInt}(BigInt(numerator(x)), BigInt(denominator(x)))
 Base.@nospecializeinfer _to_big_crat(@nospecialize(x::ExactNum)) = (Rational{BigInt}(real(x)), Rational{BigInt}(imag(x)))
 
@@ -69,13 +71,15 @@ Base.@nospecializeinfer lit_isminusone(@nospecialize(x::LitNum)) =
 @inline lit_neg(x::Int64) = x == typemin(Int64) ? -BigInt(x) : -x
 function lit_neg(x::Rational{Int64})
     n, d = numerator(x), denominator(x)
-    n == typemin(Int64) ? _canon_rat(Rational{BigInt}(-BigInt(n), BigInt(d))) : Rational{Int64}(-n, d)
+    return n == typemin(Int64) ? _canon_rat(Rational{BigInt}(-BigInt(n), BigInt(d))) : Rational{Int64}(-n, d)
 end
 Base.@nospecializeinfer function lit_neg(@nospecialize(z::ExactComplex))
     ra, ia = _to_big_crat(z)
     canonical_lit(Complex{Rational{BigInt}}(-ra, -ia))
 end
-Base.@nospecializeinfer lit_neg(@nospecialize(x::LitNum)) = _with_bf_prec(x) do; canonical_lit(-x); end
+Base.@nospecializeinfer lit_neg(@nospecialize(x::LitNum)) = _with_bf_prec(x) do;
+    canonical_lit(-x)
+end
 
 @inline _rat64_parts(x::Int64) = (x, Int64(1))
 @inline _rat64_parts(x::Rational{Int64}) = (numerator(x), denominator(x))
@@ -93,10 +97,10 @@ Base.@nospecializeinfer lit_neg(@nospecialize(x::LitNum)) = _with_bf_prec(x) do;
     end
     d2 == 1 && return n2
     (n2 == typemin(Int64) || n2 == typemax(Int64) || d2 == typemax(Int64)) && return nothing
-    Rational{Int64}(n2, d2)
+    return Rational{Int64}(n2, d2)
 end
 
-@inline function _lit_rat64_add(a::Union{Int64,Rational{Int64}}, b::Union{Int64,Rational{Int64}})
+@inline function _lit_rat64_add(a::Union{Int64, Rational{Int64}}, b::Union{Int64, Rational{Int64}})
     na, da = _rat64_parts(a)
     nb, db = _rat64_parts(b)
     g = gcd(da, db)
@@ -107,10 +111,10 @@ end
     s, ov3 = Base.Checked.add_with_overflow(p1, p2)
     d, ov4 = Base.Checked.mul_with_overflow(da_g, db)
     (ov1 | ov2 | ov3 | ov4) && return nothing
-    _rat64_canon(s, d)
+    return _rat64_canon(s, d)
 end
 
-@inline function _lit_rat64_mul(a::Union{Int64,Rational{Int64}}, b::Union{Int64,Rational{Int64}})
+@inline function _lit_rat64_mul(a::Union{Int64, Rational{Int64}}, b::Union{Int64, Rational{Int64}})
     na, da = _rat64_parts(a)
     nb, db = _rat64_parts(b)
     (na == typemin(Int64) || nb == typemin(Int64)) && return nothing
@@ -119,10 +123,10 @@ end
     n, ov1 = Base.Checked.mul_with_overflow(div(na, g1), div(nb, g2))
     d, ov2 = Base.Checked.mul_with_overflow(div(da, g2), div(db, g1))
     (ov1 | ov2) && return nothing
-    _rat64_canon(n, d)
+    return _rat64_canon(n, d)
 end
 
-@inline function _lit_rat64_div(a::Union{Int64,Rational{Int64}}, b::Union{Int64,Rational{Int64}})
+@inline function _lit_rat64_div(a::Union{Int64, Rational{Int64}}, b::Union{Int64, Rational{Int64}})
     nb, db = _rat64_parts(b)
     nb == 0 && throw(DivideError())
     (nb == typemin(Int64) || db == typemin(Int64)) && return nothing
@@ -133,12 +137,12 @@ end
     n, ov1 = Base.Checked.mul_with_overflow(div(na, g1), div(db, g2))
     d, ov2 = Base.Checked.mul_with_overflow(div(da, g2), div(nb, g1))
     (ov1 | ov2) && return nothing
-    _rat64_canon(n, d)
+    return _rat64_canon(n, d)
 end
 
 @inline function lit_add(a::Int64, b::Int64)
     r, ov = Base.Checked.add_with_overflow(a, b)
-    ov ? _canon_int(BigInt(a) + BigInt(b)) : r
+    return ov ? _canon_int(BigInt(a) + BigInt(b)) : r
 end
 Base.@nospecializeinfer function lit_add(@nospecialize(a::ExactNum), @nospecialize(b::ExactNum))
     if a isa ExactReal && b isa ExactReal
@@ -154,18 +158,20 @@ end
 Base.@nospecializeinfer function lit_add(@nospecialize(a::LitNum), @nospecialize(b::LitNum))
     a === Int64(0) && return b
     b === Int64(0) && return a
-    _with_bf_prec(a, b) do; canonical_lit(a + b); end
+    _with_bf_prec(a, b) do;
+        canonical_lit(a + b)
+    end
 end
 
 @inline function lit_sub(a::Int64, b::Int64)
     r, ov = Base.Checked.sub_with_overflow(a, b)
-    ov ? _canon_int(BigInt(a) - BigInt(b)) : r
+    return ov ? _canon_int(BigInt(a) - BigInt(b)) : r
 end
 Base.@nospecializeinfer lit_sub(@nospecialize(a::LitNum), @nospecialize(b::LitNum)) = lit_add(a, lit_neg(b))
 
 @inline function lit_mul(a::Int64, b::Int64)
     r, ov = Base.Checked.mul_with_overflow(a, b)
-    ov ? _canon_int(BigInt(a) * BigInt(b)) : r
+    return ov ? _canon_int(BigInt(a) * BigInt(b)) : r
 end
 Base.@nospecializeinfer function lit_mul(@nospecialize(a::ExactNum), @nospecialize(b::ExactNum))
     if a isa ExactReal && b isa ExactReal
@@ -183,7 +189,9 @@ Base.@nospecializeinfer function lit_mul(@nospecialize(a::LitNum), @nospecialize
     b === Int64(1) && return a
     a === Int64(-1) && return lit_neg(b)
     b === Int64(-1) && return lit_neg(a)
-    _with_bf_prec(a, b) do; canonical_lit(a * b); end
+    _with_bf_prec(a, b) do;
+        canonical_lit(a * b)
+    end
 end
 
 Base.@nospecializeinfer function lit_div(@nospecialize(a::ExactNum), @nospecialize(b::ExactNum))
@@ -203,7 +211,9 @@ Base.@nospecializeinfer function lit_div(@nospecialize(a::LitNum), @nospecialize
     iszero(b) && throw(DivideError())
     b === Int64(1) && return a
     b === Int64(-1) && return lit_neg(a)
-    _with_bf_prec(a, b) do; canonical_lit(a / b); end
+    _with_bf_prec(a, b) do;
+        canonical_lit(a / b)
+    end
 end
 
 Base.@nospecializeinfer function lit_pow(@nospecialize(a::ExactNum), @nospecialize(k::Integer))
@@ -243,7 +253,9 @@ Base.@nospecializeinfer exactify_lit(@nospecialize(x::ExactNum)) = x
 Base.@nospecializeinfer function exactify_lit(@nospecialize(x::InexactReal))
     iszero(x) && return Int64(0)
     isfinite(x) || throw(DomainError(x, "Cannot exactify non-finite float literal"))
-    _with_bf_prec(x) do; canonical_lit(Rational{BigInt}(x)); end
+    _with_bf_prec(x) do;
+        canonical_lit(Rational{BigInt}(x))
+    end
 end
 Base.@nospecializeinfer function exactify_lit(@nospecialize(z::InexactComplex))
     lit_add(exactify_lit(real(z)), lit_mul(exactify_lit(imag(z)), Complex{Int64}(0, 1)))

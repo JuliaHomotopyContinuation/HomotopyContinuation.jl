@@ -33,7 +33,7 @@ function _rcm_order(adj::Vector{Vector{Int}}, n::Int)
     while length(rcm) < n
         start = 0
         min_d = typemax(Int)
-        for u = 1:n
+        for u in 1:n
             if !visited[u]
                 d = length(adj[u])
                 if d < min_d
@@ -62,11 +62,11 @@ function _rcm_order(adj::Vector{Vector{Int}}, n::Int)
                 visited[w] = true; push!(q, w)
             end
         end
-        for i = length(comp):-1:1
+        for i in length(comp):-1:1
             push!(rcm, comp[i])
         end
     end
-    rcm
+    return rcm
 end
 
 function _detect_banded(row_vars::Vector{Vector{Int}}, col_rows::Vector{Vector{Int}}, n::Int)
@@ -74,14 +74,14 @@ function _detect_banded(row_vars::Vector{Vector{Int}}, col_rows::Vector{Vector{I
     matched, _, row_of_col = _max_bipartite_matching(row_vars, 1:n, n)
     matched == n || return nothing
 
-    adj = [Int[] for _ = 1:n]
-    for r = 1:n
+    adj = [Int[] for _ in 1:n]
+    for r in 1:n
         vs = row_vars[r]
         for a in vs, b in vs
             a != b && push!(adj[a], b)
         end
     end
-    for j = 1:n
+    for j in 1:n
         sort!(unique!(adj[j]))
     end
 
@@ -125,7 +125,7 @@ function _detect_banded(row_vars::Vector{Vector{Int}}, col_rows::Vector{Vector{I
             end
         end
     end
-    best
+    return best
 end
 
 function BandedLU(spec, n::Int)
@@ -133,15 +133,17 @@ function BandedLU(spec, n::Int)
     ku_fill = kl + ku
     diag = kl + ku + 1
     ld = 2 * kl + ku + 1
-    BandedLU(n, kl, ku, ku_fill, diag, spec.rperm, spec.cperm,
-        zeros(ld, n), zeros(ld, n), zeros(Int, n), zeros(n), zeros(n), Ref(false))
+    return BandedLU(
+        n, kl, ku, ku_fill, diag, spec.rperm, spec.cperm,
+        zeros(ld, n), zeros(ld, n), zeros(Int, n), zeros(n), zeros(n), Ref(false)
+    )
 end
 
 @noinline function _banded_pivot_safe!(Br, Bi, ipiv, k::Int, n::Int, ml::Int, ku_fill::Int, diag::Int)
     @inbounds begin
         kp_d = 0
         pmax = max(abs(Br[diag, k]), abs(Bi[diag, k]))
-        for d = 1:ml
+        for d in 1:ml
             pm = max(abs(Br[diag + d, k]), abs(Bi[diag + d, k]))
             if pm > pmax
                 pmax = pm; kp_d = d
@@ -154,7 +156,7 @@ end
         end
         jmax = min(n, k + ku_fill)
         if kp_d != 0
-            for j = k:jmax
+            for j in k:jmax
                 ik = diag + k - j; ip = ik + kp_d
                 Br[ik, j], Br[ip, j] = Br[ip, j], Br[ik, j]
                 Bi[ik, j], Bi[ip, j] = Bi[ip, j], Bi[ik, j]
@@ -167,13 +169,13 @@ end
         pr_s, pi_s = ldexp(pr, sh), ldexp(pi, sh)
         d_s = pr_s * pr_s + pi_s * pi_s
         ir_s, ii_s = pr_s / d_s, -pi_s / d_s
-        for d = 1:ml
+        for d in 1:ml
             r_s, im_s = ldexp(Br[diag + d, k], sh), ldexp(Bi[diag + d, k], sh)
             Br[diag + d, k] = r_s * ir_s - im_s * ii_s
             Bi[diag + d, k] = r_s * ii_s + im_s * ir_s
         end
     end
-    true
+    return true
 end
 
 function factorize!(F::BandedLU, A::AbstractMatrix{<:Complex})
@@ -186,28 +188,28 @@ function factorize!(F::BandedLU, A::AbstractMatrix{<:Complex})
     nonsingular = true
 
     @inbounds begin
-        for j = 1:n
+        for j in 1:n
             cj = cperm[j]
             i0 = max(1, j - ku); i1 = min(n, j + kl); off = diag - j
-            for i = i0:i1
+            for i in i0:i1
                 Br[off + i, j], Bi[off + i, j] = reim(A[rperm[i], cj])
             end
         end
-        for k = 1:n
+        for k in 1:n
             ml = min(kl, n - k)
             kp_d = 0
             amax = Br[diag, k]^2 + Bi[diag, k]^2
-            for d = 1:ml
+            for d in 1:ml
                 a = Br[diag + d, k]^2 + Bi[diag + d, k]^2
                 if a > amax
                     amax = a; kp_d = d
                 end
             end
             jmax = min(n, k + ku_fill)
-            if 1e-290 < amax < 1e290
+            if 1.0e-290 < amax < 1.0e290
                 ipiv[k] = k + kp_d
                 if kp_d != 0
-                    for j = k:jmax
+                    for j in k:jmax
                         ik = diag + k - j; ip = ik + kp_d
                         Br[ik, j], Br[ip, j] = Br[ip, j], Br[ik, j]
                         Bi[ik, j], Bi[ip, j] = Bi[ip, j], Bi[ik, j]
@@ -215,7 +217,7 @@ function factorize!(F::BandedLU, A::AbstractMatrix{<:Complex})
                 end
                 ir, ii = Br[diag, k] / amax, -Bi[diag, k] / amax
                 Br[diag, k] = ir; Bi[diag, k] = ii
-                @simd ivdep for d = 1:ml
+                @simd ivdep for d in 1:ml
                     r, imv = Br[diag + d, k], Bi[diag + d, k]
                     Br[diag + d, k] = r * ir - imv * ii
                     Bi[diag + d, k] = r * ii + imv * ir
@@ -226,10 +228,10 @@ function factorize!(F::BandedLU, A::AbstractMatrix{<:Complex})
                     continue
                 end
             end
-            for j = k+1:jmax
+            for j in (k + 1):jmax
                 ik = diag + k - j
                 br, bi = Br[ik, j], Bi[ik, j]
-                @simd ivdep for d = 1:ml
+                @simd ivdep for d in 1:ml
                     lr, li = Br[diag + d, k], Bi[diag + d, k]
                     Br[ik + d, j] = muladd(-lr, br, muladd(li, bi, Br[ik + d, j]))
                     Bi[ik + d, j] = muladd(-lr, bi, muladd(-li, br, Bi[ik + d, j]))
@@ -238,7 +240,7 @@ function factorize!(F::BandedLU, A::AbstractMatrix{<:Complex})
         end
     end
     F.nonsingular[] = nonsingular
-    F
+    return F
 end
 
 function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::BandedLU, b::AbstractVector)
@@ -248,10 +250,10 @@ function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::BandedLU, b::Abstr
     kl, ku_fill, diag = F.kl, F.ku_fill, F.diag
     rperm, cperm, yr, yi = F.rperm, F.cperm, F.yr, F.yi
     @inbounds begin
-        for i = 1:n
+        for i in 1:n
             yr[i], yi[i] = reim(b[rperm[i]])
         end
-        for k = 1:n
+        for k in 1:n
             p = ipiv[k]
             if p != k
                 yr[k], yr[p] = yr[p], yr[k]
@@ -259,30 +261,30 @@ function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::BandedLU, b::Abstr
             end
             ykr, yki = yr[k], yi[k]
             ml = min(kl, n - k)
-            @simd ivdep for d = 1:ml
+            @simd ivdep for d in 1:ml
                 lr, li = Br[diag + d, k], Bi[diag + d, k]
                 yr[k + d] = muladd(-lr, ykr, muladd(li, yki, yr[k + d]))
                 yi[k + d] = muladd(-lr, yki, muladd(-li, ykr, yi[k + d]))
             end
         end
-        for j = n:-1:1
+        for j in n:-1:1
             ir, ii = Br[diag, j], Bi[diag, j]
             rj, ij = yr[j], yi[j]
             xjr = rj * ir - ij * ii
             xji = rj * ii + ij * ir
             yr[j], yi[j] = xjr, xji
             i0 = max(1, j - ku_fill); off = diag - j
-            @simd ivdep for i = i0:j-1
+            @simd ivdep for i in i0:(j - 1)
                 ur, ui = Br[off + i, j], Bi[off + i, j]
                 yr[i] = muladd(-ur, xjr, muladd(ui, xji, yr[i]))
                 yi[i] = muladd(-ur, xji, muladd(-ui, xjr, yi[i]))
             end
         end
-        for i = 1:n
+        for i in 1:n
             x[cperm[i]] = complex(yr[i], yi[i])
         end
     end
-    x
+    return x
 end
 
 function ldiv_adjoint!(x::AbstractVector{<:Complex}, F::BandedLU, b::AbstractVector)
@@ -292,13 +294,13 @@ function ldiv_adjoint!(x::AbstractVector{<:Complex}, F::BandedLU, b::AbstractVec
     kl, ku_fill, diag = F.kl, F.ku_fill, F.diag
     rperm, cperm, yr, yi = F.rperm, F.cperm, F.yr, F.yi
     @inbounds begin
-        for i = 1:n
+        for i in 1:n
             yr[i], yi[i] = reim(b[cperm[i]])
         end
-        for j = 1:n
+        for j in 1:n
             sr, si = yr[j], yi[j]
             i0 = max(1, j - ku_fill); off = diag - j
-            for i = i0:j-1
+            for i in i0:(j - 1)
                 ur, ui = Br[off + i, j], Bi[off + i, j]
                 sr = muladd(-ur, yr[i], muladd(-ui, yi[i], sr))
                 si = muladd(-ur, yi[i], muladd(ui, yr[i], si))
@@ -307,10 +309,10 @@ function ldiv_adjoint!(x::AbstractVector{<:Complex}, F::BandedLU, b::AbstractVec
             yr[j] = sr * ir + si * ii
             yi[j] = si * ir - sr * ii
         end
-        for k = n:-1:1
+        for k in n:-1:1
             ml = min(kl, n - k)
             sr, si = yr[k], yi[k]
-            for d = 1:ml
+            for d in 1:ml
                 lr, li = Br[diag + d, k], Bi[diag + d, k]
                 sr = muladd(-lr, yr[k + d], muladd(-li, yi[k + d], sr))
                 si = muladd(-lr, yi[k + d], muladd(li, yr[k + d], si))
@@ -322,11 +324,11 @@ function ldiv_adjoint!(x::AbstractVector{<:Complex}, F::BandedLU, b::AbstractVec
                 yi[k], yi[p] = yi[p], yi[k]
             end
         end
-        for i = 1:n
+        for i in 1:n
             x[rperm[i]] = complex(yr[i], yi[i])
         end
     end
-    x
+    return x
 end
 
 ############################
@@ -346,7 +348,7 @@ function _compute_lu_plan(F, sys::ModelKit.System, n_int::Int)
     best_spec = nothing
 
     dbbd = Base.inferencebarrier(_detect_block_schur)(sa.row_vars, sa.col_rows, n_int)
-    if dbbd !== nothing && dbbd.cost < 0.80 * dense_cost && dbbd.cost < best_cost
+    if dbbd !== nothing && dbbd.cost < 0.8 * dense_cost && dbbd.cost < best_cost
         best_kind = :dbbd; best_cost = dbbd.cost; best_spec = dbbd
     end
 
@@ -369,17 +371,17 @@ function _compute_lu_plan(F, sys::ModelKit.System, n_int::Int)
         end
     end
 
-    (best_kind, best_spec)
+    return (best_kind, best_spec)
 end
 
-@inline function _instantiate_lu_plan(plan::Tuple{Symbol,Any}, n_int::Int)
+@inline function _instantiate_lu_plan(plan::Tuple{Symbol, Any}, n_int::Int)
     kind, spec = plan
     kind === :schur     && return SchurLU(spec)
     kind === :dbbd      && return Base.inferencebarrier(BlockSchurLU)(spec, n_int)
     kind === :band      && return Base.inferencebarrier(BandedLU)(spec, n_int)
     kind === :const_row && return Base.inferencebarrier(ConstRowSchurLU)(spec)
     kind === :tri_schur && return Base.inferencebarrier(TriSchurLU)(spec)
-    SplitLU(n_int)
+    return SplitLU(n_int)
 end
 
 function block_schur_layout(F)
@@ -390,8 +392,8 @@ function block_schur_layout(F)
     (m == n && n >= 8 && schur_model(F) === sys) || return nothing
     plan = ModelKit.solver_cache!(sys, :lu_plan) do
         _compute_lu_plan(F, sys, n)
-    end::Tuple{Symbol,Any}
-    plan[1] === :dbbd ? plan[2] : nothing
+    end::Tuple{Symbol, Any}
+    return plan[1] === :dbbd ? plan[2] : nothing
 end
 
 function const_row_layout(F)
@@ -402,8 +404,8 @@ function const_row_layout(F)
     (m == n && n >= 16 && schur_model(F) === sys) || return nothing
     plan = ModelKit.solver_cache!(sys, :lu_plan) do
         _compute_lu_plan(F, sys, n)
-    end::Tuple{Symbol,Any}
-    plan[1] === :const_row ? plan[2] : nothing
+    end::Tuple{Symbol, Any}
+    return plan[1] === :const_row ? plan[2] : nothing
 end
 
 function tri_schur_layout(F)
@@ -414,8 +416,8 @@ function tri_schur_layout(F)
     (m == n && n >= 10 && schur_model(F) === sys) || return nothing
     plan = ModelKit.solver_cache!(sys, :lu_plan) do
         _compute_lu_plan(F, sys, n)
-    end::Tuple{Symbol,Any}
-    plan[1] === :tri_schur ? plan[2] : nothing
+    end::Tuple{Symbol, Any}
+    return plan[1] === :tri_schur ? plan[2] : nothing
 end
 
 function banded_layout(F)
@@ -426,8 +428,8 @@ function banded_layout(F)
     (m == n && n >= 8 && schur_model(F) === sys) || return nothing
     plan = ModelKit.solver_cache!(sys, :lu_plan) do
         _compute_lu_plan(F, sys, n)
-    end::Tuple{Symbol,Any}
-    plan[1] === :band ? plan[2] : nothing
+    end::Tuple{Symbol, Any}
+    return plan[1] === :band ? plan[2] : nothing
 end
 
 function make_lu(F, n::Integer)
@@ -438,19 +440,19 @@ function make_lu(F, n::Integer)
     if sys !== nothing && size(F) == (n_int, n_int) && schur_model(F) === sys
         plan = ModelKit.solver_cache!(sys, :lu_plan) do
             _compute_lu_plan(F, sys, n_int)
-        end::Tuple{Symbol,Any}
+        end::Tuple{Symbol, Any}
         return _instantiate_lu_plan(plan, n_int)
     end
 
     p = schur_layout(F)
     !isnothing(p) && return SchurLU(p)
     (isnothing(sys) || size(F) != (n_int, n_int) || n_int < 6) && return SplitLU(n_int)
-    _instantiate_lu_plan(_compute_lu_plan(F, sys, n_int), n_int)
+    return _instantiate_lu_plan(_compute_lu_plan(F, sys, n_int), n_int)
 end
 function make_lu(F, m::Integer, n::Integer)
     mi, ni = Int(m), Int(n)
     mi > ni && return SplitQR(mi, ni)
-    make_lu(F, ni)
+    return make_lu(F, ni)
 end
 const tracker_lu = make_lu
 
@@ -458,50 +460,50 @@ const tracker_lu = make_lu
 ## Unified non-parametric SolverLU     ##
 #########################################
 
-const LU_SPLIT       = UInt8(1)
-const LU_SCHUR       = UInt8(2)
+const LU_SPLIT = UInt8(1)
+const LU_SCHUR = UInt8(2)
 const LU_BLOCK_SCHUR = UInt8(3)
-const LU_BANDED      = UInt8(4)
-const LU_CONST_ROW   = UInt8(5)
-const LU_QR          = UInt8(6)
-const LU_TRI_SCHUR   = UInt8(7)
+const LU_BANDED = UInt8(4)
+const LU_CONST_ROW = UInt8(5)
+const LU_QR = UInt8(6)
+const LU_TRI_SCHUR = UInt8(7)
 
 mutable struct SolverLU
     const tag::UInt8
-    const split::Union{Nothing,SplitLU}
-    const schur::Union{Nothing,SchurLU}
-    const block_schur::Union{Nothing,BlockSchurLU}
-    const banded::Union{Nothing,BandedLU}
-    const const_row::Union{Nothing,ConstRowSchurLU}
-    const qr::Union{Nothing,SplitQR}
-    const tri_schur::Union{Nothing,TriSchurLU}
+    const split::Union{Nothing, SplitLU}
+    const schur::Union{Nothing, SchurLU}
+    const block_schur::Union{Nothing, BlockSchurLU}
+    const banded::Union{Nothing, BandedLU}
+    const const_row::Union{Nothing, ConstRowSchurLU}
+    const qr::Union{Nothing, SplitQR}
+    const tri_schur::Union{Nothing, TriSchurLU}
 end
 
-SolverLU(F::SplitLU)         = SolverLU(LU_SPLIT,       F, nothing, nothing, nothing, nothing, nothing, nothing)
-SolverLU(F::SchurLU)         = SolverLU(LU_SCHUR,       nothing, F, nothing, nothing, nothing, nothing, nothing)
-SolverLU(F::BlockSchurLU)    = SolverLU(LU_BLOCK_SCHUR, nothing, nothing, F, nothing, nothing, nothing, nothing)
-SolverLU(F::BandedLU)        = SolverLU(LU_BANDED,      nothing, nothing, nothing, F, nothing, nothing, nothing)
-SolverLU(F::ConstRowSchurLU) = SolverLU(LU_CONST_ROW,   nothing, nothing, nothing, nothing, F, nothing, nothing)
-SolverLU(F::SplitQR)         = SolverLU(LU_QR,          nothing, nothing, nothing, nothing, nothing, F, nothing)
-SolverLU(F::TriSchurLU)      = SolverLU(LU_TRI_SCHUR,   nothing, nothing, nothing, nothing, nothing, nothing, F)
-SolverLU(F::SolverLU)        = F
+SolverLU(F::SplitLU) = SolverLU(LU_SPLIT, F, nothing, nothing, nothing, nothing, nothing, nothing)
+SolverLU(F::SchurLU) = SolverLU(LU_SCHUR, nothing, F, nothing, nothing, nothing, nothing, nothing)
+SolverLU(F::BlockSchurLU) = SolverLU(LU_BLOCK_SCHUR, nothing, nothing, F, nothing, nothing, nothing, nothing)
+SolverLU(F::BandedLU) = SolverLU(LU_BANDED, nothing, nothing, nothing, F, nothing, nothing, nothing)
+SolverLU(F::ConstRowSchurLU) = SolverLU(LU_CONST_ROW, nothing, nothing, nothing, nothing, F, nothing, nothing)
+SolverLU(F::SplitQR) = SolverLU(LU_QR, nothing, nothing, nothing, nothing, nothing, F, nothing)
+SolverLU(F::TriSchurLU) = SolverLU(LU_TRI_SCHUR, nothing, nothing, nothing, nothing, nothing, nothing, F)
+SolverLU(F::SolverLU) = F
 
 solver_lu(F, n::Integer)::SolverLU = SolverLU(make_lu(F, n))
 solver_lu(F, m::Integer, n::Integer)::SolverLU = SolverLU(make_lu(F, m, n))
 
 @inline orth_residual(F::SolverLU) = F.tag == LU_QR ? orth_residual(F.qr::SplitQR) : 0.0
 
-@noinline function _solver_lu_cold_size(F::SolverLU)::Tuple{Int,Int}
-    F.tag == LU_BLOCK_SCHUR ? size(F.block_schur::BlockSchurLU) :
-    F.tag == LU_CONST_ROW   ? size(F.const_row::ConstRowSchurLU) :
-    F.tag == LU_TRI_SCHUR   ? size(F.tri_schur::TriSchurLU) :
-                              size(F.banded::BandedLU)
+@noinline function _solver_lu_cold_size(F::SolverLU)::Tuple{Int, Int}
+    return F.tag == LU_BLOCK_SCHUR ? size(F.block_schur::BlockSchurLU) :
+        F.tag == LU_CONST_ROW ? size(F.const_row::ConstRowSchurLU) :
+        F.tag == LU_TRI_SCHUR ? size(F.tri_schur::TriSchurLU) :
+        size(F.banded::BandedLU)
 end
 @noinline function _solver_lu_cold_issuccess(F::SolverLU)::Bool
-    F.tag == LU_BLOCK_SCHUR ? LinearAlgebra.issuccess(F.block_schur::BlockSchurLU) :
-    F.tag == LU_CONST_ROW   ? LinearAlgebra.issuccess(F.const_row::ConstRowSchurLU) :
-    F.tag == LU_TRI_SCHUR   ? LinearAlgebra.issuccess(F.tri_schur::TriSchurLU) :
-                              LinearAlgebra.issuccess(F.banded::BandedLU)
+    return F.tag == LU_BLOCK_SCHUR ? LinearAlgebra.issuccess(F.block_schur::BlockSchurLU) :
+        F.tag == LU_CONST_ROW ? LinearAlgebra.issuccess(F.const_row::ConstRowSchurLU) :
+        F.tag == LU_TRI_SCHUR ? LinearAlgebra.issuccess(F.tri_schur::TriSchurLU) :
+        LinearAlgebra.issuccess(F.banded::BandedLU)
 end
 @noinline function _solver_lu_cold_ldiv!(x::AbstractVector{<:Complex}, F::SolverLU, b::AbstractVector)
     if F.tag == LU_BLOCK_SCHUR
@@ -513,7 +515,7 @@ end
     else
         LinearAlgebra.ldiv!(x, F.banded::BandedLU, b)
     end
-    x
+    return x
 end
 @noinline function _solver_lu_cold_ldiv_adjoint!(x::AbstractVector{<:Complex}, F::SolverLU, b::AbstractVector)
     if F.tag == LU_BLOCK_SCHUR
@@ -525,7 +527,7 @@ end
     else
         ldiv_adjoint!(x, F.banded::BandedLU, b)
     end
-    x
+    return x
 end
 @noinline function _solver_lu_cold_factorize!(F::SolverLU, A::AbstractMatrix{<:Complex})
     if F.tag == LU_BLOCK_SCHUR
@@ -537,7 +539,7 @@ end
     else
         factorize!(F.banded::BandedLU, A)
     end
-    F
+    return F
 end
 
 @inline function Base.size(F::SolverLU)
@@ -545,14 +547,14 @@ end
     t == LU_SPLIT && return size(F.split::SplitLU)
     t == LU_SCHUR && return size(F.schur::SchurLU)
     t == LU_QR    && return size(F.qr::SplitQR)
-    Base.inferencebarrier(_solver_lu_cold_size)(F)::Tuple{Int,Int}
+    return Base.inferencebarrier(_solver_lu_cold_size)(F)::Tuple{Int, Int}
 end
 @inline function LinearAlgebra.issuccess(F::SolverLU)
     t = F.tag
     t == LU_SPLIT && return LinearAlgebra.issuccess(F.split::SplitLU)
     t == LU_SCHUR && return LinearAlgebra.issuccess(F.schur::SchurLU)
     t == LU_QR    && return LinearAlgebra.issuccess(F.qr::SplitQR)
-    Base.inferencebarrier(_solver_lu_cold_issuccess)(F)::Bool
+    return Base.inferencebarrier(_solver_lu_cold_issuccess)(F)::Bool
 end
 @inline function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::SolverLU, b::AbstractVector)
     t = F.tag
@@ -565,7 +567,7 @@ end
     else
         Base.inferencebarrier(_solver_lu_cold_ldiv!)(x, F, b)
     end
-    x
+    return x
 end
 @inline function ldiv_adjoint!(x::AbstractVector{<:Complex}, F::SolverLU, b::AbstractVector)
     t = F.tag
@@ -578,7 +580,7 @@ end
     else
         Base.inferencebarrier(_solver_lu_cold_ldiv_adjoint!)(x, F, b)
     end
-    x
+    return x
 end
 @inline function factorize!(F::SolverLU, A::AbstractMatrix{<:Complex})
     t = F.tag
@@ -591,19 +593,19 @@ end
     else
         Base.inferencebarrier(_solver_lu_cold_factorize!)(F, A)
     end
-    F
+    return F
 end
 
 function inv_matrix!(C::Matrix{ComplexF64}, F::SolverLU, e::Vector{ComplexF64}, Δ::Vector{ComplexF64})
     F.tag == LU_SPLIT && return inv_matrix!(C, F.split::SplitLU, e, Δ)
     n = length(e)
-    @inbounds for j = 1:n
+    @inbounds for j in 1:n
         fill!(e, zero(ComplexF64))
         e[j] = one(ComplexF64)
         LinearAlgebra.ldiv!(Δ, F, e)
-        for i = 1:n
+        for i in 1:n
             C[i, j] = Δ[i]
         end
     end
-    C
+    return C
 end

@@ -6,25 +6,27 @@ git(args...) = readchomp(`git -C $(dirname(@__DIR__)) $args`)
 git("rev-parse", "$release^{commit}") == commit || error("Unexpected $release commit")
 
 # Only these v2 references can be replaced by a migration note on the same page.
-const removed = Set([
-    "CompiledHomotopy", "MixedHomotopy", "CompiledSystem", "MixedSystem", "set_default_compile",
-    "TrackerParameters", "DEFAULT_TRACKER_PARAMETERS", "CONSERVATIVE_TRACKER_PARAMETERS",
-    "FAST_TRACKER_PARAMETERS", "bsp", "nleaves", "max_leaf_size", "oversized_leaves",
-    "unsplittable_leaves", "nleaf_splits",
-])
+const removed = Set(
+    [
+        "CompiledHomotopy", "MixedHomotopy", "CompiledSystem", "MixedSystem", "set_default_compile",
+        "TrackerParameters", "DEFAULT_TRACKER_PARAMETERS", "CONSERVATIVE_TRACKER_PARAMETERS",
+        "FAST_TRACKER_PARAMETERS", "bsp", "nleaves", "max_leaf_size", "oversized_leaves",
+        "unsplittable_leaves", "nleaf_splits",
+    ]
+)
 
 # The manual lists one signature per line. A v3 @docs block can document several
 # v2 signatures together. Keep the original signature in the comparison output.
 references(text) = [
     strip(line)
-    for block in eachmatch(r"(?ms)^```@docs[ \t]*\n(.*?)^```", text)
-    for line in eachline(IOBuffer(block.captures[1])) if !isempty(strip(line))
+        for block in eachmatch(r"(?ms)^```@docs[ \t]*\n(.*?)^```", text)
+        for line in eachline(IOBuffer(block.captures[1])) if !isempty(strip(line))
 ]
 binding(line) = last(split(first(split(line, '(')), '.'))
 
 function headings(text)
     prose = replace(text, r"(?ms)^```.*?^```[ \t]*$" => "")
-    [strip(line) for line in eachline(IOBuffer(prose)) if startswith(line, "#")]
+    return [strip(line) for line in eachline(IOBuffer(prose)) if startswith(line, "#")]
 end
 
 function check_manual()
@@ -33,7 +35,7 @@ function check_manual()
     src = joinpath(@__DIR__, "src")
     current = Dict(p => read(joinpath(src, p), String) for p in readdir(src) if endswith(p, ".md"))
     canonical = Set(binding(ref) for s in values(current) for ref in references(s))
-    counts = Dict{String,Int}()
+    counts = Dict{String, Int}()
     nheadings = 0
     println("page\tv2 signature\tv3 documentation")
     for page in pages
@@ -60,9 +62,11 @@ function check_manual()
             counts[status] = get(counts, status, 0) + 1
         end
     end
-    println(stderr, "$release ($commit) · ", length(pages), " pages · ",
+    return println(
+        stderr, "$release ($commit) · ", length(pages), " pages · ",
         nheadings, " headings · ", sum(values(counts)),
-        " @docs entries · ", join(("$k = $(counts[k])" for k in sort!(collect(keys(counts)))), ", "))
+        " @docs entries · ", join(("$k = $(counts[k])" for k in sort!(collect(keys(counts)))), ", ")
+    )
 end
 
 check_manual()

@@ -90,7 +90,7 @@ import Preferences
 function _build_option(key::String, default)
     root = Base.moduleroot(@__MODULE__)
     Base.PkgId(root).uuid === nothing && return default
-    Preferences.load_preference(root, key, default)
+    return Preferences.load_preference(root, key, default)
 end
 
 const WASM_PROFILE = _build_option("wasm_profile", "native")::String

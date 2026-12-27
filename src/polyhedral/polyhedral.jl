@@ -18,15 +18,15 @@ struct _PolyhedralBundle <: AbstractStartBundle
 end
 
 function _prepare_polyhedral_supports(
-    supports::Vector{Matrix{Int32}},
-    coeffs::Vector{Vector{ComplexF64}};
-    only_torus::Bool = false,
-)
+        supports::Vector{Matrix{Int32}},
+        coeffs::Vector{Vector{ComplexF64}};
+        only_torus::Bool = false,
+    )
     n = length(supports)
     supp = Vector{Matrix{Int32}}(undef, n)
     target_cfs = Vector{Vector{ComplexF64}}(undef, n)
     if only_torus
-        for i = 1:n
+        for i in 1:n
             A = supports[i]
             size(A, 2) <= 1 && return nothing # single monomial => 0 roots in (ℂ*)^n
             mins = minimum(A; dims = 2)
@@ -34,11 +34,11 @@ function _prepare_polyhedral_supports(
             target_cfs[i] = copy(coeffs[i])
         end
     else
-        for i = 1:n
+        for i in 1:n
             A = supports[i]
             cf = copy(coeffs[i])
             has_zero = false
-            for col = 1:size(A, 2)
+            for col in 1:size(A, 2)
                 if all(iszero, view(A, :, col))
                     has_zero = true
                     break
@@ -61,27 +61,29 @@ end
 # passes the same caller-owned RNG to every attempt, including the fallback.
 function _fine_lifting(rng, nterms, attempt)
     scale = Float64(1 << (11 + min(attempt, 8)))
-    [round(Int64, clamp(randn(rng) * scale, -1.0e9, 1.0e9)) for _ in 1:nterms]
+    return [round(Int64, clamp(randn(rng) * scale, -1.0e9, 1.0e9)) for _ in 1:nterms]
 end
 
 function _refinement_lifting(rng, nterms, attempt)
     scale = Float64(1 << (9 + min(attempt, 5)))
-    [round(Int64, clamp(randn(rng) * scale, -1.0e6, 1.0e6)) for _ in 1:nterms]
+    return [round(Int64, clamp(randn(rng) * scale, -1.0e6, 1.0e6)) for _ in 1:nterms]
 end
 
 @noinline function _compute_fine_mixed_cells_fallback(
-    supp::Vector{Matrix{Int32}},
-    rng::Random.AbstractRNG,
-    use_threads::Bool,
-    balance::Bool,
-)
+        supp::Vector{Matrix{Int32}},
+        rng::Random.AbstractRNG,
+        use_threads::Bool,
+        balance::Bool,
+    )
     # Distinguish genuinely zero mixed volume from a lifting/numerical failure
     mv = MixedSubdivisions.mixed_volume(supp; show_progress = false, threads = use_threads)
     mv == 0 && return nothing, :zero_mv
     # Retry with MixedSubdivisions' built-in uniform lifting sampler
     res2 = try
-        MixedSubdivisions.fine_mixed_cells(supp;
-            show_progress = false, threads = use_threads, rng, balance)
+        MixedSubdivisions.fine_mixed_cells(
+            supp;
+            show_progress = false, threads = use_threads, rng, balance
+        )
     catch err
         err isa Union{OverflowError, InexactError, LinearAlgebra.SingularException} ? nothing : rethrow()
     end
@@ -93,15 +95,17 @@ end
 end
 
 function _compute_fine_mixed_cells(
-    supp::Vector{Matrix{Int32}},
-    rng::Random.AbstractRNG;
-    workers::Int = 1,
-    balance::Bool = false,
-)
+        supp::Vector{Matrix{Int32}},
+        rng::Random.AbstractRNG;
+        workers::Int = 1,
+        balance::Bool = false,
+    )
     use_threads = workers > 1 && Threads.nthreads(:default) > 1
     res = try
-        MixedSubdivisions.fine_mixed_cells(supp, _fine_lifting;
-            show_progress = false, threads = use_threads, rng, balance)
+        MixedSubdivisions.fine_mixed_cells(
+            supp, _fine_lifting;
+            show_progress = false, threads = use_threads, rng, balance
+        )
     catch err
         err isa Union{OverflowError, InexactError, LinearAlgebra.SingularException} ? nothing : rethrow()
     end
@@ -109,19 +113,21 @@ function _compute_fine_mixed_cells(
         isempty(res[1]) && return nothing, :zero_mv
         return res, :ok
     end
-    Base.inferencebarrier(_compute_fine_mixed_cells_fallback)(supp, rng, use_threads, balance)
+    return Base.inferencebarrier(_compute_fine_mixed_cells_fallback)(supp, rng, use_threads, balance)
 end
 
 @noinline function _run_fine_refinement(
-    supp::Vector{Matrix{Int32}},
-    w_arch::Vector{Vector{Int64}},
-    use_threads::Bool,
-    rng::Random.AbstractRNG,
-    balance::Bool,
-)
-    try
-        MixedSubdivisions.fine_refinement(supp, w_arch, _refinement_lifting;
-            max_tries = 10, threads = use_threads, rng, balance)
+        supp::Vector{Matrix{Int32}},
+        w_arch::Vector{Vector{Int64}},
+        use_threads::Bool,
+        rng::Random.AbstractRNG,
+        balance::Bool,
+    )
+    return try
+        MixedSubdivisions.fine_refinement(
+            supp, w_arch, _refinement_lifting;
+            max_tries = 10, threads = use_threads, rng, balance
+        )
     catch err
         err isa Union{OverflowError, InexactError, LinearAlgebra.SingularException} ? nothing : rethrow()
     end
@@ -135,13 +141,13 @@ end
 # When every equation has < 2-bit spread, `w_arch ≡ 0` automatically skips straight to standard
 # `_compute_fine_mixed_cells` with zero overhead.
 function _unified_archimedean_subdivision(
-    supp::Vector{Matrix{Int32}},
-    target_cfs::Vector{Vector{ComplexF64}},
-    rng::Random.AbstractRNG;
-    workers::Int = 1,
-    abort_if_mv_ge::Int = typemax(Int),
-    balance::Bool = false,
-)
+        supp::Vector{Matrix{Int32}},
+        target_cfs::Vector{Vector{ComplexF64}},
+        rng::Random.AbstractRNG;
+        workers::Int = 1,
+        abort_if_mv_ge::Int = typemax(Int),
+        balance::Bool = false,
+    )
     n = length(supp)
     lo = Inf
     hi = -Inf
@@ -159,7 +165,7 @@ function _unified_archimedean_subdivision(
 
     max_eq_span = 0.0
     eq_min_lg = Vector{Float64}(undef, n)
-    for i = 1:n
+    for i in 1:n
         cf = target_cfs[i]
         min_lg = Inf
         max_lg = -Inf
@@ -184,7 +190,7 @@ function _unified_archimedean_subdivision(
     # has >= 4-bit spread; unit/moderate-spread systems keep w_arch ≡ 0 (zero-overhead path).
     zero_shift = max_eq_span >= 4.0 ? 4.0 : 0.0
     virtual_log2 = Vector{Vector{Float64}}(undef, n)
-    for i = 1:n
+    for i in 1:n
         cf = target_cfs[i]
         z_lg = eq_min_lg[i] - zero_shift
         virtual_log2[i] = Float64[abs(c) > 0.0 ? log2(abs(c)) : z_lg for c in cf]
@@ -193,7 +199,7 @@ function _unified_archimedean_subdivision(
     Δ_bits = max(4.0, span / 24.0)
     w_arch = Vector{Vector{Int64}}(undef, n)
     all_trivial = true
-    for i = 1:n
+    for i in 1:n
         wi = Int64[round(Int64, clamp(-lg / Δ_bits, -1.0e6, 1.0e6)) for lg in virtual_log2[i]]
         wi .-= minimum(wi)
         any(!iszero, wi) && (all_trivial = false)
@@ -234,28 +240,32 @@ end
 
 function _empty_toric_homotopy_and_starts(sys_spec::ModelKit.System)
     n = ModelKit.nvariables(sys_spec)
-    tbl = _UniqueMonomialTable(n, 0, 0, 1, zeros(Int32, n), Int32[1], Int32[], Int32[],
-        ones(Int32, n + 1), Int32[], ComplexF64[])
+    tbl = _UniqueMonomialTable(
+        n, 0, 0, 1, zeros(Int32, n), Int32[1], Int32[], Int32[],
+        ones(Int32, n + 1), Int32[], ComplexF64[]
+    )
     F_int = ModelKit.InterpretedSystem(sys_spec)
-    H_empty = ToricHomotopy(tbl, zeros(ComplexF64, 0, 0), zeros(Float64, 0, 0), Float64[],
+    H_empty = ToricHomotopy(
+        tbl, zeros(ComplexF64, 0, 0), zeros(Float64, 0, 0), Float64[],
         zeros(Int, n, 0), false, Int32[], Ref(Int32(1)),
-        F_int, F_int, _ToricScratch(ComplexF64, tbl), nothing)
+        F_int, F_int, _ToricScratch(ComplexF64, tbl), nothing
+    )
     starts_empty = PolyhedralStartSolutionsIterator(n, _ToricCellSolver[], Int[], 0)
-    H_empty, starts_empty
+    return H_empty, starts_empty
 end
 
 function _build_polyhedral_components(
-    sys_spec::ModelKit.System,
-    supports::Vector{Matrix{Int32}},
-    scaled_coeffs::Vector{Vector{ComplexF64}};
-    sc::TorusScaling = identity_torus_scaling(length(supports)),
-    raw_coeffs::Union{Nothing,Vector{Vector{ComplexF64}}} = nothing,
-    only_torus::Bool = false,
-    abort_if_mv_ge::Int = typemax(Int),
-    balance::Bool = false,
-    rng::Random.AbstractRNG = Random.Xoshiro(0x504f4c5948454401),
-    workers::Int = 1,
-)
+        sys_spec::ModelKit.System,
+        supports::Vector{Matrix{Int32}},
+        scaled_coeffs::Vector{Vector{ComplexF64}};
+        sc::TorusScaling = identity_torus_scaling(length(supports)),
+        raw_coeffs::Union{Nothing, Vector{Vector{ComplexF64}}} = nothing,
+        only_torus::Bool = false,
+        abort_if_mv_ge::Int = typemax(Int),
+        balance::Bool = false,
+        rng::Random.AbstractRNG = Random.Xoshiro(0x504f4c5948454401),
+        workers::Int = 1,
+    )
     n = length(supports)
     vars = ModelKit.variables(sys_spec)
     prep = _prepare_polyhedral_supports(supports, scaled_coeffs; only_torus)
@@ -273,18 +283,19 @@ function _build_polyhedral_components(
     end
 
     cells, lifting, virtual_log2, status = _unified_archimedean_subdivision(
-        supp, target_cfs, rng; workers, abort_if_mv_ge, balance)
+        supp, target_cfs, rng; workers, abort_if_mv_ge, balance
+    )
     status === :ok || return nothing, status
 
     # Amoeba-matched Stage-1 target coefficients: |g_{i,k}| == |c̃_{i,k}| (random phase),
     # and 2^{round(virtual_log2)} on 0-augmented columns so Stage-2 is pure O(1) phase rotation!
     g_cfs = Vector{Vector{ComplexF64}}(undef, n)
-    for i = 1:n
+    for i in 1:n
         mi = size(supp[i], 2)
         gi = Vector{ComplexF64}(undef, mi)
         cf = target_cfs[i]
         vlg = virtual_log2[i]
-        @inbounds for k = 1:mi
+        @inbounds for k in 1:mi
             ck = cf[k]
             φ = 2π * rand(rng)
             if iszero(ck)
@@ -313,13 +324,15 @@ function _build_polyhedral_components(
     cell_r = zeros(Int, n, n_cells)
     inv_2pi_dd = inv(2 * ModelKit.XCONSTS_DD.pi)
 
-    function _setup_cell!(cid::Int, V_buf::Matrix{Int32}, Δlg::Vector{Float64},
-            w_tmp::Vector{Float64}, e_cell::Vector{Int})
+    function _setup_cell!(
+            cid::Int, V_buf::Matrix{Int32}, Δlg::Vector{Float64},
+            w_tmp::Vector{Float64}, e_cell::Vector{Int}
+        )
         cell = cells[cid]
-        @inbounds for i = 1:n
+        @inbounds for i in 1:n
             ai, bi = cell.indices[i]
             A = supp[i]
-            for j = 1:n
+            for j in 1:n
                 V_buf[i, j] = A[j, ai] - A[j, bi]
             end
             # A random phase preserves the magnitude mathematically. Using
@@ -329,8 +342,10 @@ function _build_polyhedral_components(
         L, U = column_hnf(V_buf)
         L_f64 = Float64.(L)
         U_f64 = Float64.(U)
-        max_LU = max(maximum(abs, U; init = zero(eltype(U))),
-                     maximum(abs, L; init = zero(eltype(L))))
+        max_LU = max(
+            maximum(abs, U; init = zero(eltype(U))),
+            maximum(abs, L; init = zero(eltype(L)))
+        )
         max_V = maximum(abs, V_buf; init = Int32(0))
         fast_phase = max_LU <= 64
         need_big = max_LU > 10^14
@@ -338,7 +353,7 @@ function _build_polyhedral_components(
         U_big = need_big ? Matrix{BigInt}(U) : nothing
         L_dd = (fast_phase || need_big) ? Matrix{Float64x2}(undef, 0, 0) : Float64x2.(L)
         U_dd = (fast_phase || need_big) ? Matrix{Float64x2}(undef, 0, 0) : Float64x2.(U)
-        diagL = Int[Int(L[k, k]) for k = 1:n]
+        diagL = Int[Int(L[k, k]) for k in 1:n]
         inv_diagL_dd = (fast_phase || need_big) ? Float64x2[] : Float64x2[inv(Float64x2(d)) for d in diagL]
         vol128 = Int128(1)
         for d in diagL
@@ -351,18 +366,18 @@ function _build_polyhedral_components(
         η_log2 = Vector{Float64}(undef, n)
         if !fast_phase && !need_big
             w_dd = Vector{Float64x2}(undef, n)
-            @inbounds for k = 1:n
+            @inbounds for k in 1:n
                 acc = Float64x2(Δlg[k])
-                for q = 1:(k - 1)
+                for q in 1:(k - 1)
                     lkq = L_dd[k, q]
                     iszero(lkq) && continue
                     acc -= lkq * w_dd[q]
                 end
                 w_dd[k] = diagL[k] == 1 ? acc : acc * inv_diagL_dd[k]
             end
-            @inbounds for j = 1:n
+            @inbounds for j in 1:n
                 acc = zero(Float64x2)
-                for k = 1:n
+                for k in 1:n
                     ujk = U_dd[j, k]
                     iszero(ujk) && continue
                     acc += ujk * w_dd[k]
@@ -370,9 +385,9 @@ function _build_polyhedral_components(
                 η_log2[j] = Float64(acc)
             end
         else
-            @inbounds for k = 1:n
+            @inbounds for k in 1:n
                 acc = Δlg[k]
-                for q = 1:(k - 1)
+                for q in 1:(k - 1)
                     acc -= L_f64[k, q] * w_tmp[q]
                 end
                 w_tmp[k] = acc / L_f64[k, k]
@@ -382,27 +397,27 @@ function _build_polyhedral_components(
         end
         max_η = maximum(abs, η_log2; init = 0.0)
         sf = max_η > 450.0 ? (450.0 / max_η) : 1.0
-        @inbounds for j = 1:n
+        @inbounds for j in 1:n
             e_cell[j] = round(Int, sf * η_log2[j])
         end
 
         # Populate cell_c_hat with unclamped row exponent r_i; shrink e_cell only on Float64 overflow
         while true
             all_fin = true
-            @inbounds for i = 1:n
+            @inbounds for i in 1:n
                 t0 = Int(tbl.eq_ptr[i]) - 1
                 ai, bi = cell.indices[i]
                 A = supp[i]
                 gi = g_cfs[i]
                 dot_ae = 0
-                for j = 1:n
+                for j in 1:n
                     dot_ae += Int(A[j, ai]) * e_cell[j]
                 end
                 ri = -round(Int, virtual_log2[i][ai] + Float64(dot_ae))
                 cell_r[i, cid] = ri
-                for k = 1:size(A, 2)
+                for k in 1:size(A, 2)
                     dot_ke = 0
-                    for j = 1:n
+                    for j in 1:n
                         dot_ke += Int(A[j, k]) * e_cell[j]
                     end
                     ck = ldexp_complex(gi[k], ri + dot_ke)
@@ -411,23 +426,23 @@ function _build_polyhedral_components(
                 end
             end
             (all_fin || !any(!=(0), e_cell)) && break
-            @inbounds for j = 1:n
+            @inbounds for j in 1:n
                 e_cell[j] = div(e_cell[j], 2)
             end
         end
-        @inbounds for j = 1:n
+        @inbounds for j in 1:n
             cell_e[j, cid] = e_cell[j]
         end
 
         # Exact V^{-1} cancellation identity: |z^{(0)}_j| = 2^{η_log2[j] - e_cell[j]} ∈ [1/√2, √2]
         r0 = Vector{Float64}(undef, n)
-        @inbounds for j = 1:n
+        @inbounds for j in 1:n
             r0[j] = exp2(clamp(η_log2[j] - Float64(e_cell[j]), -900.0, 900.0))
         end
         φ_f64 = fast_phase ? Vector{Float64}(undef, n) : Float64[]
         φ_turns = (fast_phase || need_big) ? Float64x2[] : Vector{Float64x2}(undef, n)
         neg_gb_over_ga = Vector{ComplexF64}(undef, n)
-        @inbounds for i = 1:n
+        @inbounds for i in 1:n
             t0 = Int(tbl.eq_ptr[i]) - 1
             ai, bi = cell.indices[i]
             ca = cell_c_hat[t0 + ai, cid]
@@ -435,7 +450,7 @@ function _build_polyhedral_components(
             ratio = -cb / ca
             if !isfinite(ratio) || iszero(ratio)
                 ve_i = 0
-                for j = 1:n
+                for j in 1:n
                     ve_i += Int(V_buf[i, j]) * e_cell[j]
                 end
                 ratio = -cis(angle(g_cfs[i][bi]) - angle(g_cfs[i][ai])) *
@@ -448,22 +463,28 @@ function _build_polyhedral_components(
                 φ_turns[i] = ModelKit.xatan(Float64x2(imag(ratio)), Float64x2(real(ratio))) * inv_2pi_dd
             end
         end
-        cell_solvers[cid] = _ToricCellSolver(L_f64, U_f64, L_dd, U_dd, inv_diagL_dd, diagL,
+        cell_solvers[cid] = _ToricCellSolver(
+            L_f64, U_f64, L_dd, U_dd, inv_diagL_dd, diagL,
             r0, φ_f64, φ_turns, copy(V_buf), neg_gb_over_ga, L_big, U_big, fast_phase, max_V,
-            vol, 0, Int32(cid))
+            vol, 0, Int32(cid)
+        )
 
         mh, m_max = exact_cell_exponents(supp, lifting, cell, L, U, tbl.eq_ptr)
-        @inbounds for t = 1:tbl.M_tot
+        @inbounds for t in 1:tbl.M_tot
             cell_m_hat[t, cid] = mh[t]
         end
         cell_ρ[cid] = clamp(sqrt(m_max), 1.0, 2048.0)
-        nothing
+        return nothing
     end
 
     nw_cell = max(1, min(workers, Threads.nthreads(:default), n_cells))
     if nw_cell > 1 && n_cells >= 16
-        cell_work = [(Matrix{Int32}(undef, n, n), Vector{Float64}(undef, n),
-            Vector{Float64}(undef, n), Vector{Int}(undef, n)) for _ = 1:nw_cell]
+        cell_work = [
+            (
+                Matrix{Int32}(undef, n, n), Vector{Float64}(undef, n),
+                Vector{Float64}(undef, n), Vector{Int}(undef, n),
+            ) for _ in 1:nw_cell
+        ]
         each_path(cell_work, n_cells) do buf, cid
             _setup_cell!(cid, buf[1], buf[2], buf[3], buf[4])
         end
@@ -472,35 +493,40 @@ function _build_polyhedral_components(
         Δlg = Vector{Float64}(undef, n)
         w_tmp = Vector{Float64}(undef, n)
         e_cell = Vector{Int}(undef, n)
-        for cid = 1:n_cells
+        for cid in 1:n_cells
             _setup_cell!(cid, V_buf, Δlg, w_tmp, e_cell)
         end
     end
 
     # Deterministic prefix sum for mixed volume and per-cell path offsets
     mv128 = Int128(0)
-    @inbounds for cid = 1:n_cells
+    @inbounds for cid in 1:n_cells
         vol128 = cell_vols[cid]
         new_mv = Base.checked_add(mv128, vol128)
-        new_mv > Int128(typemax(Int)) && throw(OverflowError(
-            "Polyhedral mixed volume exceeds typemax(Int)"))
+        new_mv > Int128(typemax(Int)) && throw(
+            OverflowError(
+                "Polyhedral mixed volume exceeds typemax(Int)"
+            )
+        )
         off = Int(mv128)
         cell_offsets[cid] = off
         cs = cell_solvers[cid]
         if off != 0
-            cell_solvers[cid] = _ToricCellSolver(cs.L_f64, cs.U_f64, cs.L_dd, cs.U_dd,
+            cell_solvers[cid] = _ToricCellSolver(
+                cs.L_f64, cs.U_f64, cs.L_dd, cs.U_dd,
                 cs.inv_diagL_dd, cs.diagL, cs.r0, cs.φ_f64, cs.φ_turns, cs.V,
                 cs.neg_gb_over_ga, cs.L_big, cs.U_big, cs.fast_phase, cs.max_V,
-                cs.volume, off, cs.cell_id)
+                cs.volume, off, cs.cell_id
+            )
         end
         mv128 = new_mv
     end
     mv = Int(mv128)
     mv == 0 && return nothing, :zero_mv
     cell_of_path = Vector{Int32}(undef, mv)
-    @inbounds for cid = 1:n_cells
+    @inbounds for cid in 1:n_cells
         cs = cell_solvers[cid]
-        for k = 1:cs.volume
+        for k in 1:cs.volume
             cell_of_path[cs.cum_offset + k] = Int32(cid)
         end
     end
@@ -514,7 +540,7 @@ function _build_polyhedral_components(
     dag_defs = ModelKit.definitions(sys_dag_scaled)
     G_exprs = Vector{ModelKit.Expression}(undef, n)
     F_exprs = Vector{ModelKit.Expression}(undef, n)
-    for i = 1:n
+    for i in 1:n
         G_exprs[i] = ModelKit.horner(ModelKit.poly_from_exponents_coefficients(supp[i], g_cfs[i], vars), vars)
         shifted_i = only_torus && any(>(Int32(0)), minimum(supports[i]; dims = 2))
         if shifted_i
@@ -526,16 +552,24 @@ function _build_polyhedral_components(
         end
     end
     F_generic = ModelKit.InterpretedSystem(ModelKit.System(G_exprs, vars))
-    F_target_scaled = ModelKit.InterpretedSystem(ModelKit.System(F_exprs, vars,
-        ModelKit.Variable[], ModelKit.variable_groups(sys_dag_scaled), dag_defs))
+    F_target_scaled = ModelKit.InterpretedSystem(
+        ModelKit.System(
+            F_exprs, vars,
+            ModelKit.Variable[], ModelKit.variable_groups(sys_dag_scaled), dag_defs
+        )
+    )
 
     has_cell_gauge = any(!=(0), cell_e)
-    H_toric = ToricHomotopy(tbl, cell_c_hat, cell_m_hat, cell_ρ, cell_e, has_cell_gauge,
+    H_toric = ToricHomotopy(
+        tbl, cell_c_hat, cell_m_hat, cell_ρ, cell_e, has_cell_gauge,
         cell_of_path, Ref(Int32(1)), F_generic, F_target_scaled,
-        _ToricScratch(ComplexF64, tbl), nothing)
+        _ToricScratch(ComplexF64, tbl), nothing
+    )
     starts = PolyhedralStartSolutionsIterator(n, cell_solvers, cell_offsets, mv)
-    bundle = _PolyhedralBundle(H_toric, starts, F_generic, F_target_scaled,
-        cell_r, supp, target_cfs, g_cfs, vars)
+    bundle = _PolyhedralBundle(
+        H_toric, starts, F_generic, F_target_scaled,
+        cell_r, supp, target_cfs, g_cfs, vars
+    )
     return bundle, :ok
 end
 
@@ -549,11 +583,11 @@ Compute the BKK mixed volume of polynomial system `F` via `MixedSubdivisions.mix
   roots in `ℂ^n` (including roots on coordinate hyperplanes `x_j = 0`).
 """
 function mixed_volume(
-    F::StartSystemInput;
-    only_torus::Bool = true,
-    target_parameters::Union{Nothing,AbstractVector} = nothing,
-    threading = nothing, workers = nothing,
-)
+        F::StartSystemInput;
+        only_torus::Bool = true,
+        target_parameters::Union{Nothing, AbstractVector} = nothing,
+        threading = nothing, workers = nothing,
+    )
     workers = worker_count(workers, threading)
     sys = specialize_parameters(unwrap_modelkit_system(F), target_parameters)
     check_polynomial_and_dims(sys)
@@ -568,7 +602,7 @@ function mixed_volume(
     prep === nothing && return 0
     supp, _ = prep
     use_threads = workers > 1 && Threads.nthreads(:default) > 1
-    Int(MixedSubdivisions.mixed_volume(supp; show_progress = false, threads = use_threads))
+    return Int(MixedSubdivisions.mixed_volume(supp; show_progress = false, threads = use_threads))
 end
 
 """
@@ -585,21 +619,24 @@ Returns an empty iterator when `mixed_volume == 0`. Supply either `seed` or
 of non-vertex terms while keeping all mixed cells.
 """
 function polyhedral_start_system(
-    F::StartSystemInput;
-    only_torus::Bool = false,
-    target_parameters::Union{Nothing,AbstractVector} = nothing,
-    scaling::Symbol = :none,
-    seed::Union{Nothing,Integer} = nothing,
-    rng::Union{Nothing,Random.AbstractRNG} = nothing,
-    balance::Bool = false,
-    threading::Bool = true, workers::Int = default_workers(threading),
-)
+        F::StartSystemInput;
+        only_torus::Bool = false,
+        target_parameters::Union{Nothing, AbstractVector} = nothing,
+        scaling::Symbol = :none,
+        seed::Union{Nothing, Integer} = nothing,
+        rng::Union{Nothing, Random.AbstractRNG} = nothing,
+        balance::Bool = false,
+        threading::Bool = true, workers::Int = default_workers(threading),
+    )
     scaling in (:auto, :none) || throw(ArgumentError("scaling must be :auto or :none, got :$scaling"))
     sys = specialize_parameters(unwrap_modelkit_system(F), target_parameters)
     check_polynomial_and_dims(sys)
     m_sys, n = size(sys)
-    m_sys == n || throw(ArgumentError(
-        "polyhedral_start_system requires a square system (got $m_sys × $n); use `solve` or `square_up` first."))
+    m_sys == n || throw(
+        ArgumentError(
+            "polyhedral_start_system requires a square system (got $m_sys × $n); use `solve` or `square_up` first."
+        )
+    )
     supports, coeffs = extract_polynomial_support(sys)
     if check_degree_zero(supports, coeffs) === :inconsistent
         return _empty_toric_homotopy_and_starts(sys)
@@ -614,11 +651,13 @@ function polyhedral_start_system(
     elseif !isnothing(seed)
         throw(ArgumentError("specify either seed or rng"))
     end
-    built, status = _build_polyhedral_components(sys, supports, sc_cfs;
-        sc, raw_coeffs = coeffs, only_torus, rng, workers, balance)
+    built, status = _build_polyhedral_components(
+        sys, supports, sc_cfs;
+        sc, raw_coeffs = coeffs, only_torus, rng, workers, balance
+    )
     status === :zero_mv && return _empty_toric_homotopy_and_starts(sys)
     status === :ok || error("MixedSubdivisions.fine_mixed_cells failed to compute a mixed subdivision.")
-    built.H_toric, built.starts
+    return built.H_toric, built.starts
 end
 
 # Cells with |e_cell[j]| >= this threshold carry their exact power-of-2 binary gauge into
@@ -631,15 +670,15 @@ function _build_gauged_stage2_homotopy(bundle::_PolyhedralBundle, e_vec::Vector{
     vars = bundle.vars
     G_exprs = Vector{ModelKit.Expression}(undef, n)
     F_exprs = Vector{ModelKit.Expression}(undef, n)
-    for i = 1:n
+    for i in 1:n
         A = bundle.supp[i]
         gi = bundle.g_cfs[i]
         fi = bundle.target_cfs[i]
         m = size(A, 2)
         dots = Vector{Int}(undef, m)
-        @inbounds for k = 1:m
+        @inbounds for k in 1:m
             s = 0
-            for j = 1:n
+            for j in 1:n
                 s += Int(A[j, k]) * e_vec[j]
             end
             dots[k] = s
@@ -647,7 +686,7 @@ function _build_gauged_stage2_homotopy(bundle::_PolyhedralBundle, e_vec::Vector{
         ri = bundle.cell_r[i, ref_cid]
         # Ensure both G_e and F_e stay strictly finite at the row shift `ri`.
         max_lg = -Inf
-        @inbounds for k = 1:m
+        @inbounds for k in 1:m
             mg = max(abs(gi[k]), abs(fi[k]))
             if mg > 0.0
                 lg = log2(mg) + Float64(dots[k])
@@ -657,14 +696,14 @@ function _build_gauged_stage2_homotopy(bundle::_PolyhedralBundle, e_vec::Vector{
         if isfinite(max_lg) && max_lg + Float64(ri) > 500.0
             ri = round(Int, 500.0 - max_lg)
         end
-        ge = ComplexF64[ldexp_complex(gi[k], ri + dots[k]) for k = 1:m]
-        fe = ComplexF64[ldexp_complex(fi[k], ri + dots[k]) for k = 1:m]
+        ge = ComplexF64[ldexp_complex(gi[k], ri + dots[k]) for k in 1:m]
+        fe = ComplexF64[ldexp_complex(fi[k], ri + dots[k]) for k in 1:m]
         G_exprs[i] = ModelKit.horner(ModelKit.poly_from_exponents_coefficients(A, ge, vars), vars)
-        nz = Int[k for k = 1:m if !iszero(fe[k])]
+        nz = Int[k for k in 1:m if !iszero(fe[k])]
         F_exprs[i] = isempty(nz) ? zero(ModelKit.Expression) :
             ModelKit.horner(ModelKit.poly_from_exponents_coefficients(A[:, nz], fe[nz], vars), vars)
     end
     F_e = ModelKit.InterpretedSystem(ModelKit.System(F_exprs, vars))
     G_e = ModelKit.InterpretedSystem(ModelKit.System(G_exprs, vars))
-    CoefficientHomotopy(F_e, G_e)
+    return CoefficientHomotopy(F_e, G_e)
 end

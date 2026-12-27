@@ -24,7 +24,7 @@ struct ParameterHomotopy{S} <: AbstractHomotopy
     # Worker-local. Both trackers and the batch workspace see the current edge.
     bend::Base.RefValue{Float64}
     # Only the parameter index determines the weight. The bend can change on each edge.
-    arc_weights::Union{Nothing,Vector{Float64}}
+    arc_weights::Union{Nothing, Vector{Float64}}
     # geometric path: Lᵢ = log(pᵢ/qᵢ) where geo[i] (pᵢ, qᵢ ≠ 0)
     L::Vector{ComplexF64}
     geo::BitVector
@@ -32,12 +32,14 @@ struct ParameterHomotopy{S} <: AbstractHomotopy
 end
 @inline function _check_param_homotopy_count(F::ModelKit.InterpretedSystem, np::Int)
     ModelKit.nparameters(F) == np || throw(DimensionMismatch("invalid parameter count"))
-    nothing
+    return nothing
 end
 @inline _check_param_homotopy_count(::Any, ::Int) = nothing
 
-function ParameterHomotopy(F, p::AbstractVector, q::AbstractVector;
-        path::Symbol = :linear, bend::Real = 0.0, compile = nothing)
+function ParameterHomotopy(
+        F, p::AbstractVector, q::AbstractVector;
+        path::Symbol = :linear, bend::Real = 0.0, compile = nothing
+    )
     isnothing(compile) || _legacy_compile(compile, :ParameterHomotopy)
     F isa ModelKit.System && return ParameterHomotopy(ModelKit.InterpretedSystem(F), p, q; path, bend)
     length(p) == length(q) || throw(DimensionMismatch("parameter vector lengths differ"))
@@ -49,16 +51,22 @@ function ParameterHomotopy(F, p::AbstractVector, q::AbstractVector;
     geo = BitVector(path === :geometric && p[i] != 0 && q[i] != 0 for i in eachindex(q))
     L = [geo[i] ? log(p[i] / q[i]) : zero(ComplexF64) for i in eachindex(q)]
     weights = path === :arc ? [_arc_weight(i) for i in eachindex(q)] : nothing
-    ParameterHomotopy(F, p, q, path, Ref(Float64(bend)), weights, L, geo, Ref(1))
+    return ParameterHomotopy(F, p, q, path, Ref(Float64(bend)), weights, L, geo, Ref(1))
 end
 
 # Retarget a `ParameterHomotopy` in place to new start/target parameters `(p, q)` with zero
 # heap allocation (used by reusable `Solver` pools and cached chart homotopies).
 function retarget_homotopy!(H::ParameterHomotopy, p::AbstractVector, q::AbstractVector)
-    length(p) == length(H.p) || throw(DimensionMismatch(
-        "expected $(length(H.p)) start parameters, got $(length(p))"))
-    length(q) == length(H.q) || throw(DimensionMismatch(
-        "expected $(length(H.q)) target parameters, got $(length(q))"))
+    length(p) == length(H.p) || throw(
+        DimensionMismatch(
+            "expected $(length(H.p)) start parameters, got $(length(p))"
+        )
+    )
+    length(q) == length(H.q) || throw(
+        DimensionMismatch(
+            "expected $(length(H.q)) target parameters, got $(length(q))"
+        )
+    )
     @inbounds for i in eachindex(H.p)
         H.p[i] = ComplexF64(p[i])
         H.q[i] = ComplexF64(q[i])
@@ -71,7 +79,7 @@ function retarget_homotopy!(H::ParameterHomotopy, p::AbstractVector, q::Abstract
         end
     end
     H.version[] += 1
-    H
+    return H
 end
 
 # the reverse homotopy, from q to p along the same curve
@@ -108,7 +116,7 @@ batch_scaling(H::ParameterHomotopy) = batch_scaling(H.F)
 # traces the exact reverse curve because (-α)*wᵢ == -(α*wᵢ).
 @inline function _arc_weight(i::Int)
     i == 1 && return 1.0
-    1.0 + 0.35 * sin(2.399963229728653 * (i - 1))
+    return 1.0 + 0.35 * sin(2.399963229728653 * (i - 1))
 end
 
 # the parameters at (complex) remaining time c on the whole path
@@ -116,23 +124,27 @@ end
 # Use the closer endpoint to preserve small displacements near c = 0 and 1.
 @inline function _arc_offset(c, α)
     fromp = abs2(c - 1) < abs2(c)
-    fromp, (fromp ? c - 1 : c) - (im * α) * c * (1 - c)
+    return fromp, (fromp ? c - 1 : c) - (im * α) * c * (1 - c)
 end
 
 function parameters_at(H::ParameterHomotopy, c::Number)
     if _curved(H)
         α = H.bend[]
         weights = H.arc_weights::Vector{Float64}
-        return [begin
-            fp, s = _arc_offset(c, α * weights[i])
-            (fp ? H.p[i] : H.q[i]) + s * (H.p[i] - H.q[i])
-        end for i in eachindex(H.q)]
+        return [
+            begin
+                fp, s = _arc_offset(c, α * weights[i])
+                (fp ? H.p[i] : H.q[i]) + s * (H.p[i] - H.q[i])
+            end for i in eachindex(H.q)
+        ]
     end
-    [H.geo[i] ? H.q[i] * exp(c * H.L[i]) : H.q[i] + c * (H.p[i] - H.q[i]) for i in eachindex(H.q)]
+    return [H.geo[i] ? H.q[i] * exp(c * H.L[i]) : H.q[i] + c * (H.p[i] - H.q[i]) for i in eachindex(H.q)]
 end
 
-function homotopy_params_and_deriv!(p_out::Vector{ComplexF64}, dp_dc::Vector{ComplexF64},
-        H::ParameterHomotopy, c::Float64)
+function homotopy_params_and_deriv!(
+        p_out::Vector{ComplexF64}, dp_dc::Vector{ComplexF64},
+        H::ParameterHomotopy, c::Float64
+    )
     if _curved(H)
         α = H.bend[]
         weights = H.arc_weights::Vector{Float64}
@@ -157,7 +169,7 @@ function homotopy_params_and_deriv!(p_out::Vector{ComplexF64}, dp_dc::Vector{Com
             dp_dc[i] = diff
         end
     end
-    nothing
+    return nothing
 end
 
 # A restart advances one clock along the original line. Keep both distances
@@ -173,7 +185,7 @@ _LinearRestart(t, r) = _LinearRestart(t, r, r)
 function _advance_restart(a::_LinearRestart, t::Float64, r::Float64)
     dt = t < 0.5 ? Float64x4(t) : 1 - Float64x4(r)
     dr = t < 0.5 ? 1 - dt : Float64x4(r)
-    _LinearRestart(a.t + a.l * dt, (a.r - a.l) + a.l * dr, a.l * dr)
+    return _LinearRestart(a.t + a.l * dt, (a.r - a.l) + a.l * dr, a.l * dr)
 end
 
 # Per-tracker mutable parameter and chord state (kept off ParameterHomotopy so multiple
@@ -190,20 +202,22 @@ mutable struct SegmentState
     pt::Vector{ComplexF64}
     d::Vector{ComplexF64}
     fromp::BitVector
-    tp::ModelKit.TaylorVector{4,ComplexF64}
-    tp_lin::ModelKit.TaylorVector{2,ComplexF64}
-    seg::Tuple{ComplexF64,ComplexF64}
+    tp::ModelKit.TaylorVector{4, ComplexF64}
+    tp_lin::ModelKit.TaylorVector{2, ComplexF64}
+    seg::Tuple{ComplexF64, ComplexF64}
     chord::Bool
-    restart::Union{Nothing,_LinearRestart}
+    restart::Union{Nothing, _LinearRestart}
 end
 function SegmentState(H::ParameterHomotopy)
     p, q = H.p, H.q
     tp = ModelKit.TaylorVector{4}(Matrix(transpose(hcat(p, q .- p, zero(p), zero(p)))))
     tp_lin = ModelKit.TaylorVector{2}(Matrix(transpose(hcat(p, q .- p))))
-    S = SegmentState(copy(p), zero(p), trues(length(p)), tp, tp_lin,
-        (ComplexF64(1), ComplexF64(0)), false, nothing)
+    S = SegmentState(
+        copy(p), zero(p), trues(length(p)), tp, tp_lin,
+        (ComplexF64(1), ComplexF64(0)), false, nothing
+    )
     !homotopy_is_linear_t(H) && set_remaining!(S, H, 1.0)
-    S
+    return S
 end
 
 # The tracker uses a fresh unit interval on each retry. Map its clock to the
@@ -222,11 +236,11 @@ end
             S.tp.data[1, i] = S.tp_lin.data[1, i] = v[i]
         end
     end
-    v
+    return v
 end
 
 @noinline function _restart_slope!(D, H, a::_LinearRestart)
-    @inbounds for i in axes(D, 2)
+    return @inbounds for i in axes(D, 2)
         D[2, i] = a.l * (ComplexQD(H.q[i]) - ComplexQD(H.p[i]))
     end
 end
@@ -237,7 +251,7 @@ _probe_inputs(H::ParameterHomotopy, S::SegmentState) = (H.F, S.pt)
 # higher precision so a short distance at either endpoint survives a restart.
 function _line_segment(from::Real, to::Real)
     r = Float64x4(from)
-    _LinearRestart(1 - r, r, r - Float64x4(to))
+    return _LinearRestart(1 - r, r, r - Float64x4(to))
 end
 
 function _set_restart!(S::SegmentState, H::ParameterHomotopy, a::_LinearRestart)
@@ -245,7 +259,7 @@ function _set_restart!(S::SegmentState, H::ParameterHomotopy, a::_LinearRestart)
     S.restart = a
     _restart_slope!(S.tp.data, H, a)
     _restart_slope!(S.tp_lin.data, H, a)
-    set_remaining!(S, H, 1.0)
+    return set_remaining!(S, H, 1.0)
 end
 
 @inline _segment_ends_at_target(S::SegmentState) =
@@ -265,7 +279,7 @@ end
     end
     fromp = abs2(dp) < abs2(dq)
     @inbounds S.d[i], S.fromp[i] = fromp ? dp : dq, fromp
-    @inbounds (fromp ? H.p[i] : H.q[i]) + S.d[i]
+    return @inbounds (fromp ? H.p[i] : H.q[i]) + S.d[i]
 end
 
 # Parameters at remaining time r = 1 - t (see displace!). On a chord (see set_segment!)
@@ -277,7 +291,7 @@ function set_remaining!(S::SegmentState, H::ParameterHomotopy, r::Float64)
     end
     H.path === :geometric && return set_remaining_geometric!(S, H, r)
     _curved(H) && return _set_arc!(S, H, r)
-    S.chord ? set_line!(S, H, S.seg[2] + r * (S.seg[1] - S.seg[2])) : set_line!(S, H, r)
+    return S.chord ? set_line!(S, H, S.seg[2] + r * (S.seg[1] - S.seg[2])) : set_line!(S, H, r)
 end
 
 function set_remaining!(S::SegmentState, H::ParameterHomotopy, clock::StartTime)
@@ -292,7 +306,7 @@ function set_remaining!(S::SegmentState, H::ParameterHomotopy, clock::StartTime)
         S.tp.data[1, i] = S.pt[i]
         S.tp_lin.data[1, i] = S.pt[i]
     end
-    S
+    return S
 end
 
 function set_line!(S::SegmentState, H::ParameterHomotopy, c::Number)
@@ -305,7 +319,7 @@ function set_line!(S::SegmentState, H::ParameterHomotopy, c::Number)
         S.tp.data[1, i] = S.pt[i]
         S.tp_lin.data[1, i] = S.pt[i]
     end
-    S
+    return S
 end
 
 # Coordinate-independent chord quantities for the quadratic arc in precision E.
@@ -318,7 +332,7 @@ end
     quad = c * (one(E) - c)
     two_c_m1 = 2c - one(E)
     d2 = d * d
-    fp, lin, quad, d, two_c_m1, d2
+    return fp, lin, quad, d, two_c_m1, d2
 end
 
 # On the whole real interval the complex chord is exactly 1 + 0im.
@@ -345,7 +359,7 @@ function _set_unit_arc!(S, H, r::Float64)
         D[3, i] = quadratic * diff
         D[4, i] = 0
     end
-    S
+    return S
 end
 
 function _set_arc!(S, H, r)
@@ -371,7 +385,7 @@ function _set_arc!(S, H, r)
         D[3, i] = quadratic * diff
         D[4, i] = 0
     end
-    S
+    return S
 end
 
 # Geometric path at remaining chord fraction r: c = seg[2] + r (seg[1] - seg[2]) and
@@ -392,15 +406,17 @@ function set_remaining_geometric!(S::SegmentState, H::ParameterHomotopy, r::Floa
         S.pt[i] = a
         D[1, i] = a
     end
-    S
+    return S
 end
 
 # Extended-precision parameter evaluation directly in element type E (no intermediate
 # Float64 truncation of p - q, c - 1, or geometric expm1). Exact at both endpoints.
 function _extended_log_ratios(::Type{E}, H::ParameterHomotopy) where {E}
     H.path === :geometric || return E[]
-    [H.geo[i] ? ModelKit.op_log(convert(E, H.p[i]) / convert(E, H.q[i])) : zero(E)
-        for i in eachindex(H.q)]
+    return [
+        H.geo[i] ? ModelKit.op_log(convert(E, H.p[i]) / convert(E, H.q[i])) : zero(E)
+            for i in eachindex(H.q)
+    ]
 end
 
 function _update_ext_log_ratios!(L::Vector{E}, H::ParameterHomotopy) where {E}
@@ -409,11 +425,13 @@ function _update_ext_log_ratios!(L::Vector{E}, H::ParameterHomotopy) where {E}
     @inbounds for i in eachindex(H.q)
         L[i] = H.geo[i] ? ModelKit.op_log(convert(E, H.p[i]) / convert(E, H.q[i])) : zero(E)
     end
-    L
+    return L
 end
 
-function extended_parameters_at!(v::AbstractVector{E}, S::SegmentState,
-        H::ParameterHomotopy, clock::StartTime, ::AbstractVector{E}) where {E}
+function extended_parameters_at!(
+        v::AbstractVector{E}, S::SegmentState,
+        H::ParameterHomotopy, clock::StartTime, ::AbstractVector{E}
+    ) where {E}
     S.restart === nothing || return _restart_parameters!(v, S, H, clock, S.restart)
     if clock.t == 0.0
         @inbounds for i in eachindex(v)
@@ -435,7 +453,7 @@ function extended_parameters_at!(v::AbstractVector{E}, S::SegmentState,
             v[i] = pE + (tR * dcE) * (pE - convert(E, H.q[i]))
         end
     end
-    v
+    return v
 end
 
 @inline function _eval_linear_params_real!(v::AbstractVector{E}, H::ParameterHomotopy, cR) where {E}
@@ -460,11 +478,13 @@ end
             v[i] = (fromp ? pE : qE) + sR * (pE - qE)
         end
     end
-    v
+    return v
 end
 
-@noinline function _eval_geo_params_ext!(v::AbstractVector{E}, S::SegmentState,
-        H::ParameterHomotopy, r::Float64, L::AbstractVector{E}) where {E}
+@noinline function _eval_geo_params_ext!(
+        v::AbstractVector{E}, S::SegmentState,
+        H::ParameterHomotopy, r::Float64, L::AbstractVector{E}
+    ) where {E}
     caE, cbE = convert(E, S.seg[1]), convert(E, S.seg[2])
     cE = if !S.chord
         convert(E, r)
@@ -497,11 +517,13 @@ end
             v[i] = fromp_lin ? pE + (cE - one(E)) * (pE - qE) : qE + cE * (pE - qE)
         end
     end
-    v
+    return v
 end
 
-function extended_parameters_at!(v::AbstractVector{E}, S::SegmentState,
-        H::ParameterHomotopy, r::Float64, L::AbstractVector{E}) where {E}
+function extended_parameters_at!(
+        v::AbstractVector{E}, S::SegmentState,
+        H::ParameterHomotopy, r::Float64, L::AbstractVector{E}
+    ) where {E}
     S.restart === nothing || return _restart_parameters!(v, S, H, r, S.restart)
     # Fast exact endpoint shortcuts on the whole line (used on every refine_endpoint! / check_regular)
     if !S.chord
@@ -559,7 +581,7 @@ function extended_parameters_at!(v::AbstractVector{E}, S::SegmentState,
         pE, qE = convert(E, H.p[i]), convert(E, H.q[i])
         v[i] = (fromp ? pE : qE) + sE * (pE - qE)
     end
-    v
+    return v
 end
 
 @inline function _fill_taylor_p0!(D, B, S::SegmentState, H::ParameterHomotopy, at, reuse_at::Bool)
@@ -571,11 +593,13 @@ end
     else
         extended_parameters_at!(view(D, 1, :), S, H, at, B.L)
     end
-    nothing
+    return nothing
 end
 
-function extended_taylor_params!(B, S::SegmentState, H::ParameterHomotopy, at;
-        reuse_at::Bool = false)
+function extended_taylor_params!(
+        B, S::SegmentState, H::ParameterHomotopy, at;
+        reuse_at::Bool = false
+    )
     E = eltype(B.p)
     if homotopy_is_linear_t(H)
         D = B.tp_lin.data
@@ -594,7 +618,8 @@ function extended_taylor_params!(B, S::SegmentState, H::ParameterHomotopy, at;
                         pi_c, qi_c = H.p[i], H.q[i]
                         D[2, i] = ComplexDF64(
                             ModelKit.dd_sum(Float64x2(real(qi_c)), -Float64x2(real(pi_c))),
-                            ModelKit.dd_sum(Float64x2(imag(qi_c)), -Float64x2(imag(pi_c))))
+                            ModelKit.dd_sum(Float64x2(imag(qi_c)), -Float64x2(imag(pi_c)))
+                        )
                     end
                 else
                     @inbounds for i in axes(D, 2)
@@ -607,8 +632,10 @@ function extended_taylor_params!(B, S::SegmentState, H::ParameterHomotopy, at;
                     pi_c, qi_c = H.p[i], H.q[i]
                     dr = ModelKit.dd_sum(Float64x2(real(pi_c)), -Float64x2(real(qi_c)))
                     di = ModelKit.dd_sum(Float64x2(imag(pi_c)), -Float64x2(imag(qi_c)))
-                    D[2, i] = ComplexDF64(ModelKit.dd_finish(ModelKit.dd_start(dcR, dr)),
-                        ModelKit.dd_finish(ModelKit.dd_start(dcR, di)))
+                    D[2, i] = ComplexDF64(
+                        ModelKit.dd_finish(ModelKit.dd_start(dcR, dr)),
+                        ModelKit.dd_finish(ModelKit.dd_start(dcR, di))
+                    )
                 end
             else
                 dcE = convert(E, S.seg[2]) - convert(E, S.seg[1])
@@ -654,7 +681,7 @@ function extended_taylor_params!(B, S::SegmentState, H::ParameterHomotopy, at;
             end
         end
     end
-    B
+    return B
 end
 
 # Track the chord c: ca → cb of (complex) remaining time c, where the parameters are
@@ -672,7 +699,7 @@ function set_segment!(S::SegmentState, H::ParameterHomotopy, ca::Number, cb::Num
         S.tp.data[2, i] = slope
         S.tp_lin.data[2, i] = slope
     end
-    S
+    return S
 end
 
 @noinline function _parameters_at_ext_qd(H::ParameterHomotopy, rf::Float64)
@@ -680,118 +707,154 @@ end
     set_segment!(S, H, 1, 0)
     v = Vector{ComplexQD}(undef, length(H.q))
     extended_parameters_at!(v, S, H, rf, _extended_log_ratios(ComplexQD, H))
-    v
+    return v
 end
 
 function parameters_at_ext(H::ParameterHomotopy, r::Real)
     rf = Float64(r)
     rf == 0.0 && return H.q
     rf == 1.0 && return H.p
-    Base.inferencebarrier(_parameters_at_ext_qd)(H, rf)
+    return Base.inferencebarrier(_parameters_at_ext_qd)(H, rf)
 end
 
 
 # ParameterHomotopy multi-precision evaluation & Taylor protocol implementations
-@inline function homotopy_eval_and_jac!(u::Vector{ComplexF64}, U::Matrix{ComplexF64},
+@inline function homotopy_eval_and_jac!(
+        u::Vector{ComplexF64}, U::Matrix{ComplexF64},
         H::ParameterHomotopy, S::SegmentState, x::AbstractVector, at, ::Nothing = nothing;
-        reuse_at::Bool = false)
+        reuse_at::Bool = false
+    )
     reuse_at || set_remaining!(S, H, at)
     ModelKit.evaluate_and_jacobian!(u, U, H.F, x, S.pt)
-    nothing
+    return nothing
 end
-@inline function homotopy_eval_and_jac!(u::Vector{E}, U::Matrix{E},
+@inline function homotopy_eval_and_jac!(
+        u::Vector{E}, U::Matrix{E},
         H::ParameterHomotopy, S::SegmentState, x::Vector{E}, at, B::Extended{E};
-        reuse_at::Bool = false) where {E}
+        reuse_at::Bool = false
+    ) where {E}
     reuse_at || extended_parameters_at!(B.p, S, H, at, B.L)
     ModelKit.evaluate_and_jacobian!(u, U, H.F, x, B.p)
-    nothing
+    return nothing
 end
-@inline function homotopy_eval!(u::Vector{ComplexF64}, H::ParameterHomotopy,
-        S::SegmentState, x::AbstractVector, at, ::Nothing = nothing; reuse_at::Bool = false)
+@inline function homotopy_eval!(
+        u::Vector{ComplexF64}, H::ParameterHomotopy,
+        S::SegmentState, x::AbstractVector, at, ::Nothing = nothing; reuse_at::Bool = false
+    )
     reuse_at || set_remaining!(S, H, at)
     ModelKit.evaluate!(u, H.F, x, S.pt)
-    nothing
+    return nothing
 end
-@inline function homotopy_eval!(u::Vector{ComplexDF64}, H::ParameterHomotopy,
-        S::SegmentState, x::Vector{ComplexDF64}, at, B::DDResidualBuf; reuse_at::Bool = false)
+@inline function homotopy_eval!(
+        u::Vector{ComplexDF64}, H::ParameterHomotopy,
+        S::SegmentState, x::Vector{ComplexDF64}, at, B::DDResidualBuf; reuse_at::Bool = false
+    )
     reuse_at || extended_parameters_at!(B.p, S, H, at, B.L)
     ModelKit.evaluate!(u, H.F, x, B.p)
-    nothing
+    return nothing
 end
-@inline function homotopy_eval!(u::Vector{E}, H::ParameterHomotopy,
-        S::SegmentState, x::Vector{E}, at, B::Extended{E}; reuse_at::Bool = false) where {E}
+@inline function homotopy_eval!(
+        u::Vector{E}, H::ParameterHomotopy,
+        S::SegmentState, x::Vector{E}, at, B::Extended{E}; reuse_at::Bool = false
+    ) where {E}
     reuse_at || extended_parameters_at!(B.p, S, H, at, B.L)
     ModelKit.evaluate!(u, H.F, x, B.p)
-    nothing
+    return nothing
 end
-@inline function homotopy_prepare_taylor!(H::ParameterHomotopy, S::SegmentState, at, ::Nothing;
-        reuse_at::Bool = false)
+@inline function homotopy_prepare_taylor!(
+        H::ParameterHomotopy, S::SegmentState, at, ::Nothing;
+        reuse_at::Bool = false
+    )
     reuse_at || set_remaining!(S, H, at)
-    nothing
+    return nothing
 end
-@inline function homotopy_prepare_taylor!(H::ParameterHomotopy, S::SegmentState, at, B::Extended;
-        reuse_at::Bool = false)
+@inline function homotopy_prepare_taylor!(
+        H::ParameterHomotopy, S::SegmentState, at, B::Extended;
+        reuse_at::Bool = false
+    )
     extended_taylor_params!(B, S, H, at; reuse_at)
-    nothing
+    return nothing
 end
-@inline function _homotopy_eval_and_jac!(u::Vector{ComplexF64}, U::Matrix{ComplexF64},
-        H::ParameterHomotopy, S::SegmentState, x::AbstractVector, at, ::Nothing, reuse_at::Bool)
-    homotopy_eval_and_jac!(u, U, H, S, x, at, nothing; reuse_at)
+@inline function _homotopy_eval_and_jac!(
+        u::Vector{ComplexF64}, U::Matrix{ComplexF64},
+        H::ParameterHomotopy, S::SegmentState, x::AbstractVector, at, ::Nothing, reuse_at::Bool
+    )
+    return homotopy_eval_and_jac!(u, U, H, S, x, at, nothing; reuse_at)
 end
-@inline function _homotopy_eval_and_jac!(u::Vector{E}, U::Matrix{E},
-        H::ParameterHomotopy, S::SegmentState, x::Vector{E}, at, B::Extended{E}, reuse_at::Bool) where {E}
-    homotopy_eval_and_jac!(u, U, H, S, x, at, B; reuse_at)
+@inline function _homotopy_eval_and_jac!(
+        u::Vector{E}, U::Matrix{E},
+        H::ParameterHomotopy, S::SegmentState, x::Vector{E}, at, B::Extended{E}, reuse_at::Bool
+    ) where {E}
+    return homotopy_eval_and_jac!(u, U, H, S, x, at, B; reuse_at)
 end
-@inline function _homotopy_prepare_taylor!(H::ParameterHomotopy, S::SegmentState, at, ::Nothing,
-        reuse_at::Bool)
-    homotopy_prepare_taylor!(H, S, at, nothing; reuse_at)
+@inline function _homotopy_prepare_taylor!(
+        H::ParameterHomotopy, S::SegmentState, at, ::Nothing,
+        reuse_at::Bool
+    )
+    return homotopy_prepare_taylor!(H, S, at, nothing; reuse_at)
 end
-@inline function _homotopy_prepare_taylor!(H::ParameterHomotopy, S::SegmentState, at, B::Extended,
-        reuse_at::Bool)
-    homotopy_prepare_taylor!(H, S, at, B; reuse_at)
+@inline function _homotopy_prepare_taylor!(
+        H::ParameterHomotopy, S::SegmentState, at, B::Extended,
+        reuse_at::Bool
+    )
+    return homotopy_prepare_taylor!(H, S, at, B; reuse_at)
 end
 
 # Isolate curved-parameter Taylor calls behind `Base.inferencebarrier` (passing heap-ref
 # matrices so curved paths stay 0 B alloc while linear homotopies never compile
 # `execute_taylor_tape!` during precompilation).
-@noinline function _param_taylor_curved!(u::Vector{E}, ::Val{K}, F, tx_data::Matrix{E},
-        ::Val{M}, tp_data::Matrix{E}, incremental::Bool) where {K,M,E}
-    ModelKit.taylor!(u, Val(K), F, ModelKit.TaylorVector{M,E}(tx_data),
-        ModelKit.TaylorVector{4,E}(tp_data); incremental)
-    nothing
+@noinline function _param_taylor_curved!(
+        u::Vector{E}, ::Val{K}, F, tx_data::Matrix{E},
+        ::Val{M}, tp_data::Matrix{E}, incremental::Bool
+    ) where {K, M, E}
+    ModelKit.taylor!(
+        u, Val(K), F, ModelKit.TaylorVector{M, E}(tx_data),
+        ModelKit.TaylorVector{4, E}(tp_data); incremental
+    )
+    return nothing
 end
 
-@inline function _tracking_taylor!(u::Vector{ComplexF64}, order::Val{K},
-        H::ParameterHomotopy{ModelKit.InterpretedSystem}, S::SegmentState, tx, at) where {K}
+@inline function _tracking_taylor!(
+        u::Vector{ComplexF64}, order::Val{K},
+        H::ParameterHomotopy{ModelKit.InterpretedSystem}, S::SegmentState, tx, at
+    ) where {K}
     if !WASM_BUILD && _is_curved_param(H) && H.F.cache.f64.eval.sequence.is_poly_ops
         ModelKit.arc_predict!(u, H.F.cache.f64, order, tx, S.tp)
     else
         homotopy_taylor!(u, order, H, S, tx, at, nothing; incremental = K > 1)
     end
-    nothing
+    return nothing
 end
 
-@inline function homotopy_taylor!(u::Vector{ComplexF64}, ::Val{K}, H::ParameterHomotopy,
-        S::SegmentState, tx::ModelKit.TaylorVector{M,ComplexF64}, at, ::Nothing;
-        incremental::Bool = false) where {K,M}
+@inline function homotopy_taylor!(
+        u::Vector{ComplexF64}, ::Val{K}, H::ParameterHomotopy,
+        S::SegmentState, tx::ModelKit.TaylorVector{M, ComplexF64}, at, ::Nothing;
+        incremental::Bool = false
+    ) where {K, M}
     if homotopy_is_linear_t(H)
         ModelKit.taylor!(u, Val(K), H.F, tx, S.tp_lin; incremental)
     else
-        Base.inferencebarrier(_param_taylor_curved!)(u, Val(K), H.F, tx.data, Val(M),
-            S.tp.data, incremental)
+        Base.inferencebarrier(_param_taylor_curved!)(
+            u, Val(K), H.F, tx.data, Val(M),
+            S.tp.data, incremental
+        )
     end
-    nothing
+    return nothing
 end
-@inline function homotopy_taylor!(u::Vector{E}, ::Val{K}, H::ParameterHomotopy,
-        S::SegmentState, tx::ModelKit.TaylorVector{M,E}, at, B::Extended{E};
-        incremental::Bool = false) where {K,M,E}
+@inline function homotopy_taylor!(
+        u::Vector{E}, ::Val{K}, H::ParameterHomotopy,
+        S::SegmentState, tx::ModelKit.TaylorVector{M, E}, at, B::Extended{E};
+        incremental::Bool = false
+    ) where {K, M, E}
     if homotopy_is_linear_t(H)
         ModelKit.taylor!(u, Val(K), H.F, tx, B.tp_lin; incremental)
     else
-        Base.inferencebarrier(_param_taylor_curved!)(u, Val(K), H.F, tx.data, Val(M),
-            B.tp.data, incremental)
+        Base.inferencebarrier(_param_taylor_curved!)(
+            u, Val(K), H.F, tx.data, Val(M),
+            B.tp.data, incremental
+        )
     end
-    nothing
+    return nothing
 end
 
 """

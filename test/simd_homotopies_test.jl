@@ -24,7 +24,7 @@ function compare_lanes(H, W, ::Val{N}) where {N}
         W.slots[w].path_idx = H isa HC.ToricHomotopy ? mod1(w, length(H.cell_of_path)) : w
     end
     for (k, tx) in enumerate((W.tx1, W.tx2, W.tx3)), j in 1:n, i in 1:k
-        tx.data[i, j] = V(ntuple(w -> real(X[i,j,w]), N), ntuple(w -> imag(X[i,j,w]), N))
+        tx.data[i, j] = V(ntuple(w -> real(X[i, j, w]), N), ntuple(w -> imag(X[i, j, w]), N))
     end
     W.x8 .= W.tx1.data[1, :]
     HC.HCCore.set_batch_chord!(W, W.homotopy, a, b, true)
@@ -49,37 +49,38 @@ function compare_lanes(H, W, ::Val{N}) where {N}
     for w in 1:N
         HC.HCCore.set_active_path!(H, W.slots[w].path_idx)
         r = W.r_buf[w]
-        HC.HCCore.homotopy_eval_and_jac!(u, J, H, seg, X[1,:,w], r, nothing)
-        @test MK.lane.(y, w) ≈ u rtol = 1e-12 atol = 1e-13
-        @test MK.lane.(W.U8, w) ≈ J rtol = 1e-12 atol = 1e-13
+        HC.HCCore.homotopy_eval_and_jac!(u, J, H, seg, X[1, :, w], r, nothing)
+        @test MK.lane.(y, w) ≈ u rtol = 1.0e-12 atol = 1.0e-13
+        @test MK.lane.(W.U8, w) ≈ J rtol = 1.0e-12 atol = 1.0e-13
         HC.HCCore.homotopy_prepare_taylor!(H, seg, r, nothing)
         for k in 1:3
-            tx = MK.TaylorVector{k}(X[1:k,:,w])
+            tx = MK.TaylorVector{k}(X[1:k, :, w])
             HC.HCCore.homotopy_taylor!(u, Val(k), H, seg, tx, r, nothing; incremental = k > 1)
-            @test MK.lane.(coeffs[k], w) ≈ u rtol = 1e-12 atol = 1e-13
+            @test MK.lane.(coeffs[k], w) ≈ u rtol = 1.0e-12 atol = 1.0e-13
         end
     end
+    return
 end
 
 @testset "Packed homotopies at two, four and eight lanes" begin
     @var x y p q
     F = System([x^2 + y - 1, y^2 + x - 2], [x, y])
-    G = InterpretedSystem(System([x^2 + p*y, y^2 + q*x - p], [x, y], [p, q]))
+    G = InterpretedSystem(System([x^2 + p * y, y^2 + q * x - p], [x, y], [p, q]))
     curve = InterpretedSystem(System([x^2 + y^2 - p], [x, y], [p]))
     V = LinearSubspace([1 2], [1])
     L = LinearSubspace([1 -1], [0])
     toric = first(HC.polyhedral_start_system(F; seed = 7))
     for H in (
-        ParameterHomotopy(G, [4, 3], [1, 0]),
-        ParameterHomotopy(G, [4, 3], [1, 0]; path = :arc, bend = 0.25),
-        ParameterHomotopy(G, [4, 3], [1, 0]; path = :geometric),
-        first(HC.total_degree_start_system(F; seed = 7)),
-        first(HC.multihomogeneous_start_system(F; variable_groups = [[x], [y]], seed = 7)),
-        toric, HC.CoefficientHomotopy(toric.F_target_scaled, toric.F_generic),
-        HC.ExtrinsicSubspaceHomotopy(curve, V, L; p = [4], rng = Xoshiro(7)),
-        HC.IntrinsicSubspaceHomotopy(curve, V, L; p = [4], rng = Xoshiro(7)),
-        HC.IntrinsicSubspaceProjectiveHomotopy(curve, V, L; p = [4], rng = Xoshiro(7)),
-    )
+            ParameterHomotopy(G, [4, 3], [1, 0]),
+            ParameterHomotopy(G, [4, 3], [1, 0]; path = :arc, bend = 0.25),
+            ParameterHomotopy(G, [4, 3], [1, 0]; path = :geometric),
+            first(HC.total_degree_start_system(F; seed = 7)),
+            first(HC.multihomogeneous_start_system(F; variable_groups = [[x], [y]], seed = 7)),
+            toric, HC.CoefficientHomotopy(toric.F_target_scaled, toric.F_generic),
+            HC.ExtrinsicSubspaceHomotopy(curve, V, L; p = [4], rng = Xoshiro(7)),
+            HC.IntrinsicSubspaceHomotopy(curve, V, L; p = [4], rng = Xoshiro(7)),
+            HC.IntrinsicSubspaceProjectiveHomotopy(curve, V, L; p = [4], rng = Xoshiro(7)),
+        )
         # All three workspaces must stay valid on the same worker.
         workspaces = map(n -> HC.HCCore.BatchWorkspace(H, Val(n)), (2, 4, 8))
         for (W, n) in zip(workspaces, (2, 4, 8))

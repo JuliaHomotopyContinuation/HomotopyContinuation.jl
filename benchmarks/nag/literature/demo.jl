@@ -10,12 +10,18 @@ get(data, "space", "affine") == "affine" && !haskey(data, "exclude_zeros") ||
     error("Use run.jl for projective systems and open sets.")
 store = length(ARGS) >= 3 ? DirectoryCheckpoints(ARGS[3]) : MemoryCheckpoints()
 println(stderr, name, "   arXiv ", data["paper"], "   ", data["section"])
-D = nid(problem.F; method, progress = true, seed = 17, max_paths = 1024,
-    checkpoints = store, batch_size = 16)
+D = nid(
+    problem.F; method, progress = true, seed = 17, max_paths = 1024,
+    checkpoints = store, batch_size = 16
+)
 function describe(profile)
     dims = sort(unique(first.(profile)); rev = true)
-    join(("dim $d   " * join(sort([k for (i,k) in profile if i == d]), ", ")
-        for d in dims), "    |    ")
+    return join(
+        (
+            "dim $d   " * join(sort([k for (i, k) in profile if i == d]), ", ")
+                for d in dims
+        ), "    |    "
+    )
 end
 
 expected = data["profile"]

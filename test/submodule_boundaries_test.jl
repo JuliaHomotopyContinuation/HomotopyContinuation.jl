@@ -27,13 +27,15 @@ const SUBMODULE_SPECS = [
 ]
 
 function _active_submodules()
-    [(name, file, prefixes, rank) for (name, file, prefixes, rank) in SUBMODULE_SPECS
-        if isfile(joinpath(SRC_DIR, file))]
+    return [
+        (name, file, prefixes, rank) for (name, file, prefixes, rank) in SUBMODULE_SPECS
+            if isfile(joinpath(SRC_DIR, file))
+    ]
 end
 
 function _parse_relative_imports_with_lines(path::String)
     lines = readlines(path)
-    out = Tuple{String,String,Vector{String},UnitRange{Int}}[]
+    out = Tuple{String, String, Vector{String}, UnitRange{Int}}[]
     i = 1
     while i <= length(lines)
         m = match(r"^\s*(using|import)\s+(\.+[A-Za-z0-9_]+)\s*:\s*(.*)", lines[i])
@@ -52,11 +54,11 @@ function _parse_relative_imports_with_lines(path::String)
         end
         i += 1
     end
-    out
+    return out
 end
 
 function _parse_relative_imports(path::String)
-    [(kind, target, names) for (kind, target, names, _) in _parse_relative_imports_with_lines(path)]
+    return [(kind, target, names) for (kind, target, names, _) in _parse_relative_imports_with_lines(path)]
 end
 
 function _owner_module(relpath_src::String, active)
@@ -78,7 +80,7 @@ function _all_jl_files(dir::String)
             endswith(n, ".jl") && push!(files, joinpath(root, n))
         end
     end
-    sort!(files)
+    return sort!(files)
 end
 
 @testset "Submodule Boundary Enforcement" begin
@@ -201,26 +203,26 @@ end
         SS = HomotopyContinuation.StartSystems
         PH = HomotopyContinuation.PolyhedralHomotopy
         for sym in (
-            :Tracker, :TrackerOptions, :TrackerResult, :Endgame, :EndgameOptions,
-            :Solver, :Result, :PathResult, :ParameterHomotopy, :CoefficientHomotopy,
-            :LinearSubspace, :OpaqueHomotopy, :solve, :track,
-        )
+                :Tracker, :TrackerOptions, :TrackerResult, :Endgame, :EndgameOptions,
+                :Solver, :Result, :PathResult, :ParameterHomotopy, :CoefficientHomotopy,
+                :LinearSubspace, :OpaqueHomotopy, :solve, :track,
+            )
             @test parentmodule(getfield(HomotopyContinuation, sym)) === CORE
         end
         for sym in (
-            :TotalDegreeHomotopy, :TotalDegreeStartSolutionsIterator,
-            :MultiHomogeneousHomotopy, :MultiHomogeneousStartSolutionsIterator,
-            :LinearProductStartSystem, :bezout_number, :multihomogeneous_bezout_number,
-            :paths_to_track, :total_degree, :total_degree_start_solutions,
-            :total_degree_start_system, :multihomogeneous_start_system,
-            :find_optimal_partition,
-        )
+                :TotalDegreeHomotopy, :TotalDegreeStartSolutionsIterator,
+                :MultiHomogeneousHomotopy, :MultiHomogeneousStartSolutionsIterator,
+                :LinearProductStartSystem, :bezout_number, :multihomogeneous_bezout_number,
+                :paths_to_track, :total_degree, :total_degree_start_solutions,
+                :total_degree_start_system, :multihomogeneous_start_system,
+                :find_optimal_partition,
+            )
             @test parentmodule(getfield(HomotopyContinuation, sym)) === SS
         end
         for sym in (
-            :ToricHomotopy, :ToricStartPoint, :PolyhedralStartSolutionsIterator,
-            :polyhedral, :polyhedral_start_system,
-        )
+                :ToricHomotopy, :ToricStartPoint, :PolyhedralStartSolutionsIterator,
+                :polyhedral, :polyhedral_start_system,
+            )
             @test parentmodule(getfield(HomotopyContinuation, sym)) === PH
         end
         @test !isdir(joinpath(SRC_DIR, "core", "start_systems"))

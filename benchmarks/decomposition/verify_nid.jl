@@ -33,14 +33,14 @@ end
 
 function eval_num(s)
     ex = Meta.parse(string(s); raise = true)
-    return build_expr(ex, Dict{Symbol,Any}())
+    return build_expr(ex, Dict{Symbol, Any}())
 end
 
 function load_hc_system(d)
     var_names = d["variables"]
     param_names = d["parameters"]
     hc_vars = [Variable(Symbol(v)) for v in var_names]
-    env = Dict{Symbol,Any}(Symbol(v) => hc_vars[i] for (i, v) in enumerate(var_names))
+    env = Dict{Symbol, Any}(Symbol(v) => hc_vars[i] for (i, v) in enumerate(var_names))
     if !isempty(param_names)
         pvals = [eval_num(v) for v in d["example_parameters"]]
         for (i, p) in enumerate(param_names)
@@ -53,7 +53,7 @@ end
 
 function extract_nid_profile(N; exclude_exprs = nothing, hc_vars = nothing, dim_shift = 0)
     ws_dict = witness_sets(N)
-    profile = Dict{Int,Vector{Int}}()
+    profile = Dict{Int, Vector{Int}}()
     for (dim, wsets) in ws_dict
         degs = Int[]
         for W in wsets
@@ -61,7 +61,7 @@ function extract_nid_profile(N; exclude_exprs = nothing, hc_vars = nothing, dim_
             if exclude_exprs !== nothing && !isempty(exclude_exprs)
                 # Filter out components lying identically inside an excluded zero locus
                 keep = any(pts) do pt
-                    all(ex -> abs(evaluate(ex, hc_vars => pt)) > 1e-6, exclude_exprs)
+                    all(ex -> abs(evaluate(ex, hc_vars => pt)) > 1.0e-6, exclude_exprs)
                 end
                 keep || continue
             end
@@ -75,7 +75,7 @@ function extract_nid_profile(N; exclude_exprs = nothing, hc_vars = nothing, dim_
 end
 
 function expected_reduced_profile(d)
-    prof = Dict{Int,Vector{Int}}()
+    prof = Dict{Int, Vector{Int}}()
     for c in d["components"]
         c["embedded"] && continue
         c["reduced"] || continue
@@ -93,8 +93,12 @@ end
 
 function collect_files(args)
     if isempty(args)
-        return sort([joinpath(ROOT, cat, f) for cat in CATEGORIES if isdir(joinpath(ROOT, cat))
-                     for f in readdir(joinpath(ROOT, cat)) if endswith(f, ".toml")])
+        return sort(
+            [
+                joinpath(ROOT, cat, f) for cat in CATEGORIES if isdir(joinpath(ROOT, cat))
+                    for f in readdir(joinpath(ROOT, cat)) if endswith(f, ".toml")
+            ]
+        )
     end
     out = String[]
     for a in args
@@ -144,7 +148,7 @@ function main()
         F, hc_vars = load_hc_system(d)
         excl = nothing
         if haskey(d, "exclude_zeros") && !isempty(d["exclude_zeros"])
-            env = Dict{Symbol,Any}(Symbol(v) => hc_vars[i] for (i, v) in enumerate(d["variables"]))
+            env = Dict{Symbol, Any}(Symbol(v) => hc_vars[i] for (i, v) in enumerate(d["variables"]))
             excl = [Expression(build_expr(Meta.parse(s; raise = true), env)) for s in d["exclude_zeros"]]
         end
         sorted_opt = get(d["verification"], "hcjl_nid_sorted", "default")
@@ -165,9 +169,9 @@ function main()
         matched = (prof == exp_red)
         n_match += matched ? 1 : 0
         tag = matched ? "MATCH" : "DIFF "
-        @printf("%-5s %-52s %6.2fs  got=%s  exp_red=%s\n", tag, rel, dt, string(sort(collect(prof); rev=true)), string(sort(collect(exp_red); rev=true)))
+        @printf("%-5s %-52s %6.2fs  got=%s  exp_red=%s\n", tag, rel, dt, string(sort(collect(prof); rev = true)), string(sort(collect(exp_red); rev = true)))
     end
-    println("\nReduced-component nid verification: $n_match / $n_run matched")
+    return println("\nReduced-component nid verification: $n_match / $n_run matched")
 end
 
 main()

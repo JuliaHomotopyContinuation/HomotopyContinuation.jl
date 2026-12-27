@@ -6,7 +6,7 @@ import SemialgebraicSets as SAS
 struct HomotopyContinuationSolver{T} <: SAS.AbstractAlgebraicSolver
     real_tol::Float64
     real_rtol::Float64
-    excess_residual_tol::Union{Nothing,Float64}
+    excess_residual_tol::Union{Nothing, Float64}
     options::T
 end
 
@@ -20,19 +20,21 @@ function Base.show(io::IO, s::HomotopyContinuationSolver)
         print(io, ", ", name, " = ")
         show(io, value)
     end
-    print(io, ")")
+    return print(io, ")")
 end
 
 SAS.default_gröbner_basis_algorithm(_, ::HomotopyContinuationSolver) = SAS.NoAlgorithm()
 SAS.promote_for(::Type{T}, ::Type{<:HomotopyContinuationSolver}) where {T} = float(T)
 
-function HomotopyContinuation.semialgebraic_solver(; real_tol::Real = 1e-8, real_rtol::Real = 0,
-        excess_residual_tol::Union{Nothing,Real} = nothing, kwargs...)
+function HomotopyContinuation.semialgebraic_solver(;
+        real_tol::Real = 1.0e-8, real_rtol::Real = 0,
+        excess_residual_tol::Union{Nothing, Real} = nothing, kwargs...
+    )
     isfinite(real_tol) && real_tol >= 0 || throw(ArgumentError("invalid real tolerance"))
     isfinite(real_rtol) && real_rtol >= 0 || throw(ArgumentError("invalid relative tolerance"))
     tol = isnothing(excess_residual_tol) ? nothing : Float64(excess_residual_tol)
     isnothing(tol) || (isfinite(tol) && tol >= 0) || throw(ArgumentError("invalid excess residual tolerance"))
-    HomotopyContinuationSolver(Float64(real_tol), Float64(real_rtol), tol, (; kwargs...))
+    return HomotopyContinuationSolver(Float64(real_tol), Float64(real_rtol), tol, (; kwargs...))
 end
 
 HomotopyContinuation.ModelKit.System(V::SAS.AbstractAlgebraicSet; kwargs...) =
@@ -42,7 +44,7 @@ function SAS.solve(V::SAS.AbstractAlgebraicSet, solver::HomotopyContinuationSolv
     F = HomotopyContinuation.System(V)
     size(F, 1) >= size(F, 2) > 0 || return nothing
     R = HomotopyContinuation.solve(F; solver.options...)
-    _real_solutions(F, R, solver)
+    return _real_solutions(F, R, solver)
 end
 
 function _real_solutions(F, R, solver)
@@ -69,7 +71,7 @@ function _real_solutions(F, R, solver)
             inserted && push!(points, point)
         end
     end
-    points
+    return points
 end
 
 end

@@ -18,7 +18,7 @@
     p1, p2 = abs(ds.d_pert1[i]), abs(ds.d_pert2[i])
     aref_p = max(isfinite(p1) ? p1 : 0.0, isfinite(p2) ? p2 : 0.0)
     aref_b = ds.d_ref_sigma[i]
-    aref_b > 0.0 ? min(aref_p, aref_b) : aref_p
+    return aref_b > 0.0 ? min(aref_p, aref_b) : aref_p
 end
 
 @inline function _scaled_jac_max(J::Matrix{ComplexF64}, x::Vector{ComplexF64}, σ::Vector{Float64})
@@ -30,20 +30,22 @@ end
             a > fj && (fj = a)
         end
     end
-    fj
+    return fj
 end
 
-function is_rational_denom_collapse(E::Endgame, x::AbstractVector;
-        dx_dc::Union{Nothing,AbstractVector} = nothing,
+function is_rational_denom_collapse(
+        E::Endgame, x::AbstractVector;
+        dx_dc::Union{Nothing, AbstractVector} = nothing,
         c::Float64 = 0.0,
-        thresh::Float64 = 1e-4,
-        val_min::Float64 = 0.15)
+        thresh::Float64 = 1.0e-4,
+        val_min::Float64 = 0.15
+    )
     ds = E.denom_state
     if ds !== nothing
         n = length(x)
         d = E.coord_scale
         phase = E.phase
-        @inbounds for j = 1:n
+        @inbounds for j in 1:n
             xj = ComplexF64(x[j])
             sj = max(abs(xj), E.σ[j], floatmin())
             dj = d === nothing ? 1.0 : d[j]
@@ -55,7 +57,7 @@ function is_rational_denom_collapse(E::Endgame, x::AbstractVector;
         np = length(ds.p_buf)
         if has_vel
             X = ds.tx2.data
-            @inbounds for j = 1:n
+            @inbounds for j in 1:n
                 dj = d === nothing ? 1.0 : d[j]
                 X[1, j] = ds.xv[j]
                 X[2, j] = dj * ComplexF64(dx_dc[j])
@@ -63,7 +65,7 @@ function is_rational_denom_collapse(E::Endgame, x::AbstractVector;
             p_arg = if np > 0
                 homotopy_params_and_deriv!(ds.p_buf, ds.dp_buf, E.homotopy, c)
                 P = ds.tp2.data
-                @inbounds for i = 1:np
+                @inbounds for i in 1:np
                     P[1, i] = ds.p_buf[i]
                     P[2, i] = ds.dp_buf[i]
                 end
@@ -71,8 +73,10 @@ function is_rational_denom_collapse(E::Endgame, x::AbstractVector;
             else
                 nothing
             end
-            ModelKit.execute_taylor!(ds.dtay, Val(1), ds.taylor, ds.tx2, nothing, p_arg;
-                incremental = false, assign_highest_order_only = false)
+            ModelKit.execute_taylor!(
+                ds.dtay, Val(1), ds.taylor, ds.tx2, nothing, p_arg;
+                incremental = false, assign_highest_order_only = false
+            )
             p_pert = np > 0 ? ds.p_buf : nothing
             ModelKit.execute!(ds.d_pert1, ds.eval, ds.xref1, p_pert)
             ModelKit.execute!(ds.d_pert2, ds.eval, ds.xref2, p_pert)
@@ -83,7 +87,7 @@ function is_rational_denom_collapse(E::Endgame, x::AbstractVector;
                 isfinite(a0) || continue
                 aref = _denom_ref_scale(ds, i)
                 aref > 0.0 || continue
-                a0 < 1e-10 * aref && return true
+                a0 < 1.0e-10 * aref && return true
                 if a0 < thresh * aref
                     ddot = D[2, i]
                     if isfinite(ddot) && a0 > 0.0
@@ -98,7 +102,7 @@ function is_rational_denom_collapse(E::Endgame, x::AbstractVector;
             ModelKit.execute!(ds.d0, ds.eval, ds.xv, q)
             ModelKit.execute!(ds.d_pert1, ds.eval, ds.xref1, q)
             ModelKit.execute!(ds.d_pert2, ds.eval, ds.xref2, q)
-            t_stat = min(thresh, 1e-7)
+            t_stat = min(thresh, 1.0e-7)
             @inbounds for i in eachindex(ds.d_ref_sigma)
                 a0 = abs(ds.d0[i])
                 isfinite(a0) || continue
@@ -110,7 +114,7 @@ function is_rational_denom_collapse(E::Endgame, x::AbstractVector;
     end
     # Fallback for opaque non-polynomial evaluators with no explicit AST denominators
     E.poly_sys === nothing || return false
-    _opaque_pole_check(E, x)
+    return _opaque_pole_check(E, x)
 end
 
 function _opaque_pole_check(E::Endgame, x::AbstractVector)
@@ -121,26 +125,30 @@ function _opaque_pole_check(E::Endgame, x::AbstractVector)
     ModelKit.evaluate_and_jacobian!(u, J, F_t, xv, q_t)
     fu = maximum(abs, u; init = 0.0)
     fj = _scaled_jac_max(J, xv, E.σ)
-    if isfinite(fu) && isfinite(fj) && fu ≤ 1e-3 && fj ≤ 1e10
+    if isfinite(fu) && isfinite(fj) && fu ≤ 1.0e-3 && fj ≤ 1.0e10
         return false
     end
     y2 = E.y2buf
     phase = E.phase
     @inbounds for j in eachindex(xv)
         sj = max(abs(xv[j]), E.σ[j], floatmin())
-        y2[j] = xv[j] + 1e-2 * sj * phase[j]
+        y2[j] = xv[j] + 1.0e-2 * sj * phase[j]
     end
     ModelKit.evaluate_and_jacobian!(E.ubuf, T.U, F_t, y2, q_t)
     (all(isfinite, E.ubuf) && all(isfinite, T.U)) || return false
     (!isfinite(fu) || !isfinite(fj)) && return true
     fu_ref = maximum(abs, E.ubuf; init = 0.0)
     fj_ref = _scaled_jac_max(T.U, y2, E.σ)
-    (fu > 1e3 * max(fu_ref, floatmin()) &&
-        fj > max(1e6 * max(fj_ref, floatmin()), 1e4 * fu)) ||
-    (fu > 0.1 * max(fu_ref, floatmin()) &&
-        fj > 1e8 * max(fj_ref, floatmin()))
+    return (
+        fu > 1.0e3 * max(fu_ref, floatmin()) &&
+            fj > max(1.0e6 * max(fj_ref, floatmin()), 1.0e4 * fu)
+    ) ||
+        (
+        fu > 0.1 * max(fu_ref, floatmin()) &&
+            fj > 1.0e8 * max(fj_ref, floatmin())
+    )
 end
 
 # Compatibility alias for tests
 _is_rational_pole_local(E::Endgame, x::AbstractVector) =
-    is_rational_denom_collapse(E, x; thresh = 1e-7)
+    is_rational_denom_collapse(E, x; thresh = 1.0e-7)

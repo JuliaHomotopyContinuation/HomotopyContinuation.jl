@@ -30,8 +30,10 @@ include(joinpath(review_root, "examples", "review_support.jl"))
 using .ReviewSupport
 demo_dir = mktempdir(; prefix = "hc-review-", cleanup = false)
 flush(stderr)
-println("Julia $VERSION  ·  HomotopyContinuation $(pkgversion(HomotopyContinuation))" *
-        "  ·  $(Threads.nthreads()) Julia threads\nFiles for this run  $demo_dir")
+println(
+    "Julia $VERSION  ·  HomotopyContinuation $(pkgversion(HomotopyContinuation))" *
+        "  ·  $(Threads.nthreads()) Julia threads\nFiles for this run  $demo_dir"
+)
 
 # %% [markdown]
 # ## 1. Find the periodic points of a quadratic map
@@ -49,7 +51,7 @@ println("Julia $VERSION  ·  HomotopyContinuation $(pkgversion(HomotopyContinuat
 demo_section("1  ·  Periodic points")
 function orbit_system(n, c)
     @var z[1:n]
-    System([z[i]^2 + c - z[mod1(i+1, n)] for i in 1:n], z)
+    return System([z[i]^2 + c - z[mod1(i + 1, n)] for i in 1:n], z)
 end
 orbit_n = 17
 orbit_c = -0.12 + 0.74im
@@ -84,9 +86,13 @@ display(r)
 # Certification comes in the next section. Use at most two workers for this solve.
 
 # %%
-orbit_result = demo_run("Total degree solve", () ->
-    solve(orbit_F; start_system = :total_degree, seed = 17, certify = :none,
-          workers = min(2, Threads.nthreads()), progress = demo_progress()))
+orbit_result = demo_run(
+    "Total degree solve", () ->
+    solve(
+        orbit_F; start_system = :total_degree, seed = 17, certify = :none,
+        workers = min(2, Threads.nthreads()), progress = demo_progress()
+    )
+)
 display(orbit_result)
 @assert is_complete(orbit_result) && nfailed(orbit_result) == 0
 @assert nsolutions(orbit_result) == ntracked(orbit_result) == orbit_bound
@@ -117,11 +123,17 @@ end
 
 # %%
 orbit_initial = first.(orbit_points)
-orbit_errors = [maximum(abs(pt[j]^2 + orbit_c - pt[mod1(j+1, orbit_n)])
-                        for j in 1:orbit_n) for pt in orbit_points]
-@printf("Residual over all equations   median %.2e   maximum %.2e\n",
-        median(orbit_errors), maximum(orbit_errors))
-@assert maximum(orbit_errors) < 1e-8
+orbit_errors = [
+    maximum(
+        abs(pt[j]^2 + orbit_c - pt[mod1(j + 1, orbit_n)])
+            for j in 1:orbit_n
+    ) for pt in orbit_points
+]
+@printf(
+    "Residual over all equations   median %.2e   maximum %.2e\n",
+    median(orbit_errors), maximum(orbit_errors)
+)
+@assert maximum(orbit_errors) < 1.0e-8
 orbit_figure(demo_dir, orbit_initial)
 
 # %% [markdown]
@@ -139,9 +151,13 @@ orbit_figure(demo_dir, orbit_initial)
 # %%
 demo_section("2  ·  Endpoint certificates")
 orbit_shifted = [circshift(pt, -1) for pt in orbit_points]
-orbit_C = demo_run("Certify and compare the two lists", () ->
-    certify(orbit_F, [orbit_points; orbit_shifted]; summary = true, batch_size = 512,
-            workers = 1, progress = demo_progress()))
+orbit_C = demo_run(
+    "Certify and compare the two lists", () ->
+    certify(
+        orbit_F, [orbit_points; orbit_shifted]; summary = true, batch_size = 512,
+        workers = 1, progress = demo_progress()
+    )
+)
 display(orbit_C)
 @assert distinctness_proven(orbit_C)
 @assert ncertified(orbit_C) == 2orbit_bound
@@ -191,13 +207,17 @@ display(c)
 
 # %%
 stream_F = orbit_system(16, -1.1)
-stream_paths = solve(stream_F; iterator_only = true, start_system = :total_degree,
-                     certify = :none, seed = 17)
+stream_paths = solve(
+    stream_F; iterator_only = true, start_system = :total_degree,
+    certify = :none, seed = 17
+)
 display(stream_paths)
 
 # %%
-stream_C = demo_run("Track and certify an iterator", () ->
-    certify(stream_F, stream_paths; batch_size = 512, progress = demo_progress()))
+stream_C = demo_run(
+    "Track and certify an iterator", () ->
+    certify(stream_F, stream_paths; batch_size = 512, progress = demo_progress())
+)
 display(stream_C)
 @assert distinctness_proven(stream_C)
 @assert npaths(stream_C) == ndistinct_certified(stream_C) == 2^16
@@ -217,20 +237,28 @@ display(stream_C)
 demo_section("3  ·  Sparse polynomial system")
 sparse_n = 13
 @var u[1:sparse_n]
-sparse_F = System([u[i]^2 * u[mod1(i+1, sparse_n)] - 0.2u[i] - (1 + 0.45im)
-                   for i in 1:sparse_n], u)
+sparse_F = System(
+    [
+        u[i]^2 * u[mod1(i + 1, sparse_n)] - 0.2u[i] - (1 + 0.45im)
+            for i in 1:sparse_n
+    ], u
+)
 sparse_bound = paths_to_track(sparse_F; start_system = :total_degree)
 sparse_count = paths_to_track(sparse_F; start_system = :polyhedral, only_non_zero = true)
-@printf("Total degree  %d    Polyhedral  %d    Reduction  %.1f%%\n",
-        sparse_bound, sparse_count, 100 * (1 - sparse_count / sparse_bound))
+@printf(
+    "Total degree  %d    Polyhedral  %d    Reduction  %.1f%%\n",
+    sparse_bound, sparse_count, 100 * (1 - sparse_count / sparse_bound)
+)
 sparse_solver, sparse_starts = polyhedral(sparse_F; only_non_zero = true, seed = 17)
 @assert length(sparse_starts) == sparse_count < sparse_bound
 display(sparse_solver)
 display(sparse_starts)
 
 # %%
-sparse_result = demo_run("Polyhedral solve", () ->
-    solve(sparse_solver, sparse_starts; progress = demo_progress()))
+sparse_result = demo_run(
+    "Polyhedral solve", () ->
+    solve(sparse_solver, sparse_starts; progress = demo_progress())
+)
 display(sparse_result)
 @assert seed(sparse_result) == 17 && sparse_result.start_system === :polyhedral
 @assert is_complete(sparse_result) && nsolutions(sparse_result) == sparse_count
@@ -257,11 +285,13 @@ demo_section("4  ·  Monodromy and parameter homotopy")
 mo_n = 10
 mo_k = 1 / 64
 @var mo_x[1:mo_n] mo_p[1:mo_n]
-mo_F = System([
-    mo_x[i]^3 - mo_x[i] +
-    mo_k * (2mo_x[i] - mo_x[mod1(i-1, mo_n)] - mo_x[mod1(i+1, mo_n)]) - mo_p[i]
-    for i in 1:mo_n
-], mo_x, mo_p)
+mo_F = System(
+    [
+        mo_x[i]^3 - mo_x[i] +
+            mo_k * (2mo_x[i] - mo_x[mod1(i - 1, mo_n)] - mo_x[mod1(i + 1, mo_n)]) - mo_p[i]
+            for i in 1:mo_n
+    ], mo_x, mo_p
+)
 println("$(length(mo_x)) springs  ·  $(length(mo_p)) load parameters  ·  Degree bound $(3^mo_n)")
 display(mo_F[1])
 
@@ -280,10 +310,14 @@ mo_start = 1 .+ 0.12 * randn(Xoshiro(17), ComplexF64, mo_n) .+ 0.22im
 mo_base = mo_F(mo_start, zeros(mo_n))
 mo_bound = bezout_number(mo_F; target_parameters = mo_base)
 @assert mo_bound == 3^mo_n
-@assert norm(mo_F(mo_start, mo_base), Inf) < 1e-12
-mo_M = demo_run("Monodromy from one equilibrium", () ->
-    monodromy_solve(mo_F, mo_start, mo_base; target_solutions_count = mo_bound,
-                    seed = 17, progress = demo_progress()))
+@assert norm(mo_F(mo_start, mo_base), Inf) < 1.0e-12
+mo_M = demo_run(
+    "Monodromy from one equilibrium", () ->
+    monodromy_solve(
+        mo_F, mo_start, mo_base; target_solutions_count = mo_bound,
+        seed = 17, progress = demo_progress()
+    )
+)
 @assert is_success(mo_M) && nsolutions(mo_M) == mo_bound
 mo_estimate = mo_M.statistics.estimated_solutions
 @assert isnan(mo_estimate) || mo_estimate >= nsolutions(mo_M)
@@ -306,10 +340,14 @@ load_file = joinpath(demo_dir, "loads.txt")
 write_parameters(load_file, parameters(mo_M))
 mo_load = read_parameters(load_file)
 @assert mo_load == parameters(mo_M)
-mo_zero = demo_run("Track the equilibria to zero force", () ->
-    solve(mo_F, mo_starts; start_parameters = mo_load,
-          target_parameters = zeros(mo_n), expected = mo_bound,
-          seed = 17, workers = 1, progress = demo_progress()))
+mo_zero = demo_run(
+    "Track the equilibria to zero force", () ->
+    solve(
+        mo_F, mo_starts; start_parameters = mo_load,
+        target_parameters = zeros(mo_n), expected = mo_bound,
+        seed = 17, workers = 1, progress = demo_progress()
+    )
+)
 display(mo_zero)
 
 # %% [markdown]
@@ -321,11 +359,11 @@ display(mo_zero)
 # %%
 function mo_stable(mo_point, mo_coupling)
     mo_size = length(mo_point)
-    mo_diagonal = 3 .* mo_point.^2 .- 1 .+ 2mo_coupling
+    mo_diagonal = 3 .* mo_point .^ 2 .- 1 .+ 2mo_coupling
     mo_off = fill(-mo_coupling, mo_size - 1)
     mo_hessian = diagm(0 => mo_diagonal, 1 => mo_off, -1 => mo_off)
     mo_hessian[1, end] = mo_hessian[end, 1] = -mo_coupling
-    isposdef!(Symmetric(mo_hessian))
+    return isposdef!(Symmetric(mo_hessian))
 end
 
 function mo_row(mo_result, mo_force)
@@ -336,7 +374,7 @@ function mo_row(mo_result, mo_force)
     @assert ndistinct_real_certified(mo_cert) == length(mo_points)
     @assert length(mo_points) + ndistinct_complex_certified(mo_cert) == mo_bound
     mo_count = count(mo_point -> mo_stable(mo_point, mo_k), mo_points)
-    (; force = mo_force, total = mo_bound, real = length(mo_points), stable = mo_count)
+    return (; force = mo_force, total = mo_bound, real = length(mo_points), stable = mo_count)
 end
 
 mo_initial = mo_row(mo_zero, 0.0)
@@ -352,11 +390,15 @@ display(mo_initial)
 # of the loads. Retain four numbers for each result.
 
 # %%
-mo_forces = [0.30, 0.335, 0.345, 0.35, 0.36, 0.37, 0.38, 0.39, 0.50]
-mo_sweep = demo_run("Sweep the uniform force", () ->
-    solve(mo_F, mo_starts; start_parameters = mo_load,
-          target_parameters = mo_forces, transform_parameters = mo_force -> fill(mo_force, mo_n),
-          transform_result = mo_row, expected = mo_bound, seed = 17, progress = demo_progress()))
+mo_forces = [0.3, 0.335, 0.345, 0.35, 0.36, 0.37, 0.38, 0.39, 0.5]
+mo_sweep = demo_run(
+    "Sweep the uniform force", () ->
+    solve(
+        mo_F, mo_starts; start_parameters = mo_load,
+        target_parameters = mo_forces, transform_parameters = mo_force -> fill(mo_force, mo_n),
+        transform_result = mo_row, expected = mo_bound, seed = 17, progress = demo_progress()
+    )
+)
 mo_rows = [mo_initial; mo_sweep]
 @assert getproperty.(mo_sweep, :force) == mo_forces
 @assert last(mo_rows).real == last(mo_rows).stable == 1
@@ -388,7 +430,7 @@ force_figure(demo_dir, mo_rows)
 # %%
 demo_section("5  ·  Witness sets and decomposition")
 geo_k = 10
-@var geo_x[1:geo_k+2]
+@var geo_x[1:(geo_k + 2)]
 geo_rng = Xoshiro(795)
 geo_A = randn(geo_rng, ComplexF64, geo_k, geo_k + 2)
 geo_b = randn(geo_rng, ComplexF64, geo_k)
@@ -399,8 +441,10 @@ println("First three coefficients of the first affine equation")
 display(geo_A[1, 1:3])
 
 # %%
-geo_affine = demo_run("Slice the affine surface", () ->
-    witness_set(geo_surface; dim = 2, seed = 17, progress = demo_progress()))
+geo_affine = demo_run(
+    "Slice the affine surface", () ->
+    witness_set(geo_surface; dim = 2, seed = 17, progress = demo_progress())
+)
 display(geo_affine)
 
 # %% [markdown]
@@ -412,8 +456,10 @@ display(geo_affine)
 
 # %%
 geo_curve = System(geo_cubics, geo_x)
-geo_projective = demo_run("Slice the projective curve", () ->
-    witness_set(geo_curve; dim = 1, projective = true, seed = 17, progress = demo_progress()))
+geo_projective = demo_run(
+    "Slice the projective curve", () ->
+    witness_set(geo_curve; dim = 1, projective = true, seed = 17, progress = demo_progress())
+)
 display(geo_projective)
 
 # %%
@@ -440,8 +486,10 @@ end
 @var geo_y[1:9]
 Random.seed!(104)
 geo_union = System([geo_y[1] * geo_y[2]; [rand_poly(geo_y, 2) for _ in 1:7]], geo_y)
-geo_D = demo_run("Separate the two curves", () ->
-    nid(geo_union; method = :slices, dimensions = [1], seed = 17, progress = demo_progress()))
+geo_D = demo_run(
+    "Separate the two curves", () ->
+    nid(geo_union; method = :slices, dimensions = [1], seed = 17, progress = demo_progress())
+)
 display(geo_D)
 @assert degrees(geo_D)[1] == [128, 128]
 
@@ -457,10 +505,16 @@ geo_test_points = [
     first(solutions(sample(geo_first; seed = 30, progress = false)), geo_n)
     first(solutions(sample(geo_second; seed = 31, progress = false)), geo_n)
 ]
-geo_members = demo_run("Test membership in the first curve", () ->
-    membership(geo_test_points, geo_first; seed = 18, progress = demo_progress()))
-display((; members = count(isequal(true), geo_members), nonmembers = count(isequal(false), geo_members),
-    inconclusive = count(ismissing, geo_members)))
+geo_members = demo_run(
+    "Test membership in the first curve", () ->
+    membership(geo_test_points, geo_first; seed = 18, progress = demo_progress())
+)
+display(
+    (;
+        members = count(isequal(true), geo_members), nonmembers = count(isequal(false), geo_members),
+        inconclusive = count(ismissing, geo_members),
+    )
+)
 @assert isequal(geo_members, [trues(geo_n); falses(geo_n)])
 
 # %% [markdown]
@@ -479,12 +533,14 @@ display((; members = count(isequal(true), geo_members), nonmembers = count(isequ
 # %%
 demo_section("5  ·  Mixed dimensions")
 @var x y z
-p = x*y - x^2 - z + 1
+p = x * y - x^2 - z + 1
 q = x^4 + x^2 - y - 1
-paper_F = [p*q*(x - 3)*(x - 5), p*q*(y - 3)*(y - 5), p*(z - 3)*(z - 5)]
+paper_F = [p * q * (x - 3) * (x - 5), p * q * (y - 3) * (y - 5), p * (z - 3) * (z - 5)]
 paper_expected = Dict(2 => [2], 1 => [4, 4], 0 => ones(Int, 8))
-paper_N = demo_run("Find the eleven components", () ->
-    nid(paper_F; seed = 17, progress = demo_progress()))
+paper_N = demo_run(
+    "Find the eleven components", () ->
+    nid(paper_F; seed = 17, progress = demo_progress())
+)
 display(paper_N)
 @assert degrees(paper_N) == degrees(paper_N; only_irreducible = false) == paper_expected
 
@@ -496,8 +552,10 @@ display(paper_N)
 # %%
 paper_sets = witness_sets(paper_N)
 paper_points = [only(solutions(W)) for W in paper_sets[0]]
-@assert all(count(v -> v ≈ [i, j, k], paper_points) == 1
-    for i in (3, 5), j in (3, 5), k in (3, 5))
+@assert all(
+    count(v -> v ≈ [i, j, k], paper_points) == 1
+        for i in (3, 5), j in (3, 5), k in (3, 5)
+)
 section_figure(demo_dir, paper_points)
 
 # %% [markdown]
@@ -549,7 +607,7 @@ display(paper_move)
 # gives sixteen complex points. The real sphere cannot reach either height.
 
 # %%
-paper_curves = witness_set([q, (z - 3)*(z - 5)]; codim = 2, seed = 17, progress = false)
+paper_curves = witness_set([q, (z - 3) * (z - 5)]; codim = 2, seed = 17, progress = false)
 paper_P = solutions(paper_curves)
 paper_pair = decompose(paper_curves; seed = 17, progress = false)
 paper_union = membership(paper_P, paper_curves; seed = 17, progress = false)
@@ -559,8 +617,10 @@ paper_first = membership(paper_P, first(paper_pair); seed = 17, progress = false
 @assert count(isequal(true), paper_first) == count(isequal(false), paper_first) == 4
 paper_cut = intersect(paper_curves, x^2 + y^2 + z^2 - 1; seed = 17, progress = false)
 @assert dim(paper_cut) == 0 && degree(paper_cut) == 16
-println("Members of the union  ", count(isequal(true), paper_union), "/", length(paper_P),
-    "  ·  Members of the first curve  ", count(isequal(true), paper_first), "/", length(paper_P))
+println(
+    "Members of the union  ", count(isequal(true), paper_union), "/", length(paper_P),
+    "  ·  Members of the first curve  ", count(isequal(true), paper_first), "/", length(paper_P)
+)
 println("Sphere intersection  ", degree(paper_cut), " complex points")
 
 # %% [markdown]
@@ -589,19 +649,21 @@ end
 paper_a = sum(h .^ 2)
 paper_b = h[1]^3 + h[2]^3 + 2h[3]^3 + 3h[4]^3
 paper_c = h[1]^4 + 2h[2]^4 + 4h[3]^4 - h[4]^4
-paper_projective = nid([paper_a*paper_c, paper_b*paper_c]; seed = 17, progress = false)
+paper_projective = nid([paper_a * paper_c, paper_b * paper_c]; seed = 17, progress = false)
 @assert all(W -> W.projective, components(paper_projective))
 @assert degrees(paper_projective) == Dict(2 => [4], 1 => [6])
 println("Projective space  ·  Four homogeneous coordinates")
 display(paper_projective)
 
 # %%
-paper_rational = System([x^2 + y^2 - z, x/(y - 1) + y + z - 1], [x, y, z])
+paper_rational = System([x^2 + y^2 - z, x / (y - 1) + y + z - 1], [x, y, z])
 paper_R = nid(paper_rational; seed = 17, progress = false)
 paper_RW = only(regeneration(paper_rational; seed = 17, progress = false))
 @assert degrees(paper_R) == Dict(1 => [4]) && degree(paper_RW) == 4
-@assert all(v -> abs(v[2] - 1) > 1e-8 && norm(paper_rational(v), Inf) < 1e-8,
-    solutions(paper_RW))
+@assert all(
+    v -> abs(v[2] - 1) > 1.0e-8 && norm(paper_rational(v), Inf) < 1.0e-8,
+    solutions(paper_RW)
+)
 println("Rational curve  ·  Degree ", degree(paper_RW), "  ·  All four witnesses satisfy the original equations")
 
 # %% [markdown]
@@ -614,12 +676,14 @@ println("Rational curve  ·  Degree ", degree(paper_RW), "  ·  All four witness
 # coordinates as well as the count. The retries can vary by platform.
 
 # %%
-paper_checks = demo_run("Repeat the mixed example 50 times", () ->
+paper_checks = demo_run(
+    "Repeat the mixed example 50 times", () ->
     map(1:50) do s
         N = nid(paper_F; seed = s, workers = 1, progress = false)
         matches = degrees(N) == degrees(N; only_irreducible = false) == paper_expected
         (; seed = s, matches, status = diagnose(N).status)
-    end)
+    end
+)
 paper_matches = count(r -> r.matches, paper_checks)
 paper_unresolved = [r.seed for r in paper_checks if r.status in (:partial, :blocked)]
 println("Expected degree table  ", paper_matches, " / ", length(paper_checks))
@@ -627,11 +691,15 @@ println("Seeds with unresolved diagnostics  ", isempty(paper_unresolved) ? "none
 @assert paper_matches == length(paper_checks)
 paper_replay = nid(paper_F; seed = 8044, workers = 1, progress = false)
 paper_grid = [only(solutions(W)) for W in components(paper_replay, 0)]
-paper_error = maximum(minimum(norm(pt - [i, j, k], Inf) for pt in paper_grid)
-    for i in (3, 5), j in (3, 5), k in (3, 5))
-@assert degrees(paper_replay) == paper_expected && paper_error < 1e-8
-@printf("Seed 8044  ·  %d isolated points  ·  Maximum grid error %.2e  ·  %s\n",
-    length(paper_grid), paper_error, string(diagnose(paper_replay).status))
+paper_error = maximum(
+    minimum(norm(pt - [i, j, k], Inf) for pt in paper_grid)
+        for i in (3, 5), j in (3, 5), k in (3, 5)
+)
+@assert degrees(paper_replay) == paper_expected && paper_error < 1.0e-8
+@printf(
+    "Seed 8044  ·  %d isolated points  ·  Maximum grid error %.2e  ·  %s\n",
+    length(paper_grid), paper_error, string(diagnose(paper_replay).status)
+)
 
 # %% [markdown]
 # ## 6. Pseudo-witness sets
@@ -649,8 +717,10 @@ pw_n = 8
 @var pw_t[1:pw_n]
 pw_cubics = [pw_t[i]^3 + pw_t[mod1(i + 1, pw_n)] for i in 1:pw_n]
 pw_map = PolynomialMap([pw_cubics; pw_t[1] * pw_t[2] + pw_t[3] * pw_t[4]], pw_t)
-pw_image = demo_run("Slice the image of the polynomial map", () ->
-    pseudo_witness_set(pw_map; seed = 403, trace_orientations = 24, progress = demo_progress()))
+pw_image = demo_run(
+    "Slice the image of the polynomial map", () ->
+    pseudo_witness_set(pw_map; seed = 403, trace_orientations = 24, progress = demo_progress())
+)
 display(pw_image)
 @assert degree(pw_image) == 3^pw_n && image_dim(pw_image) == pw_n
 @assert ncertified(certification(pw_image)) == degree(pw_image)
@@ -670,10 +740,12 @@ display(pw_image)
 demo_section("7  ·  Trackers, endgames and certified paths")
 function ct_inverse(ct_n)
     @var ct_z[1:ct_n] ct_p
-    ct_eqs = [ct_z[j]^2 - 2 - (j == 1 ? ct_p : ct_z[j-1]) for j in 1:ct_n]
-    ct_roots = [ComplexF64[2cospi((2k+1) / 2^(j+1)) for j in 1:ct_n]
-                for k in 0:(2^ct_n - 1)]
-    System(ct_eqs, ct_z, [ct_p]), ct_roots
+    ct_eqs = [ct_z[j]^2 - 2 - (j == 1 ? ct_p : ct_z[j - 1]) for j in 1:ct_n]
+    ct_roots = [
+        ComplexF64[2cospi((2k + 1) / 2^(j + 1)) for j in 1:ct_n]
+            for k in 0:(2^ct_n - 1)
+    ]
+    return System(ct_eqs, ct_z, [ct_p]), ct_roots
 end
 ct_small, ct_eight = ct_inverse(3)
 display(ct_small)
@@ -718,7 +790,7 @@ ct_endgame = EndgameTracker(ParameterHomotopy(ct_small, ct_start, [2]))
 ct_meeting = [track(ct_endgame, ct_eight[k]; path_number = k) for k in 2:3]
 @assert all(is_singular, ct_meeting)
 @assert all(r -> winding_number(r) == 2, ct_meeting)
-@assert norm(solution(ct_meeting[1]) - solution(ct_meeting[2]), Inf) < 1e-8
+@assert norm(solution(ct_meeting[1]) - solution(ct_meeting[2]), Inf) < 1.0e-8
 display(first(ct_meeting))
 
 # %% [markdown]
@@ -729,8 +801,10 @@ display(first(ct_meeting))
 # Strands 1 and 2 in this pair start at roots 2 and 3 of the original list.
 
 # %%
-ct_pair = certify_paths(ct_small, ct_eight[2:3], ct_start, ct_near;
-                        save_tubes = true, progress = demo_progress())
+ct_pair = certify_paths(
+    ct_small, ct_eight[2:3], ct_start, ct_near;
+    save_tubes = true, progress = demo_progress()
+)
 @assert all(r -> r.certified, ct_pair)
 println("Path 1 of 2  ·  Start root 2")
 display(first(ct_pair))
@@ -751,8 +825,10 @@ display(only(ct_separation))
 ct_F, ct_starts = ct_inverse(12)
 ct_d = length(ct_starts)
 ct_target = ComplexF64[2 - 2.0^-16]
-ct_numeric = solve(ct_F, ct_starts; start_parameters = ct_start, target_parameters = ct_target,
-                   certify = :full, seed = 17, progress = demo_progress())
+ct_numeric = solve(
+    ct_F, ct_starts; start_parameters = ct_start, target_parameters = ct_target,
+    certify = :full, seed = 17, progress = demo_progress()
+)
 @assert is_complete(ct_numeric) && nsolutions(ct_numeric) == ct_d
 @assert ndistinct_certified(certification(ct_numeric)) == ct_d
 display(ct_numeric)
@@ -763,12 +839,18 @@ display(ct_numeric)
 # The bar counts processed paths. Check the certified count when the bar reaches 100%.
 
 # %%
-ct_paths = demo_run("Certify 4,096 paths near p = 2", () ->
-    certify_paths(ct_F, ct_starts, ct_start, ct_target; progress = demo_progress()))
+ct_paths = demo_run(
+    "Certify 4,096 paths near p = 2", () ->
+    certify_paths(ct_F, ct_starts, ct_start, ct_target; progress = demo_progress())
+)
 @assert length(ct_paths) == ct_d && all(r -> r.certified, ct_paths)
 ct_counts = [r.steps for r in ct_paths]
-display((; certified = length(ct_paths), fewest_steps = minimum(ct_counts),
-   median_steps = median(ct_counts), most_steps = maximum(ct_counts)))
+display(
+    (;
+        certified = length(ct_paths), fewest_steps = minimum(ct_counts),
+        median_steps = median(ct_counts), most_steps = maximum(ct_counts),
+    )
+)
 
 # %%
 ct_longest = argmax(ct_counts)
@@ -785,11 +867,14 @@ display(ct_paths[ct_longest])
 # %%
 ct_error, ct_path = maximum(
     (norm(solution(r) - ct_paths[path_number(r)].end_box.center, Inf), path_number(r))
-    for r in results(ct_numeric))
-ct_tolerance = 1e-8
+        for r in results(ct_numeric)
+)
+ct_tolerance = 1.0e-8
 @assert ct_error < ct_tolerance
-@printf("Largest distance to a certified center  %.3e  ·  Path %d  ·  Tolerance %.1e\n",
-        ct_error, ct_path, ct_tolerance);
+@printf(
+    "Largest distance to a certified center  %.3e  ·  Path %d  ·  Tolerance %.1e\n",
+    ct_error, ct_path, ct_tolerance
+);
 
 # %% [markdown]
 # ### What happens if an endpoint is uncertain?
@@ -801,9 +886,11 @@ ct_tolerance = 1e-8
 # %%
 @var review_x review_p
 review_fold = System([review_x^2 - review_p], [review_x], [review_p])
-review_uncertain = solve(review_fold, [[1.0], [-1.0]]; start_parameters = [1.0],
+review_uncertain = solve(
+    review_fold, [[1.0], [-1.0]]; start_parameters = [1.0],
     target_parameters = [0.0], endgame = nothing, certify = :full,
-    seed = 7, progress = false)
+    seed = 7, progress = false
+)
 println(review_uncertain)
 display(review_uncertain)
 display(statistics(review_uncertain))
@@ -821,12 +908,16 @@ display(statistics(review_uncertain))
 
 # %%
 demo_section("8  ·  Certified permutations")
-ct_positive = ComplexF64[0, 2+2im, 4, 2-2im, 0]
+ct_positive = ComplexF64[0, 2 + 2im, 4, 2 - 2im, 0]
 ct_loops = [ct_positive, -ct_positive]
 ct_preview = certify_monodromy_group(ct_small, ct_eight, ct_loops; progress = demo_progress())
 @assert ct_preview.certified
-display((; around_plus_two = ct_preview.loops[1].permutation,
-   around_minus_two = ct_preview.loops[2].permutation))
+display(
+    (;
+        around_plus_two = ct_preview.loops[1].permutation,
+        around_minus_two = ct_preview.loops[2].permutation,
+    )
+)
 
 # %% [markdown]
 # Certify both loops for the 4,096 roots. The algorithm proves that the base roots
@@ -837,8 +928,10 @@ display((; around_plus_two = ct_preview.loops[1].permutation,
 # Use `display(ct_group.loops[1])` to inspect the first permutation and its step counts.
 
 # %%
-ct_group = demo_run("Prove two permutations of 4,096 roots", () ->
-    certify_monodromy_group(ct_F, ct_starts, ct_loops; progress = demo_progress()))
+ct_group = demo_run(
+    "Prove two permutations of 4,096 roots", () ->
+    certify_monodromy_group(ct_F, ct_starts, ct_loops; progress = demo_progress())
+)
 @assert ct_group.certified && is_transitive(ct_group)
 @assert group_order(ct_group) == 2ct_d
 @assert all(l -> l.inferred_last_root == 0 && length(l.path_results) == ct_d, ct_group.loops)

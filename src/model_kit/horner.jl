@@ -2,7 +2,7 @@
 
 function horner_factor_expressions(exprs::Vector{Expression}, vars::AbstractVector{Variable})
     rows, _, changed = _horner_rows(exprs, vars, nothing)
-    (rows, changed)
+    return (rows, changed)
 end
 
 # Equations and definitions can use the same subexpressions. Factor each
@@ -10,21 +10,22 @@ end
 function _horner_rows(exprs, vars, defs)
     prefer = Set{Int32}(v.expr_id for v in vars)
     isnothing(defs) || foreach(d -> push!(prefer, first(d).expr_id), defs)
-    memo = Dict{Int32,Expression}()
+    memo = Dict{Int32, Expression}()
     rows = Expression[_horner_dag!(memo, e.id, prefer) for e in exprs]
-    hdefs = isnothing(defs) ? nothing : Pair{Variable,Expression}[
-        lhs => _horner_dag!(memo, rhs.id, prefer) for (lhs, rhs) in defs]
-    (rows, hdefs, rows != exprs || hdefs != defs)
+    hdefs = isnothing(defs) ? nothing : Pair{Variable, Expression}[
+            lhs => _horner_dag!(memo, rhs.id, prefer) for (lhs, rhs) in defs
+        ]
+    return (rows, hdefs, rows != exprs || hdefs != defs)
 end
 
 function _best_ir(
-    exprs::Vector{Expression},
-    vars::Vector{Variable};
-    defs::Vector{Pair{Variable,Expression}} = Pair{Variable,Expression}[],
-    output_dim::Integer = length(exprs),
-    optimize_products::Bool = false,
-)
-    with_arena() do
+        exprs::Vector{Expression},
+        vars::Vector{Variable};
+        defs::Vector{Pair{Variable, Expression}} = Pair{Variable, Expression}[],
+        output_dim::Integer = length(exprs),
+        optimize_products::Bool = false,
+    )
+    return with_arena() do
         ir_raw = intermediate_representation(exprs; output_dim, defs, optimize_products)
         hexprs, hdefs, changed = _horner_rows(exprs, vars, defs)
         changed || return ir_raw
@@ -42,7 +43,7 @@ function _try_symbolic_jacobian(exprs, n)
     length(exprs) * n <= 8192 || return false
     work = 0
     has_products = false
-    degrees = Dict{Int32,Int}()
+    degrees = Dict{Int32, Int}()
     for ex in exprs
         # Children have smaller IDs than parents. Only the cost is per row.
         for id in sort!(collect(_reachable_dag_ids((ex.id,))))
@@ -70,25 +71,25 @@ function _try_symbolic_jacobian(exprs, n)
             degrees[id] = d
         end
     end
-    has_products
+    return has_products
 end
 
 function _best_jacobian_ir(
-    exprs::Vector{Expression},
-    vars::Vector{Variable};
-    defs::Vector{Pair{Variable,Expression}} = Pair{Variable,Expression}[],
-    optimize::Bool = true,
-)
+        exprs::Vector{Expression},
+        vars::Vector{Variable};
+        defs::Vector{Pair{Variable, Expression}} = Pair{Variable, Expression}[],
+        optimize::Bool = true,
+    )
     odim, n = length(exprs), length(vars)
     large = odim * n > _COLORED_AD_MN_THRESHOLD
     if !isempty(defs) || (large && !_try_symbolic_jacobian(exprs, n))
         return _colored_jacobian_ir(exprs, vars; defs, mode = :auto)
     end
-    with_arena() do
+    return with_arena() do
         ir_best = _colored_jacobian_ir(exprs, vars; defs, mode = :auto)
         @inline function _pick!(exs)
             cand = intermediate_representation(exs; output_dim = odim)
-            length(cand) < length(ir_best) && (ir_best = cand)
+            return length(cand) < length(ir_best) && (ir_best = cand)
         end
         # The derivatives of the Horner form are often as short as the best program below.
         if !optimize

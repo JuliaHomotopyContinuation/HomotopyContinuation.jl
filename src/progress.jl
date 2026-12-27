@@ -23,21 +23,23 @@ end
 
 _live_terminal(io) = get(io, :live, io isa Base.TTY) && get(ENV, "TERM", "") != "dumb"
 
-function TerminalProgress(io::IO = stderr; live::Bool = _live_terminal(io),
-    color::Bool = get(io, :color, live) && !haskey(ENV, "NO_COLOR"), interval::Real = 0.1)
+function TerminalProgress(
+        io::IO = stderr; live::Bool = _live_terminal(io),
+        color::Bool = get(io, :color, live) && !haskey(ENV, "NO_COLOR"), interval::Real = 0.1
+    )
     isfinite(interval) && interval >= 0 || throw(ArgumentError("invalid refresh interval"))
-    TerminalProgress(io, live, live && color, Float64(interval))
+    return TerminalProgress(io, live, live && color, Float64(interval))
 end
 
 # Mode-specific progress hooks registered by Core, Certification, Monodromy, and NumericalAlgebraicGeometry.
 abstract type _ProgressMode end
 struct _DefaultProgress <: _ProgressMode end
 
-const _PROGRESS_MODES = Dict{Symbol,_ProgressMode}()
+const _PROGRESS_MODES = Dict{Symbol, _ProgressMode}()
 
 function _register_progress_mode!(mode::Symbol, handler::_ProgressMode)
     _PROGRESS_MODES[mode] = handler
-    nothing
+    return nothing
 end
 
 _progress_mode(mode::Symbol)::_ProgressMode = get(_PROGRESS_MODES, mode, _DefaultProgress())
@@ -45,7 +47,7 @@ _progress_mode(mode::Symbol)::_ProgressMode = get(_PROGRESS_MODES, mode, _Defaul
 _progress_initial_delay(::_ProgressMode, automatic::Bool) = automatic ? 0.4 : 0.0
 function _progress_start_event(::_ProgressMode, mode::Symbol, method::Symbol, F, seed)
     m, n = size(F)
-    _progress(:start; mode, method, equations = m, variables = n, seed)
+    return _progress(:start; mode, method, equations = m, variables = n, seed)
 end
 _progress_finish(::_ProgressMode, ::Symbol, D) = D
 _on_progress_start!(::_ProgressMode, p, e) = nothing
@@ -61,7 +63,7 @@ Base.@kwdef mutable struct _ProgressEstimate
     initial::Int = 0
     previous::Int = 0
     reused::Bool = false
-    seconds::Union{Nothing,Float64} = nothing
+    seconds::Union{Nothing, Float64} = nothing
 end
 
 function _estimate!(a, scope, elapsed, done, total; restart = false, stalled = false)
@@ -79,7 +81,7 @@ function _estimate!(a, scope, elapsed, done, total; restart = false, stalled = f
     else
         (elapsed - a.start) * (total - done) / (done - a.initial)
     end
-    nothing
+    return nothing
 end
 
 function _update_estimate!(a, e)
@@ -93,11 +95,15 @@ function _update_estimate!(a, e)
     elseif e.kind === :discovery
         done, target = isnothing(e.expected_orbits) ? (e.solutions, e.expected) :
             (e.orbits, e.expected_orbits)
-        _estimate!(a, :target, e.elapsed, done, target;
-            stalled = e.stagnant > 0 && done == a.previous)
+        _estimate!(
+            a, :target, e.elapsed, done, target;
+            stalled = e.stagnant > 0 && done == a.previous
+        )
     elseif e.kind === :loop
-        _estimate!(a, :trace, e.elapsed, e.verified, e.total;
-            restart = e.resumed, stalled = e.verified == a.previous)
+        _estimate!(
+            a, :trace, e.elapsed, e.verified, e.total;
+            restart = e.resumed, stalled = e.verified == a.previous
+        )
     elseif e.kind === :checkpoint
         if e.source === :reused
             a.reused = true
@@ -106,7 +112,7 @@ function _update_estimate!(a, e)
     elseif e.kind !== :retry || e.action in (:new_slice, :cofactor_cut, :square_system, :new_loops)
         a.scope, a.seconds, a.reused = :none, nothing, false
     end
-    nothing
+    return nothing
 end
 
 # One observer per top-level calculation. A checkpoint never includes it.
@@ -124,7 +130,7 @@ _observing(mode) = (o = _observer(); !isnothing(o) && o.mode === mode)
 
 Base.@nospecializeinfer @noinline function _emit_progress_active(@nospecialize(observer), @nospecialize(kind), @nospecialize(fields))
     lock(observer.lock) do
-        elapsed = (time_ns() - observer.start) / 1e9
+        elapsed = (time_ns() - observer.start) / 1.0e9
         e = (; kind, elapsed, fields...)
         a = observer.estimate
         _update_estimate!(a, e)
@@ -142,8 +148,10 @@ Base.@nospecializeinfer function _emit_progress(@nospecialize(observer), @nospec
     Base.inferencebarrier(_emit_progress_active)(observer, kind, fields)
 end
 
-Base.@nospecializeinfer @noinline function _with_progress_active(@nospecialize(f), @nospecialize(option),
-        automatic::Bool, method::Symbol, @nospecialize(F), @nospecialize(seed), mode::Symbol)
+Base.@nospecializeinfer @noinline function _with_progress_active(
+        @nospecialize(f), @nospecialize(option),
+        automatic::Bool, method::Symbol, @nospecialize(F), @nospecialize(seed), mode::Symbol
+    )
     option === true && (option = TerminalProgress())
     option isa IO && (option = TerminalProgress(option))
     handler = _progress_mode(mode)
@@ -170,8 +178,10 @@ Base.@nospecializeinfer @noinline function _with_progress_active(@nospecialize(f
     end
 end
 
-Base.@nospecializeinfer function _with_progress(@nospecialize(f), @nospecialize(option), method::Symbol,
-        @nospecialize(F), @nospecialize(seed); mode::Symbol = :geometry)
+Base.@nospecializeinfer function _with_progress(
+        @nospecialize(f), @nospecialize(option), method::Symbol,
+        @nospecialize(F), @nospecialize(seed); mode::Symbol = :geometry
+    )
     option === nothing && return f()  # Nested stages inherit the active observer.
     automatic = option === :auto
     if automatic
@@ -188,7 +198,7 @@ Base.@kwdef mutable struct _ProgressPanel
     output::TerminalProgress
     mode::Symbol = :geometry
     lines::Int = 0
-    last_size::Tuple{Int,Int} = (0, 0)
+    last_size::Tuple{Int, Int} = (0, 0)
     last_frame::Float64 = -Inf
     method::String = ""
     homotopy::String = ""
@@ -217,16 +227,16 @@ Base.@kwdef mutable struct _ProgressPanel
     done::Int = 0
     total::Int = 0
     tracked::Int = 0
-    counts::Dict{Symbol,Int} = Dict{Symbol,Int}()
-    final::Union{Nothing,NamedTuple} = nothing
+    counts::Dict{Symbol, Int} = Dict{Symbol, Int}()
+    final::Union{Nothing, NamedTuple} = nothing
     # monodromy_solve
-    discovery::Union{Nothing,NamedTuple} = nothing
+    discovery::Union{Nothing, NamedTuple} = nothing
     # Decomposition: the witness set block and the decomposition block.
     layer_label::String = ""
     layer_value::String = ""
     task_label::String = ""
     task_value::String = ""
-    witness_points::Vector{Pair{Int,Int}} = Pair{Int,Int}[]
+    witness_points::Vector{Pair{Int, Int}} = Pair{Int, Int}[]
     witness_time::Float64 = NaN
     decomposing::Bool = false
     nsets::Int = 0
@@ -234,7 +244,7 @@ Base.@kwdef mutable struct _ProgressPanel
     points_left::Int = 0
     decomposition_status::String = "partitioning points"
     current_dim::Int = -1
-    degrees::Vector{Pair{Int,Vector{Int}}} = Pair{Int,Vector{Int}}[]
+    degrees::Vector{Pair{Int, Vector{Int}}} = Pair{Int, Vector{Int}}[]
     geometry_status::Symbol = :none
     issues::Int = 0
     reasons::Vector{String} = String[]
@@ -250,14 +260,14 @@ _progress_title(p) = p.method * (isempty(p.homotopy) ? "" : " · " * p.homotopy)
 
 function _progress_stage(p)
     isempty(p.stopped) || return "stopped"
-    _progress_stage(_progress_mode(p.mode), p)
+    return _progress_stage(_progress_mode(p.mode), p)
 end
 
 function _duration(seconds)
     t = floor(Int, seconds)
     minutes, s = divrem(t, 60)
     h, m = divrem(minutes, 60)
-    string(h == 0 ? "" : "$h:", lpad(m, 2, '0'), ":", lpad(s, 2, '0'))
+    return string(h == 0 ? "" : "$h:", lpad(m, 2, '0'), ":", lpad(s, 2, '0'))
 end
 
 function _eta_text(e, width = 98)
@@ -275,7 +285,7 @@ function _eta_text(e, width = 98)
     end
     label = uppercasefirst(string(scope)) * " ETA " * duration
     textwidth(label) <= width && return label
-    textwidth(duration) + 4 <= width ? "ETA " * duration : duration
+    return textwidth(duration) + 4 <= width ? "ETA " * duration : duration
 end
 
 _progress_units(done, total, units) = total <= 0 ? 0 :
@@ -291,7 +301,7 @@ function _meter(done, total, width; show_counts = true)
     slots = min(width, 16)
     n = _progress_units(done, total, slots)
     bar = repeat("━", n) * repeat("─", slots - n)
-    show_counts ? bar * "  " * counts : bar
+    return show_counts ? bar * "  " * counts : bar
 end
 
 # All panels with a known target use the same line, including timing and color.
@@ -314,15 +324,21 @@ function _progress_meter!(add, p, e, width, desc; show_counts = true)
         end
     end
     textwidth(line) + 2 + textwidth(timing) <= width && (line *= "  " * timing)
-    add(line, p.warning ? "33" : p.finished ? "32" : "1")
+    return add(line, p.warning ? "33" : p.finished ? "32" : "1")
 end
 
 _progress_values!(add, vals) = foreach(line -> add(line), Printing.label_value_lines(vals))
 _progress_log(vals) = join((a * ": " * b for (a, b) in vals), "   ")
 
 function _counts(panel)
-    join(("$n $name" for (n, name) in ((panel.saved, "saved"), (panel.reused, "reused"),
-        (panel.repaired, "repaired"), (panel.retries, panel.retries == 1 ? "retry" : "retries")) if n > 0), "   ")
+    return join(
+        (
+            "$n $name" for (n, name) in (
+                    (panel.saved, "saved"), (panel.reused, "reused"),
+                    (panel.repaired, "repaired"), (panel.retries, panel.retries == 1 ? "retry" : "retries"),
+                ) if n > 0
+        ), "   "
+    )
 end
 
 _quantity(n, noun) = "$n " * noun * (n == 1 ? "" : endswith(noun, "witness") ? "es" : "s")
@@ -330,17 +346,17 @@ _quantity(n, noun) = "$n " * noun * (n == 1 ? "" : endswith(noun, "witness") ? "
 function _size_summary(sizes)
     length(sizes) <= 10 && return join(sizes, ", ")
     # Keep large layers readable when many orbits are singletons.
-    counts = Dict{Int,Int}()
+    counts = Dict{Int, Int}()
     for d in sizes
         counts[d] = get(counts, d, 0) + 1
     end
-    join(("$(counts[d]) of size $d" for d in sort!(collect(keys(counts)))), "   ")
+    return join(("$(counts[d]) of size $d" for d in sort!(collect(keys(counts)))), "   ")
 end
 
 function _remember_row!(p, row)
     p.output.live || return
     length(p.completed) >= 7 && popfirst!(p.completed)
-    push!(p.completed, row)
+    return push!(p.completed, row)
 end
 
 # v2 durations: h:mm:ss.
@@ -348,7 +364,7 @@ function _v2_time(seconds)
     t = isfinite(seconds) ? max(0, floor(Int, seconds)) : 0
     minutes, sec = divrem(t, 60)
     h, m = divrem(minutes, 60)
-    string(h, ":", lpad(m, 2, '0'), ":", lpad(sec, 2, '0'))
+    return string(h, ":", lpad(m, 2, '0'), ":", lpad(sec, 2, '0'))
 end
 
 # `ETA: h:mm:ss` while an estimate exists, otherwise the elapsed time.
@@ -356,25 +372,27 @@ function _v2_timing(e, elapsed; finished::Bool = false, phase::Bool = false)
     s = e.eta_seconds
     !finished && e.eta_scope !== :none && !isnothing(s) && isfinite(s) &&
         return "ETA: " * _v2_time(ceil(s))
-    (phase ? "Phase time: " : "Time: ") * _v2_time(elapsed)
+    return (phase ? "Phase time: " : "Time: ") * _v2_time(elapsed)
 end
 
 _is_final(p) = p.finished || !isempty(p.stopped) || !isempty(p.summary)
 
-function _set_entry!(v::Vector{Pair{Int,T}}, d::Int, x::T) where {T}
+function _set_entry!(v::Vector{Pair{Int, T}}, d::Int, x::T) where {T}
     i = findfirst(q -> first(q) == d, v)
     isnothing(i) ? push!(v, d => x) : (v[i] = d => x)
-    v
+    return v
 end
 
 # Counters added in v3: retries and checkpoints.
 function _extra_values!(vals, p)
     p.retries > 0 && push!(vals, "Retries" => string(p.retries))
     if p.saved + p.reused + p.repaired > 0
-        push!(vals, "Checkpoints (saved / reused)" => "$(p.saved) / $(p.reused)" *
-            (p.repaired > 0 ? " ($(p.repaired) repaired)" : ""))
+        push!(
+            vals, "Checkpoints (saved / reused)" => "$(p.saved) / $(p.reused)" *
+                (p.repaired > 0 ? " ($(p.repaired) repaired)" : "")
+        )
     end
-    vals
+    return vals
 end
 
 const _SPINNER = ('◐', '◓', '◑', '◒')
@@ -397,7 +415,7 @@ function _update_panel!(p, e, width)
             e.source === :repaired ? (p.repaired += 1) : (p.saved += 1)
         return ""
     end
-    _update_mode_panel!(_progress_mode(p.mode), p, e, width)
+    return _update_mode_panel!(_progress_mode(p.mode), p, e, width)
 end
 
 # Pseudo witness set panels have no v2 counterpart.
@@ -414,7 +432,7 @@ function _generic_lines!(add, p, e)
     end
     add(_counts(p), "2")
     add(p.reason, "33")
-    add(p.summary, p.warning ? "1;33" : "1;32")
+    return add(p.summary, p.warning ? "1;33" : "1;32")
 end
 
 # Count terminal cells. A character can occupy two columns or be part of a
@@ -429,7 +447,7 @@ function _clip_progress(s, width)
         cells >= width && break
         stop += ncodeunits(cluster)
     end
-    SubString(s, 1, prevind(s, stop + 1)) * "…"
+    return SubString(s, 1, prevind(s, stop + 1)) * "…"
 end
 
 function _display_progress!(p, e, delay = 0.0)
@@ -466,7 +484,7 @@ function _display_progress!(p, e, delay = 0.0)
     function add(s, color = "")
         isempty(s) && return
         text = _clip_progress(s, width)
-        push!(lines, out.color && !isempty(color) ? "\e[" * color * "m" * text * "\e[0m" : text)
+        return push!(lines, out.color && !isempty(color) ? "\e[" * color * "m" * text * "\e[0m" : text)
     end
     # The method line of v3, then the blocks of v2.
     title = _progress_title(p)
@@ -493,12 +511,12 @@ function _display_progress!(p, e, delay = 0.0)
     end
     write(out.io, take!(frame))
     flush(out.io)
-    p.lines = length(lines)
+    return p.lines = length(lines)
 end
 
 function _progress_batch(stage, done, total; leg = 1, legs = 1)
     _observing(:monodromy) && return
-    _progress(:batch; stage, done, total, leg, legs)
+    return _progress(:batch; stage, done, total, leg, legs)
 end
 
 function _progress_loop(parent, verified, loop, paths; resumed = false)
@@ -520,20 +538,24 @@ function _progress_loop(parent, verified, loop, paths; resumed = false)
         sizes[r] += 1
     end
     sort!(filter!(!iszero, sizes))
-    _progress(:loop; loop, paths, resumed, total = length(parent), verified = count(verified),
-        groups = length(sizes), sizes)
+    return _progress(
+        :loop; loop, paths, resumed, total = length(parent), verified = count(verified),
+        groups = length(sizes), sizes
+    )
 end
 
 function _progress_option(progress, show_progress, default = nothing)
     isnothing(progress) && return isnothing(show_progress) ? default : show_progress
     isnothing(show_progress) && return progress
     progress === :auto || throw(ArgumentError("use either progress or show_progress"))
-    show_progress
+    return show_progress
 end
 
 # Running counts that v2 showed below its progress bars.
-const _PROGRESS_COUNTS = (:regular, :real_regular, :singular, :real_singular, :certified,
-    :real_certified, :failed, :paths, :results)
+const _PROGRESS_COUNTS = (
+    :regular, :real_regular, :singular, :real_singular, :certified,
+    :real_certified, :failed, :paths, :results,
+)
 
 struct _PathProgress
     observer::_ProgressObserver
@@ -542,17 +564,21 @@ struct _PathProgress
     done::Threads.Atomic{Int}
     lock::ReentrantLock
     reported::Base.RefValue{Int}
-    counts::NTuple{9,Threads.Atomic{Int}}
+    counts::NTuple{9, Threads.Atomic{Int}}
 end
 
 function _path_progress(stage, total)
     observer = _observer()
-    (isnothing(observer) || observer.mode === :monodromy ||
-        (total <= 1 && stage !== :base_fiber) ||
-        (stage === :certification && observer.mode !== :solve) ||
-        observer.estimate.scope === :leg) && return nothing
-    _PathProgress(observer, stage, total, Threads.Atomic{Int}(0), ReentrantLock(), Ref(0),
-        ntuple(_ -> Threads.Atomic{Int}(0), length(_PROGRESS_COUNTS)))
+    (
+        isnothing(observer) || observer.mode === :monodromy ||
+            (total <= 1 && stage !== :base_fiber) ||
+            (stage === :certification && observer.mode !== :solve) ||
+            observer.estimate.scope === :leg
+    ) && return nothing
+    return _PathProgress(
+        observer, stage, total, Threads.Atomic{Int}(0), ReentrantLock(), Ref(0),
+        ntuple(_ -> Threads.Atomic{Int}(0), length(_PROGRESS_COUNTS))
+    )
 end
 
 _count_snapshot(c::_PathProgress) =
@@ -570,8 +596,10 @@ Base.@nospecializeinfer @noinline function _advance_paths_active!(c::_PathProgre
         done = c.done[]
         c.reported[] < done < c.total || return
         c.reported[] = done
-        _emit_progress(c.observer, :batch; stage = c.stage, done, total = c.total, leg = 1,
-            legs = 1, counts = _count_snapshot(c))
+        _emit_progress(
+            c.observer, :batch; stage = c.stage, done, total = c.total, leg = 1,
+            legs = 1, counts = _count_snapshot(c)
+        )
     finally
         unlock(c.lock)
     end
@@ -581,19 +609,21 @@ function _advance_paths!(c::_PathProgress, n = 1; kwargs...)
         i = findfirst(==(k), _PROGRESS_COUNTS)
         i === nothing || iszero(v) || Threads.atomic_add!(c.counts[i], Int(v))
     end
-    Base.inferencebarrier(_advance_paths_active!)(c, Int(n))
+    return Base.inferencebarrier(_advance_paths_active!)(c, Int(n))
 end
 
 # Emit the final counts of a stage. The batch counter skips the last update.
 function _finish_paths!(c::_PathProgress)
-    _emit_progress(c.observer, :batch; stage = c.stage, done = c.total, total = c.total,
-        leg = 1, legs = 1, counts = _count_snapshot(c))
+    return _emit_progress(
+        c.observer, :batch; stage = c.stage, done = c.total, total = c.total,
+        leg = 1, legs = 1, counts = _count_snapshot(c)
+    )
 end
 _finish_paths!(::Nothing) = nothing
 
 function _solve_stage(stage, total)
     _observing(:solve) && _progress(:stage; stage, total)
-    nothing
+    return nothing
 end
 
 function _throughput(done, elapsed, unit)
@@ -601,11 +631,13 @@ function _throughput(done, elapsed, unit)
     rate = done / elapsed
     value = rate < 10 ? round(rate; digits = 1) :
         rate >= typemax(Int) ? round(rate; sigdigits = 4) : round(Int, rate)
-    "Average   $value $unit/s"
+    return "Average   $value $unit/s"
 end
 
-Base.show(io::IO, t::TerminalProgress) = print(io, "TerminalProgress(",
-    t.live ? "live" : "log", t.color ? ", color" : "", ")")
+Base.show(io::IO, t::TerminalProgress) = print(
+    io, "TerminalProgress(",
+    t.live ? "live" : "log", t.color ? ", color" : "", ")"
+)
 
 # Clean unexported module API (no `_` prefixes across module boundaries)
 const Mode = _ProgressMode

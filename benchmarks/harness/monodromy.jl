@@ -28,15 +28,15 @@ reld(a, b) = maximum(abs, a .- b) / max(1.0, maximum(abs, b))
 
 # index of the solution in Y nearest to x (bucketed by the rounded first coordinates)
 function matcher(Y)
-    key(x) = (round(Int, 1e3 * real(x[1]) / max(1, abs(x[1]))), round(Int, 1e3 * imag(x[1]) / max(1, abs(x[1]))))
-    B = Dict{Tuple{Int,Int},Vector{Int}}()
+    key(x) = (round(Int, 1.0e3 * real(x[1]) / max(1, abs(x[1]))), round(Int, 1.0e3 * imag(x[1]) / max(1, abs(x[1]))))
+    B = Dict{Tuple{Int, Int}, Vector{Int}}()
     for (j, y) in enumerate(Y)
         push!(get!(B, key(y), Int[]), j)
     end
-    x -> begin
+    return x -> begin
         best, bj = Inf, 0
         k = key(x)
-        for a = -1:1, b = -1:1, j in get(B, (k[1] + a, k[2] + b), Int[])
+        for a in -1:1, b in -1:1, j in get(B, (k[1] + a, k[2] + b), Int[])
             e = reld(x, Y[j]); e < best && ((best, bj) = (e, j))
         end
         (bj, best)
@@ -46,25 +46,31 @@ end
 @printf("%s: N = %d, %d parameters, %d variables, %d loops\n", name, N, length(p₀), length(S[1]), loops)
 ONESHOT = get(ENV, "HC_ONESHOT", "") == "1"
 NW = Threads.nthreads()
-S_mon = ONESHOT ? nothing : Solver(F; start_parameters = p₀, target_parameters = p₀ .+ 0.01,
-    targets = TARGETS, endgame = EG, certify = :mild, verify = :none,
-    options = OPTS, retrack = RETRACK, workers = NW)
+S_mon = ONESHOT ? nothing : Solver(
+        F; start_parameters = p₀, target_parameters = p₀ .+ 0.01,
+        targets = TARGETS, endgame = EG, certify = :mild, verify = :none,
+        options = OPTS, retrack = RETRACK, workers = NW
+    )
 if ONESHOT
-    solve(ParameterHomotopy(F, p₀, p₀ .+ 0.01), S[1:2]; targets = TARGETS, certify = :mild,
-        verify = :none, expected = nothing, workers = NW) # compile
+    solve(
+        ParameterHomotopy(F, p₀, p₀ .+ 0.01), S[1:2]; targets = TARGETS, certify = :mild,
+        verify = :none, expected = nothing, workers = NW
+    ) # compile
 else
     solve(S_mon, S[1:2]; start_parameters = p₀, target_parameters = p₀ .+ 0.01, expected = nothing) # compile
 end
 X = copy(S)
 total_lost = 0
-for l = 1:loops
+for l in 1:loops
     pa = randn(rng, ComplexF64, length(p₀)) .* (norm(p₀) / sqrt(length(p₀)))
     pb = randn(rng, ComplexF64, length(p₀)) .* (norm(p₀) / sqrt(length(p₀)))
     for (leg, (a, b)) in enumerate(((p₀, pa), (pa, pb), (pb, p₀)))
         t = if ONESHOT
             H = ParameterHomotopy(F, a, b)
-            @elapsed R = solve(H, X; targets = TARGETS, expected = N, endgame = EG,
-                certify = :mild, verify = :none, options = OPTS, retrack = RETRACK, workers = NW)
+            @elapsed R = solve(
+                H, X; targets = TARGETS, expected = N, endgame = EG,
+                certify = :mild, verify = :none, options = OPTS, retrack = RETRACK, workers = NW
+            )
         else
             @elapsed R = solve(S_mon, X; start_parameters = a, target_parameters = b, expected = N)
         end
@@ -78,12 +84,14 @@ for l = 1:loops
         end
         lost = N - length(sol)
         global total_lost += max(lost, 0)
-        @printf("  loop %d leg %d: success %5d distinct %5d certified distinct %5d conflicts %d unsure %d failed %d retracked %-3s complete %-5s %6.2f s\n",
+        @printf(
+            "  loop %d leg %d: success %5d distinct %5d certified distinct %5d conflicts %d unsure %d failed %d retracked %-3s complete %-5s %6.2f s\n",
             l, leg, count(is_success, R.records), length(sol), nd, length(R.conflicts),
-            length(R.unsure), count(r -> !is_success(r), R.records), R.retracked, is_complete(R), t)
+            length(R.unsure), count(r -> !is_success(r), R.records), R.retracked, is_complete(R), t
+        )
         flush(stdout)
         # keep the start order: X[i] is where start i went (a failed path keeps NaN)
-        Xn = [fill(NaN + 0im, length(S[1])) for _ = 1:N]
+        Xn = [fill(NaN + 0im, length(S[1])) for _ in 1:N]
         for r in R.records
             is_success(r) && (Xn[r.start] = r.x)
         end
@@ -94,14 +102,16 @@ for l = 1:loops
     hit = zeros(Int, N)
     worst = 0.0
     perm = zeros(Int, N)
-    for i = 1:N
+    for i in 1:N
         all(isfinite, X[i]) || continue
         j, e = m(X[i])
-        (j > 0 && e < 1e-8) || continue
+        (j > 0 && e < 1.0e-8) || continue
         hit[j] += 1; perm[i] = j; worst = max(worst, e)
     end
-    @printf("  loop %d back at p₀: matched %d of %d, each original solution hit once: %s, worst rel. distance %.1e, moved by the loop %d\n",
-        l, count(>(0), perm), N, all(==(1), hit), worst, count(i -> perm[i] != 0 && perm[i] != i, 1:N))
+    @printf(
+        "  loop %d back at p₀: matched %d of %d, each original solution hit once: %s, worst rel. distance %.1e, moved by the loop %d\n",
+        l, count(>(0), perm), N, all(==(1), hit), worst, count(i -> perm[i] != 0 && perm[i] != i, 1:N)
+    )
     flush(stdout)
 end
 println("total lost over all legs: ", total_lost)

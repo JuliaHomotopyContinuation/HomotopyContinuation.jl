@@ -17,30 +17,34 @@ The callback receives each successful record. Return true to stop before
 the next start. A result with untracked paths has `stopped == true` and
 `is_complete(result) == false`.
 """
-struct ResultIterator{S,A,M,F}
+struct ResultIterator{S, A, M, F}
     solver::S
     starts::A
     mask::M
     run::F
     rtol::Float64
-    seed::Union{Nothing,Integer}
-    projective_groups::Union{Nothing,Vector{Vector{Int}}}
+    seed::Union{Nothing, Integer}
+    projective_groups::Union{Nothing, Vector{Vector{Int}}}
     # A reusable solver can change its target between calls to iterate.
-    target_parameters::Union{Nothing,AbstractVector}
+    target_parameters::Union{Nothing, AbstractVector}
     start_system::Symbol
     seed_from_solver::Bool
 end
 ResultIterator(S, starts, mask, run, rtol, seed = nothing, groups = nothing, target = nothing) =
     ResultIterator(S, starts, mask, run, rtol, seed, groups, target, :none, false)
-function with_fields(it::ResultIterator; mask = it.mask, seed = it.seed,
+function with_fields(
+        it::ResultIterator; mask = it.mask, seed = it.seed,
         projective_groups = it.projective_groups, start_system = it.start_system,
-        seed_from_solver = it.seed_from_solver)
-    ResultIterator(it.solver, it.starts, mask, it.run, it.rtol, seed, projective_groups,
-        it.target_parameters, start_system, seed_from_solver)
+        seed_from_solver = it.seed_from_solver
+    )
+    return ResultIterator(
+        it.solver, it.starts, mask, it.run, it.rtol, seed, projective_groups,
+        it.target_parameters, start_system, seed_from_solver
+    )
 end
 _with_seed(it::ResultIterator, seed) =
     with_fields(it; seed, seed_from_solver = false)
-_with_projective_groups(it::ResultIterator, groups::Union{Nothing,Vector{Vector{Int}}}) =
+_with_projective_groups(it::ResultIterator, groups::Union{Nothing, Vector{Vector{Int}}}) =
     isnothing(groups) ? it : with_fields(it; projective_groups = groups)
 
 """
@@ -70,7 +74,7 @@ Base.show(io::IO, it::ResultIterator) = print(io, "ResultIterator(", length(it),
 
 function _start_solutions_name(starts)
     starts isa _StartPaths && return _start_solutions_name(starts.source)
-    string(nameof(typeof(starts)))
+    return string(nameof(typeof(starts)))
 end
 
 Base.show(io::IO, ::MIME"text/plain", it::ResultIterator) = Printing.block(io) do io
@@ -78,7 +82,11 @@ Base.show(io::IO, ::MIME"text/plain", it::ResultIterator) = Printing.block(io) d
     println(io, "• start solutions: ", _start_solutions_name(it.starts))
     S = it.solver
     if hasproperty(S, :base_H)
-        H = try unwrap_homotopy(S.base_H) catch; S.base_H end
+        H = try
+            unwrap_homotopy(S.base_H)
+        catch
+            S.base_H
+        end
         println(io, "• homotopy: ", nameof(typeof(H)))
     end
     isnothing(it.mask) || println(io, "• filtering bitmask")
@@ -94,7 +102,7 @@ function bitmask_filter(f, it::ResultIterator)
     for r in it
         mask[r.start] = f(r)::Bool
     end
-    with_fields(it; mask)
+    return with_fields(it; mask)
 end
 
 function _next_path(it, i)
@@ -111,14 +119,14 @@ function _next_path(it, i)
     if !isnothing(it.projective_groups)
         rec.projective_groups = it.projective_groups
     end
-    R, i+1
+    return R, i + 1
 end
 
 function Base.iterate(it::ResultIterator, i = 1)
     item = _next_path(it, i)
     isnothing(item) && return nothing
     R, next = item
-    only(R.records), next
+    return only(R.records), next
 end
 
 function _stream_paths(run, S, starts, callback; bitmask, expected, rtol = S.rtol, target_parameters = nothing)
@@ -126,9 +134,11 @@ function _stream_paths(run, S, starts, callback; bitmask, expected, rtol = S.rto
         bitmask isa AbstractVector{Bool} || throw(ArgumentError("expected a Boolean mask"))
         length(bitmask) == length(starts) || throw(DimensionMismatch("one mask entry per start required"))
     end
-    it = ResultIterator(S, starts, isnothing(bitmask) ? nothing : BitVector(bitmask), run, rtol, nothing, nothing,
-        isnothing(target_parameters) ? nothing : copy(target_parameters))
-    isnothing(callback) ? it : _solve_until(it, callback, expected)
+    it = ResultIterator(
+        S, starts, isnothing(bitmask) ? nothing : BitVector(bitmask), run, rtol, nothing, nothing,
+        isnothing(target_parameters) ? nothing : copy(target_parameters)
+    )
+    return isnothing(callback) ? it : _solve_until(it, callback, expected)
 end
 
 function _stream_solve(F, callback; bitmask, expected = nothing, target_parameters = nothing, kwargs...)
@@ -141,7 +151,7 @@ function _stream_solve(F, callback; bitmask, expected = nothing, target_paramete
     end
     S = Solver(F; kwargs...)
     R = _stream_auto(S, callback; bitmask, expected, target_parameters)
-    with_fields(R; start_system = S.start_system)
+    return with_fields(R; start_system = S.start_system)
 end
 
 # Streaming cannot detect two paths that reach the same endpoint. Keep
@@ -151,26 +161,32 @@ function _stream_pool(pool::_SolverPool)
     T = first(pool.Ts_first)
     opts = with_options(T.options; regular = _STRICT_RULES)
     tracker = Tracker(T.homotopy, opts, T.boundary_forcing)
-    _SolverPool(pool.Hs, pool.Ws_ref, [tracker], pool.Ts_retrack, pool.Hs_rev,
+    return _SolverPool(
+        pool.Hs, pool.Ws_ref, [tracker], pool.Ts_retrack, pool.Hs_rev,
         pool.Ts_rev, pool.Ws_rev_ref, pool.Es, pool.chart_templates, pool.ccs,
-        pool.dcs, pool.scale_buf)
+        pool.dcs, pool.scale_buf
+    )
 end
 _stream_pool(::Nothing) = nothing
 
-function _stream_auto(S, callback; bitmask, expected = nothing, rtol = S.rtol,
-        target_parameters = nothing, path_range = nothing)
+function _stream_auto(
+        S, callback; bitmask, expected = nothing, rtol = S.rtol,
+        target_parameters = nothing, path_range = nothing
+    )
     starts = ab_initio_starts(S.ab_initio)
     indices = isnothing(path_range) ? eachindex(starts) : path_range
     selected = isnothing(path_range) ? starts : view(starts, indices)
     pools = ab_initio_stream_pools(S, S.ab_initio)
-    _stream_paths(S, selected, callback; bitmask, expected, rtol, target_parameters) do i
+    return _stream_paths(S, selected, callback; bitmask, expected, rtol, target_parameters) do i
         j = indices[i]
         _solve_reusing(S; path_range = j:j, rtol, stream_pools = pools)
     end
 end
 
-function _stream_parameters(S, starts, callback; bitmask, expected = nothing,
-        start_parameters = nothing, target_parameters = nothing, rtol = S.rtol)
+function _stream_parameters(
+        S, starts, callback; bitmask, expected = nothing,
+        start_parameters = nothing, target_parameters = nothing, rtol = S.rtol
+    )
     isnothing(S.ab_initio) || throw(ArgumentError("expected a parameter solver"))
     # A reusable solver can be retargeted between calls to iterate. Snapshot
     # both parameter vectors, including when they are already stored in S.
@@ -178,7 +194,7 @@ function _stream_parameters(S, starts, callback; bitmask, expected = nothing,
     q = copy(something(target_parameters, S.base_H.q))
     length(p) == length(S.base_H.p) && length(q) == length(S.base_H.q) ||
         throw(DimensionMismatch("invalid parameter count"))
-    _stream_paths(S, starts, callback; bitmask, expected, rtol, target_parameters = q) do i
+    return _stream_paths(S, starts, callback; bitmask, expected, rtol, target_parameters = q) do i
         _with_start(starts, i) do x
             _check_start(x, size(S.base_H, 2))
             _with_checked_starts(S.base_H, [x], p) do valid
@@ -188,24 +204,30 @@ function _stream_parameters(S, starts, callback; bitmask, expected = nothing,
     end
 end
 
-function _stream_homotopy(H::ParameterHomotopy, starts, callback; bitmask,
-        expected = nothing, kwargs...)
-    _stream_parameters(Solver(H; kwargs...), starts, callback; bitmask, expected)
+function _stream_homotopy(
+        H::ParameterHomotopy, starts, callback; bitmask,
+        expected = nothing, kwargs...
+    )
+    return _stream_parameters(Solver(H; kwargs...), starts, callback; bitmask, expected)
 end
 
 # Coefficient and slice homotopies have fixed endpoints. Keep their tracking
 # workspaces across starts. A slice conversion must precede the user callback.
-function _stream_homotopy(H, starts, callback; bitmask, expected = nothing,
+function _stream_homotopy(
+        H, starts, callback; bitmask, expected = nothing,
         prepare = identity, finish = identity, targets = :isolated, profile = :default,
         options = nothing, retrack = nothing, verify = :retracked, certify = nothing,
-        endgame = :auto, deflation = nothing, detours = :default, rtol = 1e-6, workers = 1)
+        endgame = :auto, deflation = nothing, detours = :default, rtol = 1.0e-6, workers = 1
+    )
     workers > 0 || throw(ArgumentError("workers must be positive"))
     options, retrack, certify, endgame, deflation, detours =
         _resolve_solve_options(H, targets, profile, options, retrack, certify, endgame, deflation, detours)
     pool = _build_solver_pool(H, options, retrack, verify, certify, endgame, workers)
-    opts = (; targets, profile, options, retrack, verify, certify, endgame, deflation, detours,
-        rtol, workers, pool)
-    _stream_paths(opts, starts, callback; bitmask, expected) do i
+    opts = (;
+        targets, profile, options, retrack, verify, certify, endgame, deflation, detours,
+        rtol, workers, pool,
+    )
+    return _stream_paths(opts, starts, callback; bitmask, expected) do i
         _with_start(starts, i) do x
             R = _with_checked_starts(H, [prepare(x)]) do valid
                 _solve_core(H, valid; opts..., expected = nothing)
@@ -217,11 +239,15 @@ function _stream_homotopy(H, starts, callback; bitmask, expected = nothing,
     end
 end
 
-function _stream_slice(H, starts, L; iterator_only = false, bitmask = nothing,
-        stop_early_cb = nothing, certify, profile, rtol = 1e-6, kwargs...)
-    _stream_homotopy(H, starts, stop_early_cb; bitmask, certify, profile, rtol,
+function _stream_slice(
+        H, starts, L; iterator_only = false, bitmask = nothing,
+        stop_early_cb = nothing, certify, profile, rtol = 1.0e-6, kwargs...
+    )
+    return _stream_homotopy(
+        H, starts, stop_early_cb; bitmask, certify, profile, rtol,
         prepare = s -> start_coordinates(H, s),
-        finish = r -> _ambient_result(r, H, L, certify, profile; rtol), kwargs...)
+        finish = r -> _ambient_result(r, H, L, certify, profile; rtol), kwargs...
+    )
 end
 
 function _solve_until(it, callback, expected)
@@ -255,7 +281,7 @@ function _solve_until(it, callback, expected)
         is_success(r) || continue
         if is_nonsingular(r) && !isnothing(part.certification)
             c = only(certificates(part.certification))
-            push!(cs, Certification.reindex_certificate(c, length(cs)+1))
+            push!(cs, Certification.reindex_certificate(c, length(cs) + 1))
         end
         isempty(part.unsure) || continue
         try
@@ -275,8 +301,10 @@ function _solve_until(it, callback, expected)
         cert
     end
     groups = singular_clusters!(R.records, it.rtol)
-    Result(R.records, R.conflicts, R.unsure, expected, retracked, R.seconds, C,
-        S.endgame, groups, normalized, S.targets, length(R.records) < length(it))
+    return Result(
+        R.records, R.conflicts, R.unsure, expected, retracked, R.seconds, C,
+        S.endgame, groups, normalized, S.targets, length(R.records) < length(it)
+    )
 end
 
 export IteratorCertificationResult, npaths, start_iterator_length, target_iterator_length
@@ -289,10 +317,12 @@ struct IteratorCertificationResult
     starts::Int
     paths::Int
 end
-Base.show(io::IO, R::IteratorCertificationResult) = print(io, "IteratorCertificationResult(",
-    ncertified(R.result), " certified of ", R.paths, " paths)")
+Base.show(io::IO, R::IteratorCertificationResult) = print(
+    io, "IteratorCertificationResult(",
+    ncertified(R.result), " certified of ", R.paths, " paths)"
+)
 function Base.show(io::IO, ::MIME"text/plain", R::IteratorCertificationResult)
-    Printing.block(io) do io
+    return Printing.block(io) do io
         Printing.header(io, "IteratorCertificationResult")
         println(io, "• start iterator length: ", R.starts)
         println(io, "• tracked paths: ", R.paths)
@@ -312,14 +342,18 @@ target_iterator_length(R::IteratorCertificationResult) = length(certificates(R.r
 """Number of selected paths, including unsuccessful paths."""
 npaths(R::IteratorCertificationResult) = R.paths
 nnotcertified(R::IteratorCertificationResult) = target_iterator_length(R) - ncertified(R)
-for f in (:certificates, :ncertified, :ndistinct_certified, :nreal_certified,
-          :ndistinct_real_certified, :ncomplex_certified, :ndistinct_complex_certified,
-          :distinctness_proven, :duplicate_groups, :distinct_certificates, :distinct_solutions)
+for f in (
+        :certificates, :ncertified, :ndistinct_certified, :nreal_certified,
+        :ndistinct_real_certified, :ncomplex_certified, :ndistinct_complex_certified,
+        :distinctness_proven, :duplicate_groups, :distinct_certificates, :distinct_solutions,
+    )
     @eval $f(R::IteratorCertificationResult) = $f(R.result)
 end
-function certify(F::InterpretedSystem, it::ResultIterator, p = nothing;
+function certify(
+        F::InterpretedSystem, it::ResultIterator, p = nothing;
         leaf_size_bound = 256, batch_size = leaf_size_bound, boundaries = nothing,
-        coordinate = nothing, max_depth = nothing, certify_oversized_leaves = nothing, kwargs...)
+        coordinate = nothing, max_depth = nothing, certify_oversized_leaves = nothing, kwargs...
+    )
     if !isnothing(boundaries) || !isnothing(coordinate) || !isnothing(max_depth) ||
             !isnothing(certify_oversized_leaves)
         Base.depwarn("Remove the v2 partition options. Iterator certification uses a spatial index and ignores these settings.", :certify)
@@ -328,15 +362,17 @@ function certify(F::InterpretedSystem, it::ResultIterator, p = nothing;
         p = it.target_parameters
     end
     projective = size(F, 1) < size(F, 2) || !isnothing(it.projective_groups)
-    C = _certify_inputs(F, it, p; projective, variable_groups = it.projective_groups,
-        batch_size, default_workers = it.solver.workers, kwargs...)
+    C = _certify_inputs(
+        F, it, p; projective, variable_groups = it.projective_groups,
+        batch_size, default_workers = it.solver.workers, kwargs...
+    )
     C isa CertificationSummary && return C
-    IteratorCertificationResult(C, length(start_solutions(it)), length(it))
+    return IteratorCertificationResult(C, length(start_solutions(it)), length(it))
 end
 
 # For a chain of iterators the next stage requests one endpoint at a time.
 # An unsuccessful start cannot silently change the path numbering.
-struct _EndpointStarts{I,J,C} <: AbstractVector{Vector{ComplexF64}}
+struct _EndpointStarts{I, J, C} <: AbstractVector{Vector{ComplexF64}}
     source::I
     indices::J
     chart::C
@@ -352,12 +388,12 @@ function _with_start(f, a::_EndpointStarts, i)
     # never use the previous stage's last iterate as a valid start.
     result = _empty_solve_result(:regular, :none, nothing; expected = 1)
     push!(result.records, PathResult(i, :invalid_start, copy(r.x), 0, TrackerResult[], :none))
-    result
+    return result
 end
 function Base.getindex(a::_EndpointStarts, i::Int)
     x = _with_start(identity, a, i)
     x isa Result && throw(ArgumentError("path $i has no regular endpoint"))
-    x
+    return x
 end
 
 function solve(F::_StartSystemInput, it::ResultIterator; iterator_only = false, kwargs...)
@@ -369,7 +405,7 @@ function solve(F::_StartSystemInput, it::ResultIterator; iterator_only = false, 
         indices = isnothing(it.mask) ? eachindex(it.starts) : findall(it.mask)
         return solve(F, _EndpointStarts(it, indices, nothing); iterator_only, kwargs...)
     end
-    solve(F, collect(solutions(it)); kwargs...)
+    return solve(F, collect(solutions(it)); kwargs...)
 end
 solve(F::_StartSystemInput, R::Result; kwargs...) = solve(F, solutions(R); kwargs...)
 solve(G::_StartSystemInput, F::_StartSystemInput, R::Result; kwargs...) =
