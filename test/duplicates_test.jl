@@ -1,4 +1,5 @@
-using HomotopyContinuation: polyhedral_start_system, endpoint_weights
+using HomotopyContinuation: polyhedral_start_system
+using HomotopyContinuation.Certification: endpoint_weights
 @testset "Duplicates" begin
     @var x y p
     # zeros 1 ± q of a near pair, plus endpoints of the same zero
@@ -41,17 +42,17 @@ end
     ρ = 2e-4
     for probes in (1, 2, 5)
         est = HC.newton_estimate!(dc, z, nothing, w; probes, ρ)
-        δ = [ρ * w[i] * HC.probe_phase(i, probes) for i in eachindex(z)]
+        δ = [ρ * w[i] * HC.Certification.probe_phase(i, probes) for i in eachindex(z)]
         @test dc.y == z + δ
         @test dc.v == z - δ
-        @test HC.is_converged(est)
+        @test HC.Certification.is_converged(est)
     end
     H, starts = polyhedral_start_system(F; seed = 7)
     tc = HC.PolyhedralHomotopy._ToricCellDupCache(H)
     zt = collect(starts[1])
     for probes in (2, 3)
         HC.PolyhedralHomotopy._toric_cell_newton_estimate!(tc, H, Int(H.cell_of_path[1]), zt, tc.w; probes, ρ)
-        δ = [ρ * tc.w[i] * HC.probe_phase(i, probes) for i in eachindex(zt)]
+        δ = [ρ * tc.w[i] * HC.Certification.probe_phase(i, probes) for i in eachindex(zt)]
         @test tc.y == zt + δ
         @test tc.v == zt - δ
     end
@@ -61,22 +62,22 @@ end
     # Both large points are finite, but their real projections overflow.
     h = floatmax(Float64)
     xs = [ComplexF64[x] for x in (h, 1.0, h, nextfloat(1.0), 4.0)]
-    @test HomotopyContinuation.clusters(xs, [3, 4, 1, 5, 2]) == [[2, 4]]
-    @test isempty(HomotopyContinuation.clusters(xs, [1, 2, 3]))
+    @test HomotopyContinuation.HCCore.clusters(xs, [3, 4, 1, 5, 2]) == [[2, 4]]
+    @test isempty(HomotopyContinuation.HCCore.clusters(xs, [1, 2, 3]))
 
     # The scaled distance between 1 and 3 equals the strict tolerance.
     # Point 2 connects them. Point 4 is close only without scaling.
     pts = [ComplexF64[x / 128, im] for x in (14, 15, 16, 0)]
     σ = [1 / 1024, 1024.0]
-    @test isempty(HomotopyContinuation.clusters(pts, [1, 3]; rtol = 0.125, σ))
-    @test HomotopyContinuation.clusters(pts, [4, 3, 1, 2]; rtol = 0.125, σ) == [[1, 2, 3]]
+    @test isempty(HomotopyContinuation.HCCore.clusters(pts, [1, 3]; rtol = 0.125, σ))
+    @test HomotopyContinuation.HCCore.clusters(pts, [4, 3, 1, 2]; rtol = 0.125, σ) == [[1, 2, 3]]
 
     # Allow sort and group storage, but less than one boxed Float64 per coordinate.
     separated = [fill(ComplexF64(i), 64) for i in 1:256]
     idx = collect(eachindex(separated))
     scales = ones(64)
-    @test isempty(HomotopyContinuation.clusters(separated, idx; σ = scales))
-    @test (@allocated HomotopyContinuation.clusters(separated, idx; σ = scales)) < 256 * 1024
+    @test isempty(HomotopyContinuation.HCCore.clusters(separated, idx; σ = scales))
+    @test (@allocated HomotopyContinuation.HCCore.clusters(separated, idx; σ = scales)) < 256 * 1024
 end
 
 @testset "Duplicate estimates after a small Newton correction" begin
@@ -88,11 +89,11 @@ end
         for d in (0.0, 2.0^-42)
             z = ComplexF64[1 + d, 1]
             est = HC.newton_estimate!(dc, z, nothing, w)
-            @test HC.is_converged(est)
+            @test HC.Certification.is_converged(est)
             @test z == [1, 1]
             # Recompute the final correction with the last factorization.
             HC.Certification.dd_update!(dc, z, nothing)
-            @test est.β == HC.wnorm(dc.Δ, w) + 4 * eps() * HC.wnorm(z, w)
+            @test est.β == HC.Certification.wnorm(dc.Δ, w) + 4 * eps() * HC.Certification.wnorm(z, w)
         end
     end
 end
@@ -104,9 +105,9 @@ end
         # Views use the generic full sort.
         ref = [view(z, :) for z in xs]
         @test endpoint_weights(xs) == endpoint_weights(ref)
-        @test HC._median_scale(xs) == HC._median_scale(ref)
+        @test HC.HCCore._median_scale(xs) == HC.HCCore._median_scale(ref)
     end
     ok = [8, 3, 5, 2, 4, 6, 7]
-    @test isempty(HC._conflict_groups(ok, collect(eachindex(ok))))
-    @test HC._conflict_groups(ok, [1, 0, 3, 3, 1, 6, 1]) == [[2, 5], [4, 7, 8]]
+    @test isempty(HC.HCCore._conflict_groups(ok, collect(eachindex(ok))))
+    @test HC.HCCore._conflict_groups(ok, [1, 0, 3, 3, 1, 6, 1]) == [[2, 5], [4, 7, 8]]
 end

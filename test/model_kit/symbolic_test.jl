@@ -439,14 +439,14 @@ end
     G = System([0.5x^3 * y + (0.1 + 2im) * x * y, (x + 0.3y)^2 - 5])
     E = M.exact_system(G)
     @test E != G && M.exact_system(E) === E
-    H = HomotopyContinuation.quick_evaluator(G)
+    H = HomotopyContinuation.ModelKit.quick_evaluator(G)
     @test H.system === G && H.certification_system.system == E
     v = randn(ComplexF64, 2)
     for K in (F, G)
         u1, u2 = zeros(ComplexF64, 2), zeros(ComplexF64, 2)
         U1, U2 = zeros(ComplexF64, 2, 2), zeros(ComplexF64, 2, 2)
         M.evaluate_and_jacobian!(u1, U1, InterpretedSystem(K), v)
-        M.evaluate_and_jacobian!(u2, U2, HomotopyContinuation.quick_evaluator(K), v)
+        M.evaluate_and_jacobian!(u2, U2, HomotopyContinuation.ModelKit.quick_evaluator(K), v)
         @test u1 ≈ u2 && U1 ≈ U2
     end
 end
@@ -566,9 +566,9 @@ end
     end
     @test HomotopyContinuation.is_real === M.is_real
     @test HomotopyContinuation.worker_system === M.worker_system
-    @test HomotopyContinuation.certification_system === M.certification_system
-    @test HomotopyContinuation.quick_evaluator === M.quick_evaluator
-    @test HomotopyContinuation.with_exact_program === M.with_exact_program
+    @test HomotopyContinuation.ModelKit.certification_system === M.certification_system
+    @test HomotopyContinuation.ModelKit.quick_evaluator === M.quick_evaluator
+    @test HomotopyContinuation.ModelKit.with_exact_program === M.with_exact_program
     @test HomotopyContinuation.WASM_PROFILE === M.WASM_PROFILE
     @test HomotopyContinuation.WASM_BUILD === M.WASM_BUILD
     @test HomotopyContinuation.EXTENDED_TRACKING === M.EXTENDED_TRACKING

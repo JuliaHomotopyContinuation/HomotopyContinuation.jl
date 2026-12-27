@@ -13,7 +13,7 @@ using ..Checkpoints: Checkpoints
 using ..Certification: probe_phases, probe_phase, wnorm, NewtonEstimate,
     is_converged, uf_find, uf_union!, square_up
 
-using ..HomotopyContinuation:
+using ..HCCore:
     AbstractHomotopy, ChordSegment, make_chord_segment, chord_c_omc_dc,
     set_remaining!, Extended, DDResidualBuf, BatchWorkspace, HomotopyBatch,
     init_batch_work!, batch_work, batch_lanes, BATCH_MAX_DENSE_N,
@@ -29,7 +29,7 @@ using ..HomotopyContinuation:
     solver_homotopy, solver_startsolutions, stopped_result,
     unwrap_homotopy, worker_count
 
-import ..HomotopyContinuation: compute_scale!,
+import ..HCCore: compute_scale!,
     worker_homotopy, can_reverse, supports_complex_detours, homotopy_is_linear_t,
     homotopy_param_dim, homotopy_lu, target_system_and_params, slice_system_and_params,
     chart_source_system, set_active_start!, set_active_path!, make_segment,

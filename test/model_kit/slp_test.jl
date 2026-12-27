@@ -606,7 +606,7 @@
         hc = HomotopyContinuation
         V = ModelKit.ComplexVec8
         H = ParameterHomotopy(f, ComplexF64[1, 2, 3], ComplexF64[2, 3, 5])
-        W = hc.BatchWorkspace(H)
+        W = hc.HCCore.BatchWorkspace(H)
         rng = Random.Xoshiro(762)
         sample() = ModelKit._pack_cvec(ntuple(_ -> randn(rng, ComplexF64), 8))
         ref = TaylorVector{4}(V, 4)
@@ -615,7 +615,7 @@
             W.tp_lin.data .= [sample() for _ = 1:2, _ = 1:3]
             for (k, tx) in enumerate((W.tx1, W.tx2, W.tx3))
                 tx.data .= X[1:k, :]
-                hc.batch_taylor!(W, H, Val(k), tx; incremental = k > 1)
+                hc.HCCore.batch_taylor!(W, H, Val(k), tx; incremental = k > 1)
                 # The public tape still returns the complete series on demand.
                 taylor!(ref, Val(k), f, tx, W.tp_lin; incremental = k > 1)
                 @test isequal(W.u8, ref.data[k + 1, :])
@@ -825,7 +825,7 @@
         @test J_int ≈ J_raw rtol = 1e-13
 
         # Exact rational equivalence in certification_system
-        Fcert = HomotopyContinuation.certification_system(F_int)
+        Fcert = HomotopyContinuation.ModelKit.certification_system(F_int)
         @test Fcert isa InterpretedSystem
         @test all(c -> c isa Union{Integer,Rational,Complex{<:Integer},Complex{<:Rational}},
                   Fcert.eval_ComplexF64.sequence.constants)

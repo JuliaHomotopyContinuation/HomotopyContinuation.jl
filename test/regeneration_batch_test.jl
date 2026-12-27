@@ -46,7 +46,7 @@
     G = System([x^8 - y], [x, y])
     geodesic = HC.NumericalAlgebraicGeometry._leg_geodesic(HC.Slices.evaluator(G), V, W, 17)
     ends, ok, _ = run_leg(HC.NumericalAlgebraicGeometry._LegTracker(geodesic, 2), starts[1:8:end], 8;
-        to_start = HC.start_coordinates, to_ambient = HC.target_extrinsic)
+        to_start = HC.HCCore.start_coordinates, to_ambient = HC.HCCore.target_extrinsic)
     @test ok && all(isapprox.(ends, [ComplexF64[z[1], im] for z in target[1:8:end]]))
 
     # A least-squares correction alone cannot validate all rows.
@@ -64,7 +64,7 @@
     # Do not keep a cached width when the final batch is smaller.
     for (n, width) in ((7, 4), (3, 2), (2, 2), (4, 4), (8, 8), (6, 4))
         paths = HC.NumericalAlgebraicGeometry._leg_boundaries(T, xs, 1:n, ws)
-        @test HC._width(only(ws[])) == width
+        @test HC.HCCore._width(only(ws[])) == width
         @test findall(!is_success, paths) == (n < 3 ? Int[] : [3])
     end
     paths = HC.NumericalAlgebraicGeometry._leg_boundaries(T, xs, 1:8, ws)

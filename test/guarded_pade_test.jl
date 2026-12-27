@@ -3,35 +3,35 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
 @testset "Invariant regular Padé tracking" begin
     hc = HomotopyContinuation
     @test !(:RegularPathOptions in names(hc))
-    opts = TrackerOptions(; β_τ = 0.8, regular = hc._REGULAR_DEFAULT)
-    @test TrackerOptions().regular == hc._STRICT_RULES
-    @test opts.regular == hc._REGULAR_DEFAULT
+    opts = TrackerOptions(; β_τ = 0.8, regular = hc.HCCore._REGULAR_DEFAULT)
+    @test TrackerOptions().regular == hc.HCCore._STRICT_RULES
+    @test opts.regular == hc.HCCore._REGULAR_DEFAULT
     @var x z p
     F = InterpretedSystem(System([x^2 - p], [x], [p]))
     H = ParameterHomotopy(F, [1.0], [4.0])
 
     @testset "Independent regular path options" begin
-        all_rules = hc._REGULAR_DEFAULT
-        @test TrackerOptions(; predictor = :taylor).regular == hc._REGULAR_OFF
+        all_rules = hc.HCCore._REGULAR_DEFAULT
+        @test TrackerOptions(; predictor = :taylor).regular == hc.HCCore._REGULAR_OFF
         @test_throws ArgumentError Tracker(H; options = TrackerOptions(;
             predictor = :taylor, regular = all_rules))
         before = TrackerOptions(; β_τ = 0.8)
-        keys = fieldnames(hc.RegularPathOptions)
+        keys = fieldnames(hc.HCCore.RegularPathOptions)
         original = Tuple(getfield(before, k) for k in fieldnames(typeof(before)) if k != :regular)
         @test TrackerOptions(original...) == before
         for key in keys
-            only_rule = hc.RegularPathOptions(; key => true)
-            without = hc._regular_default(; key => false)
+            only_rule = hc.HCCore.RegularPathOptions(; key => true)
+            without = hc.HCCore._regular_default(; key => false)
             @test all(k -> getfield(only_rule, k) == (k == key), keys)
             @test all(k -> getfield(without, k) == (k != key && getfield(all_rules, k)), keys)
-            o = hc.with_options(before; regular = only_rule)
-            @test hc._active_rules(H, o) == only_rule
+            o = hc.HCCore.with_options(before; regular = only_rule)
+            @test hc.HCCore._active_rules(H, o) == only_rule
             t = Tracker(H; options = o)
             path = init!(t, [1.0])
             step!(path)
             @test !is_finished(path)
-            @test hc._has_probe(path.state) == hc._use_probe(only_rule)
-            @test (path.state.history !== nothing) == (hc._use_probe(only_rule) || hc._use_det(only_rule))
+            @test hc.HCCore._has_probe(path.state) == hc.HCCore._use_probe(only_rule)
+            @test (path.state.history !== nothing) == (hc.HCCore._use_probe(only_rule) || hc.HCCore._use_det(only_rule))
             while !is_finished(path)
                 step!(path)
             end
@@ -40,28 +40,28 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
     end
 
     @testset "The same rules on every segment" begin
-        rules(h, o = opts) = hc._active_rules(h, o)
+        rules(h, o = opts) = hc.HCCore._active_rules(h, o)
         R = InterpretedSystem(System([x^2 - p, 2x^2 - 2p], [x], [p]))
         for h in (H, ParameterHomotopy(F, [1.0], [4.0]; path = :arc, bend = 0.5),
                 ParameterHomotopy(F, [1.0], [4.0]; path = :geometric),
                 ParameterHomotopy(R, [1.0], [4.0]),
                 ParameterHomotopy(square_up(R; mode = :dense, seed = 1), [1.0], [4.0]))
-            @test rules(h) == hc._REGULAR_DEFAULT
+            @test rules(h) == hc.HCCore._REGULAR_DEFAULT
         end
         for kw in ((; β_τ = 0.1), (; mode = :endgame_sampler), (; mode = :chart), (; polish_cond = 1e6))
-            @test rules(H, hc.with_options(opts; kw...)) == hc._REGULAR_DEFAULT
+            @test rules(H, hc.HCCore.with_options(opts; kw...)) == hc.HCCore._REGULAR_DEFAULT
         end
         # The remainder probe needs the system at the parameters of the segment.
         G = InterpretedSystem(System([x^2 - 1], [x]))
         F1 = InterpretedSystem(System([x^2 - 4], [x]))
-        @test rules(hc.CoefficientHomotopy(F1, G)) == hc._without_probe(hc._REGULAR_DEFAULT)
+        @test rules(hc.CoefficientHomotopy(F1, G)) == hc.HCCore._without_probe(hc.HCCore._REGULAR_DEFAULT)
         # Without a trust region or third-order Padé steps there is no radius to guard.
         U_under = InterpretedSystem(System([x^2 + z^2 - p], [x, z], [p]))
-        @test rules(ParameterHomotopy(U_under, [1.0], [4.0])) == hc._REGULAR_OFF
+        @test rules(ParameterHomotopy(U_under, [1.0], [4.0])) == hc.HCCore._REGULAR_OFF
         for kw in ((; trust_region = false), (; β_τ = nextfloat(0.8)), (; predictor = :taylor))
-            @test rules(H, hc.with_options(opts; kw...)) == hc._REGULAR_OFF
+            @test rules(H, hc.HCCore.with_options(opts; kw...)) == hc.HCCore._REGULAR_OFF
         end
-        @test_throws ArgumentError Tracker(H; options = hc.with_options(opts;
+        @test_throws ArgumentError Tracker(H; options = hc.HCCore.with_options(opts;
             predictor_order = 2, trust_region = false))
     end
 
@@ -74,51 +74,51 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
             X = ComplexF64[1 20; jet * [0.3 + 0.4im 7.0 - 2.0im]]
             τ = abs(jet[2] / jet[3])
             @test τ ≈ 3d / (2 - α)
-            @test hc._regular_step_fast(X, w, st, τ)[5] ≈ d
+            @test hc.HCCore._regular_step_fast(X, w, st, τ)[5] ≈ d
         end
         # Complex singularities near or ahead of the step (including ±90° and ±105°) still cap;
         # singularities squarely behind (>120°, e.g. 150° and 180°) and entire curves return Inf.
         for θ_deg in (0.0, 45.0, 90.0, -90.0, 105.0, -105.0)
             s0 = 0.2 * cis(deg2rad(θ_deg))
-            @test hc._singularity_distance(0.25 / s0, 0.5 / s0, 0.4) ≈ 0.2
+            @test hc.HCCore._singularity_distance(0.25 / s0, 0.5 / s0, 0.4) ≈ 0.2
         end
         for θ_deg in (135.0, -150.0, 180.0)
             s0 = 0.2 * cis(deg2rad(θ_deg))
-            @test isinf(hc._singularity_distance(0.25 / s0, 0.5 / s0, 0.4))
+            @test isinf(hc.HCCore._singularity_distance(0.25 / s0, 0.5 / s0, 0.4))
         end
         # Smooth inflection points ahead (x₂ → 0 with x₃/x₂ < 0) lie in the backward cone
         # and return Inf so the tracker steps over them; forward multi-pole breakdowns keep τ/3.
-        @test isinf(hc._singularity_distance(ComplexF64(0.0), ComplexF64(-2.0), 0.6))
-        @test hc._singularity_distance(ComplexF64(0.0), ComplexF64(2.0), 0.6) ≈ 0.2
+        @test isinf(hc.HCCore._singularity_distance(ComplexF64(0.0), ComplexF64(-2.0), 0.6))
+        @test hc.HCCore._singularity_distance(ComplexF64(0.0), ComplexF64(2.0), 0.6) ≈ 0.2
         # Entire function e^(λs) has 3(x₃/x₂) - 2(x₂/x₁) = 0 -> ρ = Inf, preserving expand_radius.
         λ = 1.0 + 0.5im
         X_ent = ComplexF64[1.0 1.0; λ λ; λ^2 / 2 λ^2 / 2; λ^3 / 6 λ^3 / 6]
-        step_e, _, _, _, ρ_e = hc._regular_step_fast(X_ent, [1.0, 1.0], st, 0.1)
+        step_e, _, _, _, ρ_e = hc.HCCore._regular_step_fast(X_ent, [1.0, 1.0], st, 0.1)
         @test isinf(ρ_e) && min(step_e, ρ_e) ≈ 0.16
         # `_segment_ends_at_target` distinguishes restarted target segments from boundary segments.
-        S_seg = hc.SegmentState(H)
-        @test hc._segment_ends_at_target(S_seg)
+        S_seg = hc.HCCore.SegmentState(H)
+        @test hc.HCCore._segment_ends_at_target(S_seg)
         hc.set_segment!(S_seg, H, 1.0, 0.1)
-        @test !hc._segment_ends_at_target(S_seg)
-        hc._set_restart!(S_seg, H, hc._line_segment(1.0, 0.1))
-        @test !hc._segment_ends_at_target(S_seg)
-        hc._set_restart!(S_seg, H, hc._line_segment(1.0, 0.0))
-        @test hc._segment_ends_at_target(S_seg)
+        @test !hc.HCCore._segment_ends_at_target(S_seg)
+        hc.HCCore._set_restart!(S_seg, H, hc.HCCore._line_segment(1.0, 0.1))
+        @test !hc.HCCore._segment_ends_at_target(S_seg)
+        hc.HCCore._set_restart!(S_seg, H, hc.HCCore._line_segment(1.0, 0.0))
+        @test hc.HCCore._segment_ends_at_target(S_seg)
         # Steps toward a square-root endpoint no longer aim past it.
         r = track(Tracker(ParameterHomotopy(F, [1.0], [0.0]); options = opts), [1.0])
         @test abs(only(r.x)) < 1e-6 && r.rejected_steps < r.accepted_steps / 10
     end
 
     @testset "Coordinate Padé with a reduced trust multiplier" begin
-        rules = hc._regular_default(; shared_predictor = false, expand_radius = false)
+        rules = hc.HCCore._regular_default(; shared_predictor = false, expand_radius = false)
         o = TrackerOptions(; predictor = :pade21, regular = rules, β_τ = 0.5)
         arc = ParameterHomotopy(F, [1.0], [4.0]; path = :arc, bend = 0.5)
         for h in (H, arc)
-            @test hc._active_rules(h, o) == rules
+            @test hc.HCCore._active_rules(h, o) == rules
             t = Tracker(h; options = o)
             path = init!(t, [1.0])
             step!(path)
-            @test hc._has_probe(path.state)
+            @test hc.HCCore._has_probe(path.state)
             while !is_finished(path)
                 step!(path)
             end
@@ -126,10 +126,10 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         end
         X = reshape(ComplexF64[1, 1, 1, 1], 4, 1)
         st = hc.TrackState(zeros(ComplexF64, 1), 1.0, o.β_τ)
-        step, q = hc._regular_step(X, [1.0], st, 0.1, rules)
+        step, q = hc.HCCore._regular_step(X, [1.0], st, 0.1, rules)
         @test step ≈ 0.05 && q === nothing
-        expanded = hc._regular_default(; shared_predictor = false)
-        step, q = hc._regular_step(X, [1.0], st, 0.1, expanded)
+        expanded = hc.HCCore._regular_default(; shared_predictor = false)
+        step, q = hc.HCCore._regular_step(X, [1.0], st, 0.1, expanded)
         @test step ≈ 0.1 && q === nothing
     end
 
@@ -139,70 +139,70 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         X[4, :] .= q .* X[3, :]
         w = [1.0, 2.0]
         st = hc.TrackState(zeros(ComplexF64, 2), 1.0, 0.8)
-        h, fit = hc._regular_step(X, w, st, 0.1)
+        h, fit = hc.HCCore._regular_step(X, w, st, 0.1)
         @test h ≈ 0.16 && fit ≈ q
-        predictor = hc.RegularPathOptions(; shared_predictor = true)
-        radius = hc.RegularPathOptions(; expand_radius = true)
-        hp, qp = hc._regular_step(X, w, st, 0.1, predictor)
-        hr, qr = hc._regular_step(X, w, st, 0.1, radius)
+        predictor = hc.HCCore.RegularPathOptions(; shared_predictor = true)
+        radius = hc.HCCore.RegularPathOptions(; expand_radius = true)
+        hp, qp = hc.HCCore._regular_step(X, w, st, 0.1, predictor)
+        hr, qr = hc.HCCore._regular_step(X, w, st, 0.1, radius)
         @test hp ≈ 0.08 && qp ≈ q
         @test hr ≈ 0.16 && qr === nothing
         rapid = copy(X)
         rapid[2, 1] = 1001
         for speed in (true, false)
-            rules = hc._regular_default(; dimless_speed = speed)
-            step, pole = hc._regular_step(rapid, w, st, 0.1, rules)
+            rules = hc.HCCore._regular_default(; dimless_speed = speed)
+            step, pole = hc.HCCore._regular_step(rapid, w, st, 0.1, rules)
             if speed
                 @test pole === nothing && step ≈ 0.03
             else
                 @test pole ≈ q && step ≈ 0.16
             end
         end
-        pred = hc._regular_predict!(similar(st.x), X, h, fit)
+        pred = hc.HCCore._regular_predict!(similar(st.x), X, h, fit)
         @test pred ≈ X[1, :] + h * X[2, :] + h^2 * X[3, :] / (1 - h * q)
         X[4, 2] += 2im
         U = [1e-4, 1e4]
-        h1, q1 = hc._regular_step(X, w, st, 0.1)
-        h2, q2 = hc._regular_step(X .* transpose(U), w .* U, st, 0.1)
+        h1, q1 = hc.HCCore._regular_step(X, w, st, 0.1)
+        h2, q2 = hc.HCCore._regular_step(X .* transpose(U), w .* U, st, 0.1)
         @test h1 ≈ h2 && q1 ≈ q2
         @test abs(dot(X[3, :] ./ w, (X[4, :] - q1 * X[3, :]) ./ w)) < 1e-14
         X[3:4, 2] = [1e-12, 1e-11]
-        @test first(hc._regular_step(X, w, st, 0.1)) ≈ 0.08
-        @test last(hc._regular_step(zero(X), w, st, 0.1)) === nothing
-        @test hc._guarded_limit_fwd(1e-6, 1e-6, 1e-8) == 3.5e-7
-        @test hc._guarded_limit_fwd(1e-8, 1e-6, 1e-8) == 1e-8
-        @test hc._guarded_limit_fwd(1e-6, 3e-6, 1e-8) == 1e-6
+        @test first(hc.HCCore._regular_step(X, w, st, 0.1)) ≈ 0.08
+        @test last(hc.HCCore._regular_step(zero(X), w, st, 0.1)) === nothing
+        @test hc.HCCore._guarded_limit_fwd(1e-6, 1e-6, 1e-8) == 3.5e-7
+        @test hc.HCCore._guarded_limit_fwd(1e-8, 1e-6, 1e-8) == 1e-8
+        @test hc.HCCore._guarded_limit_fwd(1e-6, 3e-6, 1e-8) == 1e-6
         # A large complex speed can have both components below 1000.
         rapid[2, 1] = (710 + 710im) * w[1]
-        @test last(hc._regular_step(rapid, w, st, 0.1)) === nothing
+        @test last(hc.HCCore._regular_step(rapid, w, st, 0.1)) === nothing
     end
 
     @testset "Only an accepted trial can replace fixed W signature" begin
         st = hc.TrackState(ComplexF64[1], 0.1)
         w = [2.0]
-        hc._freeze_probe!(st, w)
-        v = hc._probe_dir(1)
-        probe(z, init = false) = hc._probe_test!(st, w, init, i -> 2 * (v + z))
+        hc.HCCore._freeze_probe!(st, w)
+        v = hc.HCCore._probe_dir(1)
+        probe(z, init = false) = hc.HCCore._probe_test!(st, w, init, i -> 2 * (v + z))
         @test !probe(1.0, true)
         w[1] = 100.0
-        @test hc._probe_scale(st, w) == [2.0]
+        @test hc.HCCore._probe_scale(st, w) == [2.0]
         @test probe(cispi(0.6))
         st.accepted = 1
         @test !probe(cispi(0.6))
         @test probe(cispi(0.7))
-        hc._regular_retry!(st, 0.5, 0.1)
+        hc.HCCore._regular_retry!(st, 0.5, 0.1)
         @test only(st.history.signature) ≈ 1.0
         @test !probe(0.5im)
-        hc._commit_probe!(st)
+        hc.HCCore._commit_probe!(st)
         @test only(st.history.signature) ≈ 0.5im
-        saved = hc.copy_track_state(st)
+        saved = hc.HCCore.copy_track_state(st)
         @test probe(-0.5im)
         @test only(saved.history.fixed.trial) ≈ 1.0
         @test !probe(NaN)
         @test !probe(0.0)
-        hc.reset_track_state!(st, ComplexF64[1], TrackerOptions())
-        @test hc._fixed_probe(st) === nothing && !hc._has_probe(st)
-        @test hc._probe_scale(saved, w) == [2.0]
+        hc.HCCore.reset_track_state!(st, ComplexF64[1], TrackerOptions())
+        @test hc.HCCore._fixed_probe(st) === nothing && !hc.HCCore._has_probe(st)
+        @test hc.HCCore._probe_scale(saved, w) == [2.0]
     end
 
     @testset "A quadratic translation preserves branch labels" begin
@@ -227,47 +227,47 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
             G = InterpretedSystem(System(eqs, [x, z], [p]))
             T = Tracker(ParameterHomotopy(G, [1.0], [4.0]); options = opts)
             hc.set_segment!(T.seg, T.homotopy, 1, 0)
-            for rung in (hc.F64, hc.F64_DD_RESIDUAL, hc.DOUBLE_DOUBLE, hc.QUAD_DOUBLE)
+            for rung in (hc.HCCore.F64, hc.HCCore.F64_DD_RESIDUAL, hc.HCCore.DOUBLE_DOUBLE, hc.HCCore.QUAD_DOUBLE)
                 T.rung[] = rung
                 y = ComplexF64[1.1 - 0.1im, 1.3 + 0.3im]
                 st = hc.TrackState(copy(y), 1.0, 0.8)
                 T.w .= [1.4, 2.0]
-                v = T.w .* hc._probe_dir.(1:2)
-                B = rung == hc.DOUBLE_DOUBLE ? hc.dd_buffer(T) :
-                    rung == hc.QUAD_DOUBLE ? hc.qd_buffer(T) : nothing
+                v = T.w .* hc.HCCore._probe_dir.(1:2)
+                B = rung == hc.HCCore.DOUBLE_DOUBLE ? hc.HCCore.dd_buffer(T) :
+                    rung == hc.HCCore.QUAD_DOUBLE ? hc.HCCore.qd_buffer(T) : nothing
                 B === nothing || (B.x .= y)
-                @test hc.newton_update!(T, y, 1.0, st)
-                @test hc.taylor_coefficients!(T, y, 1.0, st)
+                @test hc.HCCore.newton_update!(T, y, 1.0, st)
+                @test hc.HCCore.taylor_coefficients!(T, y, 1.0, st)
                 fs, solves = st.factorizations, st.solves
-                @test !hc._scalar_probe!(T, st, true)
+                @test !hc.HCCore._scalar_probe!(T, st, true)
                 @test st.factorizations == fs && st.solves == solves + 1
                 @test st.history.signature ≈ v.^2 ./ (2 .* y .* T.w) rtol = 2e-12
                 for sign in (-1.0, 1.0)
                     T.x̂ .= sign .* y
                     B === nothing || (B.x̂ .= T.x̂)
-                    @test hc.newton_update!(T, T.x̂, 0.0, st)
-                    hc._remember_probe!(T, st)
+                    @test hc.HCCore.newton_update!(T, T.x̂, 0.0, st)
+                    hc.HCCore._remember_probe!(T, st)
                     B === nothing || (B.x̂ .-= B.Δx)
                     T.x̂ .-= T.Δx
                     T.Δx .= NaN  # A chord solve can overwrite this array.
                     fs, solves = st.factorizations, st.solves
-                    @test hc._scalar_probe!(T, st, false) == (sign < 0)
+                    @test hc.HCCore._scalar_probe!(T, st, false) == (sign < 0)
                     @test st.factorizations == fs && st.solves == solves + 1
                 end
-                cp = hc.copy_track_state(st)
-                hc.reset_track_state!(st, y, opts)
-                @test !hc._has_probe(st) && hc._has_probe(cp)
+                cp = hc.HCCore.copy_track_state(st)
+                hc.HCCore.reset_track_state!(st, y, opts)
+                @test !hc.HCCore._has_probe(st) && hc.HCCore._has_probe(cp)
                 @test isempty(st.history.update) && length(cp.history.update) == 2
             end
         end
         st = hc.TrackState(ones(ComplexF64, 2), 1.0, 0.8)
-        @test !hc._probe_test!(st, ones(2), true, hc._probe_dir)
-        @test !hc._probe_test!(st, ones(2), false, i -> hc._probe_dir(i) - 1)
-        @test !hc._probe_test!(st, ones(2), false, i -> NaN + im)
+        @test !hc.HCCore._probe_test!(st, ones(2), true, hc.HCCore._probe_dir)
+        @test !hc.HCCore._probe_test!(st, ones(2), false, i -> hc.HCCore._probe_dir(i) - 1)
+        @test !hc.HCCore._probe_test!(st, ones(2), false, i -> NaN + im)
         # A constant component dominates the global dot product. Check
         # the individual reversal only above the displacement at both ends.
-        probe(v, init) = hc._probe_test!(st, ones(2), init,
-            i -> hc._probe_dir(i) + (i == 1 ? v : 100.0))
+        probe(v, init) = hc.HCCore._probe_test!(st, ones(2), init,
+            i -> hc.HCCore._probe_dir(i) + (i == 1 ? v : 100.0))
         @test !probe(0.5, true)
         @test !probe(-0.1, false)
         @test probe(-0.5, false)
@@ -286,7 +286,7 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         starts = [root_at(-b, j) for j in 1:8]
         r = track(Tracker(line; options = opts), starts[1])
         @test is_success(r) && norm(r.x - root_at(1 - b, 1), Inf) < 1e-8
-        rec = hc.first_pass([line], starts, opts, 0.0, Dict(:first => 0.0), false)
+        rec = hc.HCCore.first_pass([line], starts, opts, 0.0, Dict(:first => 0.0), false)
         for j in eachindex(starts)
             @test rec[j].status === :success && norm(rec[j].x - root_at(1 - b, j), Inf) < 1e-8
         end
@@ -299,17 +299,17 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         s = complex(-0.0029019992500172284, -0.9717711525186257 * gap)
         line = ParameterHomotopy(mixed, [s, gap, sep], [1 + s, gap, sep])
         starts = [root_at(s, j) for j in 1:8]
-        rec = hc.first_pass([line], starts, opts, 0.0, Dict(:first => 0.0), false)
+        rec = hc.HCCore.first_pass([line], starts, opts, 0.0, Dict(:first => 0.0), false)
         for j in eachindex(starts)
             @test rec[j].status === :success && norm(rec[j].x - root_at(1 + s, j), Inf) < 1e-8
         end
         jet = ComplexF64[0 0; 1 2]
         weights = [1.0, 2.0]
         limit = 128 * opts.newton_tol
-        @test hc._guarded_residual(limit, opts, jet, weights)
-        @test !hc._guarded_residual(nextfloat(limit), opts, jet, weights)
-        @test !hc._guarded_residual(0.0, hc.with_options(opts; residual = :float64), jet, weights)
-        @test !hc._guarded_residual(limit, opts, jet, ones(2))
+        @test hc.HCCore._guarded_residual(limit, opts, jet, weights)
+        @test !hc.HCCore._guarded_residual(nextfloat(limit), opts, jet, weights)
+        @test !hc.HCCore._guarded_residual(0.0, hc.HCCore.with_options(opts; residual = :float64), jet, weights)
+        @test !hc.HCCore._guarded_residual(limit, opts, jet, ones(2))
     end
 
     @testset "Pause, restart and budgets" begin
@@ -326,13 +326,13 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
             prefix = hc.track_line(t, ComplexF64[1], 1, true)
             @test prefix isa hc.TrackState
             @test prefix.history !== nothing && prefix.history.det_has_curr
-            b = hc.drive_line(t, prefix, opts.max_steps, false)
+            b = hc.HCCore.drive_line(t, prefix, opts.max_steps, false)
             @test all(k -> isequal(getfield(a, k), getfield(b, k)), fieldnames(TrackerResult))
         end
         for n in (7, 8, 9, 49)
             starts = [ComplexF64[isodd(i) ? 1 : -1] for i in 1:n]
-            o = hc.with_options(opts; max_cost_units = 1)
-            rec = hc.first_pass([H], starts, o, 0.0, Dict(:first => 0.0), false)
+            o = hc.HCCore.with_options(opts; max_cost_units = 1)
+            rec = hc.HCCore.first_pass([H], starts, o, 0.0, Dict(:first => 0.0), false)
             @test length(rec) == n
             @test all(r -> r.status === :max_steps && only(r.attempts).cost_units == 1, rec)
         end
@@ -345,7 +345,7 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         u = 2 + t^2 - t^3 / 3
         eqs = [(v - u)^2 - (t^2 + e^2) for v in (x, z)]
         G = InterpretedSystem(System([eqs; y^4 - 1], [x, z, y], [t, e]))
-        o = hc._regular_tracking_options(hc.first_pass_options(:fast))
+        o = hc.HCCore._regular_tracking_options(hc.HCCore.first_pass_options(:fast))
         for (b, gap, η) in ((0.6608018426508295, 6.395409648614418e-8, 0.9985451512721761),
                 (0.2110907369808083, 1.2035640545432421e-8, 0.9502432125916037))
             s = complex(-b, η * gap)
@@ -356,7 +356,7 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
                 ComplexF64[d + (-1)^j * v, d + (-1)^((j - 1) ÷ 2) * v, im^((j - 1) ÷ 4)]
             end
             starts = [root_pair(s, j) for j in 1:8]
-            rec = hc.first_pass([H2], starts, o, 0.0, Dict(:first => 0.0), false)
+            rec = hc.HCCore.first_pass([H2], starts, o, 0.0, Dict(:first => 0.0), false)
             @test all(j -> rec[j].status === :success &&
                 norm(rec[j].x - root_pair(s + 1, j), Inf) < 1e-8, eachindex(starts))
         end
@@ -390,7 +390,7 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
             # Reuse the slot buffers across full and partial batches.
             ws = Ref{Any}(nothing)
             for n in (8, 7, 8)
-                rec = hc.first_pass([arc], starts[1:n], opts, 0.0, Dict(:first => 0.0),
+                rec = hc.HCCore.first_pass([arc], starts[1:n], opts, 0.0, Dict(:first => 0.0),
                     false; Ws_ref = ws)
                 @test all(j -> rec[j].status === :success &&
                     norm(rec[j].x - target[j], Inf) < 1e-8, 1:n)
@@ -413,11 +413,11 @@ include(joinpath(@__DIR__, "..", "benchmarks", "harness", "load_system.jl"))
     vec64(xs) = ComplexF64[complex(pair...) for pair in xs]
     p, q = vec64(data["p"]), vec64(data["q"])
     starts, goals = vec64.(data["starts"]), vec64.(data["goals"])
-    opts = hc._regular_tracking_options(hc.first_pass_options(:fast))
-    strict = hc.with_options(opts; predictor = :pade21, β_τ = 0.05, max_newton = 4,
-        initial_step = 0.005, regular = hc._safety_only(opts.regular))
-    rules = hc._regular_default(; shared_predictor = false, expand_radius = false)
-    coordinate = hc.with_options(opts; predictor = :pade21, regular = rules, β_τ = 0.5)
+    opts = hc.HCCore._regular_tracking_options(hc.HCCore.first_pass_options(:fast))
+    strict = hc.HCCore.with_options(opts; predictor = :pade21, β_τ = 0.05, max_newton = 4,
+        initial_step = 0.005, regular = hc.HCCore._safety_only(opts.regular))
+    rules = hc.HCCore._regular_default(; shared_predictor = false, expand_radius = false)
+    coordinate = hc.HCCore.with_options(opts; predictor = :pade21, regular = rules, β_τ = 0.5)
     for selected in (opts, coordinate)
         w = only(hc.Monodromy._make_monodromy_workers(F, p, selected, strict, false, 1, nothing, false; arc = true))
         @test hc.Monodromy._worker_track_chunk!(w, starts, p, q, false, data["bend"]) == length(starts)
@@ -441,13 +441,13 @@ end
     vec64(xs) = ComplexF64[complex(pair...) for pair in xs]
     H = ParameterHomotopy(F, vec64(data["p"]), vec64(data["q"]))
     starts, goals = vec64.(data["starts"]), vec64.(data["goals"])
-    opts = TrackerOptions(; β_τ = 0.8, regular = hc._REGULAR_DEFAULT)
+    opts = TrackerOptions(; β_τ = 0.8, regular = hc.HCCore._REGULAR_DEFAULT)
     # A test on the parameter radius alone changed the fourth assignment.
     # Save the scales of the original 3264 starts for this smaller batch.
-    rules = hc._regular_default(; shared_predictor = false, expand_radius = false)
-    coordinate = hc.with_options(opts; predictor = :pade21, regular = rules, β_τ = 0.5)
+    rules = hc.HCCore._regular_default(; shared_predictor = false, expand_radius = false)
+    coordinate = hc.HCCore.with_options(opts; predictor = :pade21, regular = rules, β_τ = 0.5)
     for selected in (opts, coordinate)
-        rec = hc.first_pass([H], starts, selected, 0.0, Dict(:first => 0.0), false; scale = data["scale"])
+        rec = hc.HCCore.first_pass([H], starts, selected, 0.0, Dict(:first => 0.0), false; scale = data["scale"])
         for (j, goal) in enumerate(goals)
             r = first(rec[j].attempts)
             @test r.status === :success
@@ -469,12 +469,12 @@ end
     end
     F = InterpretedSystem(System(eqs, x, [p]))
     H = ParameterHomotopy(F, [1.0], [4.0])
-    @test hc.BatchWorkspace(H).lu8.tag == hc.BLU_BLOCK_SCHUR
+    @test hc.HCCore.BatchWorkspace(H).lu8.tag == hc.HCCore.BLU_BLOCK_SCHUR
     starts = [[isodd(j >> mod(i, 4)) ? 1.0 : -1.0 for i in 1:40] for j in 1:9]
-    for config in (hc._REGULAR_DEFAULT,
-            hc.RegularPathOptions(; first_probe = true), hc.RegularPathOptions(; early_newton = true))
+    for config in (hc.HCCore._REGULAR_DEFAULT,
+            hc.HCCore.RegularPathOptions(; first_probe = true), hc.HCCore.RegularPathOptions(; early_newton = true))
         opts = TrackerOptions(; β_τ = 0.8, regular = config)
-        rec = hc.first_pass([H], starts, opts, 0.0, Dict(:first => 0.0), false)
+        rec = hc.HCCore.first_pass([H], starts, opts, 0.0, Dict(:first => 0.0), false)
         @test all(j -> rec[j].status === :success &&
             norm(rec[j].x - 2 * starts[j], Inf) < 1e-8, eachindex(starts))
     end
@@ -485,11 +485,11 @@ end
     gy = sum(zy)
     F_slot = InterpretedSystem(System([zy[i] + 0.01 * gy for i in 1:58], y, [p]))
     H_slot = ParameterHomotopy(F_slot, [1.0], [4.0])
-    @test hc._slot_factors(hc.BatchWorkspace(H_slot))
+    @test hc.HCCore._slot_factors(hc.HCCore.BatchWorkspace(H_slot))
     starts_s = [[isodd(j >> mod(i, 4)) ? 1.0 : -1.0 for i in 1:58] for j in 1:9]
-    for config in (hc._REGULAR_DEFAULT,)
+    for config in (hc.HCCore._REGULAR_DEFAULT,)
         opts = TrackerOptions(; β_τ = 0.8, regular = config)
-        rec = hc.first_pass([H_slot], starts_s, opts, 0.0, Dict(:first => 0.0), false)
+        rec = hc.HCCore.first_pass([H_slot], starts_s, opts, 0.0, Dict(:first => 0.0), false)
         @test all(j -> rec[j].status === :success &&
             norm(rec[j].x - 2 * starts_s[j], Inf) < 1e-8, eachindex(starts_s))
     end
@@ -497,12 +497,12 @@ end
 
 @testset "Matrix-invariant determinant guards and re-anchoring" begin
     hc = HomotopyContinuation
-    @test hc.DEFAULT_FIRST_PASS.regular == hc._REGULAR_DEFAULT
+    @test hc.HCCore.DEFAULT_FIRST_PASS.regular == hc.HCCore._REGULAR_DEFAULT
     for prof in (:fast, :default, :thorough)
-        o = hc.first_pass_options(prof)
-        @test o.regular == hc._REGULAR_DEFAULT
+        o = hc.HCCore.first_pass_options(prof)
+        @test o.regular == hc.HCCore._REGULAR_DEFAULT
         strict_m = hc.Monodromy._monodromy_strict_options(MonodromyOptions(; profile = prof))
-        @test strict_m.regular == hc._safety_only(o.regular)
+        @test strict_m.regular == hc.HCCore._safety_only(o.regular)
     end
 
     # 1. Exactness of universal `_det_logpolar` across SplitLU, BatchSplitLU, SchurLU,
@@ -514,16 +514,16 @@ end
             d_ref = det(A)
             F = hc.SplitLU(n)
             hc.factorize!(F, A)
-            ok, ld, ph = hc._det_logpolar(F, 1)
+            ok, ld, ph = hc.HCCore._det_logpolar(F, 1)
             @test ok && isapprox(exp(ld) * ph, d_ref; rtol = 1e-11)
 
-            Fdd = hc.SplitDDLU(n)
+            Fdd = hc.LA.SplitDDLU(n)
             hc.factorize!(Fdd, hc.ComplexDF64.(A))
-            ok_dd, ld_dd, ph_dd = hc._det_logpolar(Fdd, 1)
+            ok_dd, ld_dd, ph_dd = hc.HCCore._det_logpolar(Fdd, 1)
             @test ok_dd && isapprox(exp(ld_dd) * ph_dd, d_ref; rtol = 1e-11)
 
             # BatchSplitLU{8}
-            BF = hc.BatchSplitLU{8}(n)
+            BF = hc.LA.BatchSplitLU{8}(n)
             As = [randn(rng, ComplexF64, n, n) for _ in 1:8]
             M8 = Matrix{ModelKit.ComplexVec8}(undef, n, n)
             for j in 1:n, i in 1:n
@@ -531,9 +531,9 @@ end
                     ntuple(w -> real(As[w][i, j]), Val(8)),
                     ntuple(w -> imag(As[w][i, j]), Val(8)))
             end
-            hc.batch_factorize!(BF, M8)
+            hc.LA.batch_factorize!(BF, M8)
             for w in 1:8
-                okb, ldb, phb = hc._det_logpolar(BF, w)
+                okb, ldb, phb = hc.HCCore._det_logpolar(BF, w)
                 @test okb && isapprox(exp(ldb) * phb, det(As[w]); rtol = 1e-11)
             end
         end
@@ -552,7 +552,7 @@ end
             rperm = Random.randperm(rng, n_b)
             cperm = Random.randperm(rng, n_b)
             # Ensure odd static parity on the first case to exercise sign flip in handoff sync
-            if n_b == 10 && (hc._perm_odd(rperm) ⊻ hc._perm_odd(cperm)) == false
+            if n_b == 10 && (hc.HCCore._perm_odd(rperm) ⊻ hc.HCCore._perm_odd(cperm)) == false
                 rperm[1], rperm[2] = rperm[2], rperm[1]
             end
             spec_b = (; kl = kl_b, ku = ku_b, rperm, cperm, cost = 0.0)
@@ -560,30 +560,30 @@ end
             for w in 1:8, j in 1:n_b, i in max(1, j - ku_b):min(n_b, j + kl_b)
                 As_b[w][rperm[i], cperm[j]] = randn(rng, ComplexF64)
             end
-            Fb = hc.BandedLU(spec_b, n_b)
-            FB8 = hc.BatchBandedLU{8}(spec_b, n_b)
-            hc.batch_factorize!(FB8, _pack_mat8(As_b))
-            sgn_b = hc._banded_static_odd(Fb) ? -1.0 : 1.0
+            Fb = hc.LA.BandedLU(spec_b, n_b)
+            FB8 = hc.LA.BatchBandedLU{8}(spec_b, n_b)
+            hc.LA.batch_factorize!(FB8, _pack_mat8(As_b))
+            sgn_b = hc.HCCore._banded_static_odd(Fb) ? -1.0 : 1.0
             for w in 1:8
                 hc.factorize!(Fb, As_b[w])
-                ok_s, ld_s, ph_s = hc._det_logpolar(Fb, 1)
-                ok_8, ld_8, ph_8 = hc._det_logpolar(FB8, w)
+                ok_s, ld_s, ph_s = hc.HCCore._det_logpolar(Fb, 1)
+                ok_8, ld_8, ph_8 = hc.HCCore._det_logpolar(FB8, w)
                 @test ok_s && isapprox(exp(ld_s) * ph_s, sgn_b * det(As_b[w]); rtol = 1e-11)
                 @test ok_8 && isapprox(exp(ld_8) * ph_8, sgn_b * det(As_b[w]); rtol = 1e-11)
             end
             # Verify handoff sign sync between BatchSolverLU(BatchBandedLU) and SolverLU(SplitLU)
             if n_b == 10
-                @test hc._banded_static_odd(FB8)
+                @test hc.HCCore._banded_static_odd(FB8)
                 st_b = hc.TrackState(zeros(ComplexF64, n_b), 0.1, 0.8)
-                ok1, r1, i1, a21, e1 = hc._det_raw(FB8, 1)
-                hc._det_store_init!(st_b, ok1, r1, i1, a21, e1)
-                ok2, r2, i2, a22, e2 = hc._det_raw(FB8, 2)
+                ok1, r1, i1, a21, e1 = hc.HCCore._det_raw(FB8, 1)
+                hc.HCCore._det_store_init!(st_b, ok1, r1, i1, a21, e1)
+                ok2, r2, i2, a22, e2 = hc.HCCore._det_raw(FB8, 2)
                 pb = st_b.history
                 pb.det_trial_r = r2; pb.det_trial_i = i2; pb.det_trial_a2 = a22; pb.det_trial_e = e2; pb.det_trial_ok = ok2
-                hc._det_commit!(st_b, 0.1, hc._REGULAR_DEFAULT)
-                ok3, r3, i3, a23, e3 = hc._det_raw(FB8, 3)
+                hc.HCCore._det_commit!(st_b, 0.1, hc.HCCore._REGULAR_DEFAULT)
+                ok3, r3, i3, a23, e3 = hc.HCCore._det_raw(FB8, 3)
                 pb.det_trial_r = r3; pb.det_trial_i = i3; pb.det_trial_a2 = a23; pb.det_trial_e = e3; pb.det_trial_ok = ok3
-                hc._det_sync_handoff_sign!(st_b, hc.BatchSolverLU(FB8), hc.SolverLU(hc.SplitLU(n_b)))
+                hc.HCCore._det_sync_handoff_sign!(st_b, hc.LA.BatchSolverLU(FB8), hc.LA.SolverLU(hc.SplitLU(n_b)))
                 @test isapprox(ComplexF64(pb.det_past_r, pb.det_past_i) * ldexp(1.0, pb.det_past_e), det(As_b[1]); rtol = 1e-11)
                 @test isapprox(ComplexF64(pb.det_curr_r, pb.det_curr_i) * ldexp(1.0, pb.det_curr_e), det(As_b[2]); rtol = 1e-11)
                 @test isapprox(ComplexF64(pb.det_trial_r, pb.det_trial_i) * ldexp(1.0, pb.det_trial_e), det(As_b[3]); rtol = 1e-11)
@@ -612,15 +612,15 @@ end
                 for r in 1:n_t, c in rv_t[r]; As_t[w][r, c] = randn(rng, ComplexF64); end
                 for i in 1:k_t; As_t[w][tr_r[i], tr_c[i]] += 4.0; end
             end
-            Ft = hc.TriSchurLU(spec_t)
-            FT8 = hc.BatchTriSchurLU{8}(spec_t)
-            hc.batch_factorize!(FT8, _pack_mat8(As_t))
-            sgn_t = hc._tri_schur_static_odd(spec_t) ? -1.0 : 1.0
+            Ft = hc.LA.TriSchurLU(spec_t)
+            FT8 = hc.LA.BatchTriSchurLU{8}(spec_t)
+            hc.LA.batch_factorize!(FT8, _pack_mat8(As_t))
+            sgn_t = hc.HCCore._tri_schur_static_odd(spec_t) ? -1.0 : 1.0
             for w in 1:8
                 hc.factorize!(Ft, As_t[w])
                 @test !Ft.fallback[] && !FT8.fallback[w]
-                ok_s, ld_s, ph_s = hc._det_logpolar(Ft, 1)
-                ok_8, ld_8, ph_8 = hc._det_logpolar(FT8, w)
+                ok_s, ld_s, ph_s = hc.HCCore._det_logpolar(Ft, 1)
+                ok_8, ld_8, ph_8 = hc.HCCore._det_logpolar(FT8, w)
                 @test ok_s && isapprox(exp(ld_s) * ph_s, sgn_t * det(As_t[w]); rtol = 1e-11)
                 @test ok_8 && isapprox(exp(ld_8) * ph_8, sgn_t * det(As_t[w]); rtol = 1e-11)
             end
@@ -640,21 +640,21 @@ end
                 ])
             end
             F_sc = InterpretedSystem(System(seqs, svars, [sp]))
-            layout_sc = hc.schur_layout(F_sc)
+            layout_sc = hc.LA.schur_layout(F_sc)
             @test layout_sc !== nothing
-            Fs_lu = hc.SchurLU(layout_sc)
-            FB_sc = hc.BatchSchurLU{8}(layout_sc)
+            Fs_lu = hc.LA.SchurLU(layout_sc)
+            FB_sc = hc.LA.BatchSchurLU{8}(layout_sc)
             As_sc = [zeros(ComplexF64, 9, 9) for _ in 1:8]
             u_tmp = zeros(ComplexF64, 9)
             for w in 1:8
                 ModelKit.evaluate_and_jacobian!(u_tmp, As_sc[w], F_sc, randn(rng, ComplexF64, 9) .+ 1.5, ComplexF64[1.2 + 0.1im * w])
             end
-            hc.batch_factorize!(FB_sc, _pack_mat8(As_sc))
-            sgn_sc = hc._schur_static_odd(Fs_lu.groups, Fs_lu.globals) ? -1.0 : 1.0
+            hc.LA.batch_factorize!(FB_sc, _pack_mat8(As_sc))
+            sgn_sc = hc.HCCore._schur_static_odd(Fs_lu.groups, Fs_lu.globals) ? -1.0 : 1.0
             for w in 1:8
                 hc.factorize!(Fs_lu, As_sc[w])
-                ok_s, ld_s, ph_s = hc._det_logpolar(Fs_lu, 1)
-                ok_8, ld_8, ph_8 = hc._det_logpolar(FB_sc, w)
+                ok_s, ld_s, ph_s = hc.HCCore._det_logpolar(Fs_lu, 1)
+                ok_8, ld_8, ph_8 = hc.HCCore._det_logpolar(FB_sc, w)
                 @test ok_s && isapprox(exp(ld_s) * ph_s, sgn_sc * det(As_sc[w]); rtol = 1e-10)
                 @test ok_8 && isapprox(exp(ld_8) * ph_8, sgn_sc * det(As_sc[w]); rtol = 1e-10)
             end
@@ -679,19 +679,19 @@ end
             sa_bl = ModelKit.analyze_system(F_bl.system)
             spec_bl = hc.LA._detect_block_schur(sa_bl.row_vars, sa_bl.col_rows, 15)
             @test spec_bl !== nothing
-            Fbl = hc.BlockSchurLU(spec_bl, 15)
-            FB_bl = hc.BatchBlockSchurLU{8}(spec_bl, 15)
+            Fbl = hc.LA.BlockSchurLU(spec_bl, 15)
+            FB_bl = hc.LA.BatchBlockSchurLU{8}(spec_bl, 15)
             As_bl = [zeros(ComplexF64, 15, 15) for _ in 1:8]
             u_tmp = zeros(ComplexF64, 15)
             for w in 1:8
                 ModelKit.evaluate_and_jacobian!(u_tmp, As_bl[w], F_bl, randn(rng, ComplexF64, 15) .+ 1.5, ComplexF64[1.1 + 0.2im * w])
             end
-            hc.batch_factorize!(FB_bl, _pack_mat8(As_bl))
-            sgn_bl = hc._block_schur_static_odd(Fbl) ? -1.0 : 1.0
+            hc.LA.batch_factorize!(FB_bl, _pack_mat8(As_bl))
+            sgn_bl = hc.HCCore._block_schur_static_odd(Fbl) ? -1.0 : 1.0
             for w in 1:8
                 hc.factorize!(Fbl, As_bl[w])
-                ok_s, ld_s, ph_s = hc._det_logpolar(Fbl, 1)
-                ok_8, ld_8, ph_8 = hc._det_logpolar(FB_bl, w)
+                ok_s, ld_s, ph_s = hc.HCCore._det_logpolar(Fbl, 1)
+                ok_8, ld_8, ph_8 = hc.HCCore._det_logpolar(FB_bl, w)
                 @test ok_s && isapprox(exp(ld_s) * ph_s, sgn_bl * det(As_bl[w]); rtol = 1e-10)
                 @test ok_8 && isapprox(exp(ld_8) * ph_8, sgn_bl * det(As_bl[w]); rtol = 1e-10)
             end
@@ -710,23 +710,23 @@ end
             F_cr = InterpretedSystem(System(ceqs, cx, [cp]))
             spec_cr = hc.LA._detect_const_row_schur(F_cr, 16)
             @test spec_cr !== nothing
-            Fcr = hc.ConstRowSchurLU(spec_cr)
-            FB_cr = hc.BatchConstRowSchurLU{8}(spec_cr)
+            Fcr = hc.LA.ConstRowSchurLU(spec_cr)
+            FB_cr = hc.LA.BatchConstRowSchurLU{8}(spec_cr)
             As_cr = [zeros(ComplexF64, 16, 16) for _ in 1:8]
             u_tmp = zeros(ComplexF64, 16)
             for w in 1:8
                 ModelKit.evaluate_and_jacobian!(u_tmp, As_cr[w], F_cr, randn(rng, ComplexF64, 16) .+ 1.2, ComplexF64[1.0 + 0.1im * w])
             end
-            hc.batch_factorize!(FB_cr, _pack_mat8(As_cr))
+            hc.LA.batch_factorize!(FB_cr, _pack_mat8(As_cr))
             hc.factorize!(Fcr, As_cr[1])
-            ok1s, ld1s, ph1s = hc._det_logpolar(Fcr, 1)
-            ok1b, ld1b, ph1b = hc._det_logpolar(FB_cr, 1)
+            ok1s, ld1s, ph1s = hc.HCCore._det_logpolar(Fcr, 1)
+            ok1b, ld1b, ph1b = hc.HCCore._det_logpolar(FB_cr, 1)
             @test ok1s && ok1b && !Fcr.use_dense[] && !FB_cr.use_dense[]
             d1_s = exp(ld1s) * ph1s; d1_b = exp(ld1b) * ph1b
             for w in 2:8
                 hc.factorize!(Fcr, As_cr[w])
-                ok_s, ld_s, ph_s = hc._det_logpolar(Fcr, 1)
-                ok_b, ld_b, ph_b = hc._det_logpolar(FB_cr, w)
+                ok_s, ld_s, ph_s = hc.HCCore._det_logpolar(Fcr, 1)
+                ok_b, ld_b, ph_b = hc.HCCore._det_logpolar(FB_cr, w)
                 @test ok_s && ok_b
                 @test isapprox((exp(ld_s) * ph_s) / d1_s, det(As_cr[w]) / det(As_cr[1]); rtol = 1e-10)
                 @test isapprox((exp(ld_b) * ph_b) / d1_b, det(As_cr[w]) / det(As_cr[1]); rtol = 1e-10)
@@ -740,29 +740,29 @@ end
         F0 = hc.SplitLU(2); hc.factorize!(F0, A0)
         F1 = hc.SplitLU(2); hc.factorize!(F1, A1)
         # Seed history with opposite sign (simulating a static_odd=true structural LU)
-        ok0, r0, i0, a20, e0 = hc._det_raw(F0, 1)
-        hc._det_store_init!(st, ok0, -r0, -i0, a20, e0)
-        ok1, r1, i1, a21, e1 = hc._det_raw(F1, 1)
+        ok0, r0, i0, a20, e0 = hc.HCCore._det_raw(F0, 1)
+        hc.HCCore._det_store_init!(st, ok0, -r0, -i0, a20, e0)
+        ok1, r1, i1, a21, e1 = hc.HCCore._det_raw(F1, 1)
         p = st.history
         p.det_trial_r = -r1; p.det_trial_i = -i1; p.det_trial_a2 = a21; p.det_trial_e = e1; p.det_trial_ok = ok1
-        hc._det_commit!(st, 0.1, hc._REGULAR_DEFAULT)
+        hc.HCCore._det_commit!(st, 0.1, hc.HCCore._REGULAR_DEFAULT)
         # Re-anchor to exact +det(A1) (simulating escalation to SplitDDLU)
-        hc._det_reanchor!(st, F1, 1)
+        hc.HCCore._det_reanchor!(st, F1, 1)
         @test isapprox(ComplexF64(p.det_curr_r, p.det_curr_i) * ldexp(1.0, p.det_curr_e), det(A1); rtol = 1e-12)
         @test isapprox(ComplexF64(p.det_past_r, p.det_past_i) * ldexp(1.0, p.det_past_e), det(A0); rtol = 1e-12)
     end
 
     @testset "Step cap is independent of determinant scaling" begin
         st = hc.TrackState(ComplexF64[1], 1.0)
-        p = hc._regular_history!(st)
+        p = hc.HCCore._regular_history!(st)
         p.det_has_curr = p.det_has_past = p.det_has_slope = true
         p.last_h = p.det_g_prev = 1.0
         p.det_ppast_a2, p.det_past_a2, p.det_curr_a2 = 1.5^2, 1.0, 0.25^2
-        cap = hc._det_step_cap(st, 1.0, hc._REGULAR_DEFAULT)
+        cap = hc.HCCore._det_step_cap(st, 1.0, hc.HCCore._REGULAR_DEFAULT)
         @test 0 < cap < 1
         # The same middle determinant, represented as 0.5 * 2^1.
         p.det_past_a2, p.det_past_e = 0.5^2, 1
-        @test hc._det_step_cap(st, 1.0, hc._REGULAR_DEFAULT) ≈ cap
+        @test hc.HCCore._det_step_cap(st, 1.0, hc.HCCore._REGULAR_DEFAULT) ≈ cap
     end
 
     # 2. Adversarial A1 (row-swapped fold) & A5 (even/double simultaneous crossing with row mix)
@@ -777,7 +777,7 @@ end
         p0 = complex(-b, η * gap); p1 = p0 + 1
         H_a1 = ParameterHomotopy(F_a1, ComplexF64[p0, gap], ComplexF64[p1, gap])
         root_a1(r, sgn) = ComplexF64[2 + r^2 - r^3 / 3 + sgn * sqrt(r^2 + gap^2), 1 + r^2]
-        opts_inv = TrackerOptions(; β_τ = 0.8, regular = hc._REGULAR_DEFAULT)
+        opts_inv = TrackerOptions(; β_τ = 0.8, regular = hc.HCCore._REGULAR_DEFAULT)
         T_a1 = Tracker(H_a1; options = opts_inv)
         for sgn in (1, -1)
             r = track(T_a1, root_a1(p0, sgn))
@@ -813,8 +813,8 @@ end
         root_a3(r, sgn) = ComplexF64[k == 1 ? (2 + r^2 - r^3 / 3 + sgn * sqrt(r^2 + gap^2)) : (1 + 0.01 * k * r) for k in 1:38]
         starts = [root_a3(p0, isodd(j) ? 1 : -1) for j in 1:8]
         goals = [root_a3(p1, isodd(j) ? 1 : -1) for j in 1:8]
-        opts_inv = TrackerOptions(; β_τ = 0.8, regular = hc._REGULAR_DEFAULT)
-        rec = hc.first_pass([H_a3], starts, opts_inv, 0.0, Dict(:first => 0.0), false)
+        opts_inv = TrackerOptions(; β_τ = 0.8, regular = hc.HCCore._REGULAR_DEFAULT)
+        rec = hc.HCCore.first_pass([H_a3], starts, opts_inv, 0.0, Dict(:first => 0.0), false)
         @test all(j -> rec[j].status === :success && norm(rec[j].x - goals[j], Inf) < 1e-8, eachindex(starts))
     end
 
@@ -822,32 +822,32 @@ end
         @var x p q
         F = InterpretedSystem(System([x - p + q], [x], [p, q]))
         H = ParameterHomotopy(F, [1, 0], [2, 1])
-        S = hc.SegmentState(H)
+        S = hc.HCCore.SegmentState(H)
         T = Tracker(H)
-        a = hc._advance_restart(hc._LinearRestart(0, 1), 0.1, 0.9)
+        a = hc.HCCore._advance_restart(hc.HCCore._LinearRestart(0, 1), 0.1, 0.9)
         # Rounding the two new start coordinates to Float64 would break
         # p - q == 1 at the first restart. A second step can be below one ulp.
         for dt in (0.0, 1e-18)
-            a = hc._advance_restart(a, dt, 1 - dt)
-            hc._set_restart!(S, H, a)
+            a = hc.HCCore._advance_restart(a, dt, 1 - dt)
+            hc.HCCore._set_restart!(S, H, a)
             @test S.pt == ComplexF64[1.1, 0.1]
             @test S.tp_lin.data[2, :] == ComplexF64[0.9, 0.9]
-            for B in (hc.dd_buffer(T), hc.qd_buffer(T))
-                for at in (1.0, hc.StartTime(1e-18), 0.25, 0.0)
-                    hc.extended_taylor_params!(B, S, H, at)
+            for B in (hc.HCCore.dd_buffer(T), hc.HCCore.qd_buffer(T))
+                for at in (1.0, hc.HCCore.StartTime(1e-18), 0.25, 0.0)
+                    hc.HCCore.extended_taylor_params!(B, S, H, at)
                     D = B.tp_lin.data
                     @test abs(D[1, 1] - D[1, 2] - 1) < 1e-30
                     @test abs(D[2, 1] - a.r) < 1e-30
                     @test D[2, 1] == D[2, 2]
-                    expected = at isa hc.StartTime ? a.t + a.r * at.t : 1 - a.r * at
+                    expected = at isa hc.HCCore.StartTime ? a.t + a.r * at.t : 1 - a.r * at
                     @test abs(D[1, 2] - expected) < 1e-30
                 end
             end
         end
-        @test a.t > hc.Float64x4(0.1)
+        @test a.t > hc.HCCore.Float64x4(0.1)
         hc.set_segment!(S, H, 1, 0)
-        B = hc.dd_buffer(T)
-        hc.extended_taylor_params!(B, S, H, 1.0)
+        B = hc.HCCore.dd_buffer(T)
+        hc.HCCore.extended_taylor_params!(B, S, H, 1.0)
         @test B.tp_lin.data[1, :] == H.p
         @test B.tp_lin.data[2, :] == H.q - H.p
     end
@@ -906,17 +906,17 @@ end
         @var u v t
         F_sing = InterpretedSystem(System([v + v^2, u * v + v^2 + 0 * t], [u, v], [t]))
         H_sing = ParameterHomotopy(F_sing, [0.0], [1.0])
-        o_guard = TrackerOptions(; β_τ = 0.8, regular = hc.RegularPathOptions(; newton_det_guard = true))
-        o_off = TrackerOptions(; β_τ = 0.8, regular = hc._REGULAR_OFF)
+        o_guard = TrackerOptions(; β_τ = 0.8, regular = hc.HCCore.RegularPathOptions(; newton_det_guard = true))
+        o_off = TrackerOptions(; β_τ = 0.8, regular = hc.HCCore._REGULAR_OFF)
         T_g = Tracker(H_sing; options = o_guard)
         T_0 = Tracker(H_sing; options = o_off)
         st_g = hc.TrackState(ComplexF64[1.0, 0.05], 0.05, 0.8)
         st_0 = hc.TrackState(ComplexF64[1.0, 0.05], 0.05, 0.8)
-        hc.set_segment!(T_g.seg, H_sing, 1.0, 0.0); hc.update_weights!(T_g, st_g.x)
-        hc.set_segment!(T_0.seg, H_sing, 1.0, 0.0); hc.update_weights!(T_0, st_0.x)
+        hc.set_segment!(T_g.seg, H_sing, 1.0, 0.0); hc.HCCore.update_weights!(T_g, st_g.x)
+        hc.set_segment!(T_0.seg, H_sing, 1.0, 0.0); hc.HCCore.update_weights!(T_0, st_0.x)
         T_g.x̂ .= ComplexF64[1.0, 1e-2]; T_0.x̂ .= ComplexF64[1.0, 1e-2]
-        conv0, _, _, _ = hc.correct!(T_0, 0.5, st_0, hc._REGULAR_OFF)
-        convg, _, _, _ = hc.correct!(T_g, 0.5, st_g, hc.RegularPathOptions(; newton_det_guard = true))
+        conv0, _, _, _ = hc.HCCore.correct!(T_0, 0.5, st_0, hc.HCCore._REGULAR_OFF)
+        convg, _, _, _ = hc.HCCore.correct!(T_g, 0.5, st_g, hc.HCCore.RegularPathOptions(; newton_det_guard = true))
         @test conv0 # plain Newton accepts convergence onto singular {v = 0}
         @test !convg # newton_det_guard rejects the fixed-t determinant collapse
 
@@ -964,20 +964,20 @@ end
         r_prev = fill(1.05^2, 24)
         r_next = fill(1.0, 24)
         dL_smooth = 24 * log(1.05)
-        @test isapprox(hc._had_effective_dL(dL_smooth, r_prev, r_next, buf), log(1.05); rtol = 1e-12)
+        @test isapprox(hc.HCCore._had_effective_dL(dL_smooth, r_prev, r_next, buf), log(1.05); rtol = 1e-12)
 
         # (b) Coupled 1-eigenvalue fold: row norms unchanged, |det J| shrinks by 4x -> preserved exactly.
-        @test isapprox(hc._had_effective_dL(log(4.0), ones(24), ones(24), buf), log(4.0); rtol = 1e-12)
+        @test isapprox(hc.HCCore._had_effective_dL(log(4.0), ones(24), ones(24), buf), log(4.0); rtol = 1e-12)
 
         # (c) 2-row vanishing fold with negative Hadamard angle (steiner #2894 pattern):
         #     two rows shrink 4x each (sum_δ = 2*log(4)) while dL_raw = 1.5*log(4) (dL_had < 0).
         r_p2 = vcat([16.0, 16.0], ones(6))
         r_n2 = ones(8)
-        @test isapprox(hc._had_effective_dL(1.5 * log(4.0), r_p2, r_n2, buf), 2 * log(4.0); rtol = 1e-12)
+        @test isapprox(hc.HCCore._had_effective_dL(1.5 * log(4.0), r_p2, r_n2, buf), 2 * log(4.0); rtol = 1e-12)
 
         # (d) Simultaneous all-row collapse (fano #1577 / x_i^2 - t = 0): all 6 rows shrink 2.2x ->
         #     dL_raw = 6*log(2.2), dL_eff preserves exact per-row multiplicity log(2.2).
-        @test isapprox(hc._had_effective_dL(6 * log(2.2), fill(2.2^2, 6), ones(6), buf), log(2.2); rtol = 1e-12)
+        @test isapprox(hc.HCCore._had_effective_dL(6 * log(2.2), fill(2.2^2, 6), ones(6), buf), log(2.2); rtol = 1e-12)
 
         # (e) Exact parity between _batch_had_all! and sum(abs2, J[i,:]) on BatchWorkspace AND _ArcBatch{2,4}
         @var z[1:6] c[1:6]
@@ -986,17 +986,17 @@ end
         rng = Random.MersenneTwister(123)
         p0 = randn(rng, ComplexF64, 6); q0 = randn(rng, ComplexF64, 6)
         H_arc = ParameterHomotopy(F6, p0, q0; path = :arc, bend = 0.2)
-        W = hc.BatchWorkspace(H_arc)
-        o_def = TrackerOptions(; β_τ = 0.8, regular = hc._REGULAR_DEFAULT)
+        W = hc.HCCore.BatchWorkspace(H_arc)
+        o_def = TrackerOptions(; β_τ = 0.8, regular = hc.HCCore._REGULAR_DEFAULT)
         for w = 1:8
             W.batch_ids[w] = w
             W.slots[w].x̂ .= randn(rng, ComplexF64, 6)
             W.r_buf[w] = 0.1 * w
         end
-        hc._pack_batch_x!(W, 8, true)
-        hc.pack_batch_homotopy!(W, W.homotopy, 1.0, 0.0, false, false)
-        hc._evaluate_factor!(W, o_def, false)
-        hc._batch_had_all!(W.slots, W.batch_ids, W, W, 8, false)
+        hc.HCCore._pack_batch_x!(W, 8, true)
+        hc.HCCore.pack_batch_homotopy!(W, W.homotopy, 1.0, 0.0, false, false)
+        hc.HCCore._evaluate_factor!(W, o_def, false)
+        hc.HCCore._batch_had_all!(W.slots, W.batch_ids, W, W, 8, false)
         u_sc = zeros(ComplexF64, 6); U_sc = zeros(ComplexF64, 6, 6)
         raw_p8 = reinterpret(reshape, Float64, W.p8)
         for w = 1:8
@@ -1008,12 +1008,12 @@ end
         end
         # Same check for _ArcBatch{2} and _ArcBatch{4}
         for m_arc in (2, 4)
-            A = hc._batch_buffers(W, m_arc, o_def)
-            @test A isa hc._ArcBatch{m_arc}
-            hc._pack_batch_x!(A, m_arc, true)
-            hc.pack_batch_homotopy!(A, A.homotopy, 1.0, 0.0, false, false)
-            hc._evaluate_factor!(A, o_def, false)
-            hc._batch_had_all!(W.slots, W.batch_ids, A, W, m_arc, false)
+            A = hc.HCCore._batch_buffers(W, m_arc, o_def)
+            @test A isa hc.HCCore._ArcBatch{m_arc}
+            hc.HCCore._pack_batch_x!(A, m_arc, true)
+            hc.HCCore.pack_batch_homotopy!(A, A.homotopy, 1.0, 0.0, false, false)
+            hc.HCCore._evaluate_factor!(A, o_def, false)
+            hc.HCCore._batch_had_all!(W.slots, W.batch_ids, A, W, m_arc, false)
             raw_pa = reinterpret(reshape, Float64, A.p8)
             for w = 1:m_arc
                 pw = ComplexF64[ComplexF64(raw_pa[w, j], raw_pa[m_arc + w, j]) for j in 1:6]
@@ -1027,17 +1027,17 @@ end
 
     # 8. Coherent forward-pole recovery in _regular_step_fast (catches tiny-amplitude sharp poles, rejects noise)
     @testset "Coherent forward-pole guard in _regular_step_fast" begin
-        rules_f = hc._REGULAR_DEFAULT
+        rules_f = hc.HCCore._REGULAR_DEFAULT
         st1 = hc.TrackState(ComplexF64[-1.0], 0.05, 0.8)
         # Sharp tiny-amplitude pole (b = 1/256, eps = 1e-18): pole_distance returns NO_POLE=1.0,
         # but coherent geometric ratio x2/x1 == x3/x2 == +256 recovers τ_fwd = 1/256.
         X_sharp = reshape(ComplexF64[-1.0 - 2.56e-16im, -6.5536e-14im, -1.6777216e-11im, -4.294967296e-9im], 4, 1)
-        step_s, _, _, τ_s = hc._regular_step_fast(X_sharp, [1.0], st1, 1.0, rules_f)
+        step_s, _, _, τ_s = hc.HCCore._regular_step_fast(X_sharp, [1.0], st1, 1.0, rules_f)
         @test isapprox(τ_s, 1 / 256; rtol = 1e-12)
         @test step_s <= 0.8 * (1 / 256) + 1e-15
         # Incoherent roundoff noise must still be ignored (τ_fwd == Inf)
         X_noise = ComplexF64[1.0; 1e-16; 1e-15; 1e5;;]
-        _, _, _, τ_n = hc._regular_step_fast(X_noise, [1.0], st1, 1.0, rules_f)
+        _, _, _, τ_n = hc.HCCore._regular_step_fast(X_noise, [1.0], st1, 1.0, rules_f)
         @test isinf(τ_n)
     end
 
@@ -1053,9 +1053,9 @@ end
         end
         F_bs = InterpretedSystem(System(eqs, x, [p]))
         H_bs = ParameterHomotopy(F_bs, [1.0 + 0.2im], [3.5 - 0.1im])
-        W = hc.BatchWorkspace(hc.solver_homotopy(H_bs))
-        @test W.lu8.tag == hc.BLU_BLOCK_SCHUR
-        o_def = TrackerOptions(; β_τ = 0.8, regular = hc._REGULAR_DEFAULT)
+        W = hc.HCCore.BatchWorkspace(hc.HCCore.solver_homotopy(H_bs))
+        @test W.lu8.tag == hc.HCCore.BLU_BLOCK_SCHUR
+        o_def = TrackerOptions(; β_τ = 0.8, regular = hc.HCCore._REGULAR_DEFAULT)
         rng = Random.MersenneTwister(99)
         for w = 1:8
             W.batch_ids[w] = w
@@ -1064,19 +1064,19 @@ end
             slot.st.x .= slot.x̂
             slot.r′ = 0.4
             slot.iters = 1
-            hc._freeze_probe!(slot.st, slot.w)
-            copyto!(resize!(hc._regular_history!(slot.st).signature, 40), randn(rng, ComplexF64, 40))
+            hc.HCCore._freeze_probe!(slot.st, slot.w)
+            copyto!(resize!(hc.HCCore._regular_history!(slot.st).signature, 40), randn(rng, ComplexF64, 40))
         end
         fill!(W.r_buf, 0.4)
-        hc._pack_batch_x!(W, 8, true)
-        hc.pack_batch_homotopy!(W, W.homotopy, 1.0, 0.0, false, false)
-        hc._evaluate_factor!(W, o_def, false)
-        hc.batch_ldiv!(W.Δx8, W.lu8, W.u8)
+        hc.HCCore._pack_batch_x!(W, 8, true)
+        hc.HCCore.pack_batch_homotopy!(W, W.homotopy, 1.0, 0.0, false, false)
+        hc.HCCore._evaluate_factor!(W, o_def, false)
+        hc.LA.batch_ldiv!(W.Δx8, W.lu8, W.u8)
         # Verify BatchBlockSchurLU SIMD det matches scalar _det_raw on all 8 lanes
-        hc._batch_det_newton!(W.slots, W.batch_ids, W.lu8, 8, o_def.regular)
+        hc.HCCore._batch_det_newton!(W.slots, W.batch_ids, W.lu8, 8, o_def.regular)
         Fbs = W.lu8.block_schur
         for w = 1:8
-            ok, pr, pi, _, e = hc._det_raw(Fbs, w)
+            ok, pr, pi, _, e = hc.HCCore._det_raw(Fbs, w)
             p_h = W.slots[w].st.history
             @test ok && p_h.det_trial_ok
             z_ref = ComplexF64(pr, pi) * ldexp(1.0, e)
@@ -1084,16 +1084,16 @@ end
             @test isapprox(z_simd, z_ref; rtol = 1e-12)
         end
         # Verify _scalar_lane_probe! matches _packed_probe! to machine precision
-        hc._packed_probe!(W, 8)
+        hc.HCCore._packed_probe!(W, 8)
         raw_dy = reinterpret(reshape, Float64, W.dy1)
         for w in (1, 5, 8)
             slot = W.slots[w]
             ref_sig = copy(slot.st.history.signature)
             slot.st.accepted = 1
-            hit_p = hc._probe_lane!(slot, W, w, false, false)
+            hit_p = hc.HCCore._probe_lane!(slot, W, w, false, false)
             trial_p = copy(slot.st.history.fixed.trial)
             slot.st.history.signature .= ref_sig
-            hit_s = hc._scalar_lane_probe!(W, slot, w, false)
+            hit_s = hc.HCCore._scalar_lane_probe!(W, slot, w, false)
             trial_s = copy(slot.st.history.fixed.trial)
             @test hit_p == hit_s
             @test isapprox(trial_s, trial_p; rtol = 1e-12)
@@ -1113,10 +1113,10 @@ end
         dA = Diagonal(rscales) * (randn(rng, ComplexF64, m_qr, n_qr))
         A1 = A0 + 0.25 * dA
 
-        F_sqr = hc.SplitQR(m_qr, n_qr)
+        F_sqr = hc.LA.SplitQR(m_qr, n_qr)
         hc.factorize!(F_sqr, A0)
-        proj = hc._QRDetProj(m_qr, n_qr)
-        ok0, r0, i0, _, e0 = hc._qr_anchor_from_factor!(proj, F_sqr, 1)
+        proj = hc.HCCore._QRDetProj(m_qr, n_qr)
+        ok0, r0, i0, _, e0 = hc.HCCore._qr_anchor_from_factor!(proj, F_sqr, 1)
         @test ok0 && proj.valid
         Q_a_adj = ComplexF64.(proj.Qr, proj.Qi)
         @test norm(Q_a_adj * Q_a_adj' - I) < 1e-13
@@ -1127,33 +1127,33 @@ end
         d_anchor = ComplexF64(r0, i0) * ldexp(1.0, e0)
         @test isapprox(d_anchor, det(R_chk); rtol = 1e-12)
         # Evaluating Δ_P at A0 and A1 matches det(P * J) in BOTH magnitude AND complex phase
-        ok_a0, ra0, ia0, _, ea0 = hc._qr_det_eval_mat!(proj, A0)
+        ok_a0, ra0, ia0, _, ea0 = hc.HCCore._qr_det_eval_mat!(proj, A0)
         @test ok_a0 && isapprox(ComplexF64(ra0, ia0) * ldexp(1.0, ea0), d_anchor; rtol = 1e-12)
-        ok_a1, ra1, ia1, _, ea1 = hc._qr_det_eval_mat!(proj, A1)
+        ok_a1, ra1, ia1, _, ea1 = hc.HCCore._qr_det_eval_mat!(proj, A1)
         @test ok_a1 && isapprox(ComplexF64(ra1, ia1) * ldexp(1.0, ea1), det(P_mat * A1); rtol = 1e-12)
         # Fold sign flip: negating a column flips Δ_P by exact -1 (180° phase flip)
         A_flip = copy(A0); A_flip[:, 1] .= -A_flip[:, 1]
-        ok_fl, rfl, ifl, _, efl = hc._qr_det_eval_mat!(proj, A_flip)
+        ok_fl, rfl, ifl, _, efl = hc.HCCore._qr_det_eval_mat!(proj, A_flip)
         @test ok_fl && isapprox((ComplexF64(rfl, ifl) * ldexp(1.0, efl)) / d_anchor, -1.0 + 0.0im; rtol = 1e-12)
         # Vanishing column/row multiplicity preserved (NOT canceled by row equilibration)
         A_van = copy(A0); A_van[:, 2] .*= 1e-4
-        ok_vn, rvn, ivn, _, evn = hc._qr_det_eval_mat!(proj, A_van)
+        ok_vn, rvn, ivn, _, evn = hc.HCCore._qr_det_eval_mat!(proj, A_van)
         @test ok_vn && isapprox((ComplexF64(rvn, ivn) * ldexp(1.0, evn)) / d_anchor, 1e-4 + 0.0im; rtol = 1e-12)
 
         # SplitDDQR anchor & evaluation exactness
-        F_ddqr = hc.SplitDDQR(m_qr, n_qr)
+        F_ddqr = hc.LA.SplitDDQR(m_qr, n_qr)
         A0_dd = hc.ComplexDF64.(A0)
         hc.factorize!(F_ddqr, A0_dd)
-        proj_dd = hc._QRDetProj(m_qr, n_qr)
-        ok_dd0, rdd0, idd0, _, edd0 = hc._qr_anchor_from_factor!(proj_dd, F_ddqr, 1)
+        proj_dd = hc.HCCore._QRDetProj(m_qr, n_qr)
+        ok_dd0, rdd0, idd0, _, edd0 = hc.HCCore._qr_anchor_from_factor!(proj_dd, F_ddqr, 1)
         @test ok_dd0
         P_dd = ComplexF64.(proj_dd.Qr, proj_dd.Qi) * Diagonal(proj_dd.rs)
         @test isapprox(ComplexF64(rdd0, idd0) * ldexp(1.0, edd0), det(P_dd * A0); rtol = 1e-12)
-        ok_dd1, rdd1, idd1, _, edd1 = hc._qr_det_eval_mat!(proj_dd, hc.ComplexDF64.(A1))
+        ok_dd1, rdd1, idd1, _, edd1 = hc.HCCore._qr_det_eval_mat!(proj_dd, hc.ComplexDF64.(A1))
         @test ok_dd1 && isapprox(ComplexF64(rdd1, idd1) * ldexp(1.0, edd1), det(P_dd * A1); rtol = 1e-12)
 
         # BatchQR{8} anchor exactness across all 8 lanes
-        F_bqr = hc.BatchQR{8}(m_qr, n_qr)
+        F_bqr = hc.LA.BatchQR{8}(m_qr, n_qr)
         As_b = [Diagonal(rscales) * (randn(rng, ComplexF64, m_qr, n_qr) .+ 0.2im) for _ in 1:8]
         raw_M = reinterpret(reshape, Float64, F_bqr.M)
         for w in 1:8, j in 1:n_qr, i in 1:m_qr
@@ -1162,8 +1162,8 @@ end
         end
         hc.LA.factorize_batch_qr_inplace!(F_bqr)
         for w in 1:8
-            pb = hc._QRDetProj(m_qr, n_qr)
-            okb, rb, ib, _, eb = hc._qr_anchor_from_factor!(pb, F_bqr, w)
+            pb = hc.HCCore._QRDetProj(m_qr, n_qr)
+            okb, rb, ib, _, eb = hc.HCCore._qr_anchor_from_factor!(pb, F_bqr, w)
             @test okb
             Pb = ComplexF64.(pb.Qr, pb.Qi) * Diagonal(pb.rs)
             @test isapprox(ComplexF64(rb, ib) * ldexp(1.0, eb), det(Pb * As_b[w]); rtol = 1e-12)
@@ -1180,7 +1180,7 @@ end
         ]; variables = [u1, u2], parameters = [c1, c2, c3]))
         # At t=0: col 1 of J is [1, 0, 0, 0]; at t=0.5: [0, 1, 0, 0] (exact 90°!); at t=1: [-1, 2, 0, 0] (>116°)
         H_rot = ParameterHomotopy(F_rot, ComplexF64[1.0, 0.0, 1.0], ComplexF64[-1.0, 2.0, 3.0])
-        o_reg = TrackerOptions(; β_τ = 0.8, regular = hc._REGULAR_DEFAULT)
+        o_reg = TrackerOptions(; β_τ = 0.8, regular = hc.HCCore._REGULAR_DEFAULT)
         r_rot = track(Tracker(H_rot; options = o_reg), ComplexF64[1.0, 2.0])
         @test is_success(r_rot)
         @test norm(r_rot.x - ComplexF64[3.0, 2.0]) < 1e-12
@@ -1191,19 +1191,19 @@ end
 
         # Direct unit test of _qr_maybe_reanchor! ratio & phase preservation
         st_ra = hc.TrackState(zeros(ComplexF64, n_qr), 0.1, 0.8)
-        hc._det_init!(st_ra, F_sqr, 1)
+        hc.HCCore._det_init!(st_ra, F_sqr, 1)
         A_mid = A0 + 0.1 * dA
-        hc._det_newton_step!(st_ra, F_sqr, A_mid, 1, 1, hc._REGULAR_DEFAULT)
-        hc._det_commit!(st_ra, 0.1, hc._REGULAR_DEFAULT)
+        hc.HCCore._det_newton_step!(st_ra, F_sqr, A_mid, 1, 1, hc.HCCore._REGULAR_DEFAULT)
+        hc.HCCore._det_commit!(st_ra, 0.1, hc.HCCore._REGULAR_DEFAULT)
         # Rotate subspace by 60° so cos^2 = 0.25 < 0.64 triggers re-anchor
         A_rot2 = copy(A0); A_rot2[1:4, :], A_rot2[5:8, :] = 0.5 .* A0[1:4, :] .+ 0.866 .* A0[5:8, :], -0.866 .* A0[1:4, :] .+ 0.5 .* A0[5:8, :]
-        F_rot2 = hc.SplitQR(m_qr, n_qr); hc.factorize!(F_rot2, A_rot2)
-        hc._det_newton_step!(st_ra, F_rot2, A_rot2, 1, 1, hc._REGULAR_DEFAULT)
-        hc._det_commit!(st_ra, 0.1, hc._REGULAR_DEFAULT)
+        F_rot2 = hc.LA.SplitQR(m_qr, n_qr); hc.factorize!(F_rot2, A_rot2)
+        hc.HCCore._det_newton_step!(st_ra, F_rot2, A_rot2, 1, 1, hc.HCCore._REGULAR_DEFAULT)
+        hc.HCCore._det_commit!(st_ra, 0.1, hc.HCCore._REGULAR_DEFAULT)
         p_ra = st_ra.history
         ratio_before = (ComplexF64(p_ra.det_curr_r, p_ra.det_curr_i) * ldexp(1.0, p_ra.det_curr_e)) /
                        (ComplexF64(p_ra.det_past_r, p_ra.det_past_i) * ldexp(1.0, p_ra.det_past_e))
-        hc._qr_maybe_reanchor!(st_ra, F_rot2, 1)
+        hc.HCCore._qr_maybe_reanchor!(st_ra, F_rot2, 1)
         ratio_after = (ComplexF64(p_ra.det_curr_r, p_ra.det_curr_i) * ldexp(1.0, p_ra.det_curr_e)) /
                       (ComplexF64(p_ra.det_past_r, p_ra.det_past_i) * ldexp(1.0, p_ra.det_past_e))
         @test isapprox(ratio_after, ratio_before; rtol = 1e-12)
@@ -1252,10 +1252,10 @@ end
         # (d) Rectangular Hadamard (m = 8 > n = 5), BatchQR{8} sparse-tape vs U8 det parity,
         #     and BatchQR{8} _packed_probe! vs _scalar_lane_probe! parity
         buf8 = zeros(Float64, 8)
-        @test isapprox(hc._had_effective_dL(5 * log(1.05), fill(1.05^2, 8), ones(8), buf8, 5), log(1.05); rtol = 1e-12)
-        @test isapprox(hc._had_effective_dL(log(4.0), ones(8), ones(8), buf8, 5), log(4.0); rtol = 1e-12)
+        @test isapprox(hc.HCCore._had_effective_dL(5 * log(1.05), fill(1.05^2, 8), ones(8), buf8, 5), log(1.05); rtol = 1e-12)
+        @test isapprox(hc.HCCore._had_effective_dL(log(4.0), ones(8), ones(8), buf8, 5), log(4.0); rtol = 1e-12)
         r_p8 = ones(8); r_n8 = ones(8); r_p8[3] = 16.0
-        @test hc._had_effective_dL(log(4.0), r_p8, r_n8, buf8, 5) >= log(4.0) - 1e-12
+        @test hc.HCCore._had_effective_dL(log(4.0), r_p8, r_n8, buf8, 5) >= log(4.0) - 1e-12
 
         @var yv[1:5] pv[1:5]
         eqs8 = [
@@ -1272,8 +1272,8 @@ end
         p85_0 = ComplexF64[1.1 + 0.1im, 1.4 - 0.2im, 1.7 + 0.3im, 2.0 - 0.1im, 2.3 + 0.2im]
         p85_1 = ComplexF64[2.2 - 0.2im, 2.5 + 0.1im, 2.8 - 0.1im, 3.1 + 0.2im, 3.4 - 0.3im]
         H85 = ParameterHomotopy(F85, p85_0, p85_1)
-        W85 = hc.BatchWorkspace(hc.solver_homotopy(H85))
-        @test W85.lu8.tag == hc.BLU_QR && length(W85.dy2) == 8
+        W85 = hc.HCCore.BatchWorkspace(hc.HCCore.solver_homotopy(H85))
+        @test W85.lu8.tag == hc.HCCore.BLU_QR && length(W85.dy2) == 8
         for w = 1:8
             W85.batch_ids[w] = w
             slot = W85.slots[w]
@@ -1283,21 +1283,21 @@ end
             slot.iters = 0
         end
         fill!(W85.r_buf, 1.0)
-        hc._pack_batch_x!(W85, 8, false)
-        hc.pack_batch_homotopy!(W85, W85.homotopy, 1.0, 0.0, false, false)
-        hc._evaluate_factor!(W85, o_reg, false)
-        hc.batch_ldiv!(W85.Δx8, W85.lu8, W85.u8)
-        hc._batch_det_init!(W85.slots, W85.batch_ids, W85.lu8, 8)
-        hc._batch_had_all!(W85.slots, W85.batch_ids, W85, W85, 8, true)
+        hc.HCCore._pack_batch_x!(W85, 8, false)
+        hc.HCCore.pack_batch_homotopy!(W85, W85.homotopy, 1.0, 0.0, false, false)
+        hc.HCCore._evaluate_factor!(W85, o_reg, false)
+        hc.LA.batch_ldiv!(W85.Δx8, W85.lu8, W85.u8)
+        hc.HCCore._batch_det_init!(W85.slots, W85.batch_ids, W85.lu8, 8)
+        hc.HCCore._batch_had_all!(W85.slots, W85.batch_ids, W85, W85, 8, true)
         @test all(w -> W85.slots[w].st.history.had_has_curr && length(W85.slots[w].st.history.had_curr) == 8, 1:8)
         # Evaluate at x̂ and verify sparse-tape _batch_det_newton_qr! matches exact det(P * J) and dense U8
         fill!(W85.r_buf, 0.7)
-        hc._pack_batch_x!(W85, 8, true)
-        hc.pack_batch_homotopy!(W85, W85.homotopy, 1.0, 0.0, false, false)
-        hc._evaluate_factor!(W85, o_reg, false)
-        hc.batch_ldiv!(W85.Δx8, W85.lu8, W85.u8)
-        hc._batch_det_newton!(W85.slots, W85.batch_ids, W85, W85.lu8, 8, o_reg.regular)
-        hc._batch_had_all!(W85.slots, W85.batch_ids, W85, W85, 8, false)
+        hc.HCCore._pack_batch_x!(W85, 8, true)
+        hc.HCCore.pack_batch_homotopy!(W85, W85.homotopy, 1.0, 0.0, false, false)
+        hc.HCCore._evaluate_factor!(W85, o_reg, false)
+        hc.LA.batch_ldiv!(W85.Δx8, W85.lu8, W85.u8)
+        hc.HCCore._batch_det_newton!(W85.slots, W85.batch_ids, W85, W85.lu8, 8, o_reg.regular)
+        hc.HCCore._batch_had_all!(W85.slots, W85.batch_ids, W85, W85, 8, false)
         u85_sc = zeros(ComplexF64, 8); U85_sc = zeros(ComplexF64, 8, 5)
         raw_p85 = reinterpret(reshape, Float64, W85.p8)
         for w in 1:8
@@ -1312,18 +1312,18 @@ end
             ref_rn2 = Float64[sum(abs2, @view U85_sc[i, :]) for i in 1:8]
             @test ph.had_has_trial && isapprox(ph.had_trial, ref_rn2; rtol = 1e-12)
             # Probe parity between _packed_probe! and _scalar_lane_probe! on BatchQR{8}
-            hc._freeze_probe!(slot.st, slot.w)
+            hc.HCCore._freeze_probe!(slot.st, slot.w)
             copyto!(resize!(ph.signature, 5), randn(rng, ComplexF64, 5))
             slot.st.accepted = 1
         end
-        hc._packed_probe!(W85, 8)
+        hc.HCCore._packed_probe!(W85, 8)
         for w in (1, 4, 8)
             slot = W85.slots[w]
             ref_sig = copy(slot.st.history.signature)
-            hit_p = hc._probe_lane!(slot, W85, w, false, false)
+            hit_p = hc.HCCore._probe_lane!(slot, W85, w, false, false)
             trial_p = copy(slot.st.history.fixed.trial)
             slot.st.history.signature .= ref_sig
-            hit_s = hc._scalar_lane_probe!(W85, slot, w, false)
+            hit_s = hc.HCCore._scalar_lane_probe!(W85, slot, w, false)
             trial_s = copy(slot.st.history.fixed.trial)
             @test hit_p == hit_s && isapprox(trial_s, trial_p; rtol = 1e-12)
         end
@@ -1344,7 +1344,7 @@ end
         # (f) SquaredSystem regular tracking (scalar + batch)
         sq85 = square_up(F85; mode = :dense, seed = 11)
         H_sq85 = ParameterHomotopy(sq85, p85_0, p85_1)
-        @test hc._active_rules(H_sq85, o_reg) == hc._REGULAR_DEFAULT
+        @test hc.HCCore._active_rules(H_sq85, o_reg) == hc.HCCore._REGULAR_DEFAULT
         r_sq_sc = track(Tracker(H_sq85; options = o_reg), starts32[1])
         @test is_success(r_sq_sc)
         R_sq85 = solve(H_sq85, starts32; targets = :regular, endgame = nothing)
@@ -1356,13 +1356,13 @@ end
         # At p = 1/2 the first two equations require x = 1 and g = 0.
         # Only y = -1 can satisfy both. At the shifted probe point g
         # vanishes for either sign, so its residual cannot check this step.
-        v = hc._probe_dir(1)
+        v = hc.HCCore._probe_dir(1)
         g = 0.1p * (1 - p) * (2 + 3y - y^3) / 4 * (1 - ((x - 1) / v)^2)
         F = System([x - 1 + g, x - 1 - g, y^2 - 1, z^8 - 1], [x, y, z], [p])
         H = ParameterHomotopy(F, [0.0], [1.0])
         starts = [ComplexF64[1, s, cispi(j / 4)] for j = 0:7 for s in (-1, 1)]
         options = TrackerOptions(; initial_step = 0.5, max_precision = :float64,
-            max_steps = 10, regular = hc._REGULAR_DEFAULT)
+            max_steps = 10, regular = hc.HCCore._REGULAR_DEFAULT)
         for batch in (starts, reverse(starts))
             R = solve(H, batch; options, workers = 1, targets = :regular, endgame = nothing,
                 certify = :none, retrack = (), detours = :none, tearing = :none, normalize = Inf)
@@ -1378,28 +1378,28 @@ end
         starts2 = [ComplexF64[1.0, sqrt(2.0)], ComplexF64[-1.0, sqrt(2.0)]]
 
         # 1. Default policy unification: TrackerOptions() / profiles / conservative / partition / Endgame
-        @test TrackerOptions().regular == hc._STRICT_RULES
+        @test TrackerOptions().regular == hc.HCCore._STRICT_RULES
         for prof in (:fast, :default, :thorough)
-            @test TrackerOptions(prof).regular == hc._STRICT_RULES
-            @test hc.first_pass_options(prof).regular == hc._REGULAR_DEFAULT
+            @test TrackerOptions(prof).regular == hc.HCCore._STRICT_RULES
+            @test hc.HCCore.first_pass_options(prof).regular == hc.HCCore._REGULAR_DEFAULT
         end
-        @test hc._tracker_options(parameters = :conservative).regular == hc._STRICT_RULES
-        @test hc.Monodromy._PARTITION_OPTIONS.regular == hc._STRICT_RULES
-        @test hc._use_det(hc.RegularPathOptions(; triggered_probe = true))
-        for options in (hc.first_pass_options(:default), TrackerOptions()), forcing in (true, false)
+        @test hc.HCCore._tracker_options(parameters = :conservative).regular == hc.HCCore._STRICT_RULES
+        @test hc.Monodromy._PARTITION_OPTIONS.regular == hc.HCCore._STRICT_RULES
+        @test hc.HCCore._use_det(hc.HCCore.RegularPathOptions(; triggered_probe = true))
+        for options in (hc.HCCore.first_pass_options(:default), TrackerOptions()), forcing in (true, false)
             eg = hc.Endgame(H2, starts2; options,
                 endgame = EndgameOptions(; boundary_forcing = forcing))
-            direct = forcing ? options.regular : hc._STRICT_RULES
+            direct = forcing ? options.regular : hc.HCCore._STRICT_RULES
             @test eg.finish.options.regular == eg.confirm.options.regular == direct
-            @test eg.tracker.options.regular == eg.segment.options.regular == hc._STRICT_RULES
-            @test hc._qd_confirm_tracker(eg.confirm).options.regular == hc._STRICT_RULES
+            @test eg.tracker.options.regular == eg.segment.options.regular == hc.HCCore._STRICT_RULES
+            @test hc.HCCore._qd_confirm_tracker(eg.confirm).options.regular == hc.HCCore._STRICT_RULES
         end
 
         # 2. boundary_forcing cleanly controls early_newton on the boundary first pass
-        @test !hc._first_pass_boundary_options(hc.first_pass_options(:default), false).regular.early_newton
-        @test hc._first_pass_boundary_options(TrackerOptions(), true).regular.early_newton
+        @test !hc.HCCore._first_pass_boundary_options(hc.HCCore.first_pass_options(:default), false).regular.early_newton
+        @test hc.HCCore._first_pass_boundary_options(TrackerOptions(), true).regular.early_newton
         o_tay = TrackerOptions(; predictor = :taylor)
-        @test hc._first_pass_boundary_options(o_tay, true) == o_tay
+        @test hc.HCCore._first_pass_boundary_options(o_tay, true) == o_tay
         S_off = Solver(H2; endgame = EndgameOptions(boundary_forcing = false))
         S_on = Solver(H2; endgame = EndgameOptions(boundary_forcing = true))
         @test !S_off.pool.Ts_first[1].options.regular.early_newton
@@ -1409,71 +1409,71 @@ end
         #    T.u / B.u, cond_lower_bound, or QR orth_res[] (SplitQR & SplitDDQR)
         F_ill = InterpretedSystem(System([(x - 1) + (y - 2), (x - 1) + (1 + 1e-7) * (y - 2) + p * 0], [x, y], [p]))
         H_ill = ParameterHomotopy(F_ill, ComplexF64[0.0], ComplexF64[1.0])
-        T_ill = Tracker(H_ill; options = TrackerOptions(; β_τ = 0.8, regular = hc._REGULAR_DEFAULT))
+        T_ill = Tracker(H_ill; options = TrackerOptions(; β_τ = 0.8, regular = hc.HCCore._REGULAR_DEFAULT))
         st_ill = hc.TrackState(ComplexF64[1.0 + 1e-5, 2.0 - 1e-5], 0.05, 0.8)
-        hc.update_weights!(T_ill, st_ill.x)
-        @test hc.newton_update!(T_ill, st_ill.x, 1.0, st_ill)
-        nrm_ill = hc.weighted_norm(T_ill.Δx, T_ill.w)
+        hc.HCCore.update_weights!(T_ill, st_ill.x)
+        @test hc.HCCore.newton_update!(T_ill, st_ill.x, 1.0, st_ill)
+        nrm_ill = hc.HCCore.weighted_norm(T_ill.Δx, T_ill.w)
         u_before = copy(T_ill.u)
-        κ_before = hc.cond_lower_bound(T_ill, nrm_ill)
+        κ_before = hc.HCCore.cond_lower_bound(T_ill, nrm_ill)
         @test κ_before > 1e4
-        hc._scalar_probe!(T_ill, st_ill, true)
+        hc.HCCore._scalar_probe!(T_ill, st_ill, true)
         @test T_ill.u == u_before
-        @test hc.cond_lower_bound(T_ill, nrm_ill) === κ_before
-        hc._remember_probe!(T_ill, st_ill)
-        hc._scalar_probe!(T_ill, st_ill, false)
+        @test hc.HCCore.cond_lower_bound(T_ill, nrm_ill) === κ_before
+        hc.HCCore._remember_probe!(T_ill, st_ill)
+        hc.HCCore._scalar_probe!(T_ill, st_ill, false)
         @test T_ill.u == u_before
-        @test hc.cond_lower_bound(T_ill, nrm_ill) === κ_before
+        @test hc.HCCore.cond_lower_bound(T_ill, nrm_ill) === κ_before
 
         # Extended DD probe preservation
-        T_ill.rung[] = hc.DOUBLE_DOUBLE
-        D_ill = hc.dd_buffer(T_ill)
+        T_ill.rung[] = hc.HCCore.DOUBLE_DOUBLE
+        D_ill = hc.HCCore.dd_buffer(T_ill)
         D_ill.x .= st_ill.x
         D_ill.x̂ .= st_ill.x
-        @test hc.extended_newton_update!(T_ill, D_ill, D_ill.x, 1.0, st_ill)
-        nrm_dd = hc.weighted_norm(T_ill.Δx, T_ill.w)
+        @test hc.HCCore.extended_newton_update!(T_ill, D_ill, D_ill.x, 1.0, st_ill)
+        nrm_dd = hc.HCCore.weighted_norm(T_ill.Δx, T_ill.w)
         u_dd_before = copy(D_ill.u)
-        κ_dd_before = hc.extended_cond_lower_bound(D_ill, T_ill.w, nrm_dd)
-        hc._scalar_probe!(T_ill, st_ill, true)
+        κ_dd_before = hc.HCCore.extended_cond_lower_bound(D_ill, T_ill.w, nrm_dd)
+        hc.HCCore._scalar_probe!(T_ill, st_ill, true)
         @test D_ill.u == u_dd_before
-        @test hc.extended_cond_lower_bound(D_ill, T_ill.w, nrm_dd) === κ_dd_before
+        @test hc.HCCore.extended_cond_lower_bound(D_ill, T_ill.w, nrm_dd) === κ_dd_before
 
         # Overdetermined QR (SplitQR & SplitDDQR) orth_res[] + residual preservation
         F_qrp = InterpretedSystem(System([x^2 - p, y^2 - p - 1, x^2 + y^2 - 2p - 1], [x, y], [p]))
         H_qrp = ParameterHomotopy(F_qrp, ComplexF64[1.0], ComplexF64[3.0])
-        T_qrp = Tracker(H_qrp; options = TrackerOptions(; β_τ = 0.8, regular = hc._REGULAR_DEFAULT))
+        T_qrp = Tracker(H_qrp; options = TrackerOptions(; β_τ = 0.8, regular = hc.HCCore._REGULAR_DEFAULT))
         st_qrp = hc.TrackState(ComplexF64[1.0 + 1e-4, sqrt(2.0) - 1e-4], 0.05, 0.8)
-        hc.update_weights!(T_qrp, st_qrp.x)
-        @test hc.newton_update!(T_qrp, st_qrp.x, 1.0, st_qrp)
+        hc.HCCore.update_weights!(T_qrp, st_qrp.x)
+        @test hc.HCCore.newton_update!(T_qrp, st_qrp.x, 1.0, st_qrp)
         u_qr_before = copy(T_qrp.u)
-        ores_before = hc.orth_residual(T_qrp.LU)
+        ores_before = hc.LA.orth_residual(T_qrp.LU)
         @test ores_before > 0.0
-        hc._scalar_probe!(T_qrp, st_qrp, true)
+        hc.HCCore._scalar_probe!(T_qrp, st_qrp, true)
         @test T_qrp.u == u_qr_before
-        @test hc.orth_residual(T_qrp.LU) === ores_before
+        @test hc.LA.orth_residual(T_qrp.LU) === ores_before
 
-        T_qrp.rung[] = hc.DOUBLE_DOUBLE
-        D_qrp = hc.dd_buffer(T_qrp)
+        T_qrp.rung[] = hc.HCCore.DOUBLE_DOUBLE
+        D_qrp = hc.HCCore.dd_buffer(T_qrp)
         D_qrp.x .= st_qrp.x
-        @test hc.extended_newton_update!(T_qrp, D_qrp, D_qrp.x, 1.0, st_qrp)
+        @test hc.HCCore.extended_newton_update!(T_qrp, D_qrp, D_qrp.x, 1.0, st_qrp)
         u_dqr_before = copy(D_qrp.u)
-        ores_dd_before = hc.orth_residual(D_qrp.LU)
+        ores_dd_before = hc.LA.orth_residual(D_qrp.LU)
         @test ores_dd_before > 0.0
-        hc._scalar_probe!(T_qrp, st_qrp, true)
+        hc.HCCore._scalar_probe!(T_qrp, st_qrp, true)
         @test D_qrp.u == u_dqr_before
-        @test hc.orth_residual(D_qrp.LU) === ores_dd_before
+        @test hc.LA.orth_residual(D_qrp.LU) === ores_dd_before
 
         # 4. Stale trial/probe state cleared on retry and polish handoff completes cleanly
         st_clr = hc.TrackState(ComplexF64[1.0, 2.0], 0.1, 0.8)
-        p_clr = hc._regular_history!(st_clr)
+        p_clr = hc.HCCore._regular_history!(st_clr)
         p_clr.det_trial_ok = true; p_clr.det_iter_k = 2; p_clr.had_has_trial = true
         p_clr.probe_pending_arm = true; p_clr.probe_keep_armed = true
-        hc._regular_retry!(st_clr, 0.5, 0.1)
+        hc.HCCore._regular_retry!(st_clr, 0.5, 0.1)
         @test !p_clr.det_trial_ok && p_clr.det_iter_k == 0 && !p_clr.had_has_trial
         @test !p_clr.probe_pending_arm && !p_clr.probe_keep_armed
 
         # Trigger batch polish handoff (low polish_cond on a mildly conditioned batch)
-        o_pol = TrackerOptions(; β_τ = 0.8, polish_cond = 1e-1, regular = hc._REGULAR_DEFAULT)
+        o_pol = TrackerOptions(; β_τ = 0.8, polish_cond = 1e-1, regular = hc.HCCore._REGULAR_DEFAULT)
         starts_pol = [ComplexF64[isodd(k) ? 1.0 : -1.0, iseven(k ÷ 2) ? sqrt(2.0) : -sqrt(2.0)] for k in 1:8]
         R_pol = solve(H2, starts_pol; options = o_pol, targets = :regular, endgame = nothing,
             certify = :none, retrack = (), detours = :none, normalize = Inf)
@@ -1488,9 +1488,9 @@ end
         gys = sum(zys)
         F_sl = InterpretedSystem(System([zys[i] + 0.01 * gys for i in 1:58], ys, [p]))
         H_sl = ParameterHomotopy(F_sl, ComplexF64[1.0], ComplexF64[4.0])
-        W_sl = hc.BatchWorkspace(hc.solver_homotopy(H_sl))
-        @test hc._slot_factors(W_sl)
-        o_sl = TrackerOptions(; β_τ = 0.8, regular = hc._REGULAR_DEFAULT)
+        W_sl = hc.HCCore.BatchWorkspace(hc.HCCore.solver_homotopy(H_sl))
+        @test hc.HCCore._slot_factors(W_sl)
+        o_sl = TrackerOptions(; β_τ = 0.8, regular = hc.HCCore._REGULAR_DEFAULT)
         for w in 1:2
             W_sl.batch_ids[w] = w
             slot = W_sl.slots[w]
@@ -1500,12 +1500,12 @@ end
             slot.r′ = 1.0; slot.iters = 0
         end
         fill!(W_sl.r_buf, 1.0)
-        hc._pack_batch_x!(W_sl, 2, false)
-        hc.pack_batch_homotopy!(W_sl, W_sl.homotopy, 1.0, 0.0, false, false)
-        reused_init = hc._slot_newton!(W_sl, o_sl, 2, true)
+        hc.HCCore._pack_batch_x!(W_sl, 2, false)
+        hc.HCCore.pack_batch_homotopy!(W_sl, W_sl.homotopy, 1.0, 0.0, false, false)
+        reused_init = hc.HCCore._slot_newton!(W_sl, o_sl, 2, true)
         @test reused_init == UInt8(0x00)
-        hc._batch_det_init!(W_sl.slots, W_sl.batch_ids, W_sl.lu8, 2)
-        hc._batch_had_all!(W_sl.slots, W_sl.batch_ids, W_sl, W_sl, 2, true)
+        hc.HCCore._batch_det_init!(W_sl.slots, W_sl.batch_ids, W_sl.lu8, 2)
+        hc.HCCore._batch_had_all!(W_sl.slots, W_sl.batch_ids, W_sl, W_sl, 2, true)
         u_sl_ref = zeros(ComplexF64, 58); U_sl_ref = zeros(ComplexF64, 58, 58)
         ModelKit.evaluate_and_jacobian!(u_sl_ref, U_sl_ref, F_sl, fill(ComplexF64(1.0), 58), ComplexF64[1.0])
         rn2_ref = Float64[sum(abs2, @view U_sl_ref[i, :]) for i in 1:58]
@@ -1519,11 +1519,11 @@ end
         s1.x̂ .= fill(ComplexF64(1.0 + 1e-7), 58)
         s2.st.accepted = 1; s2.iters = 0; s2.prev_nrm = Inf
         s2.x̂ .= fill(ComplexF64(1.05), 58)
-        hc._pack_batch_x!(W_sl, 2, true)
-        hc.pack_batch_homotopy!(W_sl, W_sl.homotopy, 1.0, 0.0, false, false)
-        reused_step = hc._slot_newton!(W_sl, o_sl, 2, false)
+        hc.HCCore._pack_batch_x!(W_sl, 2, true)
+        hc.HCCore.pack_batch_homotopy!(W_sl, W_sl.homotopy, 1.0, 0.0, false, false)
+        reused_step = hc.HCCore._slot_newton!(W_sl, o_sl, 2, false)
         @test reused_step == UInt8(0x01)  # lane 1 reused chord, lane 2 factored
-        hc._batch_det_newton!(W_sl.slots, W_sl.batch_ids, W_sl, W_sl.lu8, 2, o_sl.regular, reused_step)
+        hc.HCCore._batch_det_newton!(W_sl.slots, W_sl.batch_ids, W_sl, W_sl.lu8, 2, o_sl.regular, reused_step)
         @test s1.st.history.det_iter_k == 0  # chord lane was NOT spoofed
         @test s2.st.history.det_iter_k == 1  # factored lane recorded det
         @test !s1.st.history.had_has_trial
@@ -1539,7 +1539,7 @@ end
         @test isinf(abs2(X_ext[4, 1]))  # confirms raw abs2 overflows Float64!
         τ_ext = abs(jet_ext[2] / jet_ext[3])
         st_ext = hc.TrackState(ComplexF64[1.0], 1.0, 0.8)
-        _, _, _, _, ρ_ext = hc._regular_step_fast(X_ext, [1.0], st_ext, τ_ext, hc._REGULAR_DEFAULT)
+        _, _, _, _, ρ_ext = hc.HCCore._regular_step_fast(X_ext, [1.0], st_ext, τ_ext, hc.HCCore._REGULAR_DEFAULT)
         @test isfinite(ρ_ext) && isapprox(ρ_ext, d_ext; rtol = 1e-12)
     end
 end

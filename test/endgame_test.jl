@@ -145,14 +145,14 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         for (m, expected_turns) in ((15, 15), (17, 17), (33, 0))
             H = ParameterHomotopy(InterpretedSystem(System([x^m - p], [x], [p])), [1.0], [0.0])
             E = Endgame(H, [[1.0]]; endgame = EndgameOptions(confirm = :none))
-            turns, samples = HomotopyContinuation.cauchy_loops!(E, ComplexF64[0.1^(1/m)], 0.1)
+            turns, samples = HomotopyContinuation.HCCore.cauchy_loops!(E, ComplexF64[0.1^(1/m)], 0.1)
             @test turns == expected_turns
             @test length(samples) == E.options.cauchy_points * (turns > 0 ? turns : 16)
             if m == 17
                 r = endgame(E, ComplexF64[0.1^(1/m)], 0.1)
                 @test r.kind === :singular && r.winding == m && abs(r.x[1]) < 1e-10
                 E16 = Endgame(H, [[1.0]]; endgame = EndgameOptions(max_winding = 16))
-                @test first(HomotopyContinuation.cauchy_loops!(E16, ComplexF64[0.1^(1/m)], 0.1)) == 0
+                @test first(HomotopyContinuation.HCCore.cauchy_loops!(E16, ComplexF64[0.1^(1/m)], 0.1)) == 0
             end
         end
     end
@@ -177,13 +177,13 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         E = Endgame(H, [[1.0]]; endgame = o)
         R = endgame(E, x₀, 0.1)
         @test R.kind === :at_infinity
-        replay = HomotopyContinuation.confirm(E, x₀, 0.1, R)
+        replay = HomotopyContinuation.HCCore.confirm(E, x₀, 0.1, R)
         # With a short finish, the samples cannot distinguish this root from a pole.
         E = Endgame(H, [[1.0]]; endgame = EndgameOptions(:isolated, :fast; finish_budget = 4))
         estimate = endgame(E, x₀, 0.1)
         @test estimate.kind === :at_infinity
         @test estimate.confirmation === :unconfirmed_infinity
-        @test HomotopyContinuation._is_unconfirmed_infinity((; kind = estimate.kind, endgame = estimate))
+        @test HomotopyContinuation.HCCore._is_unconfirmed_infinity((; kind = estimate.kind, endgame = estimate))
         E = Endgame(H, [[1.0]]; endgame = EndgameOptions(finish_budget = 4))
         resumed = endgame(E, x₀, 0.1)
         @test estimate.steps < resumed.steps
@@ -203,7 +203,7 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
             E.chart_sys = nothing
             E.steps = 7
             R = hc.EndgameResult(:failed, ComplexF64[10], 1, Inf, NaN, 0.1, 7)
-            r = hc.confirm(E, ComplexF64[10], 0.1, R; allow_detour)
+            r = hc.HCCore.confirm(E, ComplexF64[10], 0.1, R; allow_detour)
             @test r.kind === :failed && r.confirmation === :step_size_too_small
             @test E.steps > 7
             @test r.steps == E.steps
@@ -225,7 +225,7 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         @test EndgameOptions(:regular).confirm === EndgameOptions(:all).confirm === :all
         @test EndgameOptions(:isolated, :thorough; confirm = :none).confirm === :none
         @test (thorough.max_qd_retries, thorough.max_qd_detours) == (2, 6)
-        @test hc.with_options(thorough; max_qd_detours = 0).max_qd_detours == 0
+        @test hc.HCCore.with_options(thorough; max_qd_detours = 0).max_qd_detours == 0
         @var p
         H = ParameterHomotopy(InterpretedSystem(System([p*x - 1], [x], [p])), [1.0], [0.0])
         function retry_steps(n, m; allow_detour = true)
@@ -235,7 +235,7 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
             E.steps = 7
             R = hc.EndgameResult(:failed, ComplexF64[10], 1, Inf, NaN, 0.1, 7)
             prefix = hc.TrackerResult(:step_size_too_small, ComplexF64[1e8], 0.9, Inf, 5, 2, 0, 0)
-            r = hc.confirm(E, ComplexF64[10], 0.1, R; prefix, allow_detour)
+            r = hc.HCCore.confirm(E, ComplexF64[10], 0.1, R; prefix, allow_detour)
             @test r.kind === :failed && r.confirmation === :step_size_too_small
             @test r.steps == E.steps
             r.steps - 7
@@ -309,12 +309,12 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         # 2. DD Hermite extrapolation accuracy at tiny radii (c ~ 1e-11)
         cs = [1e-10, 2.5e-11, 6.25e-12]
         m = 3
-        s_dd = [HomotopyContinuation.s_of_dd(c, m) for c in cs]
+        s_dd = [HomotopyContinuation.HCCore.s_of_dd(c, m) for c in cs]
         a0, a1, a2, a3 = HomotopyContinuation.ComplexDF64(1.0 + 0.5im), HomotopyContinuation.ComplexDF64(0.7 - 0.3im),
             HomotopyContinuation.ComplexDF64(-0.4 + 0.2im), HomotopyContinuation.ComplexDF64(0.25 + 0.1im)
         X_dd = [HomotopyContinuation.ComplexDF64[a0 + a1 * s + a2 * s^2 + a3 * s^3] for s in s_dd]
         D_dd = [HomotopyContinuation.ComplexDF64[a1 + 2 * a2 * s + 3 * a3 * s^2] for s in s_dd]
-        est_dd = HomotopyContinuation.hermite(s_dd, X_dd, D_dd, zero(HomotopyContinuation.Float64x2))
+        est_dd = HomotopyContinuation.HCCore.hermite(s_dd, X_dd, D_dd, zero(HomotopyContinuation.Float64x2))
         @test Float64(abs(est_dd[1] - a0)) < 1e-24
 
         # 3. Cauchy radial sample reuse saves radial tracking steps
@@ -323,13 +323,13 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         rb_pow = track(E_pow.tracker, starts_pow[1]; to = 0.1)
         ray_cs = Float64[]
         ray_xs = Vector{ComplexF64}[]
-        HomotopyContinuation.power_series_endgame(E_pow, rb_pow.x, 0.1; ray_cs, ray_xs)
+        HomotopyContinuation.HCCore.power_series_endgame(E_pow, rb_pow.x, 0.1; ray_cs, ray_xs)
         @test length(ray_cs) ≥ 3
         E_pow.steps = 0
-        R_fresh = HomotopyContinuation.cauchy_endgame(E_pow, rb_pow.x, 0.1)
+        R_fresh = HomotopyContinuation.HCCore.cauchy_endgame(E_pow, rb_pow.x, 0.1)
         steps_fresh = E_pow.steps
         E_pow.steps = 0
-        R_reuse = HomotopyContinuation.cauchy_endgame(E_pow, rb_pow.x, 0.1; ray_cs, ray_xs)
+        R_reuse = HomotopyContinuation.HCCore.cauchy_endgame(E_pow, rb_pow.x, 0.1; ray_cs, ray_xs)
         steps_reuse = E_pow.steps
         @test R_reuse.kind === R_fresh.kind === :singular
         @test abs(R_reuse.x[1] - 1.0) < 1e-10
@@ -338,26 +338,26 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         # 4. Iterated LVZ singular deflation: isolated singularities vs positive-dimensional
         # (a) Griewank-Osborne (mult 3, corank 1 -> 1 stage)
         S_go = System([29 // 16 * x^3 - 2x * y, x^2 - y], [x, y])
-        c_go = HomotopyContinuation.DeflationCache(S_go, InterpretedSystem(S_go), ComplexF64[])
-        r_go = HomotopyContinuation.deflate_singular!(c_go, ComplexF64[1e-3, -1e-3])
+        c_go = HomotopyContinuation.HCCore.DeflationCache(S_go, InterpretedSystem(S_go), ComplexF64[])
+        r_go = HomotopyContinuation.HCCore.deflate_singular!(c_go, ComplexF64[1e-3, -1e-3])
         @test r_go.converged && r_go.isolated && norm(r_go.x) < 1e-13
 
         # (b) Univariate triple root (x - 10)^3 (2 deflation stages)
         S_u3 = System([(x - 10)^3], [x])
-        c_u3 = HomotopyContinuation.DeflationCache(S_u3, InterpretedSystem(S_u3), ComplexF64[])
-        r_u3 = HomotopyContinuation.deflate_singular!(c_u3, ComplexF64[10.0 + 1e-3im])
+        c_u3 = HomotopyContinuation.HCCore.DeflationCache(S_u3, InterpretedSystem(S_u3), ComplexF64[])
+        r_u3 = HomotopyContinuation.HCCore.deflate_singular!(c_u3, ComplexF64[10.0 + 1e-3im])
         @test r_u3.converged && r_u3.isolated && abs(r_u3.x[1] - 10.0) < 1e-13
 
         # (c) Dayton-Zeng mth191 (mult 2 isolated zero at (0, 1, 0))
         S_mth = System([x^3 + y^2 + z^2 - 1, x^2 + y^3 + z^2 - 1, x^2 + y^2 + z^3 - 1], [x, y, z])
-        c_mth = HomotopyContinuation.DeflationCache(S_mth, InterpretedSystem(S_mth), ComplexF64[])
-        r_mth = HomotopyContinuation.deflate_singular!(c_mth, ComplexF64[1e-3, 1.0 + 1e-3im, -1e-3])
+        c_mth = HomotopyContinuation.HCCore.DeflationCache(S_mth, InterpretedSystem(S_mth), ComplexF64[])
+        r_mth = HomotopyContinuation.HCCore.deflate_singular!(c_mth, ComplexF64[1e-3, 1.0 + 1e-3im, -1e-3])
         @test r_mth.converged && r_mth.isolated && norm(r_mth.x - [0, 1, 0]) < 1e-13
 
         # (d) Positive-dimensional curve y = x^2: must NOT claim isolated!
         S_pos = System([x^2 - y, (x^2 - y) * (x + y - 1)], [x, y])
-        c_pos = HomotopyContinuation.DeflationCache(S_pos, InterpretedSystem(S_pos), ComplexF64[])
-        r_pos = HomotopyContinuation.deflate_singular!(c_pos, ComplexF64[0.5, 0.25])
+        c_pos = HomotopyContinuation.HCCore.DeflationCache(S_pos, InterpretedSystem(S_pos), ComplexF64[])
+        r_pos = HomotopyContinuation.HCCore.deflate_singular!(c_pos, ComplexF64[0.5, 0.25])
         @test !r_pos.isolated
 
         # (e) Row- and column-scaling invariance of LVZ deflation (2^20 spread)
@@ -367,9 +367,9 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
             c_go[1] * subs(expressions(S_go)[1], Dict(x => d_go[1] * x, y => d_go[2] * y)),
             c_go[2] * subs(expressions(S_go)[2], Dict(x => d_go[1] * x, y => d_go[2] * y)),
         ], [x, y])
-        c_go_sc = HomotopyContinuation.DeflationCache(S_go_sc, InterpretedSystem(S_go_sc), ComplexF64[];
+        c_go_sc = HomotopyContinuation.HCCore.DeflationCache(S_go_sc, InterpretedSystem(S_go_sc), ComplexF64[];
             σ = 1.0 ./ Float64.(d_go))
-        r_go_sc = HomotopyContinuation.deflate_singular!(c_go_sc, ComplexF64[1e-3, -1e-3] ./ Float64.(d_go))
+        r_go_sc = HomotopyContinuation.HCCore.deflate_singular!(c_go_sc, ComplexF64[1e-3, -1e-3] ./ Float64.(d_go))
         @test r_go_sc.converged && r_go_sc.isolated && norm(Float64.(d_go) .* r_go_sc.x) < 1e-13
 
         c_mth = Rational{BigInt}[1024, 1 // 1024, 64]
@@ -379,9 +379,9 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
                 Dict(x => d_mth[1] * x, y => d_mth[2] * y, z => d_mth[3] * z))
             for i = 1:3
         ], [x, y, z])
-        c_mth_sc = HomotopyContinuation.DeflationCache(S_mth_sc, InterpretedSystem(S_mth_sc), ComplexF64[];
+        c_mth_sc = HomotopyContinuation.HCCore.DeflationCache(S_mth_sc, InterpretedSystem(S_mth_sc), ComplexF64[];
             σ = 1.0 ./ Float64.(d_mth))
-        r_mth_sc = HomotopyContinuation.deflate_singular!(c_mth_sc,
+        r_mth_sc = HomotopyContinuation.HCCore.deflate_singular!(c_mth_sc,
             ComplexF64[1e-3, 1.0 + 1e-3im, -1e-3] ./ Float64.(d_mth))
         @test r_mth_sc.converged && r_mth_sc.isolated
         @test norm(Float64.(d_mth) .* r_mth_sc.x - [0, 1, 0]) < 1e-13
@@ -390,9 +390,9 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
             c_go[1] * subs(expressions(S_pos)[1], Dict(x => d_go[1] * x, y => d_go[2] * y)),
             c_go[2] * subs(expressions(S_pos)[2], Dict(x => d_go[1] * x, y => d_go[2] * y)),
         ], [x, y])
-        c_pos_sc = HomotopyContinuation.DeflationCache(S_pos_sc, InterpretedSystem(S_pos_sc), ComplexF64[];
+        c_pos_sc = HomotopyContinuation.HCCore.DeflationCache(S_pos_sc, InterpretedSystem(S_pos_sc), ComplexF64[];
             σ = 1.0 ./ Float64.(d_go))
-        r_pos_sc = HomotopyContinuation.deflate_singular!(c_pos_sc, ComplexF64[0.5, 0.25] ./ Float64.(d_go))
+        r_pos_sc = HomotopyContinuation.HCCore.deflate_singular!(c_pos_sc, ComplexF64[0.5, 0.25] ./ Float64.(d_go))
         @test !r_pos_sc.isolated
 
         # 5. Chart re-selection when a non-pivot coordinate in a projective group outgrows pivot
@@ -422,9 +422,9 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
             # Refine s1 cleanly at p = ρ1 before running the loop
             x_ρ1 = copy(s1)
             for _ in 1:3
-                x_ρ1 = HomotopyContinuation.refine_with_derivative!(E_hc.tracker, x_ρ1, ρ1)[1]
+                x_ρ1 = HomotopyContinuation.HCCore.refine_with_derivative!(E_hc.tracker, x_ρ1, ρ1)[1]
             end
-            m1, xs1, xs1_dd, cdx1_dd, ok1 = HomotopyContinuation.cauchy_loops_hermite!(E_hc, x_ρ1, ρ1)
+            m1, xs1, xs1_dd, cdx1_dd, ok1 = HomotopyContinuation.HCCore.cauchy_loops_hermite!(E_hc, x_ρ1, ρ1)
             @test m1 == m_ord && ok1
             N1 = length(xs1)
             est_plain_1 = sum(xs1) ./ N1
@@ -432,7 +432,7 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
                 (m1 / N1^2) * sum(v[1] for v in cdx1_dd)
             r_step = track(E_hc.segment, x_ρ1; from = ρ1, to = ρ2)
             @test is_success(r_step)
-            m2, xs2, xs2_dd, cdx2_dd, ok2 = HomotopyContinuation.cauchy_loops_hermite!(E_hc, r_step.x, ρ2)
+            m2, xs2, xs2_dd, cdx2_dd, ok2 = HomotopyContinuation.HCCore.cauchy_loops_hermite!(E_hc, r_step.x, ρ2)
             @test m2 == m_ord && ok2
             N2 = length(xs2)
             est_herm_2_dd = sum(v[1] for v in xs2_dd) / N2 -
@@ -458,7 +458,7 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         s_sc = ComplexF64[((2.0 + ρ_sc^(1 / 3)) / (1.0 - ρ_sc^(1 / 3))) / d_hc]
         E_hc_sc = Endgame(H_hc_sc, [s_sc]; endgame = EndgameOptions(; method = :cauchy,
             cauchy_points = 4, confirm = :none))
-        x_sc = HomotopyContinuation.refine_with_derivative!(E_hc_sc.tracker, s_sc, ρ_sc)[1]
+        x_sc = HomotopyContinuation.HCCore.refine_with_derivative!(E_hc_sc.tracker, s_sc, ρ_sc)[1]
         R_hc_sc = endgame(E_hc_sc, x_sc, ρ_sc)
         @test R_hc_sc.kind === :singular && R_hc_sc.winding == 3
         @test abs(d_hc * R_hc_sc.x[1] - 2.0) < 1e-12
@@ -473,31 +473,31 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
             w1 * w2 * w3 + w2 * w3 * w4 + w3 * w4 * w1 + w4 * w1 * w2,
             w1 * w2 * w3 * w4 - 1,
         ], [w1, w2, w3, w4])
-        c_cyc4 = HomotopyContinuation.DeflationCache(S_cyc4, InterpretedSystem(S_cyc4), ComplexF64[])
+        c_cyc4 = HomotopyContinuation.HCCore.DeflationCache(S_cyc4, InterpretedSystem(S_cyc4), ComplexF64[])
         x_cyc4_ex = ComplexF64[1.0, 1.0, -1.0, -1.0]
-        r_cyc4 = HomotopyContinuation.deflate_singular!(c_cyc4, x_cyc4_ex .+ ComplexF64[1e-4, -2e-4, 1.5e-4, -1e-4im])
+        r_cyc4 = HomotopyContinuation.HCCore.deflate_singular!(c_cyc4, x_cyc4_ex .+ ComplexF64[1e-4, -2e-4, 1.5e-4, -1e-4im])
         @test r_cyc4.converged && !r_cyc4.isolated
         @test norm(r_cyc4.x - x_cyc4_ex) < 1e-13
 
         # 2. Semiregular 1D curve & 2D surface endpoints: polished to 16 digits at stage == 0
         #    with isolated == false and 0 LVZ doublings.
         S_circ = System([x^2 + y^2 - 1, (x^2 + y^2 - 1) * (x + 2y)], [x, y])
-        c_circ = HomotopyContinuation.DeflationCache(S_circ, InterpretedSystem(S_circ), ComplexF64[])
-        r_circ = HomotopyContinuation.deflate_singular!(c_circ, ComplexF64[0.6 + 1e-3, 0.8 - 1e-3])
+        c_circ = HomotopyContinuation.HCCore.DeflationCache(S_circ, InterpretedSystem(S_circ), ComplexF64[])
+        r_circ = HomotopyContinuation.HCCore.deflate_singular!(c_circ, ComplexF64[0.6 + 1e-3, 0.8 - 1e-3])
         @test r_circ.converged && !r_circ.isolated && r_circ.stages == 0
         @test abs(r_circ.x[1]^2 + r_circ.x[2]^2 - 1) < 1e-14
 
         S_surf = System([x^2 + y^2 - 1, (x^2 + y^2 - 1) * z, (x^2 + y^2 - 1) * (x + z)], [x, y, z])
-        c_surf = HomotopyContinuation.DeflationCache(S_surf, InterpretedSystem(S_surf), ComplexF64[])
-        r_surf = HomotopyContinuation.deflate_singular!(c_surf, ComplexF64[0.6 + 1e-3, 0.8 - 1e-3, 1.5 + 1e-3])
+        c_surf = HomotopyContinuation.HCCore.DeflationCache(S_surf, InterpretedSystem(S_surf), ComplexF64[])
+        r_surf = HomotopyContinuation.HCCore.deflate_singular!(c_surf, ComplexF64[0.6 + 1e-3, 0.8 - 1e-3, 1.5 + 1e-3])
         @test r_surf.converged && !r_surf.isolated && r_surf.stages == 0
         @test abs(r_surf.x[1]^2 + r_surf.x[2]^2 - 1) < 1e-14
 
         # Guard check: isolated high-order root [x - 1, (x - 1) + y^3] must NOT be misclassified
         # as positive-dimensional by the Stage-0 semiregular probe.
         S_iso3 = System([x - 1, (x - 1) + y^3], [x, y])
-        c_iso3 = HomotopyContinuation.DeflationCache(S_iso3, InterpretedSystem(S_iso3), ComplexF64[])
-        r_iso3 = HomotopyContinuation.deflate_singular!(c_iso3, ComplexF64[1.0 + 1e-4, 1e-3im])
+        c_iso3 = HomotopyContinuation.HCCore.DeflationCache(S_iso3, InterpretedSystem(S_iso3), ComplexF64[])
+        r_iso3 = HomotopyContinuation.HCCore.deflate_singular!(c_iso3, ComplexF64[1.0 + 1e-4, 1e-3im])
         @test r_iso3.converged && r_iso3.isolated
         @test norm(r_iso3.x - [1.0, 0.0]) < 1e-13
 
@@ -509,26 +509,26 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
             w3^4 - w1 * w2 * w4,
             w4^4 - w1 * w2 * w3,
         ], [w1, w2, w3, w4])
-        c_dz1 = HomotopyContinuation.DeflationCache(S_dz1, InterpretedSystem(S_dz1), ComplexF64[])
-        r_dz1 = HomotopyContinuation.deflate_singular!(c_dz1, ComplexF64[1e-4, -1e-4im, 2e-4, -1.5e-4])
+        c_dz1 = HomotopyContinuation.HCCore.DeflationCache(S_dz1, InterpretedSystem(S_dz1), ComplexF64[])
+        r_dz1 = HomotopyContinuation.HCCore.deflate_singular!(c_dz1, ComplexF64[1e-4, -1e-4im, 2e-4, -1.5e-4])
         @test r_dz1.converged && r_dz1.isolated && norm(r_dz1.x) < 1e-13
 
         S_u5 = System([(x - 10)^5], [x])
-        c_u5 = HomotopyContinuation.DeflationCache(S_u5, InterpretedSystem(S_u5), ComplexF64[])
-        r_u5 = HomotopyContinuation.deflate_singular!(c_u5, ComplexF64[10.0 + 1e-3im])
+        c_u5 = HomotopyContinuation.HCCore.DeflationCache(S_u5, InterpretedSystem(S_u5), ComplexF64[])
+        r_u5 = HomotopyContinuation.HCCore.deflate_singular!(c_u5, ComplexF64[10.0 + 1e-3im])
         @test r_u5.converged && r_u5.isolated && abs(r_u5.x[1] - 10.0) < 1e-13
 
         S_run1 = System([y^3, x^2 * y^2, x^4 + x^3 * y], [x, y])
-        c_run1 = HomotopyContinuation.DeflationCache(S_run1, InterpretedSystem(S_run1), ComplexF64[])
-        r_run1 = HomotopyContinuation.deflate_singular!(c_run1, ComplexF64[1e-4, -1e-4im])
+        c_run1 = HomotopyContinuation.HCCore.DeflationCache(S_run1, InterpretedSystem(S_run1), ComplexF64[])
+        r_run1 = HomotopyContinuation.HCCore.deflate_singular!(c_run1, ComplexF64[1e-4, -1e-4im])
         @test r_run1.converged && r_run1.isolated && norm(r_run1.x) < 1e-13
 
         # 4. 2N-variable directional higher-order LVZ (no vanishing rows; d₀ = 3 and d₀ = 4):
         #    verify 1-stage convergence to 16 digits!
         for k_ho in (3, 4)
             S_ho = System([y - x^k_ho, y + x^k_ho], [x, y])
-            c_ho = HomotopyContinuation.DeflationCache(S_ho, InterpretedSystem(S_ho), ComplexF64[])
-            r_ho = HomotopyContinuation.deflate_singular!(c_ho, ComplexF64[1e-3 + 1e-4im, -1e-4])
+            c_ho = HomotopyContinuation.HCCore.DeflationCache(S_ho, InterpretedSystem(S_ho), ComplexF64[])
+            r_ho = HomotopyContinuation.HCCore.deflate_singular!(c_ho, ComplexF64[1e-3 + 1e-4im, -1e-4])
             @test r_ho.converged && r_ho.isolated && r_ho.stages == 1
             @test norm(r_ho.x) < 1e-13
         end
@@ -543,12 +543,12 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
             eqs_big[i] = xv[i] - 1 - 0.1 * (xv[i - 1] - 1) + 0.05 * (xv[1] - 2)
         end
         S_big = System(eqs_big, xv)
-        c_big = HomotopyContinuation.DeflationCache(S_big, InterpretedSystem(S_big), ComplexF64[])
+        c_big = HomotopyContinuation.HCCore.DeflationCache(S_big, InterpretedSystem(S_big), ComplexF64[])
         x_big_ex = ComplexF64[i == 1 ? 2.0 : 1.0 for i = 1:n_big]
         x_big_0 = copy(x_big_ex)
         x_big_0[1] += 1e-3 + 5e-4im
         x_big_0[2] -= 5e-4
-        r_big = HomotopyContinuation.deflate_singular!(c_big, x_big_0)
+        r_big = HomotopyContinuation.HCCore.deflate_singular!(c_big, x_big_0)
         @test r_big.converged && r_big.isolated
         @test norm(r_big.x - x_big_ex) < 1e-13
 
@@ -560,9 +560,9 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
                 Dict(w1 => d4[1] * w1, w2 => d4[2] * w2, w3 => d4[3] * w3, w4 => d4[4] * w4))
             for i = 1:4
         ], [w1, w2, w3, w4])
-        c_cyc4_sc = HomotopyContinuation.DeflationCache(S_cyc4_sc, InterpretedSystem(S_cyc4_sc), ComplexF64[];
+        c_cyc4_sc = HomotopyContinuation.HCCore.DeflationCache(S_cyc4_sc, InterpretedSystem(S_cyc4_sc), ComplexF64[];
             σ = 1.0 ./ Float64.(d4))
-        r_cyc4_sc = HomotopyContinuation.deflate_singular!(c_cyc4_sc,
+        r_cyc4_sc = HomotopyContinuation.HCCore.deflate_singular!(c_cyc4_sc,
             (x_cyc4_ex .+ ComplexF64[1e-4, -2e-4, 1.5e-4, -1e-4im]) ./ Float64.(d4))
         @test r_cyc4_sc.converged && !r_cyc4_sc.isolated
         @test norm(Float64.(d4) .* r_cyc4_sc.x - x_cyc4_ex) < 1e-13
@@ -573,9 +573,9 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
             c2[1] * (d2[2] * y - (d2[1] * x)^4),
             c2[2] * (d2[2] * y + (d2[1] * x)^4),
         ], [x, y])
-        c_ho4_sc = HomotopyContinuation.DeflationCache(S_ho4_sc, InterpretedSystem(S_ho4_sc), ComplexF64[];
+        c_ho4_sc = HomotopyContinuation.HCCore.DeflationCache(S_ho4_sc, InterpretedSystem(S_ho4_sc), ComplexF64[];
             σ = 1.0 ./ Float64.(d2))
-        r_ho4_sc = HomotopyContinuation.deflate_singular!(c_ho4_sc,
+        r_ho4_sc = HomotopyContinuation.HCCore.deflate_singular!(c_ho4_sc,
             ComplexF64[1e-3 + 1e-4im, -1e-4] ./ Float64.(d2))
         @test r_ho4_sc.converged && r_ho4_sc.isolated && r_ho4_sc.stages == 1
         @test norm(Float64.(d2) .* r_ho4_sc.x) < 1e-13
@@ -584,9 +584,9 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         c_big_s = [isodd(i) ? 1 / 128.0 : 128.0 for i = 1:n_big]
         subs_big = Dict(xv[i] => d_big[i] * xv[i] for i = 1:n_big)
         S_big_sc = System([c_big_s[i] * subs(eqs_big[i], subs_big) for i = 1:n_big], xv)
-        c_big_sc = HomotopyContinuation.DeflationCache(S_big_sc, InterpretedSystem(S_big_sc), ComplexF64[];
+        c_big_sc = HomotopyContinuation.HCCore.DeflationCache(S_big_sc, InterpretedSystem(S_big_sc), ComplexF64[];
             σ = 1.0 ./ d_big)
-        r_big_sc = HomotopyContinuation.deflate_singular!(c_big_sc, x_big_0 ./ d_big)
+        r_big_sc = HomotopyContinuation.HCCore.deflate_singular!(c_big_sc, x_big_0 ./ d_big)
         @test r_big_sc.converged && r_big_sc.isolated
         @test norm(d_big .* r_big_sc.x - x_big_ex) < 1e-13
     end
@@ -599,14 +599,14 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         H_w112 = ParameterHomotopy(InterpretedSystem(S_w112), ComplexF64[1.0], ComplexF64[0.0])
         s_w112 = ComplexF64[1.0, 3.0, 4.0]
         # Verify unweighted P^3 fails simple certification at (0,0,0), while weighted certifies!
-        spec_w = HomotopyContinuation.choose_chart_spec(ComplexF64[1e4, 2e4, 3e8], ones(3);
+        spec_w = HomotopyContinuation.HCCore.choose_chart_spec(ComplexF64[1e4, 2e4, 3e8], ones(3);
             v = [-1.0, -1.0, -2.0], allow_weighted = true)
         @test spec_w !== nothing && spec_w.weights == [1, 1, 2] && spec_w.weights[spec_w.pivots[1]] == 1
-        spec_u = HomotopyContinuation.choose_chart_spec(ComplexF64[1e4, 2e4, 3e8], ones(3);
+        spec_u = HomotopyContinuation.HCCore.choose_chart_spec(ComplexF64[1e4, 2e4, 3e8], ones(3);
             v = [-1.0, -1.0, -2.0], allow_weighted = false)
         @test spec_u !== nothing && spec_u.weights == [1, 1, 1]
-        bu = HomotopyContinuation.make_chart_bundle(S_w112, H_w112, spec_u, TrackerOptions())
-        verdict_u, _, _ = HomotopyContinuation.certify_chart_endpoint!(bu, ComplexF64[0.0, 0.0, 0.0], H_w112.q)
+        bu = HomotopyContinuation.HCCore.make_chart_bundle(S_w112, H_w112, spec_u, TrackerOptions())
+        verdict_u, _, _ = HomotopyContinuation.HCCore.certify_chart_endpoint!(bu, ComplexF64[0.0, 0.0, 0.0], H_w112.q)
         @test verdict_u === :uncertified
         _, r_w112 = track_endgame(Endgame(H_w112, [s_w112]), s_w112)
         @test r_w112.kind === :at_infinity && r_w112.confirmation === :certified_infinity
@@ -741,15 +741,15 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         H_sub = ParameterHomotopy(InterpretedSystem(S_sub), ComplexF64[1.0], ComplexF64[0.0])
         E_sub = Endgame(H_sub, [ComplexF64[1.0, 1.0]])
         for y_tiny in (0.0, 1e-40, 1e-160) # 3*(1e-160)^2 = 3e-320 (subnormal -> inv = Inf)
-            ok_sub, _, _, _ = HomotopyContinuation.check_regular(E_sub, ComplexF64[1.0, y_tiny];
+            ok_sub, _, _, _ = HomotopyContinuation.HCCore.check_regular(E_sub, ComplexF64[1.0, y_tiny];
                 pre_refined = true, pre_acc = 0.0)
             @test !ok_sub
         end
 
         # 2. _propose_group_weights must guard Inf valuation ratios (no DivideError 1//0).
-        w_inf = HomotopyContinuation._propose_group_weights([1, 2], [-1e308, -0.5], [1e10, 1e3], 2)
+        w_inf = HomotopyContinuation.HCCore._propose_group_weights([1, 2], [-1e308, -0.5], [1e10, 1e3], 2)
         @test w_inf === nothing || all(wi -> wi >= 1, w_inf)
-        w_huge = HomotopyContinuation._propose_group_weights([1, 2], [-1e100, -1e-250], [1e10, 1e3], 2)
+        w_huge = HomotopyContinuation.HCCore._propose_group_weights([1, 2], [-1e100, -1e-250], [1e10, 1e3], 2)
         @test w_huge === nothing || all(wi -> wi >= 1, w_huge)
 
         # 3. compute_scale! ignores numerical zeros on invariant coordinate hyperplanes
@@ -758,11 +758,11 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
             [ComplexF64[1.0 + 0.01k, 1e-34 * k] for k = 1:60],
             [ComplexF64[2.0 + 0.01k, 3.0 + 0.01k] for k = 1:40],
         )
-        s_hp = HomotopyContinuation.compute_scale!(zeros(2), starts_hp)
+        s_hp = HomotopyContinuation.HCCore.compute_scale!(zeros(2), starts_hp)
         @test 1.0 < s_hp[1] < 2.5
         @test 3.0 < s_hp[2] < 3.5
         d_hp = [1e-6, 1e8]
-        s_hp_sc = HomotopyContinuation.compute_scale!(zeros(2), [d_hp .* v for v in starts_hp])
+        s_hp_sc = HomotopyContinuation.HCCore.compute_scale!(zeros(2), [d_hp .* v for v in starts_hp])
         @test s_hp_sc ≈ d_hp .* s_hp rtol = 1e-12
     end
     @testset "Batch 2 & 3 regressions: vanishing-grad residual, pole-growth guard, fractional inf" begin
@@ -775,7 +775,7 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         H_vg = ParameterHomotopy(InterpretedSystem(S_vg), ComplexF64[1.0], ComplexF64[0.0])
         E_vg = Endgame(H_vg, [ComplexF64[2.0, 2.0]])
         x_near = ComplexF64[1.0 + 1e-15, 1.0 - 1e-15]
-        @test HomotopyContinuation.residual_ratio(E_vg, x_near) < 1e-6
+        @test HomotopyContinuation.HCCore.residual_ratio(E_vg, x_near) < 1e-6
 
         # 2. Bounded perturbed cluster must not be misclassified as :at_infinity by
         #    cauchy_endgame's negative-mode pole check (Zeng empirical Ex. 1).
@@ -822,10 +822,10 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         H_rat = ParameterHomotopy(InterpretedSystem(S_rat), p0_r, ComplexF64[0.0])
         E_rat = Endgame(H_rat, [ComplexF64[1.0, 1.0]])
         # Exact pole (NaN/Inf) and near-pole (|F| ~ 1/D, |J| ~ 1/D²) must return Inf, never 0.0.
-        @test isinf(HomotopyContinuation.residual_ratio(E_rat, ComplexF64[0.0, 1.0]))
-        @test isinf(HomotopyContinuation.residual_ratio(E_rat, ComplexF64[1e-12, 1.0]))
-        @test HomotopyContinuation._is_rational_pole_local(E_rat, ComplexF64[1e-12, 1.0])
-        @test !HomotopyContinuation._is_rational_pole_local(E_rat, ComplexF64[1.0, 1.0])
+        @test isinf(HomotopyContinuation.HCCore.residual_ratio(E_rat, ComplexF64[0.0, 1.0]))
+        @test isinf(HomotopyContinuation.HCCore.residual_ratio(E_rat, ComplexF64[1e-12, 1.0]))
+        @test HomotopyContinuation.HCCore._is_rational_pole_local(E_rat, ComplexF64[1e-12, 1.0])
+        @test !HomotopyContinuation.HCCore._is_rational_pole_local(E_rat, ComplexF64[1.0, 1.0])
 
         r0_pole = (1 - sqrt(1 - 4 * p0_r[1])) / 2
         r0_reg = (1 + sqrt(1 - 4 * p0_r[1])) / 2
@@ -841,7 +841,7 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         S_sg = System([(sx - 1)^2 + sp, sy - 2 + sp], [sx, sy], [sp])
         H_sg = ParameterHomotopy(InterpretedSystem(S_sg), ComplexF64[1.0], ComplexF64[0.0])
         E_sg = Endgame(H_sg, [ComplexF64[2.0, 1.0]]; certify_level = :mild)
-        ok_sg, _, _, _ = HomotopyContinuation.check_regular(E_sg, ComplexF64[1.0 + 1e-14, 2.0];
+        ok_sg, _, _, _ = HomotopyContinuation.HCCore.check_regular(E_sg, ComplexF64[1.0 + 1e-14, 2.0];
             pre_refined = true, pre_acc = 0.0)
         @test !ok_sg
     end
@@ -857,7 +857,7 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         H_ridge = ParameterHomotopy(InterpretedSystem(S_ridge), ComplexF64[1.0], ComplexF64[0.0])
         E_ridge = Endgame(H_ridge, [ComplexF64[1.0, 1.0]]; certify_level = :mild)
         pt_ridge = ComplexF64[cos(0.7) + 1e-15, sin(0.7) - 1e-15]
-        ok_r, _, _, κ_r = HomotopyContinuation.check_regular(E_ridge, pt_ridge; pre_refined = true, pre_acc = 0.0)
+        ok_r, _, _, κ_r = HomotopyContinuation.HCCore.check_regular(E_ridge, pt_ridge; pre_refined = true, pre_acc = 0.0)
         @test !ok_r
         @test κ_r > 1e12
 
@@ -869,7 +869,7 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         ], [px, py], [pp])
         H_ill = ParameterHomotopy(InterpretedSystem(S_ill), ComplexF64[1.0], ComplexF64[0.0])
         E_ill = Endgame(H_ill, [ComplexF64[1.0, 2.0]]; certify_level = :mild)
-        ok_ill, y_ill, _, _ = HomotopyContinuation.check_regular(E_ill, ComplexF64[1.0, 2.0];
+        ok_ill, y_ill, _, _ = HomotopyContinuation.HCCore.check_regular(E_ill, ComplexF64[1.0, 2.0];
             pre_refined = true, pre_acc = 0.0)
         @test ok_ill
         @test norm(y_ill - ComplexF64[1.0, 2.0]) < 1e-12
@@ -882,10 +882,10 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
             (cz2 - 1)^2 + cz1 * (cz2 + 2) + cp,
         ], [cz1, cz2], [cp])
         H_cb = ParameterHomotopy(InterpretedSystem(S_cb), ComplexF64[1.0], ComplexF64[0.0])
-        spec_cb = HomotopyContinuation.ChartSpec([[1, 2]], [1], [1.0, 1.0])
-        b_cb = HomotopyContinuation.ChartBundle(spec_cb, S_cb, H_cb.F, H_cb, HomotopyContinuation.Tracker(H_cb),
-            nothing, true, Dict{Vector{Int},HomotopyContinuation.BoundaryProofCache}(), nothing)
-        bres = HomotopyContinuation.chart_boundary_residual(b_cb, ComplexF64[1e-15, 1.0 + 1e-15], [1], ComplexF64[0.0])
+        spec_cb = HomotopyContinuation.HCCore.ChartSpec([[1, 2]], [1], [1.0, 1.0])
+        b_cb = HomotopyContinuation.HCCore.ChartBundle(spec_cb, S_cb, H_cb.F, H_cb, HomotopyContinuation.Tracker(H_cb),
+            nothing, true, Dict{Vector{Int},HomotopyContinuation.HCCore.BoundaryProofCache}(), nothing)
+        bres = HomotopyContinuation.HCCore.chart_boundary_residual(b_cb, ComplexF64[1e-15, 1.0 + 1e-15], [1], ComplexF64[0.0])
         @test bres < 1e-12
 
         # Batch 8 Issue #2: _chart_boundary_is_positive_dim returns true on a boundary
@@ -896,12 +896,12 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
             cz1 * (cz2 + 1) + cp,
         ], [cz1, cz2], [cp])
         H_pd_bdry = ParameterHomotopy(InterpretedSystem(S_pd_bdry), ComplexF64[1.0], ComplexF64[0.0])
-        b_pd_bdry = HomotopyContinuation.ChartBundle(spec_cb, S_pd_bdry, H_pd_bdry.F, H_pd_bdry,
+        b_pd_bdry = HomotopyContinuation.HCCore.ChartBundle(spec_cb, S_pd_bdry, H_pd_bdry.F, H_pd_bdry,
             HomotopyContinuation.Tracker(H_pd_bdry), nothing, true,
-            Dict{Vector{Int},HomotopyContinuation.BoundaryProofCache}(), nothing)
-        @test HomotopyContinuation._chart_boundary_is_positive_dim(b_pd_bdry, ComplexF64[1e-30, 0.5], [1],
+            Dict{Vector{Int},HomotopyContinuation.HCCore.BoundaryProofCache}(), nothing)
+        @test HomotopyContinuation.HCCore._chart_boundary_is_positive_dim(b_pd_bdry, ComplexF64[1e-30, 0.5], [1],
             ComplexF64[0.0])
-        @test !HomotopyContinuation._chart_boundary_is_positive_dim(b_cb, ComplexF64[1e-30, 1.0], [1],
+        @test !HomotopyContinuation.HCCore._chart_boundary_is_positive_dim(b_cb, ComplexF64[1e-30, 1.0], [1],
             ComplexF64[0.0])
         @var cz3
         S_circ_bdry = System([
@@ -910,11 +910,11 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
             (cz2^2 + cz3^2 - 1) * (cz3 + 4) + cz1 * (cz2 + cz3) + cp,
         ], [cz1, cz2, cz3], [cp])
         H_circ_bdry = ParameterHomotopy(InterpretedSystem(S_circ_bdry), ComplexF64[1.0], ComplexF64[0.0])
-        spec_circ = HomotopyContinuation.ChartSpec([[1, 2, 3]], [1], [1.0, 1.0, 1.0])
-        b_circ = HomotopyContinuation.ChartBundle(spec_circ, S_circ_bdry, H_circ_bdry.F, H_circ_bdry,
+        spec_circ = HomotopyContinuation.HCCore.ChartSpec([[1, 2, 3]], [1], [1.0, 1.0, 1.0])
+        b_circ = HomotopyContinuation.HCCore.ChartBundle(spec_circ, S_circ_bdry, H_circ_bdry.F, H_circ_bdry,
             HomotopyContinuation.Tracker(H_circ_bdry), nothing, true,
-            Dict{Vector{Int},HomotopyContinuation.BoundaryProofCache}(), nothing)
-        @test HomotopyContinuation._chart_boundary_is_positive_dim(b_circ,
+            Dict{Vector{Int},HomotopyContinuation.HCCore.BoundaryProofCache}(), nothing)
+        @test HomotopyContinuation.HCCore._chart_boundary_is_positive_dim(b_circ,
             ComplexF64[1e-30, cos(0.8), sin(0.8)], [1], ComplexF64[0.0])
     end
     @testset "Batch 9 regressions: zero-coord check_regular, 0/0 rational poles, univariate mult-18" begin
@@ -931,7 +931,7 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         pt_zero = ComplexF64[1.0, 0.0, 0.0, -10.0]
         for clvl in (:mild, :none)
             E_z = Endgame(H_zero, [ComplexF64[2.0, 1.0, -1.0, -8.0]]; certify_level = clvl)
-            ok_z, y_z, _, κ_z = HomotopyContinuation.check_regular(E_z, pt_zero; pre_refined = true, pre_acc = 0.0)
+            ok_z, y_z, _, κ_z = HomotopyContinuation.HCCore.check_regular(E_z, pt_zero; pre_refined = true, pre_acc = 0.0)
             @test ok_z
             @test norm(y_z - pt_zero) < 1e-12
             if clvl === :none
@@ -979,8 +979,8 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         @var ux up
         S_u18 = System([ux^18 - up^7], [ux], [up])
         F_u18 = InterpretedSystem(S_u18)
-        c_u18 = HomotopyContinuation.DeflationCache(S_u18, F_u18, ComplexF64[0.0])
-        r_u18 = HomotopyContinuation.deflate_singular!(c_u18, ComplexF64[1e-3 + 1e-3im])
+        c_u18 = HomotopyContinuation.HCCore.DeflationCache(S_u18, F_u18, ComplexF64[0.0])
+        r_u18 = HomotopyContinuation.HCCore.deflate_singular!(c_u18, ComplexF64[1e-3 + 1e-3im])
         @test r_u18.converged && r_u18.isolated && abs(r_u18.x[1]) < 1e-13
         H_u18 = ParameterHomotopy(F_u18, ComplexF64[1.0], ComplexF64[0.0])
         S0_u18 = [ComplexF64[cis(2π * k / 18)] for k = 0:17]
@@ -997,9 +997,9 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         S_nr = System([C_nr^2 * (nr_x^2 + nr_y^2 - 1) + nr_p, C_nr * (nr_x + nr_y)],
             [nr_x, nr_y], [nr_p])
         F_nr = InterpretedSystem(S_nr)
-        c_nr = HomotopyContinuation.DeflationCache(S_nr, F_nr, ComplexF64[0.0])
+        c_nr = HomotopyContinuation.HCCore.DeflationCache(S_nr, F_nr, ComplexF64[0.0])
         # Exact rank-0 point on C = 0 and x + y = 0: x = 1, y = -1 => C = 1 - 1 - 1 + 1 = 0
-        r_nr = HomotopyContinuation.deflate_singular!(c_nr, ComplexF64[1.0 + 1e-5, -1.0 - 1e-5])
+        r_nr = HomotopyContinuation.HCCore.deflate_singular!(c_nr, ComplexF64[1.0 + 1e-5, -1.0 - 1e-5])
         @test r_nr.isolated == false
 
         # 5. Shifted large-coordinate isolated corank-2 mult-4 zero (Batch 12 Issue #2):
@@ -1013,9 +1013,9 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
             c4_z + 3 * c4_v - 1e-2 * c4_u^2,
         ], [c4_u, c4_v, c4_w, c4_z], [c4_t])
         F_c4 = InterpretedSystem(S_c4)
-        c_c4 = HomotopyContinuation.DeflationCache(S_c4, F_c4, ComplexF64[0.0])
+        c_c4 = HomotopyContinuation.HCCore.DeflationCache(S_c4, F_c4, ComplexF64[0.0])
         pt_c4 = ComplexF64[26.0, -33.0, 52.0 - 10.89, 99.0 + 6.76]
-        r_c4 = HomotopyContinuation.deflate_singular!(c_c4, pt_c4 .+ ComplexF64[1e-4, -1e-4, 1e-4, -1e-4])
+        r_c4 = HomotopyContinuation.HCCore.deflate_singular!(c_c4, pt_c4 .+ ComplexF64[1e-4, -1e-4, 1e-4, -1e-4])
         @test r_c4.converged && r_c4.isolated && r_c4.stages == 1
         @test norm(r_c4.x - pt_c4) < 1e-11
 
@@ -1056,8 +1056,8 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         S_mo = System([ModelKit.differentiate(f_mo, mo_x) + mo_t,
                        ModelKit.differentiate(f_mo, mo_y)], [mo_x, mo_y], [mo_t])
         F_mo = InterpretedSystem(S_mo)
-        c_mo = HomotopyContinuation.DeflationCache(S_mo, F_mo, ComplexF64[0.0])
-        @test !HomotopyContinuation._probe_embedded_positive_dim!(c_mo, ComplexF64[0.0, 0.0], 1e-4)
+        c_mo = HomotopyContinuation.HCCore.DeflationCache(S_mo, F_mo, ComplexF64[0.0])
+        @test !HomotopyContinuation.HCCore._probe_embedded_positive_dim!(c_mo, ComplexF64[0.0, 0.0], 1e-4)
 
         # 8b. Ultra-high-order isolated singularity with order-10 approximate curve (Al-Rashed Ex 5.8):
         #     along f1 = f2 = 0, f3 ~ x^10 ~ 1e-32 at |x| = 5e-4, so micro-step continuation out
@@ -1069,8 +1069,8 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
             (ar_x^3 + ar_z) * (ar_x^3 + ar_y) * (ar_z^2 - ar_y) + ar_z^5,
         ], [ar_x, ar_y, ar_z], [ar_t])
         F_ar = InterpretedSystem(S_ar)
-        c_ar = HomotopyContinuation.DeflationCache(S_ar, F_ar, ComplexF64[0.0])
-        @test !HomotopyContinuation._probe_embedded_positive_dim!(c_ar, zeros(ComplexF64, 3), 1e-4)
+        c_ar = HomotopyContinuation.HCCore.DeflationCache(S_ar, F_ar, ComplexF64[0.0])
+        @test !HomotopyContinuation.HCCore._probe_embedded_positive_dim!(c_ar, zeros(ComplexF64, 3), 1e-4)
 
         # 9. Embedded pinch point on a 2D excess plane with tiny O(ε) emergent singular value
         #    (Batch 13 Issue #4): `F = (p, (l1 - l2)*w, w^2)` in 4 vars `(p, l1, l2, w)` has a
@@ -1084,8 +1084,8 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
             ep_p * ep_l1 + (ep_l1 - ep_l2) * ep_w,
         ], [ep_p, ep_l1, ep_l2, ep_w], [ep_t])
         F_ep = InterpretedSystem(S_ep)
-        c_ep = HomotopyContinuation.DeflationCache(S_ep, F_ep, ComplexF64[0.0])
-        @test HomotopyContinuation._probe_embedded_positive_dim!(c_ep, ComplexF64[0.0, 1.0, 1.0, 0.0], 1e-4)
+        c_ep = HomotopyContinuation.HCCore.DeflationCache(S_ep, F_ep, ComplexF64[0.0])
+        @test HomotopyContinuation.HCCore._probe_embedded_positive_dim!(c_ep, ComplexF64[0.0, 1.0, 1.0, 0.0], 1e-4)
 
         # 10. Rational infinity early confirmation skip (Batch 13 Issue #5):
         #     `1/x - t = 0` diverges as `x = 1/t -> ∞` with `|Ẑ[1]|/‖Ẑ‖ < 1e-13`;
@@ -1101,14 +1101,14 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
     @testset "WP-A3: SystemGeometry cache, denominator valuation & ball check" begin
         @var gx gy gp
         S_poly = System([gx^2 + gy - gp, gy^2 - 1], [gx, gy], [gp])
-        g1 = HomotopyContinuation.system_geometry(S_poly)
-        g2 = HomotopyContinuation.system_geometry(S_poly)
+        g1 = HomotopyContinuation.HCCore.system_geometry(S_poly)
+        g2 = HomotopyContinuation.HCCore.system_geometry(S_poly)
         @test g1 === g2 && g1.is_polynomial && g1.n_denoms == 0
 
         # Rational system with denominator D(x, y) = x^2 - 1 and concurrent huge y
         S_rat3 = System([1 / (gx^2 - 1) - gp, gy - 1e7], [gx, gy], [gp])
-        gr1 = HomotopyContinuation.system_geometry(S_rat3)
-        gr2 = HomotopyContinuation.system_geometry(S_rat3)
+        gr1 = HomotopyContinuation.HCCore.system_geometry(S_rat3)
+        gr2 = HomotopyContinuation.HCCore.system_geometry(S_rat3)
         @test gr1 === gr2 && !gr1.is_polynomial && gr1.n_denoms == 1
 
         F_rat3 = InterpretedSystem(S_rat3)
@@ -1117,19 +1117,19 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         @test E_rat3.denom_state !== nothing
         # Collapsing denominator x(c) = 1 + c at c = 1e-5 with concurrent y = 1e7 (> 1e4*σ):
         # D(x) = 2c + c^2 ~ 2e-5, Ḋ = 2(1+c) => v(D) ≈ +1.0 > 0.15 -> MUST trigger collapse!
-        @test HomotopyContinuation.is_rational_denom_collapse(E_rat3, ComplexF64[1.0 + 1e-5, 1e7];
+        @test HomotopyContinuation.HCCore.is_rational_denom_collapse(E_rat3, ComplexF64[1.0 + 1e-5, 1e7];
             dx_dc = ComplexF64[1.0, 0.0], c = 1e-5, thresh = 1e-4)
         # Same small |D| but moving AWAY from pole (dx_dc = -1 => v(D) ≈ -1.0 < 0.15) -> must NOT fire!
-        @test !HomotopyContinuation.is_rational_denom_collapse(E_rat3, ComplexF64[1.0 + 1e-5, 1.0];
+        @test !HomotopyContinuation.HCCore.is_rational_denom_collapse(E_rat3, ComplexF64[1.0 + 1e-5, 1.0];
             dx_dc = ComplexF64[-1.0, 0.0], c = 1e-5, thresh = 1e-4)
         # Huge finite point where D ~ 1e14 >> D_ref_sigma ~ O(1) -> must NOT falsely fire!
-        @test !HomotopyContinuation.is_rational_denom_collapse(E_rat3, ComplexF64[1e7, 1e7];
+        @test !HomotopyContinuation.HCCore.is_rational_denom_collapse(E_rat3, ComplexF64[1e7, 1e7];
             dx_dc = ComplexF64[0.0, 0.0], c = 1e-5, thresh = 1e-4)
         # Ball-enclosure check 0 ∉ D_k(X)
-        enc_bad = HomotopyContinuation.CDisk[HomotopyContinuation.CDisk(1.0 + 0im, 1e-6), HomotopyContinuation.CDisk(2.0 + 0im, 1e-6)]
-        enc_good = HomotopyContinuation.CDisk[HomotopyContinuation.CDisk(2.0 + 0im, 1e-6), HomotopyContinuation.CDisk(2.0 + 0im, 1e-6)]
-        @test !HomotopyContinuation.denom_enclosure_nonzero(E_rat3.denom_state, enc_bad, ComplexF64[0.0], nothing)
-        @test HomotopyContinuation.denom_enclosure_nonzero(E_rat3.denom_state, enc_good, ComplexF64[0.0], nothing)
+        enc_bad = HomotopyContinuation.ModelKit.CDisk[HomotopyContinuation.ModelKit.CDisk(1.0 + 0im, 1e-6), HomotopyContinuation.ModelKit.CDisk(2.0 + 0im, 1e-6)]
+        enc_good = HomotopyContinuation.ModelKit.CDisk[HomotopyContinuation.ModelKit.CDisk(2.0 + 0im, 1e-6), HomotopyContinuation.ModelKit.CDisk(2.0 + 0im, 1e-6)]
+        @test !HomotopyContinuation.HCCore.denom_enclosure_nonzero(E_rat3.denom_state, enc_bad, ComplexF64[0.0], nothing)
+        @test HomotopyContinuation.HCCore.denom_enclosure_nonzero(E_rat3.denom_state, enc_good, ComplexF64[0.0], nothing)
     end
     @testset "WP-A4: unified LM+Local-Euler branch probe & 3-valued LVZ deflation" begin
         # 1. Rank-0 embedded pinch on non-reduced 1D curve short-circuits at Stage 0 with dim == 1
@@ -1137,8 +1137,8 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         C_a4 = a4_x^3 - a4_x * a4_y^2 + a4_y + 1
         S_a4_nr = System([C_a4^2 * (a4_x^2 + a4_y^2 - 1) + a4_p, C_a4 * (a4_x + a4_y)],
             [a4_x, a4_y], [a4_p])
-        c_a4_nr = HomotopyContinuation.DeflationCache(S_a4_nr, InterpretedSystem(S_a4_nr), ComplexF64[0.0])
-        r_a4_nr = HomotopyContinuation.deflate_singular!(c_a4_nr, ComplexF64[1.0, -1.0])
+        c_a4_nr = HomotopyContinuation.HCCore.DeflationCache(S_a4_nr, InterpretedSystem(S_a4_nr), ComplexF64[0.0])
+        r_a4_nr = HomotopyContinuation.HCCore.deflate_singular!(c_a4_nr, ComplexF64[1.0, -1.0])
         @test r_a4_nr.converged && r_a4_nr.isolated === false && r_a4_nr.dim == 1 && r_a4_nr.stages == 0
 
         # 2. 2D embedded pinch with O(ε²) emergent transverse SV (sym4x4_rank2 pattern):
@@ -1151,16 +1151,16 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
             (q_u - q_v^2) * (q_a + 1),
             (q_u - q_v^2) * (q_b - 2),
         ], [q_u, q_v, q_a, q_b], [q_p])
-        c_quad = HomotopyContinuation.DeflationCache(S_quad, InterpretedSystem(S_quad), ComplexF64[0.0])
-        ok_q, d_q, x_q = HomotopyContinuation._probe_deflation_posdim!(c_quad, ComplexF64[1.0, 1.0, 0.5, 0.5], 1e-6)
+        c_quad = HomotopyContinuation.HCCore.DeflationCache(S_quad, InterpretedSystem(S_quad), ComplexF64[0.0])
+        ok_q, d_q, x_q = HomotopyContinuation.HCCore._probe_deflation_posdim!(c_quad, ComplexF64[1.0, 1.0, 0.5, 0.5], 1e-6)
         @test ok_q && d_q == 3 && abs(x_q[1] - x_q[2]^2) < 1e-11
 
         # 3. 3-valued exhaustion: exhausting max_stages on a high-mult isolated zero MUST return
         #    `isolated === nothing` and `dim === nothing` (NEVER `false`)!
         @var ex_x ex_y ex_p
         S_exh = System([ex_x^3 + ex_y^4 + ex_p, ex_x^2 * ex_y + ex_y^5], [ex_x, ex_y], [ex_p])
-        c_exh = HomotopyContinuation.DeflationCache(S_exh, InterpretedSystem(S_exh), ComplexF64[0.0])
-        r_exh = HomotopyContinuation.deflate_singular!(c_exh, ComplexF64[1e-3, -1e-3]; max_stages = 0)
+        c_exh = HomotopyContinuation.HCCore.DeflationCache(S_exh, InterpretedSystem(S_exh), ComplexF64[0.0])
+        r_exh = HomotopyContinuation.HCCore.deflate_singular!(c_exh, ComplexF64[1e-3, -1e-3]; max_stages = 0)
         @test !r_exh.converged && r_exh.isolated === nothing && r_exh.dim === nothing
 
         # 4. Early dim >= 1 drop in targets = :isolated vs witness retention in targets = :all
@@ -1193,7 +1193,7 @@ windings(rs) = sort([r.winding for r in rs if r !== nothing && r.kind === :singu
         E_cap = Endgame(H_c5, [ComplexF64[1.0]];
             endgame = EndgameOptions(:isolated, :fast; method = :cauchy,
                 confirm = :none, max_unclosed_radii = 1, max_total_cost = 1_500))
-        r_cap = HomotopyContinuation.cauchy_endgame(E_cap, ComplexF64[0.1^(1 / 33)], 0.1)
+        r_cap = HomotopyContinuation.HCCore.cauchy_endgame(E_cap, ComplexF64[0.1^(1 / 33)], 0.1)
         @test r_cap.kind === :failed && E_cap.cost_units ≤ 2_500 && E_cap.steps < 400
     end
     @testset "invalid options" begin
@@ -1213,16 +1213,16 @@ end
     @test EndgameOptions(:isolated, :default).rational_recovery_budget == 0
     E = Endgame(H, starts; endgame = thorough, certify_level = :full)
     ds = E.denom_state
-    ball = HomotopyContinuation.CDisk
+    ball = HomotopyContinuation.ModelKit.CDisk
     # Euclidean disk containment: |0.6 + 0.6im| < 1 < |0.8 + 0.8im|, |1.0 + 0im| == 1.
-    @test !HomotopyContinuation.denom_enclosure_nonzero(ds, [ball(0.6 + 0.6im, 1.0)], H.q, nothing)
-    @test HomotopyContinuation.denom_enclosure_nonzero(ds, [ball(0.8 + 0.8im, 1.0)], H.q, nothing)
-    @test !HomotopyContinuation._box_excludes_zero(ball(1.0 + 0im, 1.0))
-    @test HomotopyContinuation._box_interior_contains_zero(ball(0.6 + 0.6im, 1.0))
-    @test !HomotopyContinuation._box_interior_contains_zero(ball(0.8 + 0.8im, 1.0))
-    @test !HomotopyContinuation._box_interior_contains_zero(ball(1.0 + 0im, 1.0))
-    @test !HomotopyContinuation._box_interior_contains_zero(HomotopyContinuation.NODISK)
-    @test HomotopyContinuation.denom_enclosure_nonzero(ds, [ball(0.1)], H.q, [3.0])
+    @test !HomotopyContinuation.HCCore.denom_enclosure_nonzero(ds, [ball(0.6 + 0.6im, 1.0)], H.q, nothing)
+    @test HomotopyContinuation.HCCore.denom_enclosure_nonzero(ds, [ball(0.8 + 0.8im, 1.0)], H.q, nothing)
+    @test !HomotopyContinuation.HCCore._box_excludes_zero(ball(1.0 + 0im, 1.0))
+    @test HomotopyContinuation.HCCore._box_interior_contains_zero(ball(0.6 + 0.6im, 1.0))
+    @test !HomotopyContinuation.HCCore._box_interior_contains_zero(ball(0.8 + 0.8im, 1.0))
+    @test !HomotopyContinuation.HCCore._box_interior_contains_zero(ball(1.0 + 0im, 1.0))
+    @test !HomotopyContinuation.HCCore._box_interior_contains_zero(HomotopyContinuation.ModelKit.NODISK)
+    @test HomotopyContinuation.HCCore.denom_enclosure_nonzero(ds, [ball(0.1)], H.q, [3.0])
     b = ds.ball_x[1]
     @test abs(BigFloat(real(b.m)) - 3 * BigFloat(0.1)) ≤ b.r
 
@@ -1235,14 +1235,14 @@ end
         certs = Vector{Union{Nothing,SolutionCertificate}}(nothing, n)
         records = [PathResult(i, :success, copy(boundary[i]), 2, TrackerResult[], :ok) for i in 1:n]
         for rec in records
-            HomotopyContinuation.set_verdict!(rec, EndgameResult(:at_infinity, rec.x, 1, NaN, NaN, r, 7, reason))
+            HomotopyContinuation.HCCore.set_verdict!(rec, EndgameResult(:at_infinity, rec.x, 1, NaN, NaN, r, 7, reason))
         end
         if owner !== :none
             kind = owner === :uncertified ? :regular : owner
-            HomotopyContinuation.set_verdict!(records[1], EndgameResult(kind, ComplexF64[0.5], 1, 0.0, 1.0, 0.0, 4))
+            HomotopyContinuation.HCCore.set_verdict!(records[1], EndgameResult(kind, ComplexF64[0.5], 1, 0.0, 1.0, 0.0, 4))
             owner === :regular && (certs[1] = only(HomotopyContinuation.certify(F, [records[1].x], H.q).certificates))
         end
-        HomotopyContinuation._recover_rational_endpoints!(records, [E], boundary, bx, r, TrackerOptions(),
+        HomotopyContinuation.HCCore._recover_rational_endpoints!(records, [E], boundary, bx, r, TrackerOptions(),
             certify ? certs : nothing)
         records[end], certs[end]
     end
@@ -1277,12 +1277,12 @@ end
     r = thorough.boundary
     b2 = [ComplexF64[-sqrt(2 - r)], ComplexF64[sqrt(2 - r)]]
     recs = [PathResult(i, :success, copy(b2[i]), 0, TrackerResult[], :none) for i in 1:2]
-    HomotopyContinuation.set_verdict!(recs[1], EndgameResult(:regular, ComplexF64[-sqrt(2.0)], 1,
+    HomotopyContinuation.HCCore.set_verdict!(recs[1], EndgameResult(:regular, ComplexF64[-sqrt(2.0)], 1,
         0.0, 1.0, 0.0, 2))
-    HomotopyContinuation.set_verdict!(recs[2], EndgameResult(:at_infinity, b2[2], 1, NaN, NaN, r, 7,
+    HomotopyContinuation.HCCore.set_verdict!(recs[2], EndgameResult(:at_infinity, b2[2], 1, NaN, NaN, r, 7,
         :rational_pole))
     pending = Vector{Union{Nothing,SolutionCertificate}}(nothing, 2)
-    HomotopyContinuation._recover_rational_endpoints!(recs, [E2], b2, HomotopyContinuation.ExtPoint[nothing, nothing],
+    HomotopyContinuation.HCCore._recover_rational_endpoints!(recs, [E2], b2, HomotopyContinuation.ExtPoint[nothing, nothing],
         r, TrackerOptions(), pending)
     @test all(is_success, recs)
     @test all(c -> c !== nothing && is_certified(c), pending)
@@ -1293,22 +1293,22 @@ end
     hc = HomotopyContinuation
     @var x y p
     S = System([p * x - 1.25, y - 2x - 1], [x, y], [p])
-    spec = hc.ChartSpec([[1, 2]], [1], ones(2))
+    spec = hc.HCCore.ChartSpec([[1, 2]], [1], ones(2))
     function bundle_for(S, q, spec)
         H = ParameterHomotopy(InterpretedSystem(S), [2.0], [q])
-        hc.make_chart_bundle(S, H, spec, TrackerOptions(); templates = hc._solve_chart_templates(H))
+        hc.HCCore.make_chart_bundle(S, H, spec, TrackerOptions(); templates = hc.HCCore._solve_chart_templates(H))
     end
     # Initialize the chart expressions before checking reuse.
     bundle_for(S, 0.0, spec)
     b1 = bundle_for(S, 0.0, spec)
-    b2 = bundle_for(S, 1.25, hc.ChartSpec([[1, 2]], [1], ones(2)))
+    b2 = bundle_for(S, 1.25, hc.HCCore.ChartSpec([[1, 2]], [1], ones(2)))
     @test b1.template === b2.template
     @test b1.F.cache !== b2.F.cache
     @test b1.tracker !== b2.tracker
     @test b1.boundary_cache !== b2.boundary_cache
     @test b1.cert_cache === b2.cert_cache === nothing
     function verdict(b, z)
-        first(hc.certify_chart_endpoint!(b, z, hc._chart_target_params(b)))
+        first(hc.HCCore.certify_chart_endpoint!(b, z, hc.HCCore._chart_target_params(b)))
     end
     r1 = Threads.@spawn verdict(b1, ComplexF64[0, 2])
     r2 = Threads.@spawn verdict(b2, ComplexF64[1, 3])
@@ -1318,28 +1318,28 @@ end
     @test b1.F.certification_system.cache !== b2.F.certification_system.cache
     @test verdict(b1, ComplexF64[0, 2]) === :certified_infinity
     @test bundle_for(copy(S), 0.0, spec).template !== b1.template
-    other = hc.ChartSpec([[1, 2]], [1], ones(2), [1, 2])
+    other = hc.HCCore.ChartSpec([[1, 2]], [1], ones(2), [1, 2])
     @test bundle_for(S, 0.0, other).template !== b1.template
-    scaled = hc.ChartSpec([[1, 2]], [1], [2.0, 1.0])
+    scaled = hc.HCCore.ChartSpec([[1, 2]], [1], [2.0, 1.0])
     @test bundle_for(S, 0.0, scaled).template !== b1.template
     @test verdict(b2, ComplexF64[1, 3]) === :finite_certified
 
     H = ParameterHomotopy(InterpretedSystem(S), [2.0], [1.25])
-    templates = hc._solve_chart_templates(H)
-    @test templates === hc._solve_chart_templates(H)
-    @test templates.capacity == hc._CHART_TEMPLATE_LIMIT
-    @test_throws ArgumentError hc.SingleFlightCache{Int,Int}(0)
-    small = hc.SingleFlightCache{Int,Int}(2)
+    templates = hc.HCCore._solve_chart_templates(H)
+    @test templates === hc.HCCore._solve_chart_templates(H)
+    @test templates.capacity == hc.HCCore._CHART_TEMPLATE_LIMIT
+    @test_throws ArgumentError hc.HCCore.SingleFlightCache{Int,Int}(0)
+    small = hc.HCCore.SingleFlightCache{Int,Int}(2)
     for i in 1:4
-        @test hc._singleflight_get!(() -> i, small, i) == i
+        @test hc.HCCore._singleflight_get!(() -> i, small, i) == i
         @test length(small.data) == min(i, 2)
     end
     ModelKit.with_arena() do
-        @test templates !== hc._solve_chart_templates(H)
+        @test templates !== hc.HCCore._solve_chart_templates(H)
     end
-    @test templates === hc._solve_chart_templates(H)
+    @test templates === hc.HCCore._solve_chart_templates(H)
     ModelKit.unique_variable(:chart_test)
-    @test templates !== hc._solve_chart_templates(H)
+    @test templates !== hc.HCCore._solve_chart_templates(H)
 end
 
 @testset "Two-node winding errors match generic Hermite interpolation" begin
@@ -1350,10 +1350,10 @@ end
         zs = [hc.ComplexDF64.(randn(rng, ComplexF64, n)) for c in cs]
         dzs = [hc.ComplexDF64.(randn(rng, ComplexF64, n) ./ c) for c in cs]
         work = similar(zs[1])
-        for j in (3, 10, 19), μ in 1:hc.WINDING_BASE
-            Δ = hc._adaptive_stride(μ, j, 2)
-            pred = hc._hermite_dd_eval(cs, zs, dzs, (j - 2Δ, j - Δ), μ, hc.s_of_dd(cs[j], μ))
-            @test isequal(hc._winding_error!(work, cs, zs, dzs, j, Δ, μ),
+        for j in (3, 10, 19), μ in 1:hc.HCCore.WINDING_BASE
+            Δ = hc.HCCore._adaptive_stride(μ, j, 2)
+            pred = hc.HCCore._hermite_dd_eval(cs, zs, dzs, (j - 2Δ, j - Δ), μ, hc.HCCore.s_of_dd(cs[j], μ))
+            @test isequal(hc.HCCore._winding_error!(work, cs, zs, dzs, j, Δ, μ),
                 Float64(maximum(abs, pred .- zs[j])))
         end
     end

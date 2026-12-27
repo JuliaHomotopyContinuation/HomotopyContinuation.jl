@@ -1011,7 +1011,7 @@ function IntrinsicSubspaceHomotopy(
 end
 
 _intrinsic_target_system(F, k, p_fixed) =
-    Slices.shared_evaluator(F.system, Symbol(:intrinsic_slice_, k)) do
+    _shared_evaluator(F.system, Symbol(:intrinsic_slice_, k)) do
         _build_intrinsic_target_base(F, k, p_fixed, false)
     end
 

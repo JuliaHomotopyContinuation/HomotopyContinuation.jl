@@ -52,8 +52,8 @@ end
         R = HC.solve(F; seed = 17)
         i = findfirst(HC.is_excess_solution, path_results(R))
         @test !isnothing(i)
-        @test isnothing(ext._real_solutions(F, HC.with_fields(R; unsure = [i]), solver))
-        repeated = HC.with_fields(R; records = repeat(path_results(R), 2))
+        @test isnothing(ext._real_solutions(F, HC.HCCore.with_fields(R; unsure = [i]), solver))
+        repeated = HC.HCCore.with_fields(R; records = repeat(path_results(R), 2))
         @test sort!(ext._real_solutions(F, repeated, solver)) ≈ sort(points)
     end
     @test_throws ArgumentError SemialgebraicSetsHCSolver(; excess_residual_tol = -1)

@@ -260,9 +260,9 @@ function _solve_from_starts(F, starts; p₁ = nothing, p₀ = nothing,
         if projective !== false && is_linear(kwargs[:start_subspace]) &&
                 F isa Union{ModelKit.System,ModelKit.InterpretedSystem} && isnothing(get(kwargs, :parameters, nothing)) &&
                 all(is_linear, something(target_subspaces, (get(kwargs, :target_subspace, kwargs[:start_subspace]),)))
-            sys = Slices.projective_system(F, projective === true ? true : :auto, something(seed, 0))
-            if Slices.is_charted(sys)
-                starts = [Slices.check_on_chart(sys, x) for x in _starts(starts)]
+            sys = _projective_system(F, projective === true ? true : :auto, something(seed, 0))
+            if _is_charted(sys)
+                starts = [_check_on_chart(sys, x) for x in _starts(starts)]
                 F, opts = sys, (; opts..., projective = :auto)
             end
         end
@@ -427,7 +427,7 @@ end
 
 Count paths by outcome, distinct solutions and real solutions. Pass
 `real_atol` and `real_rtol` to adjust the tolerances of [`is_real`](@ref).
-For a [`MonodromyResult`](@ref) see [`MonodromyStatistics`](@ref).
+For a [`MonodromyResult`](@ref HomotopyContinuation.Monodromy.MonodromyResult) see [`MonodromyStatistics`](@ref HomotopyContinuation.Monodromy.MonodromyStatistics).
 """
 statistics(R::Result; kwargs...) = ResultStatistics(R; kwargs...)
 function ResultStatistics(R::Result; real_atol = 1e-6, real_rtol = 0.0, real_tol = nothing)

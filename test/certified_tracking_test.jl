@@ -874,7 +874,7 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
         # Item 6: Zero heap allocations in _try_step_cd_fast! hot path
         d_alloc = load_algpath_json(joinpath(ALGPATH_DATA_DIR, "deg3-n4-l3.json"))
         prob_a = HomotopyContinuation.CertifiedPathTracking.prepare_certified_problem(d_alloc.F; projective = false)
-        ws_a = HomotopyContinuation.CertifiedTrackerWorkspace(prob_a)
+        ws_a = HomotopyContinuation.CertifiedPathTracking.CertifiedTrackerWorkspace(prob_a)
         seg_a = HomotopyContinuation.CertifiedPathTracking.make_exact_segment(d_alloc.path[1], d_alloc.path[2])
         ok_a0, box_a0, _, _ = HomotopyContinuation.CertifiedPathTracking.certify_point_box!(ws_a, 0, d_alloc.fiber[1], seg_a.p0_exact)
         @test ok_a0

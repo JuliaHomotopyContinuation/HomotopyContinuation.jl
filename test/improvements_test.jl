@@ -164,31 +164,31 @@ using HomotopyContinuation: ComplexDF64, ComplexQD
         b = ComplexF64[3.0 - 0.4im, 5.0 + 0.3im]
         H2 = ParameterHomotopy(F2, a, b; path = :arc, bend = 1.0)
         # Leaves the 1D complex line span(a, b)
-        mid = HomotopyContinuation.parameters_at(H2, 0.5)
+        mid = HomotopyContinuation.HCCore.parameters_at(H2, 0.5)
         λ1 = (mid[1] - b[1]) / (a[1] - b[1])
         λ2 = (mid[2] - b[2]) / (a[2] - b[2])
         @test abs(λ1 - λ2) > 0.01
         # Exact reversal under reverse(H2)
         for r in (0.0, 0.25, 0.5, 0.75, 1.0)
-            @test HomotopyContinuation.parameters_at(reverse(H2), 1.0 - r) ≈ HomotopyContinuation.parameters_at(H2, r)
+            @test HomotopyContinuation.HCCore.parameters_at(reverse(H2), 1.0 - r) ≈ HomotopyContinuation.HCCore.parameters_at(H2, r)
         end
         # Extended precision and batch tracker match scalar step-for-step
-        S2 = HomotopyContinuation.make_segment(H2)
+        S2 = HomotopyContinuation.HCCore.make_segment(H2)
         for r in (0.25, 0.5, 0.75)
-            HomotopyContinuation.set_remaining!(S2, H2, r)
+            HomotopyContinuation.HCCore.set_remaining!(S2, H2, r)
             for E in (ComplexDF64, ComplexQD)
-                B = HomotopyContinuation.Extended{E}(H2, 2)
-                HomotopyContinuation.extended_parameters_at!(B.p, S2, H2, r, B.L)
-                HomotopyContinuation.extended_taylor_params!(B, S2, H2, r)
+                B = HomotopyContinuation.HCCore.Extended{E}(H2, 2)
+                HomotopyContinuation.HCCore.extended_parameters_at!(B.p, S2, H2, r, B.L)
+                HomotopyContinuation.HCCore.extended_taylor_params!(B, S2, H2, r)
                 @test ComplexF64.(B.tp.data) ≈ S2.tp.data
             end
         end
         starts = [ComplexF64[s1 * sqrt(a[1]), s2 * sqrt(a[2])]
                   for s1 in (1, -1), s2 in (1, -1), _ in 1:3][:]
         T = Tracker(H2)
-        W = HomotopyContinuation.BatchWorkspace(H2)
+        W = HomotopyContinuation.HCCore.BatchWorkspace(H2)
         sink = HomotopyContinuation.Monodromy.MonodromyBatchSink(Vector{TrackerResult}(undef, length(starts)))
-        HomotopyContinuation.batch_track_chunk!(W, T, sink, starts, 1:length(starts), 1.0, 0.0,
+        HomotopyContinuation.HCCore.batch_track_chunk!(W, T, sink, starts, 1:length(starts), 1.0, 0.0,
             T.options.max_steps, false)
         for k in eachindex(starts)
             rs = track(T, starts[k])
@@ -203,10 +203,10 @@ using HomotopyContinuation: ComplexDF64, ComplexQD
         H_sing = ParameterHomotopy(F_sing, ComplexF64[1.0], ComplexF64[0.0])
         opts_f64 = TrackerOptions(; max_precision = :float64, min_step = 1e-5, max_steps = 80)
         T_sing = Tracker(H_sing; options = opts_f64)
-        W_sing = HomotopyContinuation.BatchWorkspace(H_sing)
+        W_sing = HomotopyContinuation.HCCore.BatchWorkspace(H_sing)
         st_sing = [ComplexF64[(isodd(k) ? 1.0 : -1.0) * sqrt(0.5)] for k = 1:8]
         sink_s = HomotopyContinuation.Monodromy.MonodromyBatchSink(Vector{TrackerResult}(undef, 8))
-        HomotopyContinuation.batch_track_chunk!(W_sing, T_sing, sink_s, st_sing, 1:8, 1.0, 0.0,
+        HomotopyContinuation.HCCore.batch_track_chunk!(W_sing, T_sing, sink_s, st_sing, 1:8, 1.0, 0.0,
             opts_f64.max_steps, false)
         for res in sink_s.results
             @test !is_success(res)
@@ -245,8 +245,8 @@ using HomotopyContinuation: ComplexDF64, ComplexQD
         a_dd = ComplexDF64[ComplexDF64(1.0, 0.0)]
         b_dd = ComplexDF64[ComplexDF64(1.0, 0.0) + ComplexDF64(1e-10, 0.0)]
         c_dd = ComplexDF64[ComplexDF64(1.0, 0.0) + ComplexDF64(1e-24, 0.0)]
-        @test !HomotopyContinuation._ext_points_match(a_dd, b_dd)
-        @test HomotopyContinuation._ext_points_match(a_dd, c_dd)
+        @test !HomotopyContinuation.HCCore._ext_points_match(a_dd, b_dd)
+        @test HomotopyContinuation.HCCore._ext_points_match(a_dd, c_dd)
     end
 
     @testset "Track 3A: Subspace homotopy deduplication and projective batch arc" begin
@@ -269,15 +269,15 @@ using HomotopyContinuation: ComplexDF64, ComplexQD
         y0 = sqrt(4 - 0.25)
         starts_amb = [ComplexF64[0.5, isodd(k) ? y0 : -y0] for k = 1:8]
         for Hsub in (Hi, Hp)
-            starts_v = [HomotopyContinuation.start_coordinates(Hsub, s) for s in starts_amb]
+            starts_v = [HomotopyContinuation.HCCore.start_coordinates(Hsub, s) for s in starts_amb]
             T = Tracker(Hsub)
-            Wb = HomotopyContinuation.BatchWorkspace(Hsub)
+            Wb = HomotopyContinuation.HCCore.BatchWorkspace(Hsub)
             sink = HomotopyContinuation.Monodromy.MonodromyBatchSink(Vector{TrackerResult}(undef, 8))
-            HomotopyContinuation.batch_track_chunk!(Wb, T, sink, starts_v, 1:8, 1.0, 0.0, T.options.max_steps, false)
+            HomotopyContinuation.HCCore.batch_track_chunk!(Wb, T, sink, starts_v, 1:8, 1.0, 0.0, T.options.max_steps, false)
             for k = 1:8
                 rs = track(T, starts_v[k])
                 @test is_success(rs) && is_success(sink.results[k])
-                @test HomotopyContinuation.target_extrinsic(Hsub, sink.results[k].x) ≈ HomotopyContinuation.target_extrinsic(Hsub, rs.x)
+                @test HomotopyContinuation.HCCore.target_extrinsic(Hsub, sink.results[k].x) ≈ HomotopyContinuation.HCCore.target_extrinsic(Hsub, rs.x)
             end
         end
     end

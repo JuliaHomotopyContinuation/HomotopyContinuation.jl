@@ -1,4 +1,4 @@
-using HomotopyContinuation: CDisk
+using HomotopyContinuation.ModelKit: CDisk
 
 @testset "Certification" begin
     @testset "CDisk encloses exact results" begin
@@ -35,7 +35,7 @@ using HomotopyContinuation: CDisk
     end
 
     @testset "DDDisk encloses exact results" begin
-        DDDisk = HomotopyContinuation.DDDisk
+        DDDisk = HomotopyContinuation.ModelKit.DDDisk
         rng = Random.MersenneTwister(11)
         setprecision(BigFloat, 512) do
             mid(b) = complex(big(b.rh) + big(b.rl), big(b.ih) + big(b.il))
@@ -67,7 +67,7 @@ using HomotopyContinuation: CDisk
                 @test inside(b, big(c) + 0im) && b.r ≤ 1e-31 * abs(c)
             end
         end
-        @test !isfinite(inv(HomotopyContinuation.DDDisk(1e-20, 0.0, 0.0, 0.0, 1.0)))
+        @test !isfinite(inv(HomotopyContinuation.ModelKit.DDDisk(1e-20, 0.0, 0.0, 0.0, 1.0)))
     end
 
     @testset "certify" begin
@@ -127,12 +127,12 @@ using HomotopyContinuation: CDisk
         # Independent exact derivative, not a comparison between two certifiers
         # using the same symbolic differentiation. 5*a is not a binary64 number.
         Q = Complex{Rational{BigInt}}
-        P = HomotopyContinuation.certification_system(F)
+        P = HomotopyContinuation.ModelKit.certification_system(F)
         J = zeros(Q,2,2)
         ModelKit.execute!(nothing, J, ModelKit.interpreter(Q, P.jac_ComplexF64), Q[1,a], nothing)
         @test J == [-5Q(a) 1; -5Q(a) 1]
         @test J[1,1] != Q(-5a)
-        cache = HomotopyContinuation.CertifyCache(F)
+        cache = HomotopyContinuation.Certification.CertifyCache(F)
         Jb = zeros(CDisk,2,2)
         ModelKit.execute!(nothing, Jb, cache.jac_ball, CDisk.(Q[1,a]), nothing)
         @test abs(real(J[1,1]-Q(Jb[1,1].m))) ≤ Jb[1,1].r
@@ -140,7 +140,7 @@ using HomotopyContinuation: CDisk
         # The MPFR atom may have more bits than the current Julia precision.
         δ = 1 // big(2)^410
         c = BigFloat(1 + δ; precision = 512)
-        P = HomotopyContinuation.certification_system(InterpretedSystem(System([c*x-1])))
+        P = HomotopyContinuation.ModelKit.certification_system(InterpretedSystem(System([c*x-1])))
         u = zeros(Q, 1)
         ModelKit.execute!(u, ModelKit.interpreter(Q, P.eval_ComplexF64), Q[1], nothing)
         @test only(u) == δ
@@ -152,14 +152,14 @@ using HomotopyContinuation: CDisk
         v = [complex(c, BigFloat(2)^-1200)]
         R = certify(L, [[1.0]], v)
         @test ncertified(R) == 1 && nreal_certified(R) == 0
-        W = HomotopyContinuation.Certification.arb_work(HomotopyContinuation.CertifyCache(L), 256)
+        W = HomotopyContinuation.Certification.arb_work(HomotopyContinuation.Certification.CertifyCache(L), 256)
         W.x̃[1] = 1
         ModelKit.execute!(W.r₀, W.eval, W.x̃, v)
         @test Bool(Arblib.contains(W.r₀[1], Arblib.Acb(complex(-δ, -1//big(2)^1200); prec=512)))
         @test !iszero(Arblib.imagref(W.r₀[1]))
         q = 1 + 1//big(2)^55 + 1//big(2)^91
         setprecision(BigFloat, 32) do
-            b = HomotopyContinuation.DDDisk(BigFloat(q; precision=512))
+            b = HomotopyContinuation.ModelKit.DDDisk(BigFloat(q; precision=512))
             @test abs(q - real(Q(b.rh)) - real(Q(b.rl))) ≤ b.r
         end
 
@@ -201,9 +201,9 @@ using HomotopyContinuation: CDisk
         @var x y
         # Concrete LU field type in CertifyCache and cache reuse on InterpretedSystem
         F0 = InterpretedSystem(System([x^2 - 1, y^2 - 4]))
-        @test isconcretetype(typeof(HomotopyContinuation.CertifyCache(F0).LU))
-        c1 = HomotopyContinuation.certify_cache(F0)
-        c2 = HomotopyContinuation.certify_cache(F0)
+        @test isconcretetype(typeof(HomotopyContinuation.Certification.CertifyCache(F0).LU))
+        c1 = HomotopyContinuation.Certification.certify_cache(F0)
+        c2 = HomotopyContinuation.Certification.certify_cache(F0)
         @test c1 === c2
 
         # Multi-decade regular root (1e-11, 1e21), exact binary-friendly powers of 2/10:
@@ -243,7 +243,7 @@ using HomotopyContinuation: CDisk
         # DDDisk enclosures for elementary functions: rigorous containment and DD precision
         setprecision(BigFloat, 256) do
             for z0 in (0.5 + 0.2im, -3.2 + 1.7im, 1e-8 - 2e-8im, 0.0 + 0.0im)
-                zdd = HomotopyContinuation.DDDisk(z0)
+                zdd = HomotopyContinuation.ModelKit.DDDisk(z0)
                 zb = Complex{BigFloat}(BigFloat(real(z0)), BigFloat(imag(z0)))
                 for f in (exp, sin, cos, sinh, cosh, tan, tanh)
                     b = f(zdd)
@@ -264,9 +264,9 @@ using HomotopyContinuation: CDisk
             u1^2 + g1 - 1, v1^2 + g2 - 2, u1 * v1 + g1 * g2 - 3,
             u2^2 + g1 - 4, v2^2 + g2 - 5, u2 * v2 + g1 - g2,
         ], [g1, g2, u1, v1, u2, v2]))
-        cc_schur = HomotopyContinuation.CertifyCache(F_schur)
-        @test cc_schur.LU isa HomotopyContinuation.SolverLU && cc_schur.LU.tag == HomotopyContinuation.LU_SCHUR &&
-            cc_schur.LU.schur isa HomotopyContinuation.SchurLU
+        cc_schur = HomotopyContinuation.Certification.CertifyCache(F_schur)
+        @test cc_schur.LU isa HomotopyContinuation.LA.SolverLU && cc_schur.LU.tag == HomotopyContinuation.HCCore.LU_SCHUR &&
+            cc_schur.LU.schur isa HomotopyContinuation.LA.SchurLU
 
         # Batch 4: arb_krawczyk! must recover (no NaN poisoning) when the inflated box
         # Jacobian at initial precision crosses a rational denominator pole.
@@ -324,7 +324,7 @@ end
 @testset "Refresh an Arb inverse only when another test can use it" begin
     hc = HomotopyContinuation
     @var x
-    cache = hc.CertifyCache(InterpretedSystem(System([x - 1], [x])))
+    cache = hc.Certification.CertifyCache(InterpretedSystem(System([x - 1], [x])))
     W = hc.Certification.arb_work(cache, 128)
     W.x̃[1] = 1
     W.C[1, 1] = 0
@@ -332,12 +332,12 @@ end
     @test iszero(W.C[1, 1])
     # A failed mixed test at the precision limit still has a full retry.
     fill!(cache.C, 0)
-    result = hc.arb_certify!(cache, ComplexF64[1], nothing, true, 128)
+    result = hc.Certification.arb_certify!(cache, ComplexF64[1], nothing, true, 128)
     @test result[1] && result[2] && result[3] == 128
     # A singular root must remain uncertified, even with more precision.
-    singular = hc.CertifyCache(InterpretedSystem(System([x^2], [x])))
+    singular = hc.Certification.CertifyCache(InterpretedSystem(System([x^2], [x])))
     for limit in (128, 191, 192, 256)
-        @test !first(hc.arb_certify!(singular, ComplexF64[0], nothing, true, limit;
+        @test !first(hc.Certification.arb_certify!(singular, ComplexF64[0], nothing, true, limit;
             has_f64_C = false))
     end
 end
@@ -407,7 +407,7 @@ end
 @testset "Keep the Arb inverse when the chord update fails" begin
     hc = HomotopyContinuation
     @var x
-    c = hc.CertifyCache(InterpretedSystem(System([x^2 + 1], [x])))
+    c = hc.Certification.CertifyCache(InterpretedSystem(System([x^2 + 1], [x])))
     W = hc.Certification.arb_work(c, 128)
     W.C[1, 1] = 0.5
     W.x̃[1] = 1
@@ -420,7 +420,7 @@ end
 @testset "Arb contraction screen and residual reuse" begin
     hc = HomotopyContinuation
     @var x[1:4]
-    c = hc.CertifyCache(InterpretedSystem(System([z - 1 for z in x], x)))
+    c = hc.Certification.CertifyCache(InterpretedSystem(System([z - 1 for z in x], x)))
     W = hc.Certification.arb_work(c, 128)
     Arblib.zero!(W.C)
     Arblib.zero!(W.J)
@@ -433,7 +433,7 @@ end
     # A new endpoint must never inherit the residual of an old call.
     for a in (1.0, 1.5, 0.75)
         fill!(c.C, 0)
-        ok, _, bits, _, _, box, _ = hc.arb_certify!(c, fill(ComplexF64(a), 4), nothing, true, 128)
+        ok, _, bits, _, _, box, _ = hc.Certification.arb_certify!(c, fill(ComplexF64(a), 4), nothing, true, 128)
         @test ok && bits == 128
         @test all(i -> Bool(Arblib.contains(box[i], Arblib.Acb(1))), 1:4)
     end
@@ -442,13 +442,13 @@ end
 @testset "Widening reuses only identical Jacobian midpoints" begin
     hc = HomotopyContinuation
     @var x[1:4]
-    c = hc.CertifyCache(InterpretedSystem(System([z - 1 for z in x], x)))
+    c = hc.Certification.CertifyCache(InterpretedSystem(System([z - 1 for z in x], x)))
     rng = Random.Xoshiro(475)
     randn!(rng, c.C)
     for k in eachindex(c.J)
         c.J[k] = CDisk(randn(rng, ComplexF64), 1e-12)
     end
-    hc.ball_krawczyk_matrix!(c)
+    hc.Certification.ball_krawczyk_matrix!(c)
     for change in (false, true, false)
         for k in eachindex(c.J)
             c.J[k] = CDisk(c.J[k].m, rand(rng) * 1e-5)
@@ -457,7 +457,7 @@ end
         change && (c.J[end] = CDisk(nextfloat(real(c.J[end].m)) + 0im, c.J[end].r))
         hc.Certification._widen_krawczyk_matrix!(c)
         stored = map(copy, (c.Mm, c.Mr, c.S, c.Ca, c.Jm, c.Jr))
-        hc.ball_krawczyk_matrix!(c)
+        hc.Certification.ball_krawczyk_matrix!(c)
         @test isequal(stored, (c.Mm, c.Mr, c.S, c.Ca, c.Jm, c.Jr))
     end
 end
@@ -467,7 +467,7 @@ end
     rng = Random.Xoshiro(116)
     for n in (1, 2, 5, 10, 11, 12, 13)
         @var x[1:n]
-        c = hc.CertifyCache(InterpretedSystem(System([z - 1 for z in x], x)))
+        c = hc.Certification.CertifyCache(InterpretedSystem(System([z - 1 for z in x], x)))
         randn!(rng, c.C)
         for k in eachindex(c.J)
             c.J[k] = CDisk(randn(rng, ComplexF64), 1e-10 * rand(rng))
@@ -480,7 +480,7 @@ end
                     c.J[k] = CDisk(c.J[k].m, 0.0)
                 end
             end
-            hc.ball_krawczyk_matrix!(c)
+            hc.Certification.ball_krawczyk_matrix!(c)
             A = big.(c.C)
             mid = A * [big(z.m) for z in c.J]
             rad = abs.(A) * [big(z.r) for z in c.J]
@@ -499,8 +499,8 @@ end
         @test parentmodule(CertificationSummary) === HC.Certification
         @test parentmodule(DistinctCertifiedSolutions) === HC.Certification
         @test parentmodule(DuplicateResult) === HC.Certification
-        @test parentmodule(HC.CertifyCache) === HC.Certification
-        @test parentmodule(HC.PackedKDTree) === HC.Certification
+        @test parentmodule(HC.Certification.CertifyCache) === HC.Certification
+        @test parentmodule(HC.Certification.PackedKDTree) === HC.Certification
         @test parentmodule(HC.SquaredSystem) === HC.Certification
         @test parentmodule(certify) === HC.Certification
         @test parentmodule(square_up) === HC.Certification

@@ -66,27 +66,27 @@ end
     @var x y
     F = System([x^2 + y - 2, x + y^2 - 2], [x, y])
     H, _ = polyhedral_start_system(F; seed = 3)
-    @test HomotopyContinuation.solver_homotopy(H) isa HomotopyContinuation.OpaqueHomotopy
-    @test HomotopyContinuation.unwrap_homotopy(HomotopyContinuation.solver_homotopy(H)) === H
-    @test HomotopyContinuation._has_reuse_homotopy_eval(H)
+    @test HomotopyContinuation.HCCore.solver_homotopy(H) isa HomotopyContinuation.OpaqueHomotopy
+    @test HomotopyContinuation.HCCore.unwrap_homotopy(HomotopyContinuation.HCCore.solver_homotopy(H)) === H
+    @test HomotopyContinuation.HCCore._has_reuse_homotopy_eval(H)
     # SIMD batch kernels on ToricHomotopy must allocate 0 bytes after init.
-    let W = HomotopyContinuation.BatchWorkspace(H, Val(8))
-        @test typeof(W) === HomotopyContinuation.BatchWorkspace{8}
+    let W = HomotopyContinuation.HCCore.BatchWorkspace(H, Val(8))
+        @test typeof(W) === HomotopyContinuation.HCCore.BatchWorkspace{8}
         @test W.homotopy isa HomotopyContinuation.OpaqueHomotopy
-        HomotopyContinuation.init_batch_homotopy!(W, H)
+        HomotopyContinuation.HCCore.init_batch_homotopy!(W, H)
         for w = 1:8
             W.slots[w].path_idx = min(w, length(H.cell_of_path))
             W.batch_ids[w] = w
             W.r_buf[w] = 0.5
         end
         function _toric_batch_allocs(W, H_arg)
-            HomotopyContinuation.pack_batch_homotopy!(W, H_arg, 1.0, 0.0, false, true)
-            HomotopyContinuation.batch_eval_and_jac!(W, H_arg)
-            HomotopyContinuation.batch_taylor!(W, H_arg, Val(3), W.tx3; incremental = true)
+            HomotopyContinuation.HCCore.pack_batch_homotopy!(W, H_arg, 1.0, 0.0, false, true)
+            HomotopyContinuation.HCCore.batch_eval_and_jac!(W, H_arg)
+            HomotopyContinuation.HCCore.batch_taylor!(W, H_arg, Val(3), W.tx3; incremental = true)
             (
-                @allocated(HomotopyContinuation.pack_batch_homotopy!(W, H_arg, 1.0, 0.0, false, true)),
-                @allocated(HomotopyContinuation.batch_eval_and_jac!(W, H_arg)),
-                @allocated(HomotopyContinuation.batch_taylor!(W, H_arg, Val(3), W.tx3; incremental = true)),
+                @allocated(HomotopyContinuation.HCCore.pack_batch_homotopy!(W, H_arg, 1.0, 0.0, false, true)),
+                @allocated(HomotopyContinuation.HCCore.batch_eval_and_jac!(W, H_arg)),
+                @allocated(HomotopyContinuation.HCCore.batch_taylor!(W, H_arg, Val(3), W.tx3; incremental = true)),
             )
         end
         @test _toric_batch_allocs(W, H) == (0, 0, 0)

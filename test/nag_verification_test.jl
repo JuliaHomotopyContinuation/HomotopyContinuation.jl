@@ -394,9 +394,9 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         eg_w1 = HomotopyContinuation.EndgameResult(:at_infinity, ComplexF64[1e4], 1, 1e-4, NaN, 1e-5, 2000, :max_steps)
         eg_w3 = HomotopyContinuation.EndgameResult(:at_infinity, ComplexF64[1e4], 3, 1e-5, NaN, 1e-6, 2000, :max_steps)
         eg_bad = HomotopyContinuation.EndgameResult(:at_infinity, ComplexF64[1e4], 3, 0.5, NaN, 1e-2, 2000, :max_steps)
-        @test HomotopyContinuation._is_unconfirmed_infinity((; kind = :at_infinity, endgame = eg_w1))
-        @test !HomotopyContinuation._is_unconfirmed_infinity((; kind = :at_infinity, endgame = eg_w3))
-        @test HomotopyContinuation._is_unconfirmed_infinity((; kind = :at_infinity, endgame = eg_bad))
+        @test HomotopyContinuation.HCCore._is_unconfirmed_infinity((; kind = :at_infinity, endgame = eg_w1))
+        @test !HomotopyContinuation.HCCore._is_unconfirmed_infinity((; kind = :at_infinity, endgame = eg_w3))
+        @test HomotopyContinuation.HCCore._is_unconfirmed_infinity((; kind = :at_infinity, endgame = eg_bad))
 
         # Clean intersect_witness_sets reports zero contradictions.
         Wc = witness_set(System([x^2 + y^2 - 1], [x, y]); dim = 1, seed = 17)
@@ -597,7 +597,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         check_program(G, v)
         c = only(certificates(certify(G, [ComplexF64[1, 1, 1]])))
         @test is_certified(c)
-        hi = HC.Certification._refine_certificate_arb!(HC.certify_cache(G), c, nothing, 1, 192, false)
+        hi = HC.Certification._refine_certificate_arb!(HC.Certification.certify_cache(G), c, nothing, 1, 192, false)
         @test is_certified(hi) && HC.Certification._certificate_relation(hi, c) === :same
 
         # Combining the x terms rounds the coefficient. Certify the stored polynomial.
@@ -606,7 +606,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         d = HC.ComplexDF64.(v)
         u, w = similar(d), similar(d)
         evaluate!(u, HC.Slices.evaluator(B), d)
-        evaluate!(w, HC.quick_evaluator(B), d)
+        evaluate!(w, HC.ModelKit.quick_evaluator(B), d)
         @test u == w
         @test ncertified(certify(HC.Slices.evaluator(B), [ComplexF64[0, 0, 1]])) == 1
 
@@ -626,7 +626,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         V, W = LinearSubspace(ComplexF64[1 2], ComplexF64[1]), LinearSubspace(ComplexF64[1 -1], ComplexF64[0])
         H = HC.IntrinsicSubspaceHomotopy(F, V, W; p = ComplexF64[4])
         for r_e in (0.0, 0.1)
-            G, q = HC.slice_system_and_params(H, r_e)
+            G, q = HC.HCCore.slice_system_and_params(H, r_e)
             @test length(q) == length(HC.ModelKit.parameters(G))
             @test last(q) == 4
         end

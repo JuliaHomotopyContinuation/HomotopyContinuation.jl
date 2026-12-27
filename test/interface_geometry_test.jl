@@ -541,7 +541,7 @@ end
     history = deepcopy(M.statistics)
     history.solutions = [1]
     history.completed_cycles = 1
-    partial = HomotopyContinuation.with_fields(M; statistics = history)
+    partial = HomotopyContinuation.HCCore.with_fields(M; statistics = history)
     @test occursin("solutions after each completed loop", txt(history))
     @test occursin("1 additional solution since the last recorded loop", txt(partial))
     push!(history.solutions, 2)

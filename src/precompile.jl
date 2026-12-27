@@ -101,19 +101,7 @@ PrecompileTools.@setup_workload begin
 
         # Warm up DD precision-ladder rung and ill-conditioning / cold-tau probes
         # (ComplexQD compiles lazily on rare escalation; max_level = 1 keeps it out)
-        T_w = Tracker(H2)
-        st_w = TrackState(starts8[1], 1.0)
-        set_segment!(T_w.seg, H2, 1.0, 0.0)
-        update_weights!(T_w, starts8[1])
-        D_w = dd_buffer(T_w)
-        D_w.x̂ .= starts8[1]
-        T_w.rung[] = DOUBLE_DOUBLE
-        extended_newton_update!(T_w, D_w, D_w.x̂, 1.0, st_w)
-        taylor_coefficients!(T_w, D_w.x̂, 1.0, st_w)
-        _rule_a_violated(T_w)
-        _refresh_tau_cold!(T_w, st_w, 1.0, 0.0, 1.0, 0.0, 1)
-        _dd_escalate!(T_w, st_w.x, 1.0, st_w)
-        _det_init!(st_w, D_w.LU, 2)
+        HCCore.precompile_warm_dd!(H2, starts8[1])
 
         # Tiny 2×2 sparse polynomial (8 roots >= BATCH_W) with >4-bit coefficient spread
         # so precompile exercises tearing check, non-identity TorusScaling unscaling,
@@ -129,16 +117,7 @@ PrecompileTools.@setup_workload begin
 
         # Warm the DD scalar vtable for ToricHomotopy so Stage-1 DD escalation stays cold-free.
         H_t_w, starts_t_w = polyhedral_start_system(S_ss; seed = 1)
-        T_t_w = Tracker(H_t_w)
-        set_active_start!(T_t_w.homotopy, starts_t_w[1])
-        st_t_w = TrackState(Vector{ComplexF64}(starts_t_w[1]), 1.0)
-        set_segment!(T_t_w.seg, T_t_w.homotopy, 1.0, 0.0)
-        update_weights!(T_t_w, st_t_w.x)
-        D_t_w = dd_buffer(T_t_w)
-        D_t_w.x̂ .= st_t_w.x
-        T_t_w.rung[] = DOUBLE_DOUBLE
-        extended_newton_update!(T_t_w, D_t_w, D_t_w.x̂, 1.0, st_t_w)
-        taylor_coefficients!(T_t_w, D_t_w.x̂, 1.0, st_t_w)
+        HCCore.precompile_warm_homotopy_dd!(H_t_w, starts_t_w[1])
 
         # Tiny 2×2 system with 4 finite regular roots and 4 paths at infinity (8 paths total)
         # to precompile `_endgame_nonregular!`, projective chart confirmation, Arb boundary

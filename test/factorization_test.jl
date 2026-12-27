@@ -43,10 +43,10 @@ function check_kernel(T, A, rhs)
     @test (@inferred HomotopyContinuation.factorize!(w, A)) === w
     @test (@inferred issuccess(w))
     @test (@inferred ldiv!(x, w, rhs)) ≈ A \ rhs
-    @test (@inferred HomotopyContinuation.ldiv_adjoint!(x, w, rhs)) ≈ A' \ rhs
+    @test (@inferred HomotopyContinuation.LA.ldiv_adjoint!(x, w, rhs)) ≈ A' \ rhs
     @test (@allocated HomotopyContinuation.factorize!(w, A)) == 0
     @test (@allocated ldiv!(x, w, rhs)) == 0
-    @test (@allocated HomotopyContinuation.ldiv_adjoint!(x, w, rhs)) == 0
+    @test (@allocated HomotopyContinuation.LA.ldiv_adjoint!(x, w, rhs)) == 0
 end
 
 @testset "Positional tracker options" begin
@@ -70,11 +70,11 @@ end
     @testset "Default trackers keep the precompiled solver type" begin
         T = typeof(@inferred Tracker(H))
         @test fieldtype(T, :options) === TrackerOptions{Nothing}
-        @test fieldtype(T, :LU) === HomotopyContinuation.SolverLU
+        @test fieldtype(T, :LU) === HomotopyContinuation.LA.SolverLU
         for profile in (:fast, :default, :thorough)
-            opts = @inferred HomotopyContinuation.first_pass_options(profile)
+            opts = @inferred HomotopyContinuation.HCCore.first_pass_options(profile)
             @test typeof(@inferred Tracker(H, opts, true)) === T
-            @test all(o -> typeof(o) === TrackerOptions{Nothing}, HomotopyContinuation.default_retrack(profile))
+            @test all(o -> typeof(o) === TrackerOptions{Nothing}, HomotopyContinuation.HCCore.default_retrack(profile))
         end
         pool = Solver(H; workers = 2, verify = :all).pool
         @test eltype(pool.Ts_first) === T
@@ -94,7 +94,7 @@ end
     @testset "Concrete factors and allocation-free solves" begin
         @test TrackerOptions(initial_step = 1).initial_step === 1.0
         standard = @inferred Tracker(H)
-        @test HomotopyContinuation.can_batch_track(standard)
+        @test HomotopyContinuation.HCCore.can_batch_track(standard)
         check_kernel(standard, A, rhs)
         special = Tracker(H; options = TrackerOptions(factorization = SplitTag()))
         @test special.LU isa HomotopyContinuation.FactorizationWorkspace{SplitTag}
@@ -104,25 +104,25 @@ end
 
     @testset "Newton, Taylor coefficients and condition estimation" begin
         T = Tracker(H; options)
-        @test !HomotopyContinuation.can_batch_track(T)
+        @test !HomotopyContinuation.HCCore.can_batch_track(T)
         r = @inferred track(T, ComplexF64[1, 1])
         @test is_success(r) && r.x ≈ [2, 3]
         @test tag.calls[] == r.factorizations > 0
         @test r.solves > r.factorizations
-        @test isfinite(HomotopyContinuation.equilibrated_condest_f64(T))
+        @test isfinite(HomotopyContinuation.HCCore.equilibrated_condest_f64(T))
         original = copy(A)
         @inferred HomotopyContinuation.factorize!(T.LU, A)
         @test A == original
         @test (@inferred ldiv!(similar(rhs), T.LU, rhs)) ≈ A \ rhs
-        @test (@inferred HomotopyContinuation.ldiv_adjoint!(similar(rhs), T.LU, rhs)) ≈ A' \ rhs
+        @test (@inferred HomotopyContinuation.LA.ldiv_adjoint!(similar(rhs), T.LU, rhs)) ≈ A' \ rhs
     end
 
     @testset "Decline the system or one matrix" begin
         decline = TrackerOptions(; factorization = DenseTag(:decline))
-        @test HomotopyContinuation.can_batch_track(Tracker(H; options = decline))
+        @test HomotopyContinuation.HCCore.can_batch_track(Tracker(H; options = decline))
         over = System([x - a, 2x - 2a], [x], [a])
         qr = Tracker(ParameterHomotopy(over, [1], [2]); options)
-        @test qr.LU.tag == HomotopyContinuation.LU_QR
+        @test qr.LU.tag == HomotopyContinuation.HCCore.LU_QR
         T = Tracker(H; options = TrackerOptions(factorization = DenseTag(:alternate)))
         for i in 1:4
             J = ComplexF64[i im; 0 2]
@@ -130,7 +130,7 @@ end
             @test issuccess(T.LU)
             @test T.LU.use_default == (i in (2, 3))
             @test ldiv!(similar(rhs), T.LU, rhs) ≈ J \ rhs
-            @test HomotopyContinuation.ldiv_adjoint!(similar(rhs), T.LU, rhs) ≈ J' \ rhs
+            @test HomotopyContinuation.LA.ldiv_adjoint!(similar(rhs), T.LU, rhs) ≈ J' \ rhs
         end
         HomotopyContinuation.factorize!(T.LU, zeros(ComplexF64, 2, 2))
         @test !issuccess(T.LU)
@@ -149,12 +149,12 @@ end
         S = Solver(K; options, targets = :regular, workers = 2,
             certify = :full, verify = :none, endgame = nothing)
         @test all(o -> o.factorization === tag, S.retrack)
-        @test !HomotopyContinuation._can_batch_track(S.pool.Ts_first)
+        @test !HomotopyContinuation.HCCore._can_batch_track(S.pool.Ts_first)
         if length(S.pool.Ts_first) > 1
             @test S.pool.Ts_first[1].LU.data !== S.pool.Ts_first[2].LU.data
         end
         mixed = Solver(K; options, retrack = (TrackerOptions(),), workers = 1)
-        @test mixed.pool.Ts_retrack[1][1].LU isa HomotopyContinuation.SolverLU
+        @test mixed.pool.Ts_retrack[1][1].LU isa HomotopyContinuation.LA.SolverLU
         @test mixed.pool.Es[1].confirm.LU isa HomotopyContinuation.FactorizationWorkspace{DenseTag}
         for q in (2im, 3im)
             tag.calls[] = 0

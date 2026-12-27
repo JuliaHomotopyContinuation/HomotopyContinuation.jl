@@ -33,7 +33,7 @@ end
     dc = HomotopyContinuation.DuplicateCache(F)
     for mode in (:kantorovich, :certified)
         pool = HomotopyContinuation.FiberPool(1, params; mode, auto_escalate_arb = false)
-        cc = mode === :certified ? HomotopyContinuation.certify_cache(F) : nothing
+        cc = mode === :certified ? HomotopyContinuation.Certification.certify_cache(F) : nothing
         buf = Int[]
         for i in 1:3, repeat in (false, true)
             point = ComplexF64[cispi(2*(i-1)/3)]

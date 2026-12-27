@@ -539,7 +539,7 @@ function _ambient_result(R_in, H, target_subspace, certify, profile;
             _build_extrinsic_target_system(H.F, codim(target_subspace), H.p_fixed) :
             F_ext_target
         p_ext = vcat(vec(ComplexF64.(target_subspace.A)), ComplexF64.(target_subspace.b))
-        HomotopyContinuation.certify(F_ext, ok_pts, p_ext; level = cert_eff, cache = cert_cache, workers = 1)
+        HCCore.certify(F_ext, ok_pts, p_ext; level = cert_eff, cache = cert_cache, workers = 1)
     end
     # The exact slice can resolve uncertain intrinsic endpoints or expose new undecided pairs.
     conflicts, unsure = copy(R_in.conflicts), copy(R_in.unsure)

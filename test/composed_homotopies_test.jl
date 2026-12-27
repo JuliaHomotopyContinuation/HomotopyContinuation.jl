@@ -139,28 +139,28 @@ function sys_allocs_all_precisions(S, x0::Vector{ComplexF64}, p0::Union{Nothing,
 end
 
 function _scalar_pass!(T, x, tx_f, D, tx_d, DR, Q, tx_q)
-    HC.homotopy_eval_and_jac!(T.u, T.U, T.homotopy, T.seg, x, 0.4, nothing)
-    HC.homotopy_eval!(T.u, T.homotopy, T.seg, x, 0.4, nothing; reuse_at = true)
-    HC.homotopy_prepare_taylor!(T.homotopy, T.seg, 0.4, nothing)
-    HC.homotopy_taylor!(T.u, Val(1), T.homotopy, T.seg, tx_f, 0.4, nothing)
-    HC.homotopy_eval!(DR.u, T.homotopy, T.seg, DR.x, 0.4, DR)
-    HC.homotopy_eval_and_jac!(D.u, D.U, T.homotopy, T.seg, D.x, 0.4, D)
-    HC.homotopy_eval!(D.u, T.homotopy, T.seg, D.x, 0.4, D)
-    HC.homotopy_prepare_taylor!(T.homotopy, T.seg, 0.4, D)
-    HC.homotopy_taylor!(D.u, Val(1), T.homotopy, T.seg, tx_d, 0.4, D)
-    HC.homotopy_eval_and_jac!(Q.u, Q.U, T.homotopy, T.seg, Q.x, 0.4, Q)
-    HC.homotopy_eval!(Q.u, T.homotopy, T.seg, Q.x, 0.4, Q)
-    HC.homotopy_prepare_taylor!(T.homotopy, T.seg, 0.4, Q)
-    HC.homotopy_taylor!(Q.u, Val(1), T.homotopy, T.seg, tx_q, 0.4, Q)
+    HC.HCCore.homotopy_eval_and_jac!(T.u, T.U, T.homotopy, T.seg, x, 0.4, nothing)
+    HC.HCCore.homotopy_eval!(T.u, T.homotopy, T.seg, x, 0.4, nothing; reuse_at = true)
+    HC.HCCore.homotopy_prepare_taylor!(T.homotopy, T.seg, 0.4, nothing)
+    HC.HCCore.homotopy_taylor!(T.u, Val(1), T.homotopy, T.seg, tx_f, 0.4, nothing)
+    HC.HCCore.homotopy_eval!(DR.u, T.homotopy, T.seg, DR.x, 0.4, DR)
+    HC.HCCore.homotopy_eval_and_jac!(D.u, D.U, T.homotopy, T.seg, D.x, 0.4, D)
+    HC.HCCore.homotopy_eval!(D.u, T.homotopy, T.seg, D.x, 0.4, D)
+    HC.HCCore.homotopy_prepare_taylor!(T.homotopy, T.seg, 0.4, D)
+    HC.HCCore.homotopy_taylor!(D.u, Val(1), T.homotopy, T.seg, tx_d, 0.4, D)
+    HC.HCCore.homotopy_eval_and_jac!(Q.u, Q.U, T.homotopy, T.seg, Q.x, 0.4, Q)
+    HC.HCCore.homotopy_eval!(Q.u, T.homotopy, T.seg, Q.x, 0.4, Q)
+    HC.HCCore.homotopy_prepare_taylor!(T.homotopy, T.seg, 0.4, Q)
+    HC.HCCore.homotopy_taylor!(Q.u, Val(1), T.homotopy, T.seg, tx_q, 0.4, Q)
     nothing
 end
 
 function homotopy_scalar_allocs(T, x::Vector{ComplexF64})
     HC.set_segment!(T.seg, T.homotopy, 1.0, 0.0)
-    D = HC.dd_buffer(T); D.x .= ComplexDF64.(x)
-    DR = HC.dd_res_buffer(T); DR.x .= ComplexDF64.(x)
-    Q = HC.qd_buffer(T); Q.x .= ComplexQD.(x)
-    if HC.homotopy_is_linear_t(T.homotopy)
+    D = HC.HCCore.dd_buffer(T); D.x .= ComplexDF64.(x)
+    DR = HC.HCCore.dd_res_buffer(T); DR.x .= ComplexDF64.(x)
+    Q = HC.HCCore.qd_buffer(T); Q.x .= ComplexQD.(x)
+    if HC.HCCore.homotopy_is_linear_t(T.homotopy)
         _scalar_pass!(T, x, T.tx1, D, D.tx1, DR, Q, Q.tx1)
         return @allocated _scalar_pass!(T, x, T.tx1, D, D.tx1, DR, Q, Q.tx1)
     else
@@ -172,20 +172,20 @@ end
 function _homotopy_batch_allocs_once(W)
     H = W.homotopy
     fill!(W.r_buf, 0.45)
-    HC.set_batch_chord!(W, H, 1.0, 0.0, false)
-    HC.pack_batch_homotopy!(W, H, 1.0, 0.0, false, true)
-    HC.batch_eval_and_jac!(W, H)
-    HC.batch_eval_chord!(W, true)
-    HC.batch_taylor!(W, H, Val(1), W.tx1; incremental = false)
-    HC.batch_taylor!(W, H, Val(2), W.tx2; incremental = true)
-    HC.batch_taylor!(W, H, Val(3), W.tx3; incremental = true)
+    HC.HCCore.set_batch_chord!(W, H, 1.0, 0.0, false)
+    HC.HCCore.pack_batch_homotopy!(W, H, 1.0, 0.0, false, true)
+    HC.HCCore.batch_eval_and_jac!(W, H)
+    HC.HCCore.batch_eval_chord!(W, true)
+    HC.HCCore.batch_taylor!(W, H, Val(1), W.tx1; incremental = false)
+    HC.HCCore.batch_taylor!(W, H, Val(2), W.tx2; incremental = true)
+    HC.HCCore.batch_taylor!(W, H, Val(3), W.tx3; incremental = true)
     (
-        @allocated(HC.pack_batch_homotopy!(W, H, 1.0, 0.0, false, true)),
-        @allocated(HC.batch_eval_and_jac!(W, H)),
-        @allocated(HC.batch_eval_chord!(W, true)),
-        @allocated(HC.batch_taylor!(W, H, Val(1), W.tx1; incremental = false)),
-        @allocated(HC.batch_taylor!(W, H, Val(2), W.tx2; incremental = true)),
-        @allocated(HC.batch_taylor!(W, H, Val(3), W.tx3; incremental = true)),
+        @allocated(HC.HCCore.pack_batch_homotopy!(W, H, 1.0, 0.0, false, true)),
+        @allocated(HC.HCCore.batch_eval_and_jac!(W, H)),
+        @allocated(HC.HCCore.batch_eval_chord!(W, true)),
+        @allocated(HC.HCCore.batch_taylor!(W, H, Val(1), W.tx1; incremental = false)),
+        @allocated(HC.HCCore.batch_taylor!(W, H, Val(2), W.tx2; incremental = true)),
+        @allocated(HC.HCCore.batch_taylor!(W, H, Val(3), W.tx3; incremental = true)),
     )
 end
 function homotopy_batch_allocs(W)
@@ -204,15 +204,15 @@ end # _ComposedHomotopyTestHelpers
         ModelKit.@var x y a b
         F_sym = MK.System([x^2 + a * y - 2, x * y + b * y^2 - 1], [x, y], [a, b])
         F_int = MK.InterpretedSystem(F_sym)
-        F_op = HC.OpaqueSystem(F_int)
-        @test F_op isa HC.OpaqueSystem
-        @test HC.opaque_system(F_op) === F_op
-        @test HC.unwrap_system(F_op) === F_int
+        F_op = HC.HCCore.OpaqueSystem(F_int)
+        @test F_op isa HC.HCCore.OpaqueSystem
+        @test HC.HCCore.opaque_system(F_op) === F_op
+        @test HC.HCCore.unwrap_system(F_op) === F_int
         @test size(F_op) == (2, 2)
         @test MK.nvariables(F_op) == 2
         @test MK.nparameters(F_op) == 2
-        @test HC.symbolic_system(F_op) == F_sym
-        @test HC.certifiable(F_op) === F_int
+        @test HC.LA.symbolic_system(F_op) == F_sym
+        @test HC.Certification.certifiable(F_op) === F_int
         @test MK.System(F_op) == F_sym
         @test occursin("OpaqueSystem(2 equations, 2 variables, 2 parameters)", sprint(show, F_op))
 
@@ -253,9 +253,9 @@ end # _ComposedHomotopyTestHelpers
         # `isbitstype` custom system + GC stress
         Sb = HLP.ShiftQuadBits(4.0 + 0.0im, 9.0 + 0.0im)
         @test isbitstype(typeof(Sb))
-        Sb_op = HC.OpaqueSystem(Sb)
-        @test HC.symbolic_system(Sb_op) === nothing
-        @test HC.certifiable(Sb_op) === nothing
+        Sb_op = HC.HCCore.OpaqueSystem(Sb)
+        @test HC.LA.symbolic_system(Sb_op) === nothing
+        @test HC.Certification.certifiable(Sb_op) === nothing
         for _ = 1:3
             GC.gc()
             @test Sb_op(ComplexF64[2.0, 3.0]) == ComplexF64[0.0, 0.0]
@@ -276,8 +276,8 @@ end # _ComposedHomotopyTestHelpers
             np = MK.nparameters(S_ref)
             @test size(S_run) == (m, n)
             @test MK.nparameters(S_run) == np
-            @test HC.symbolic_system(S_run) !== nothing
-            @test HC.certifiable(S_run) isa MK.InterpretedSystem
+            @test HC.LA.symbolic_system(S_run) !== nothing
+            @test HC.Certification.certifiable(S_run) isa MK.InterpretedSystem
             for (E, tol) in ((ComplexF64, 1e-12), (ComplexDF64, 1e-27), (ComplexQD, 1e-55))
                 xE = E.(xv)
                 pE = pv === nothing ? nothing : E.(pv)
@@ -348,40 +348,40 @@ end # _ComposedHomotopyTestHelpers
         # 1. ScaledSystem
         rs = ComplexF64[2.0 - 0.5im, 0.25 + 1.0im]
         cs = ComplexF64[0.5 + 0.25im, 4.0 - 1.0im]
-        S_sc = HC.ScaledSystem(F_par, rs, cs)
+        S_sc = HC.HCCore.ScaledSystem(F_par, rs, cs)
         @test occursin("ScaledSystem", sprint(show, S_sc))
-        _check_sys_parity(S_sc, HC.symbolic_system(S_sc), x0, p0)
+        _check_sys_parity(S_sc, HC.LA.symbolic_system(S_sc), x0, p0)
 
         # 2. FixedParamSystem + in-place set_parameters!
-        S_fp = HC.FixedParamSystem(F_par, p0)
+        S_fp = HC.HCCore.FixedParamSystem(F_par, p0)
         @test occursin("FixedParamSystem", sprint(show, S_fp))
-        @test FixedParameterSystem(HC.OpaqueSystem(F_par), p0) isa HC.FixedParamSystem
+        @test FixedParameterSystem(HC.HCCore.OpaqueSystem(F_par), p0) isa HC.HCCore.FixedParamSystem
         @test FixedParameterSystem(F_par, p0) isa MK.System  # v2 symbolic behavior preserved
         _check_sys_parity(S_fp, fix_parameters(F_par, p0), x0, nothing)
         p1 = ComplexF64[-0.9 + 0.7im, 2.2 - 0.3im]
-        HC.set_parameters!(S_fp, p1)
+        HC.HCCore.set_parameters!(S_fp, p1)
         _check_sys_parity(S_fp, fix_parameters(F_par, p1), x0, nothing)
 
         # 3. PatchedSystem + in-place set_patches!
         A1 = ComplexF64[1.0+0.2im -0.5+0.3im]
         b1 = ComplexF64[0.8 - 0.1im]
-        S_pt = HC.PatchedSystem(F_par, A1, b1)
+        S_pt = HC.HCCore.PatchedSystem(F_par, A1, b1)
         @test occursin("PatchedSystem", sprint(show, S_pt))
-        @test AffineChartSystem(HC.OpaqueSystem(F_par), ComplexF64[1.0, 2.0]) isa HC.PatchedSystem
-        _check_sys_parity(S_pt, HC.symbolic_system(S_pt), x0, p0)
+        @test AffineChartSystem(HC.HCCore.OpaqueSystem(F_par), ComplexF64[1.0, 2.0]) isa HC.HCCore.PatchedSystem
+        _check_sys_parity(S_pt, HC.LA.symbolic_system(S_pt), x0, p0)
         A2 = ComplexF64[-0.3+0.9im 1.4-0.6im]
         b2 = ComplexF64[1.2 + 0.4im]
-        HC.set_patches!(S_pt, A2, b2)
-        _check_sys_parity(S_pt, HC.symbolic_system(S_pt), x0, p0)
+        HC.HCCore.set_patches!(S_pt, A2, b2)
+        _check_sys_parity(S_pt, HC.LA.symbolic_system(S_pt), x0, p0)
 
         # 4. ComposedSystem (shared parameters + distinct parameters + 3-deep nesting!)
         ModelKit.@var u1 u2
         G_in = MK.System([x^2 + a * y, x * y - b], [x, y], [a, b])
         F_out = MK.System([u1^2 - u2 + a * c_p, u1 * u2 + u2^2 - c_p], [u1, u2], [a, c_p])
-        S_comp = HC.ComposedSystem(F_out, G_in)
+        S_comp = HC.HCCore.ComposedSystem(F_out, G_in)
         @test occursin("ComposedSystem", sprint(show, S_comp))
-        @test CompositionSystem(HC.OpaqueSystem(F_out), G_in) isa HC.ComposedSystem
-        @test (HC.OpaqueSystem(F_out) ∘ G_in) isa HC.ComposedSystem
+        @test CompositionSystem(HC.HCCore.OpaqueSystem(F_out), G_in) isa HC.HCCore.ComposedSystem
+        @test (HC.HCCore.OpaqueSystem(F_out) ∘ G_in) isa HC.HCCore.ComposedSystem
         @test CompositionSystem(F_out, G_in) isa MK.System  # v2 symbolic behavior preserved
         p_shared = ComplexF64[0.7 + 0.1im, -0.4 + 0.6im, 1.2 - 0.3im]
         _check_sys_parity(S_comp, compose(F_out, G_in), x0, p_shared)
@@ -389,8 +389,8 @@ end # _ComposedHomotopyTestHelpers
         # 3-deep ComposedSystem: same concrete type `ComposedSystem`!
         ModelKit.@var w1 w2
         H_top = MK.System([w1 + 2 * w2^2 - 1, w1 * w2 - 3], [w1, w2])
-        S_comp3 = HC.ComposedSystem(H_top, S_comp)
-        @test typeof(S_comp3) === HC.ComposedSystem
+        S_comp3 = HC.HCCore.ComposedSystem(H_top, S_comp)
+        @test typeof(S_comp3) === HC.HCCore.ComposedSystem
         _check_sys_parity(S_comp3, compose(H_top, compose(F_out, G_in)), x0, p_shared)
     end
 
@@ -399,8 +399,8 @@ end # _ComposedHomotopyTestHelpers
         # Composed parameterized system with shared parameter `a`
         G_in = MK.System([x^2 - a, y^2 - b], [x, y], [a, b])
         F_out = MK.System([u1 + 0.3 * u2, u2 - 0.2 * u1], [u1, u2])
-        S_comp = HC.ComposedSystem(F_out, G_in)
-        S_sc = HC.ScaledSystem(S_comp, [2.0, 0.5], [1.5, 0.75])
+        S_comp = HC.HCCore.ComposedSystem(F_out, G_in)
+        S_sc = HC.HCCore.ScaledSystem(S_comp, [2.0, 0.5], [1.5, 0.75])
         p_s = ComplexF64[1.0, 1.0]
         q_t = ComplexF64[4.0, 9.0]
         # Starts for S_sc at p_s: x = ±1 / 1.5, y = ±1 / 0.75
@@ -408,12 +408,12 @@ end # _ComposedHomotopyTestHelpers
 
         for (path, bend) in ((:linear, 0.0), (:arc, 0.3), (:geometric, 0.0))
             H = ParameterHomotopy(S_sc, p_s, q_t; path, bend)
-            @test H isa ParameterHomotopy{HC.OpaqueSystem}
-            @test HC.can_batch_track(H, HC.DEFAULT_FIRST_PASS)
+            @test H isa ParameterHomotopy{HC.HCCore.OpaqueSystem}
+            @test HC.HCCore.can_batch_track(H, HC.HCCore.DEFAULT_FIRST_PASS)
             T = Tracker(H)
             @test HLP.homotopy_scalar_allocs(T, starts_sc[1]) == 0
             for width in (2, 4)
-                W = HC.BatchWorkspace(H, Val(width))
+                W = HC.HCCore.BatchWorkspace(H, Val(width))
                 @test W.vtable.eval_values != C_NULL
                 @test HLP.homotopy_batch_allocs(W) == (0, 0, 0, 0, 0, 0)
             end
@@ -442,8 +442,8 @@ end # _ComposedHomotopyTestHelpers
         # ParameterHomotopy directly on SquaredSystem (overdetermined 3×2 -> 2×2)
         F_od = MK.System([x^2 - a, y^2 - b, x^2 + y^2 - a - b], [x, y], [a, b])
         S_sq = HC.square_up(F_od)
-        @test HC.symbolic_system(S_sq) == S_sq.squared.system
-        H_sq = ParameterHomotopy(HC.OpaqueSystem(S_sq), p_s, q_t)
+        @test HC.LA.symbolic_system(S_sq) == S_sq.squared.system
+        H_sq = ParameterHomotopy(HC.HCCore.OpaqueSystem(S_sq), p_s, q_t)
         starts_sq = [ComplexF64[sx, sy] for sx in (-1.0, 1.0) for sy in (-1.0, 1.0)]
         R_sq = solve(H_sq, starts_sq; certify = :full)
         @test nregular(R_sq) == 4 && ndistinct_certified(R_sq.certification) == 4
@@ -454,15 +454,15 @@ end # _ComposedHomotopyTestHelpers
         # 1. LinearBlendHomotopy + StraightLineHomotopy routing
         G_sys = MK.System([x^2 - 1, y^2 - 1], [x, y])
         F_sys = MK.System([x^2 + 0.5 * y^2 - 3, 2 * x^2 - y^2 - 2], [x, y])
-        H_lb = HC.LinearBlendHomotopy(G_sys, F_sys; gamma = 0.7 + 0.5im)
+        H_lb = HC.HCCore.LinearBlendHomotopy(G_sys, F_sys; gamma = 0.7 + 0.5im)
         @test occursin("LinearBlendHomotopy", sprint(show, H_lb))
-        @test StraightLineHomotopy(HC.OpaqueSystem(G_sys), F_sys; gamma = 0.7 + 0.5im) isa HC.LinearBlendHomotopy
+        @test StraightLineHomotopy(HC.HCCore.OpaqueSystem(G_sys), F_sys; gamma = 0.7 + 0.5im) isa HC.HCCore.LinearBlendHomotopy
         @test StraightLineHomotopy(G_sys, F_sys; gamma = 0.7 + 0.5im) isa CoefficientHomotopy
         starts2 = [ComplexF64[sx, sy] for sx in (-1.0, 1.0) for sy in (-1.0, 1.0)]
-        @test HC.can_batch_track(H_lb, HC.DEFAULT_FIRST_PASS)
+        @test HC.HCCore.can_batch_track(H_lb, HC.HCCore.DEFAULT_FIRST_PASS)
         @test HLP.homotopy_scalar_allocs(Tracker(H_lb), starts2[1]) == 0
         for width in (2, 4, 8)
-            W = HC.BatchWorkspace(H_lb, Val(width))
+            W = HC.HCCore.BatchWorkspace(H_lb, Val(width))
             @test W.vtable.eval_values != C_NULL
             @test HLP.homotopy_batch_allocs(W) == (0, 0, 0, 0, 0, 0)
         end
@@ -476,20 +476,20 @@ end # _ComposedHomotopyTestHelpers
         @test is_success(r_back) && norm(G_sys(solution(r_back))) < 1e-12
 
         # 2. ScaledHomotopy wrapping LinearBlendHomotopy (and directly wrapping InterpretedHomotopy!)
-        H_sc = HC.ScaledHomotopy(H_lb, ComplexF64[3.0, 0.5], ComplexF64[2.0, 0.25])
+        H_sc = HC.HCCore.ScaledHomotopy(H_lb, ComplexF64[3.0, 0.5], ComplexF64[2.0, 0.25])
         @test H_sc isa AbstractHomotopy && H_lb isa AbstractHomotopy && HC.OpaqueHomotopy(H_lb) isa AbstractHomotopy
         # InterpretedHomotopy <: AbstractHomotopy composes directly with ScaledHomotopy!
         ModelKit.@var t_ih
         IH_direct = InterpretedHomotopy(Homotopy([x^2 - (4 - 3 * t_ih), y^2 - (9 - 8 * t_ih)], [x, y], t_ih))
-        H_sc_ih = HC.ScaledHomotopy(IH_direct, ComplexF64[2.0, 0.5], ComplexF64[0.5, 2.0])
+        H_sc_ih = HC.HCCore.ScaledHomotopy(IH_direct, ComplexF64[2.0, 0.5], ComplexF64[0.5, 2.0])
         r_ih = track(Tracker(H_sc_ih), ComplexF64[2.0, 0.5])
-        @test is_success(r_ih) && HC.unscale_point(H_sc_ih, solution(r_ih)) ≈ ComplexF64[2.0, 3.0]
+        @test is_success(r_ih) && HC.HCCore.unscale_point(H_sc_ih, solution(r_ih)) ≈ ComplexF64[2.0, 3.0]
         @test occursin("ScaledHomotopy", sprint(show, H_sc))
-        starts_sc = [HC.scale_point(H_sc, s) for s in starts2]
-        @test HC.can_batch_track(H_sc, HC.DEFAULT_FIRST_PASS)
+        starts_sc = [HC.HCCore.scale_point(H_sc, s) for s in starts2]
+        @test HC.HCCore.can_batch_track(H_sc, HC.HCCore.DEFAULT_FIRST_PASS)
         @test HLP.homotopy_scalar_allocs(Tracker(H_sc), starts_sc[1]) == 0
         for width in (2, 4)
-            W = HC.BatchWorkspace(H_sc, Val(width))
+            W = HC.HCCore.BatchWorkspace(H_sc, Val(width))
             @test W.vtable.eval_values != C_NULL
             @test HLP.homotopy_batch_allocs(W) == (0, 0, 0, 0, 0, 0)
         end
@@ -498,7 +498,7 @@ end # _ComposedHomotopyTestHelpers
         @test nregular(R_sc1) == 4 && ndistinct_certified(R_sc1.certification) == 4
         @test all(k -> R_sc4.records[k].x == R_sc1.records[k].x, eachindex(starts_sc))
         for ysol in solutions(R_sc1)
-            @test norm(F_sys(HC.unscale_point(H_sc, ysol))) < 1e-11
+            @test norm(F_sys(HC.HCCore.unscale_point(H_sc, ysol))) < 1e-11
         end
 
         # 3. PatchedHomotopy wrapping underdetermined homogeneous 2×3 ParameterHomotopy -> 3×3!
@@ -508,18 +508,18 @@ end # _ComposedHomotopyTestHelpers
         # Better: at a = 2: x^2 + y^2 = 2 z^2, x^2 - y^2 = 0 => x = ±z, y = ±z!
         H_under = ParameterHomotopy(F_hom, ComplexF64[2.0], ComplexF64[1.4])
         v_patch = ComplexF64[0.2, 0.3, 1.0]
-        H_pat = HC.PatchedHomotopy(H_under, v_patch, 1.0)
+        H_pat = HC.HCCore.PatchedHomotopy(H_under, v_patch, 1.0)
         @test occursin("PatchedHomotopy", sprint(show, H_pat))
-        @test AffineChartHomotopy(H_under, v_patch) isa HC.PatchedHomotopy
+        @test AffineChartHomotopy(H_under, v_patch) isa HC.HCCore.PatchedHomotopy
         @test size(H_pat) == (3, 3)
-        @test HC.can_batch_track(H_pat, HC.DEFAULT_FIRST_PASS)
+        @test HC.HCCore.can_batch_track(H_pat, HC.HCCore.DEFAULT_FIRST_PASS)
         starts_hom = [begin
             raw = ComplexF64[sx, sy, 1.0]
             raw / dot(conj.(v_patch), raw)
         end for sx in (-1.0, 1.0) for sy in (-1.0, 1.0)]
         @test HLP.homotopy_scalar_allocs(Tracker(H_pat), starts_hom[1]) == 0
         for width in (2, 4)
-            W = HC.BatchWorkspace(H_pat, Val(width))
+            W = HC.HCCore.BatchWorkspace(H_pat, Val(width))
             @test W.vtable.eval_values != C_NULL
             @test HLP.homotopy_batch_allocs(W) == (0, 0, 0, 0, 0, 0)
         end
@@ -533,7 +533,7 @@ end # _ComposedHomotopyTestHelpers
         end
         # In-place set_patches!
         v_patch2 = ComplexF64[-0.1, 0.25, 1.0]
-        HC.set_patches!(H_pat, v_patch2, 1.0)
+        HC.HCCore.set_patches!(H_pat, v_patch2, 1.0)
         starts_hom2 = [begin
             raw = ComplexF64[sx, sy, 1.0]
             raw / sum(v_patch2 .* raw)
@@ -543,22 +543,22 @@ end # _ComposedHomotopyTestHelpers
 
         # 4. SlicedHomotopy (:intrinsic vs :extrinsic parity + 0 B + certify = :full + set_subspace!)
         L1 = LinearSubspace(reshape(v_patch, 1, 3), ComplexF64[1.0])
-        H_sl_in = HC.SlicedHomotopy(H_under, L1; mode = :intrinsic)
-        H_sl_ex = HC.SlicedHomotopy(H_under, L1; mode = :extrinsic)
+        H_sl_in = HC.HCCore.SlicedHomotopy(H_under, L1; mode = :intrinsic)
+        H_sl_ex = HC.HCCore.SlicedHomotopy(H_under, L1; mode = :extrinsic)
         @test occursin("mode=:intrinsic", sprint(show, H_sl_in))
         @test occursin("mode=:extrinsic", sprint(show, H_sl_ex))
         @test size(H_sl_in) == (2, 2)
         @test size(H_sl_ex) == (3, 3)
-        @test HC.can_batch_track(H_sl_in, HC.DEFAULT_FIRST_PASS)
-        @test HC.can_batch_track(H_sl_ex, HC.DEFAULT_FIRST_PASS)
+        @test HC.HCCore.can_batch_track(H_sl_in, HC.HCCore.DEFAULT_FIRST_PASS)
+        @test HC.HCCore.can_batch_track(H_sl_ex, HC.HCCore.DEFAULT_FIRST_PASS)
 
-        z_starts = [HC.slice_coordinates(H_sl_in, s) for s in starts_hom]
-        @test all(k -> HC.lift_coordinates(H_sl_in, z_starts[k]) ≈ starts_hom[k], eachindex(starts_hom))
+        z_starts = [HC.HCCore.slice_coordinates(H_sl_in, s) for s in starts_hom]
+        @test all(k -> HC.HCCore.lift_coordinates(H_sl_in, z_starts[k]) ≈ starts_hom[k], eachindex(starts_hom))
         @test HLP.homotopy_scalar_allocs(Tracker(H_sl_in), z_starts[1]) == 0
         @test HLP.homotopy_scalar_allocs(Tracker(H_sl_ex), starts_hom[1]) == 0
         for (Hs, st_sample) in ((H_sl_in, z_starts[1]), (H_sl_ex, starts_hom[1]))
             for width in (2, 4)
-                W = HC.BatchWorkspace(Hs, Val(width))
+                W = HC.HCCore.BatchWorkspace(Hs, Val(width))
                 @test W.vtable.eval_values != C_NULL
                 @test HLP.homotopy_batch_allocs(W) == (0, 0, 0, 0, 0, 0)
             end
@@ -572,19 +572,19 @@ end # _ComposedHomotopyTestHelpers
         @test all(k -> R_in4.records[k].x == R_in1.records[k].x, eachindex(z_starts))
         @test all(k -> R_ex4.records[k].x == R_ex1.records[k].x, eachindex(starts_hom))
         # Exact ambient match between intrinsic and extrinsic solutions!
-        lifted_in = sort([HC.lift_coordinates(H_sl_in, z) for z in solutions(R_in1)]; by = v -> (round(real(v[1]); digits = 6), round(real(v[2]); digits = 6)))
+        lifted_in = sort([HC.HCCore.lift_coordinates(H_sl_in, z) for z in solutions(R_in1)]; by = v -> (round(real(v[1]); digits = 6), round(real(v[2]); digits = 6)))
         sorted_ex = sort(collect(solutions(R_ex1)); by = v -> (round(real(v[1]); digits = 6), round(real(v[2]); digits = 6)))
         for k = 1:4
             @test lifted_in[k] ≈ sorted_ex[k] atol = 1e-11
         end
         # In-place set_subspace!
         L2 = LinearSubspace(reshape(v_patch2, 1, 3), ComplexF64[1.0])
-        HC.set_subspace!(H_sl_in, L2)
-        z_starts2 = [HC.slice_coordinates(H_sl_in, s) for s in starts_hom2]
+        HC.HCCore.set_subspace!(H_sl_in, L2)
+        z_starts2 = [HC.HCCore.slice_coordinates(H_sl_in, s) for s in starts_hom2]
         R_in2 = solve(H_sl_in, z_starts2; certify = :full)
         @test nregular(R_in2) == 4
         for zsol in solutions(R_in2)
-            xsol = HC.lift_coordinates(H_sl_in, zsol)
+            xsol = HC.HCCore.lift_coordinates(H_sl_in, zsol)
             @test abs(sum(v_patch2 .* xsol) - 1.0) < 1e-12
             @test norm(F_hom(xsol, ComplexF64[1.4])) < 1e-12
         end
@@ -598,11 +598,11 @@ end # _ComposedHomotopyTestHelpers
         F_in = MK.System([x^2 + 0.2 * y^2 - 1.5 * z^2, y^2 - 0.1 * x * z - 1.2 * z^2], [x, y, z])
         F_out = MK.System([u1 + 0.3 * u2, u2 - 0.25 * u1], [u1, u2])
         v_p = ComplexF64[0.15, -0.2, 1.0]
-        H_deep = HC.ScaledHomotopy(
-            HC.PatchedHomotopy(
-                HC.LinearBlendHomotopy(
-                    HC.FixedParamSystem(G_p, ComplexF64[1.0]),
-                    HC.ComposedSystem(F_out, F_in);
+        H_deep = HC.HCCore.ScaledHomotopy(
+            HC.HCCore.PatchedHomotopy(
+                HC.HCCore.LinearBlendHomotopy(
+                    HC.HCCore.FixedParamSystem(G_p, ComplexF64[1.0]),
+                    HC.HCCore.ComposedSystem(F_out, F_in);
                     gamma = 0.8 + 0.6im,
                 ),
                 v_p, 1.0,
@@ -610,16 +610,16 @@ end # _ComposedHomotopyTestHelpers
             ComplexF64[2.0, 0.5, 1.5],
             ComplexF64[0.5, 2.0, 1.0],
         )
-        @test typeof(H_deep) === HC.ScaledHomotopy
+        @test typeof(H_deep) === HC.HCCore.ScaledHomotopy
         starts_raw = [begin
             raw = ComplexF64[sx, sy, 1.0]
             raw / sum(v_p .* raw)
         end for sx in (-1.0, 1.0) for sy in (-1.0, 1.0)]
-        starts_deep = [HC.scale_point(H_deep, s) for s in starts_raw]
-        @test HC.can_batch_track(H_deep, HC.DEFAULT_FIRST_PASS)
+        starts_deep = [HC.HCCore.scale_point(H_deep, s) for s in starts_raw]
+        @test HC.HCCore.can_batch_track(H_deep, HC.HCCore.DEFAULT_FIRST_PASS)
         T_deep = Tracker(H_deep)
         @test HLP.homotopy_scalar_allocs(T_deep, starts_deep[1]) == 0
-        W_deep = HC.BatchWorkspace(H_deep, Val(4))
+        W_deep = HC.HCCore.BatchWorkspace(H_deep, Val(4))
         @test W_deep.vtable.eval_values != C_NULL
         @test HLP.homotopy_batch_allocs(W_deep) == (0, 0, 0, 0, 0, 0)
         R_d1 = solve(H_deep, starts_deep; certify = :full, workers = 1)
@@ -632,12 +632,12 @@ end # _ComposedHomotopyTestHelpers
         # (including `ScaledSystem` and `ComposedSystem` in scalar `track`), then construct
         # a BRAND-NEW never-seen 5-layer nesting order — concrete types of `Tracker` and
         # `BatchWorkspace` must be IDENTICAL with ~0 ms compilation.
-        H_warm_pat = HC.PatchedHomotopy(
-            HC.ScaledHomotopy(
-                HC.LinearBlendHomotopy(
-                    HC.ScaledSystem(HC.FixedParamSystem(G_p, ComplexF64[1.0]),
+        H_warm_pat = HC.HCCore.PatchedHomotopy(
+            HC.HCCore.ScaledHomotopy(
+                HC.HCCore.LinearBlendHomotopy(
+                    HC.HCCore.ScaledSystem(HC.HCCore.FixedParamSystem(G_p, ComplexF64[1.0]),
                         ComplexF64[1.0, 1.0], ComplexF64[1.0, 1.0, 1.0]),
-                    HC.ComposedSystem(F_out, HC.ScaledSystem(F_in,
+                    HC.HCCore.ComposedSystem(F_out, HC.HCCore.ScaledSystem(F_in,
                         ComplexF64[1.0, 1.0], ComplexF64[1.0, 1.0, 1.0]));
                     gamma = 1.0,
                 ),
@@ -647,18 +647,18 @@ end # _ComposedHomotopyTestHelpers
         )
         T_warm = Tracker(H_warm_pat)
         track(T_warm, starts_raw[1])
-        W_warm = HC.BatchWorkspace(H_warm_pat, Val(4))
+        W_warm = HC.HCCore.BatchWorkspace(H_warm_pat, Val(4))
         HLP.homotopy_batch_allocs(W_warm)
 
         # Brand-new 5-layer nesting order (never instantiated before!)
         res_novel = @timed begin
-            H_novel = HC.PatchedHomotopy(
-                HC.ScaledHomotopy(
-                    HC.ScaledHomotopy(
-                        HC.LinearBlendHomotopy(
-                            HC.ScaledSystem(HC.FixedParamSystem(G_p, ComplexF64[1.0]),
+            H_novel = HC.HCCore.PatchedHomotopy(
+                HC.HCCore.ScaledHomotopy(
+                    HC.HCCore.ScaledHomotopy(
+                        HC.HCCore.LinearBlendHomotopy(
+                            HC.HCCore.ScaledSystem(HC.HCCore.FixedParamSystem(G_p, ComplexF64[1.0]),
                                 ComplexF64[1.0, 1.0], ComplexF64[1.0, 1.0, 1.0]),
-                            HC.ComposedSystem(F_out, HC.ScaledSystem(F_in,
+                            HC.HCCore.ComposedSystem(F_out, HC.HCCore.ScaledSystem(F_in,
                                 ComplexF64[1.0, 1.0], ComplexF64[1.0, 1.0, 1.0]));
                             gamma = 0.6 - 0.8im,
                         ),
@@ -670,7 +670,7 @@ end # _ComposedHomotopyTestHelpers
             )
             T_novel = Tracker(H_novel)
             r_novel = track(T_novel, starts_raw[1])
-            W_novel = HC.BatchWorkspace(H_novel, Val(4))
+            W_novel = HC.HCCore.BatchWorkspace(H_novel, Val(4))
             (H_novel, T_novel, r_novel, W_novel)
         end
         H_novel, T_novel, r_novel, W_novel = res_novel.value
@@ -678,7 +678,7 @@ end # _ComposedHomotopyTestHelpers
         dt_ms = res_novel.time * 1000
 
         @test is_success(r_novel)
-        @test typeof(H_novel) === typeof(H_warm_pat) === HC.PatchedHomotopy
+        @test typeof(H_novel) === typeof(H_warm_pat) === HC.HCCore.PatchedHomotopy
         @test typeof(T_novel) === typeof(T_warm)
         @test typeof(W_novel) === typeof(W_warm)
         @test compile_ms < 50.0   # ~0 ms recompilation for brand-new 5-layer nesting order

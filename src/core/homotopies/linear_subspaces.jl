@@ -108,7 +108,7 @@ julia> [1 0 3; 2 1 3] * x ≈ [5, -2]
 true
 ```
 
-Use [`×`](@ref HomotopyContinuation.LinearAlgebra.cross) for the product of two subspaces and [`intersect`](@ref) for their
+Use [`×`](@ref LinearAlgebra.cross) for the product of two subspaces and [`intersect`](@ref) for their
 intersection.
 """
 struct LinearSubspace{T<:Union{Float64,ComplexF64}}

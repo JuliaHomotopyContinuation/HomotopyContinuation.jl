@@ -20,23 +20,27 @@ const baseline = readlines(joinpath(@__DIR__, "v2.24.1.tsv"))
         @test isdefined(mod, name)
     end
     # Public constructors and unexported types returned by public functions.
-    extra = mod === HC ? (:SliceSolver, :SubspaceGeodesic, :_StartPaths, :_StartPath,
-        :_EndpointStarts, :ToricStartPoint, :ToricHomotopy, :MultiHomogeneousHomotopy,
-        :TotalDegreeHomotopy, :_PathIterator, :DeflationResult, :NewtonEstimate,
-        :_ExcessSolutionCheck) :
-        mod === HC.ModelKit ? (:DAGArena, :TapeAnalysis, :TaylorTape, :ArcPredictor,
-            :InstructionSequence) : (:codes,)
+    extra = mod === HC ? (
+        (HC, :SliceSolver), (HC, :SubspaceGeodesic),
+        (HC.HCCore, :_StartPaths), (HC.HCCore, :_StartPath), (HC.HCCore, :_EndpointStarts),
+        (HC, :ToricStartPoint), (HC, :ToricHomotopy), (HC, :MultiHomogeneousHomotopy),
+        (HC, :TotalDegreeHomotopy), (HC.HCCore, :_PathIterator), (HC, :DeflationResult),
+        (HC, :NewtonEstimate), (HC.HCCore, :_ExcessSolutionCheck),
+    ) : mod === HC.ModelKit ? (
+        (mod, :DAGArena), (mod, :TapeAnalysis), (mod, :TaylorTape),
+        (mod, :ArcPredictor), (mod, :InstructionSequence),
+    ) : ((mod, :codes),)
     types = Set{Any}()
-    for name in (names(mod)..., extra...)
-        T = getfield(mod, name)
+    for (owner, name) in ([(mod, n) for n in names(mod)]..., extra...)
+        T = getfield(owner, name)
         T isa Union{DataType,UnionAll} && !isabstracttype(T) || continue
         push!(types, T)
         m = which(show, Tuple{IO,T})
-        @test m.module in (HC, HC.ModelKit, HC.TrackerCode, HC.Progress, HC.Checkpoints, HC.Certification, HC.StartSystems, HC.PolyhedralHomotopy, HC.CertifiedPathTracking, HC.Monodromy, HC.NumericalAlgebraicGeometry)
+        @test m.module in (HC, HC.ModelKit, HC.HCCore, HC.TrackerCode, HC.Progress, HC.Checkpoints, HC.Certification, HC.StartSystems, HC.PolyhedralHomotopy, HC.CertifiedPathTracking, HC.Monodromy, HC.NumericalAlgebraicGeometry)
         # Base's generic text method forwards to show(io, x). A more specific
         # Base method (e.g. for Function) can hide the intended display.
         plain = which(show, Tuple{IO,MIME"text/plain",T})
-        @test plain.module in (HC, HC.ModelKit, HC.TrackerCode, HC.Progress, HC.Checkpoints, HC.Certification, HC.StartSystems, HC.PolyhedralHomotopy, HC.CertifiedPathTracking, HC.Monodromy, HC.NumericalAlgebraicGeometry) ||
+        @test plain.module in (HC, HC.ModelKit, HC.HCCore, HC.TrackerCode, HC.Progress, HC.Checkpoints, HC.Certification, HC.StartSystems, HC.PolyhedralHomotopy, HC.CertifiedPathTracking, HC.Monodromy, HC.NumericalAlgebraicGeometry) ||
             plain === which(show, Tuple{IO,MIME"text/plain",Any})
     end
     println(nameof(mod), " — ", length(old), " release names, ", length(intersect(old, names(mod))),

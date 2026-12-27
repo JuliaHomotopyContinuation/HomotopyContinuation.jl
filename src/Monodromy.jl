@@ -25,7 +25,7 @@ using ..Certification: Certification, CERTIFY_MAX_PRECISION,
     is_real_cert_system, jacobian_lu!, kd_collect_all!, kd_enc_coord,
     kd_find_first, kd_gather_cert!, kd_gather_scaled!, kd_insert_id!,
     kd_is_finite_enc, kd_vec_coord, ncertified, ndistinct_certified,
-    newton_estimate!, refine!, reindex_certificate, square_up, uf_find,
+    newton_estimate!, refine!, reindex_certificate, square_up, stats, uf_find,
     uf_union!, weighted_krawczyk_rows!, widen_krawczyk_matrix!, wnorm
 import ..Certification: certify, kd_store_coord, kd_store_rad, ncertified_distinct, solutions
 using ..Slices: Slices
@@ -36,7 +36,7 @@ using ..CertifiedPathTracking: CertifiedPathTracking,
     boxes_disjoint, certify_parallel_trace
 import ..CertifiedPathTracking: certify_monodromy_group
 
-using ..HomotopyContinuation:
+using ..HCCore:
     AbstractBatchSink, AbstractSubspaceHomotopy, BATCH_CHUNK, BATCH_W,
     BatchWorkspace, ExtPoint,
     ExtrinsicSubspaceHomotopy, GroupActions, LinearSubspace, MAX_LEVEL,
@@ -65,11 +65,11 @@ using ..HomotopyContinuation:
     newton, nonsingular,
     rand_subspace, residual, retarget_homotopy!, retarget_subspaces!,
     search_in_radius, set_scale!, set_segment!, singular, slice, solution,
-    solver, start_coordinates, start_solution, statistics, stats,
+    solver, start_coordinates, start_solution, statistics,
     system, system_geometry, target_extrinsic, track,
     unwrap_homotopy, unwrap_segment, with_options, worker_homotopy
 
-import ..HomotopyContinuation:
+import ..HCCore:
     Solver, emit_done!, endpoint_copy!, slice_system,
     with_projective_groups, certification,
     is_complete, is_success, nreal, nresults, nsolutions,

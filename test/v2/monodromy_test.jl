@@ -499,8 +499,8 @@
         # and insertion operations as the v3 monodromy solver.
         sys = InterpretedSystem(F)
         pool = HC.FiberPool(1, base_parameters; mode = :certified,
-            real_system = HC.is_real_cert_system(sys, base_parameters))
-        cc = HC.certify_cache(sys)
+            real_system = HC.Certification.is_real_cert_system(sys, base_parameters))
+        cc = HC.Certification.certify_cache(sys)
         dc = HC.DuplicateCache(sys)
         candidate = HC.Monodromy._prepare_candidate(
             pool.mode, pool.cert_level, pool.auto_escalate_arb, pool.real_system,

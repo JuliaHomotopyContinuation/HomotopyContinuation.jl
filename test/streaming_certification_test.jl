@@ -51,7 +51,7 @@
         G = System([x^2-1], [x])
         A = DistinctCertifiedSolutions(G)
         function box(i, center, radius)
-            b = HomotopyContinuation.CDisk[HomotopyContinuation.CDisk(ComplexF64(center), radius)]
+            b = HomotopyContinuation.ModelKit.CDisk[HomotopyContinuation.ModelKit.CDisk(ComplexF64(center), radius)]
             HomotopyContinuation.SolutionCertificate(i, true, true, 53, ComplexF64[center], b, b)
         end
         a, b = box(1, -0.5, 0.6), box(2, 0.5, 0.6)
@@ -62,7 +62,7 @@
         HomotopyContinuation.Monodromy._insert_pool_point!(pool, a.solution, a, HomotopyContinuation.NewtonEstimate(0.,0.,0.,Inf), 0, 0)
         @test first(HomotopyContinuation.Monodromy._compare_certified!(pool, 1, b, nothing)) == :undecided
         # A failed attempt at higher precision must preserve the open question.
-        singular = HomotopyContinuation.certify_cache(InterpretedSystem(System([x^2], [x])))
+        singular = HomotopyContinuation.Certification.certify_cache(InterpretedSystem(System([x^2], [x])))
         @test first(HomotopyContinuation.Monodromy._compare_certified!(pool, 1, b, singular)) == :undecided
     end
 end

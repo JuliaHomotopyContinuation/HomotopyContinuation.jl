@@ -23,11 +23,11 @@ using ..Certification: certificates, disjoint, inside, outer_ball,
     SparseRow, proves_row_rank, syzygy_row_basis
 using ..Slices: Slices
 
-using ..HomotopyContinuation:
+using ..HCCore:
     LinearSubspace, ambient_dim, codim, dim,
     Result, each_path, default_workers, certify
 
-import ..HomotopyContinuation: orbits
+import ..HCCore: orbits
 
 include("certified_path_tracking/certified_tracker.jl")
 include("certified_path_tracking/certified_monodromy.jl")

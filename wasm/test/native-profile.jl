@@ -15,10 +15,10 @@ using Test, HomotopyContinuation, HomotopyContinuation.ModelKit
     @test !hasfield(typeof(E), :numerical_only)
     @test !hasfield(typeof(E), :routes)
     @test !hasfield(typeof(E), :qd_retries)
-    @test E.certsys !== nothing && HomotopyContinuation._has_charts(E)
+    @test E.certsys !== nothing && HomotopyContinuation.HCCore._has_charts(E)
     r, result = track_endgame(E, ComplexF64[1])
     @test is_success(r) && result.kind === :regular && result.x ≈ [2]
     @test all(T -> T.qd_buf[] === nothing, (E.tracker, E.confirm, E.finish, E.segment))
     @test F.cache.qd === nothing
-    @test macroexpand(HomotopyContinuation, :(@endgame_route E boundary)) === nothing
+    @test macroexpand(HomotopyContinuation.HCCore, :(@endgame_route E boundary)) === nothing
 end

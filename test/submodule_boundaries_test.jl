@@ -17,13 +17,14 @@ const SUBMODULE_SPECS = [
     ("Progress", "progress.jl", ["progress.jl"], 3),
     ("Checkpoints", "checkpoints.jl", ["checkpoints.jl"], 4),
     ("Certification", "Certification.jl", ["certification/", "Certification.jl"], 5),
-    ("HomotopyContinuation", "HomotopyContinuation.jl", ["core/", "HomotopyContinuation.jl", "precompile.jl"], 6),
+    ("HCCore", "HCCore.jl", ["core/", "HCCore.jl"], 6),
     ("Slices", "slices.jl", ["slices.jl"], 7),
     ("StartSystems", "StartSystems.jl", ["start_systems/", "StartSystems.jl"], 8),
     ("PolyhedralHomotopy", "PolyhedralHomotopy.jl", ["polyhedral/", "PolyhedralHomotopy.jl"], 9),
     ("CertifiedPathTracking", "CertifiedPathTracking.jl", ["certified_path_tracking/", "CertifiedPathTracking.jl"], 10),
     ("Monodromy", "Monodromy.jl", ["monodromy/", "Monodromy.jl"], 11),
     ("NumericalAlgebraicGeometry", "NumericalAlgebraicGeometry.jl", ["numerical_algebraic_geometry/", "NumericalAlgebraicGeometry.jl"], 12),
+    ("HomotopyContinuation", "HomotopyContinuation.jl", ["HomotopyContinuation.jl", "precompile.jl"], 13),
 ]
 
 function _active_submodules()
@@ -196,9 +197,17 @@ end
         @test isempty(violations)
     end
 
-    @testset "6. StartSystems & PolyhedralHomotopy ownership and MixedSubdivisions isolation" begin
+    @testset "6. HCCore, StartSystems & PolyhedralHomotopy ownership and MixedSubdivisions isolation" begin
+        CORE = HomotopyContinuation.HCCore
         SS = HomotopyContinuation.StartSystems
         PH = HomotopyContinuation.PolyhedralHomotopy
+        for sym in (
+            :Tracker, :TrackerOptions, :TrackerResult, :Endgame, :EndgameOptions,
+            :Solver, :Result, :PathResult, :ParameterHomotopy, :CoefficientHomotopy,
+            :LinearSubspace, :OpaqueHomotopy, :solve, :track,
+        )
+            @test parentmodule(getfield(HomotopyContinuation, sym)) === CORE
+        end
         for sym in (
             :TotalDegreeHomotopy, :TotalDegreeStartSolutionsIterator,
             :MultiHomogeneousHomotopy, :MultiHomogeneousStartSolutionsIterator,
