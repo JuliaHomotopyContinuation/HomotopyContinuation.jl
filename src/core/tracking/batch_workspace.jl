@@ -16,11 +16,10 @@ const BATCH_POOL = 32
 const BATCH_CHUNK = 48
 const BATCH_MIN_PATHS = 2
 
-# Keep one width through initialization, prediction, correction and verification.
-# Custom homotopies can have external hooks that assume eight lanes.
-@inline _batch_width(n::Int) = n >= 8 ? 8 : n >= 4 ? 4 : 2
-@inline _batch_width(H, n::Int) =
-    n >= BATCH_W || !_supports_narrow_batch(H) ? BATCH_W : _batch_width(n)
+# Always use 8-wide SIMD batches (`BATCH_W = 8`) with lane masking for smaller groups,
+# avoiding triple compilation of W = 2, 4, 8 batch-tracker and SIMD LA kernels.
+@inline _batch_width(::Int) = BATCH_W
+@inline _batch_width(H, ::Int) = BATCH_W
 @inline _batch_group(H, n::Int) = n >= BATCH_W ||
     (n >= BATCH_MIN_PATHS && _supports_narrow_batch(H))
 
@@ -197,21 +196,7 @@ function _ArcBatch(W::BatchWorkspace, ::Val{N}) where {N}
     )
 end
 
-@inline function _batch_buffers(W::BatchWorkspace, m, opts)
-    F_sys = W.F_sys
-    if !WASM_BUILD && 1 <= m <= 4 && m <= _width(W) ÷ 2 && W.lu8.tag == BLU_SPLIT && opts.polish_cond == Inf &&
-            W.has_direct_param_tape && _keep_batch_tail(W.homotopy) &&
-            F_sys !== nothing && unwrap_homotopy(W.homotopy) isa ParameterHomotopy{ModelKit.InterpretedSystem} &&
-            F_sys.cache.f64.jac.sequence.is_poly_ops && F_sys.cache.f64.eval.sequence.is_poly_ops
-        if m <= 2
-            A = W.pair
-            return A === nothing ? (W.pair = _ArcBatch(W, Val(2))) : A
-        end
-        A = W.quad
-        return A === nothing ? (W.quad = _ArcBatch(W, Val(4))) : A
-    end
-    return W
-end
+@inline _batch_buffers(W::BatchWorkspace, m, opts) = W
 
 function _evaluate_factor!(A::_ArcBatch, opts::TrackerOptions)
     ModelKit.execute!(A.u8, A.lu8.M, A.tapes.jac, A.x8, A.p8)
@@ -615,6 +600,109 @@ const _BatchWorkspaceHomotopy = WASM_BUILD ? AbstractHomotopy : _TrackerHomotopy
         BatchWorkspace(solver_homotopy(H), Val(N))
 end
 
+@noinline function _make_cold_batch_lu(
+        ::Val{N}, blayout, crlayout, trlayout, bandlayout,
+        n::Int, pool::Int
+    )::Tuple{BatchSolverLU{N}, Vector{BatchSlot}} where {N}
+    if blayout !== nothing
+        return (
+            BatchSolverLU(BatchBlockSchurLU{N}(blayout, n)),
+            [BatchSlot(n, n, BlockSchurLU(blayout, n)) for _ in 1:pool],
+        )
+    elseif crlayout !== nothing
+        return (
+            BatchSolverLU(BatchConstRowSchurLU{N}(crlayout)),
+            [BatchSlot(n, n, ConstRowSchurLU(crlayout)) for _ in 1:pool],
+        )
+    elseif trlayout !== nothing
+        return (
+            BatchSolverLU(BatchTriSchurLU{N}(trlayout)),
+            [BatchSlot(n, n, TriSchurLU(trlayout)) for _ in 1:pool],
+        )
+    else
+        return (
+            BatchSolverLU(BatchBandedLU{N}(bandlayout, n)),
+            [BatchSlot(n, n, BandedLU(bandlayout, n)) for _ in 1:pool],
+        )
+    end
+end
+
+@noinline function _make_cold_tape_plans(
+        blayout, trlayout, bandlayout, n::Int,
+        F_sys::ModelKit.InterpretedSystem
+    )
+    seq = F_sys.cache.f64.jac.sequence
+    tape_len = length(F_sys.cache.f64.jac.tape) + 1
+    b_in = blayout === nothing ? nothing : BlockSchurTapePlan(blayout, n, seq, tape_len)
+    t_in = trlayout === nothing ? nothing : TriSchurTapePlan(trlayout, seq, tape_len)
+    bd_in = bandlayout === nothing ? nothing : BandedTapePlan(bandlayout, n, seq)
+    return (b_in, t_in, bd_in)
+end
+
+@noinline function _evaluate_factor_cold!(W::BatchWorkspace{N}, jac, preloaded::Bool)::Bool where {N}
+    lu8 = W.lu8
+    bplan = W.block_schur_input
+    if bplan !== nothing
+        F = lu8.block_schur::BatchBlockSchurLU{N}
+        if preloaded
+            ModelKit.execute_preloaded_p!(W.u8, nothing, jac, W.x8)
+        else
+            ModelKit.execute!(W.u8, jac, W.x8, W.p8)
+        end
+        if LA.factor_block_schur_tape!(F, jac.tape, bplan)
+            W.direct_jac = true
+            return true
+        end
+        fill!(W.U8, zero(eltype(W.x8)))
+        ModelKit.extract_jacobian!(W.U8, jac.sequence, jac.tape)
+        W.direct_jac = false
+        batch_factorize!(F, W.U8)
+        return true
+    end
+    if lu8.tag == BLU_CONST_ROW
+        F = lu8.const_row::BatchConstRowSchurLU{N}
+        if preloaded
+            ModelKit.execute_preloaded_p!(W.u8, nothing, jac, W.x8)
+        else
+            ModelKit.execute!(W.u8, jac, W.x8, W.p8)
+        end
+        LA.factor_const_row_tape!(F, jac.tape)
+        W.direct_jac = true
+        return true
+    end
+    tplan = W.tri_schur_input
+    if tplan !== nothing
+        F = lu8.tri_schur::BatchTriSchurLU{N}
+        if preloaded
+            ModelKit.execute_preloaded_p!(W.u8, nothing, jac, W.x8)
+        else
+            ModelKit.execute!(W.u8, jac, W.x8, W.p8)
+        end
+        if LA.factor_tri_schur_tape!(F, jac.tape, tplan)
+            W.direct_jac = true
+            return true
+        end
+        fill!(W.U8, zero(eltype(W.x8)))
+        ModelKit.extract_jacobian!(W.U8, jac.sequence, jac.tape)
+        W.direct_jac = false
+        batch_factorize!(F, W.U8)
+        return true
+    end
+    bandplan = W.banded_input
+    if bandplan !== nothing
+        F = lu8.banded::BatchBandedLU{N}
+        if preloaded
+            ModelKit.execute_preloaded_p!(W.u8, nothing, jac, W.x8)
+        else
+            ModelKit.execute!(W.u8, jac, W.x8, W.p8)
+        end
+        LA.factor_banded_tape!(F, jac.tape, bandplan)
+        W.direct_jac = true
+        return true
+    end
+    return false
+end
+
 function BatchWorkspace(H_op::_BatchWorkspaceHomotopy, ::Val{N}) where {N}
     N isa Int && N in (2, 4, 8) || throw(ArgumentError("SIMD width must be 2, 4 or 8"))
     # Groups of 2–3 and 4–7 paths fit in one pool. Larger groups use
@@ -674,24 +762,10 @@ function BatchWorkspace(H_op::_BatchWorkspaceHomotopy, ::Val{N}) where {N}
         slots = [BatchSlot(n, n, SchurLU(layout)) for _ in 1:pool]
         immediate_thresh = min(5, N)
         qr_det_lu = nothing
-    elseif blayout !== nothing
-        lu8 = BatchSolverLU(BatchBlockSchurLU{N}(blayout, n))
-        slots = [BatchSlot(n, n, BlockSchurLU(blayout, n)) for _ in 1:pool]
-        immediate_thresh = min(5, N)
-        qr_det_lu = nothing
-    elseif crlayout !== nothing
-        lu8 = BatchSolverLU(BatchConstRowSchurLU{N}(crlayout))
-        slots = [BatchSlot(n, n, ConstRowSchurLU(crlayout)) for _ in 1:pool]
-        immediate_thresh = min(5, N)
-        qr_det_lu = nothing
-    elseif trlayout !== nothing
-        lu8 = BatchSolverLU(BatchTriSchurLU{N}(trlayout))
-        slots = [BatchSlot(n, n, TriSchurLU(trlayout)) for _ in 1:pool]
-        immediate_thresh = min(5, N)
-        qr_det_lu = nothing
-    elseif bandlayout !== nothing
-        lu8 = BatchSolverLU(BatchBandedLU{N}(bandlayout, n))
-        slots = [BatchSlot(n, n, BandedLU(bandlayout, n)) for _ in 1:pool]
+    elseif blayout !== nothing || crlayout !== nothing || trlayout !== nothing || bandlayout !== nothing
+        lu8, slots = Base.inferencebarrier(_make_cold_batch_lu)(
+            Val(N), blayout, crlayout, trlayout, bandlayout, n, pool
+        )::Tuple{BatchSolverLU{N}, Vector{BatchSlot}}
         immediate_thresh = min(5, N)
         qr_det_lu = nothing
     elseif _is_param_homotopy(H_op) && BATCH_MAX_DENSE_N < n ≤ BATCH_MAX_SLOT_N &&
@@ -713,20 +787,12 @@ function BatchWorkspace(H_op::_BatchWorkspaceHomotopy, ::Val{N}) where {N}
     schur_input = if has_direct_param_tape && layout !== nothing && F_sys.cache.f64.jac !== nothing
         SchurTapePlan(layout, F_sys.cache.f64.jac.sequence)
     end
-    block_schur_input = if has_direct_param_tape && blayout !== nothing && F_sys.cache.f64.jac !== nothing
-        BlockSchurTapePlan(
-            blayout, n, F_sys.cache.f64.jac.sequence,
-            length(F_sys.cache.f64.jac.tape) + 1
-        )
-    end
-    tri_schur_input = if has_direct_param_tape && trlayout !== nothing && F_sys.cache.f64.jac !== nothing
-        TriSchurTapePlan(
-            trlayout, F_sys.cache.f64.jac.sequence,
-            length(F_sys.cache.f64.jac.tape) + 1
-        )
-    end
-    banded_input = if has_direct_param_tape && bandlayout !== nothing && F_sys.cache.f64.jac !== nothing
-        BandedTapePlan(bandlayout, n, F_sys.cache.f64.jac.sequence)
+    block_schur_input, tri_schur_input, banded_input = if has_direct_param_tape &&
+            (blayout !== nothing || trlayout !== nothing || bandlayout !== nothing) &&
+            F_sys.cache.f64.jac !== nothing
+        Base.inferencebarrier(_make_cold_tape_plans)(blayout, trlayout, bandlayout, n, F_sys)
+    else
+        (nothing, nothing, nothing)
     end
     jac_row_ptr = Int32[]
     jac_col_idx = Int32[]
@@ -864,64 +930,8 @@ end
             batch_factorize!(F, W.U8)
             return nothing
         end
-        bplan = W.block_schur_input
-        if bplan !== nothing
-            F = lu8.block_schur::BatchBlockSchurLU{_width(W)}
-            if preloaded
-                ModelKit.execute_preloaded_p!(W.u8, nothing, jac, W.x8)
-            else
-                ModelKit.execute!(W.u8, jac, W.x8, W.p8)
-            end
-            if LA.factor_block_schur_tape!(F, jac.tape, bplan)
-                W.direct_jac = true
-                return nothing
-            end
-            fill!(W.U8, zero(eltype(W.x8)))
-            ModelKit.extract_jacobian!(W.U8, jac.sequence, jac.tape)
-            W.direct_jac = false
-            batch_factorize!(F, W.U8)
-            return nothing
-        end
-        if lu8.tag == BLU_CONST_ROW
-            F = lu8.const_row::BatchConstRowSchurLU{_width(W)}
-            if preloaded
-                ModelKit.execute_preloaded_p!(W.u8, nothing, jac, W.x8)
-            else
-                ModelKit.execute!(W.u8, jac, W.x8, W.p8)
-            end
-            LA.factor_const_row_tape!(F, jac.tape)
-            W.direct_jac = true
-            return nothing
-        end
-        tplan = W.tri_schur_input
-        if tplan !== nothing
-            F = lu8.tri_schur::BatchTriSchurLU{_width(W)}
-            if preloaded
-                ModelKit.execute_preloaded_p!(W.u8, nothing, jac, W.x8)
-            else
-                ModelKit.execute!(W.u8, jac, W.x8, W.p8)
-            end
-            if LA.factor_tri_schur_tape!(F, jac.tape, tplan)
-                W.direct_jac = true
-                return nothing
-            end
-            fill!(W.U8, zero(eltype(W.x8)))
-            ModelKit.extract_jacobian!(W.U8, jac.sequence, jac.tape)
-            W.direct_jac = false
-            batch_factorize!(F, W.U8)
-            return nothing
-        end
-        bandplan = W.banded_input
-        if bandplan !== nothing
-            F = lu8.banded::BatchBandedLU{_width(W)}
-            if preloaded
-                ModelKit.execute_preloaded_p!(W.u8, nothing, jac, W.x8)
-            else
-                ModelKit.execute!(W.u8, jac, W.x8, W.p8)
-            end
-            LA.factor_banded_tape!(F, jac.tape, bandplan)
-            W.direct_jac = true
-            return nothing
+        if lu8.tag > BLU_QR && lu8.tag != BLU_SLOT
+            Base.inferencebarrier(_evaluate_factor_cold!)(W, jac, preloaded)::Bool && return nothing
         end
         if lu8.tag == BLU_SPLIT
             # Write directly into the LU workspace. The interpreter clears

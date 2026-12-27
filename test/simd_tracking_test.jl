@@ -33,7 +33,7 @@
             S, starts[1:n]; start_parameters = [1.0], target_parameters = [to],
             expected = n
         )
-        @test HC.HCCore._width(only(S.pool.Ws_ref[])) == (n >= 8 ? 8 : n >= 4 ? 4 : 2)
+        @test HC.HCCore._width(only(S.pool.Ws_ref[])) == HC.HCCore.BATCH_W
         @test ndistinct_certified(R.certification) == n
         @test all(r -> is_success(r) && r.reverse === :ok, R.records)
         for (i, r) in enumerate(R.records)

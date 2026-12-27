@@ -271,6 +271,52 @@ function _solve_many_subspaces(
     end
 end
 
+const _SOLVE_FROM_STARTS_KEYS = (
+    :p₁, :p₀, :start_parameters, :target_parameters, :projective,
+    :target_subspaces, :transform_parameters, :transform_result, :flatten, :seed,
+)
+
+Base.@nospecializeinfer @noinline _solve_from_starts_cold(
+    @nospecialize(F), @nospecialize(starts), d::Dict{Symbol, Any}
+) = _solve_from_starts(F, starts; pairs(d)...)
+
+Base.@nospecializeinfer @noinline function _solve_from_starts_dict(
+        @nospecialize(F), @nospecialize(starts), d::Dict{Symbol, Any}
+    )
+    p₁ = get(d, :p₁, nothing)
+    p₀ = get(d, :p₀, nothing)
+    start_parameters = get(d, :start_parameters, p₁)
+    target_parameters = get(d, :target_parameters, p₀)
+    target_subspaces = get(d, :target_subspaces, nothing)
+    transform_parameters = get(d, :transform_parameters, identity)
+    if !isnothing(start_parameters) && !isnothing(target_parameters) &&
+            isnothing(target_subspaces) && transform_parameters === identity &&
+            target_parameters isa AbstractVector{<:Number}
+        projective = get(d, :projective, :auto)
+        seed = _solve_seed(get(d, :seed, nothing), get(d, :checkpoints, nothing))
+        patched, _, proj_groups = _projective_patch_info(F, nothing, seed, projective)
+        if patched !== F
+            starts = _chart_starts(_unwrap_modelkit_system(F), patched, starts)
+            F = patched
+        end
+        size(F, 1) >= size(F, 2) || _throw_underdetermined(size(F)...)
+        np = ModelKit.nparameters(F)
+        length(start_parameters) == np || throw(DimensionMismatch("invalid start_parameters"))
+        length(target_parameters) == np || throw(DimensionMismatch("invalid target_parameters"))
+        d_h = copy(d)
+        for k in _SOLVE_FROM_STARTS_KEYS
+            delete!(d_h, k)
+        end
+        iterator_only = Bool(pop!(d_h, :iterator_only, false))
+        bitmask = pop!(d_h, :bitmask, nothing)
+        stop_early_cb = pop!(d_h, :stop_early_cb, nothing)
+        H = ParameterHomotopy(_unwrap_interpreted_system(F), start_parameters, target_parameters)
+        R = _solve_homotopy_from_dict(H, starts, d_h, iterator_only, bitmask, stop_early_cb)
+        return _with_run_info(R, seed, proj_groups)
+    end
+    return Base.inferencebarrier(_solve_from_starts_cold)(F, starts, d)
+end
+
 function _solve_from_starts(
         F, starts; p₁ = nothing, p₀ = nothing,
         start_parameters = p₁, target_parameters = p₀, projective = :auto,

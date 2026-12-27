@@ -41,7 +41,10 @@ end
 # Exclude invalid starts from tracking, duplicate detection and certification.
 # Restore input positions for all path-indexed metadata. Certificates are
 # indexed by successful endpoints and stay in the same order.
-function _with_checked_starts(run, H, starts, parameters = nothing)
+Base.@nospecializeinfer function _with_checked_starts(
+        @nospecialize(run), @nospecialize(H),
+        @nospecialize(starts), @nospecialize(parameters = nothing)
+    )
     bad = _invalid_starts(H, starts, parameters)
     if isempty(bad)
         R = run(starts)

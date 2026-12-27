@@ -44,14 +44,16 @@ PrecompileTools.@setup_workload begin
         H2 = ParameterHomotopy(F2, p0, p1)
         T2 = set_scale!(Tracker(H2), starts8)
         track(T2, starts8[1])
-        # Warm the three widths on the same polynomial and parameter path.
-        for n in (2, 4)
-            solve(H2, starts8[1:n]; certify = :mild, workers = 1)
-        end
         R2 = solve(H2, starts8; certify = :mild, workers = 1)
         solutions(R2)
         real_solutions(R2)
         show(devnull, MIME"text/plain"(), R2)
+        # Warm `solve(System, starts; start_parameters, target_parameters)` with real Float64 inputs
+        # and default `duplicates!` (certify = :none) so parameter continuation has zero cold misses.
+        solve(
+            S2, [[1.0, 1.0]]; start_parameters = [1.0, 1.0], target_parameters = [2.0, 4.0],
+            seed = UInt32(1), threading = false, show_progress = false
+        )
         S2_iso = Solver(H2; certify = :mild, workers = 1)
         solve(S2_iso, starts8; start_parameters = p0, target_parameters = p1)
         M2 = monodromy_solve(F2; expected = 9, seed = 1, workers = 1)
@@ -111,9 +113,9 @@ PrecompileTools.@setup_workload begin
             [0.1 * _px^4 + _px * _py - 12.0, _py^2 + 0.2 * _px - 8.5],
             [_px, _py],
         )
-        solve(S_ss; start_system = :total_degree, certify = :mild, workers = 1, seed = 1)
+        solve(S_ss; start_system = :total_degree, seed = UInt32(1), threading = false, show_progress = false)
         solve(S_ss; start_system = :multihomogeneous, certify = :mild, workers = 1, seed = 1)
-        solve(S_ss; start_system = :polyhedral, certify = :mild, workers = 1, seed = 1)
+        solve(S_ss; start_system = :polyhedral, seed = UInt32(1), threading = false, show_progress = false)
 
         # Warm the DD scalar vtable for ToricHomotopy so Stage-1 DD escalation stays cold-free.
         H_t_w, starts_t_w = polyhedral_start_system(S_ss; seed = 1)
@@ -121,7 +123,7 @@ PrecompileTools.@setup_workload begin
 
         # Tiny 2×2 system with 4 finite regular roots and 4 paths at infinity (8 paths total)
         # to precompile `_endgame_nonregular!`, projective chart confirmation, Arb boundary
-        # certification, 8-wide SIMD early retirement, and CoefficientHomotopy DD vtable.
+        # certification, 8-wide SIMD early retirement, and CoefficientHomotopy/TotalDegree chart vtables.
         S_inf = ModelKit.System(
             [
                 (_px - _py)^2 * (_px^2 + 2.0 * _py^2) - 2.0,
@@ -129,6 +131,7 @@ PrecompileTools.@setup_workload begin
             ],
             [_px, _py],
         )
+        solve(S_inf; start_system = :total_degree, workers = 1, seed = 1)
         solve(S_inf; start_system = :polyhedral, certify = :mild, workers = 1, seed = 1)
         nothing
     end

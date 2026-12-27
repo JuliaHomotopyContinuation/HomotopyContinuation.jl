@@ -1069,17 +1069,18 @@ end
             @test W.slots[w].st.history.had_has_trial
             @test isapprox(W.slots[w].st.history.had_trial, ref_rn2; rtol = 1.0e-12)
         end
-        # Same check for _ArcBatch{2} and _ArcBatch{4}
+        # Same check for partial batches on W (m = 2, 4)
         for m_arc in (2, 4)
             A = hc.HCCore._batch_buffers(W, m_arc, o_def)
-            @test A isa hc.HCCore._ArcBatch{m_arc}
+            @test A === W
+            w_a = hc.HCCore._width(A)
             hc.HCCore._pack_batch_x!(A, m_arc, true)
             hc.HCCore.pack_batch_homotopy!(A, A.homotopy, 1.0, 0.0, false, false)
             hc.HCCore._evaluate_factor!(A, o_def, false)
             hc.HCCore._batch_had_all!(W.slots, W.batch_ids, A, W, m_arc, false)
             raw_pa = reinterpret(reshape, Float64, A.p8)
             for w in 1:m_arc
-                pw = ComplexF64[ComplexF64(raw_pa[w, j], raw_pa[m_arc + w, j]) for j in 1:6]
+                pw = ComplexF64[ComplexF64(raw_pa[w, j], raw_pa[w_a + w, j]) for j in 1:6]
                 ModelKit.evaluate_and_jacobian!(u_sc, U_sc, F6, W.slots[w].x̂, pw)
                 ref_rn2 = Float64[sum(abs2, @view U_sc[i, :]) for i in 1:6]
                 @test W.slots[w].st.history.had_has_trial

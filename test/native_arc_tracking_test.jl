@@ -157,8 +157,8 @@ end
     starts = [ComplexF64[isodd(i) ? -1 : 1, i <= 2 ? -2 : 2] for i in 1:4]
     for m in 1:4
         A = HC.HCCore._batch_buffers(W, m, opts)
-        @test HC.HCCore._width(A) == (m <= 2 ? 2 : 4)
-        @test HC.HCCore._batch_buffers(W, m, opts) === A
+        @test A === W
+        @test HC.HCCore._width(A) == HC.HCCore.BATCH_W
         @test HC.HCCore._batch_buffers(W, m, HC.HCCore.with_options(opts; polish_cond = 1.0e5)) === W
         @test A.slots === W.slots
         HC.HCCore.batch_track_chunk!(W, T, sink, starts, 1:m, 1.0, 0.0, opts.max_steps, false)

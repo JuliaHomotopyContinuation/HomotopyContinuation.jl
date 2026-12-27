@@ -71,10 +71,10 @@
     HC.NumericalAlgebraicGeometry._set_leg_scale!(T, xs)
     ws = Ref{Any}(nothing)
     @test isnothing(HC.NumericalAlgebraicGeometry._leg_boundaries(T, xs, 1:1, ws))
-    # Do not keep a cached width when the final batch is smaller.
-    for (n, width) in ((7, 4), (3, 2), (2, 2), (4, 4), (8, 8), (6, 4))
+    # All multi-path batch groups reuse the masked BATCH_W workspace.
+    for n in (7, 3, 2, 4, 8, 6)
         paths = HC.NumericalAlgebraicGeometry._leg_boundaries(T, xs, 1:n, ws)
-        @test HC.HCCore._width(only(ws[])) == width
+        @test HC.HCCore._width(only(ws[])) == HC.HCCore.BATCH_W
         @test findall(!is_success, paths) == (n < 3 ? Int[] : [3])
     end
     paths = HC.NumericalAlgebraicGeometry._leg_boundaries(T, xs, 1:8, ws)
