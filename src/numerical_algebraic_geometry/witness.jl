@@ -4,9 +4,9 @@ export WitnessSet, NumericalIrreducibleDecomposition, witness_set, witness_super
 
 const _Point = Vector{ComplexF64}
 
-Slices.on_chart(W, x::AbstractVector) = Slices.on_chart(W.system, x)
+HCCore.on_chart(W, x::AbstractVector) = HCCore.on_chart(W.system, x)
 
-_require_affine(W, name) = Slices.is_charted(W.system) && throw(ArgumentError(
+_require_affine(W, name) = HCCore.is_charted(W.system) && throw(ArgumentError(
     "$name needs an affine variety. Use `projective = false` for the affine cone"))
 
 """
@@ -47,7 +47,7 @@ struct WitnessSet
         isnothing(records) || length(records) == length(points) ||
             throw(DimensionMismatch("expected one result per witness point"))
         new(system, support, slice, points, certification, coverage, trace_status, square,
-            Slices.is_charted(system), records, residual)
+            HCCore.is_charted(system), records, residual)
     end
 end
 WitnessSet(sys, support, L, points, C::CertificationResult, coverage, trace_status) =
@@ -57,7 +57,7 @@ _residual_witness(W::WitnessSet) = WitnessSet(W.system, W.support, W.slice, W.po
     W.certification, W.coverage, W.trace_status, W.square, W.records, true)
 
 _witness_certificates(W) = isnothing(W.square) ? W.certification : W.square.certification
-_witness_equations(W) = isnothing(W.square) ? Slices.sliced_system(W.support, W.slice) : W.square.system
+_witness_equations(W) = isnothing(W.square) ? HCCore.sliced_system(W.support, W.slice) : W.square.system
 
 dim(W::WitnessSet) = codim(W.slice)
 codim(W::WitnessSet) = dim(W.slice) - W.projective
@@ -240,7 +240,7 @@ end
 
 function _geometry_system(F, parameters = nothing)
     sys = specialize_parameters(F isa Union{Symbolic,AbstractVector} ? slice_system(F) :
-        Slices.extract_modelkit_system(F), parameters)
+        HCCore.extract_modelkit_system(F), parameters)
     nvariables(sys) > 0 || throw(ArgumentError("expected at least one variable"))
     ModelKit.is_polynomial(sys) || throw(ArgumentError("expected polynomial equations"))
     sys
@@ -300,20 +300,20 @@ end
 
 # Residual check with the scale of each row for many points.
 struct _OnSystemChecker
-    spec::Slices.RowScaleSpec
+    spec::HCCore.RowScaleSpec
     u::Vector{ComplexF64}
 end
-_OnSystemChecker(spec::Slices.RowScaleSpec) = _OnSystemChecker(spec, Vector{ComplexF64}(undef, size(spec.sys, 1)))
-_OnSystemChecker(F::System) = _OnSystemChecker(Slices.row_scale_spec(F))
-_OnSystemChecker(support::System, L::LinearSubspace) = _OnSystemChecker(Slices.row_scale_spec(support, L))
-_worker_on_system_checker(chk::_OnSystemChecker) = _OnSystemChecker(Slices.RowScaleSpec(chk.spec.sys,
+_OnSystemChecker(spec::HCCore.RowScaleSpec) = _OnSystemChecker(spec, Vector{ComplexF64}(undef, size(spec.sys, 1)))
+_OnSystemChecker(F::System) = _OnSystemChecker(HCCore.row_scale_spec(F))
+_OnSystemChecker(support::System, L::LinearSubspace) = _OnSystemChecker(HCCore.row_scale_spec(support, L))
+_worker_on_system_checker(chk::_OnSystemChecker) = _OnSystemChecker(HCCore.RowScaleSpec(chk.spec.sys,
     worker_system(chk.spec.interp), chk.spec.p, chk.spec.terms))
 
 function _on_system(chk::_OnSystemChecker, x; tol = 1e-8)
     all(isfinite, x) || return false
     ModelKit.evaluate!(chk.u, chk.spec.interp, x, chk.spec.p)
     all(iszero, chk.u) && return true
-    scales = Slices.row_scales_at(chk.spec, x)
+    scales = HCCore.row_scales_at(chk.spec, x)
     all(i -> iszero(chk.u[i]) || (isfinite(scales[i]) && abs(chk.u[i]) <= tol * scales[i]), eachindex(chk.u))
 end
 
@@ -370,7 +370,7 @@ function _witness_projection(support, L, certify_overdetermined)
     (certify_overdetermined || length(support) <= dim(L)) && return (nothing, nothing)
     R = _squaring_matrix(support, dim(L), Random.Xoshiro(0))
     rows = _combine_square_rows(expressions(support), R)
-    square = Slices.sliced_system(System(rows, variables(support)), L)
+    square = HCCore.sliced_system(System(rows, variables(support)), L)
     # Folding floating coefficients while forming the square can change the
     # exact polynomial. Only compose if the stored equations agree exactly.
     ModelKit.is_polynomial(support) || return (square, nothing)
@@ -393,7 +393,7 @@ function _prepare_witness_square!(square, projection)
 end
 
 # Certify on the square system if there is one, and on all equations otherwise.
-function _certify_witnesses(spec::Slices.RowScaleSpec, square, points; workers, projection = nothing)
+function _certify_witnesses(spec::HCCore.RowScaleSpec, square, points; workers, projection = nothing)
     isnothing(square) && return certify(spec.interp, points, spec.p; workers)
     if !isnothing(projection)
         C = projected_certificates(spec.interp, spec.p, projection.R, points, workers)
@@ -402,7 +402,7 @@ function _certify_witnesses(spec::Slices.RowScaleSpec, square, points; workers, 
         # needs refinement, higher precision or a stronger distinctness test.
         _prepare_witness_square!(square, projection)
     end
-    C = certify(Slices.evaluator(square), points; workers)
+    C = certify(HCCore.evaluator(square), points; workers)
     # A different evaluation order can widen intervals. Retry the stored
     # equations before rejecting a point or reporting an undecided pair.
     ncertified(C) == length(points) && distinctness_proven(C) && return C
@@ -453,7 +453,7 @@ function _component_system(W::WitnessSet)
         isempty(keep) || length(keep) == length(factors) ? f : prod(keep)
     end
     short == rows ? W.system :
-        Slices.replace_equations(W.system, unique(W.projective ? short[1:(end - 1)] : short))
+        HCCore.replace_equations(W.system, unique(W.projective ? short[1:(end - 1)] : short))
 end
 function _component_witness(W::WitnessSet; workers::Int = 1)
     sys = _component_system(W)
@@ -468,13 +468,13 @@ end
 function witness_set(F, L::LinearSubspace, points::AbstractVector;
     target_parameters = nothing, threading::Bool = true, workers::Int = default_workers(threading),
     projective::Union{Bool,Symbol} = :auto, seed::Integer = 0)
-    sys = _geometry_system(Slices.projective_slice_system(F, L, projective, seed, target_parameters))
+    sys = _geometry_system(HCCore.projective_slice_system(F, L, projective, seed, target_parameters))
     records = points isa AbstractVector{PathResult} ? collect(points) : nothing
     if !isnothing(records)
         all(is_nonsingular, records) || throw(ArgumentError("expected nonsingular path results"))
         points = solution.(records)
     end
-    _checked_set(sys, reduced_support(sys), L, [Slices.check_on_chart(sys, x) for x in points]; workers, records)
+    _checked_set(sys, reduced_support(sys), L, [HCCore.check_on_chart(sys, x) for x in points]; workers, records)
 end
 function WitnessSet(F, L::LinearSubspace, points::AbstractVector; is_irreducible = nothing, kwargs...)
     isnothing(is_irreducible) || throw(ArgumentError(
@@ -558,7 +558,7 @@ function _try_hypersurface_line_slice(sys::System, support::System, L::LinearSub
     M = deg + 1
     u0 = ComplexF64.(L.u0)
     v = ComplexF64[ComplexF64(L.Y[i, 1]) for i = 1:n]
-    f_int = Slices.evaluator(support)
+    f_int = HCCore.evaluator(support)
     x_buf = Vector{ComplexF64}(undef, n)
     y_buf = Vector{ComplexF64}(undef, 1)
 
@@ -674,7 +674,7 @@ function _try_hypersurface_line_slice(sys::System, support::System, L::LinearSub
     end
 
     P = _Point[u0 .+ r .* v for r in roots]
-    full = Slices.sliced_system(support, L)
+    full = HCCore.sliced_system(support, L)
     chk = _OnSystemChecker(support, L)
     all(p -> _on_system(chk, p), P) || return nothing
 
@@ -711,7 +711,7 @@ Base.@nospecializeinfer @noinline function _direct_slice_impl(sys::System, suppo
     vars = variables(support)
     eff_fixed = tracking === support ? fixed_rows : 0
     target = _square_rows(tracking, k, rng; fixed = eff_fixed)
-    square = System([target; Slices.slice_rows(L, vars)], vars)
+    square = System([target; HCCore.slice_rows(L, vars)], vars)
     count = paths_to_track(square; start_system, projective = false, tearing = :none, workers)
     count <= max_paths || throw(ArgumentError("slice needs $count paths, limit is $max_paths"))
     Progress.emit(:paths; stage = :square_slice, dimension = d, total = count)
@@ -728,8 +728,8 @@ Base.@nospecializeinfer @noinline function _direct_slice_impl(sys::System, suppo
             targets = :all, certify = :full, tearing = :none,
             checkpoints, batch_size, checkpoint_revision)
     end
-    full = Slices.sliced_system(support, L)
-    original = Slices.evaluator(full)
+    full = HCCore.sliced_system(support, L)
+    original = HCCore.evaluator(full)
     chk_full = _OnSystemChecker(support, L)
     statuses = [r.kind === :none ? r.status : r.kind for r in R.records]
     for (i, r) in enumerate(R.records)
@@ -940,9 +940,9 @@ Base.@nospecializeinfer function witness_superset(@nospecialize(F);
     @nospecialize(projective::Union{Bool,Symbol} = :auto), kwargs...)
     no_more_keywords(:witness_set, witness_superset, kwargs)
     progress = Progress.option(progress, show_progress)
-    F = isnothing(slice) ? Slices.projective_system(F, projective, seed, target_parameters) :
-        Slices.projective_slice_system(F, slice, projective, seed, target_parameters)
-    max_codim, fixed_rows = Slices.chart_options(F, max_codim, fixed_rows)
+    F = isnothing(slice) ? HCCore.projective_system(F, projective, seed, target_parameters) :
+        HCCore.projective_slice_system(F, slice, projective, seed, target_parameters)
+    max_codim, fixed_rows = HCCore.chart_options(F, max_codim, fixed_rows)
     _witness_superset_entry(F, progress, UInt64(seed), start_system, workers,
         checkpoints, checkpoint_revision, Int(max_paths), _normalize_dimensions(dimensions),
         batch_size, retry, certify_overdetermined, Int(max_codim), endgame_options, fixed_rows, slice)
@@ -1139,8 +1139,8 @@ function witness_set(F; dim::Union{Nothing,Integer} = nothing,
         codim::Union{Nothing,Integer} = nothing, target_parameters = nothing,
         seed::Integer = 0, projective::Union{Bool,Symbol} = :auto, kwargs...)
     isnothing(dim) || isnothing(codim) || throw(ArgumentError("specify dim or codim"))
-    sys = Slices.projective_system(F, projective, seed, target_parameters)
-    original, k = Slices.original_system(sys), Int(Slices.is_charted(sys))
+    sys = HCCore.projective_system(F, projective, seed, target_parameters)
+    original, k = HCCore.original_system(sys), Int(HCCore.is_charted(sys))
     d = (!isnothing(dim) ? Int(dim) :
         !isnothing(codim) ? nvariables(sys) - k - Int(codim) : _generic_corank(original, seed) - k)
     d >= 0 || throw(ArgumentError("the variety is empty: the dimension is negative"))
@@ -1155,7 +1155,7 @@ end
 
 function _only_witness_set(D::NumericalIrreducibleDecomposition, d::Int)
     isempty(D.sets) && throw(ArgumentError("no regular witnesses found at dimension $d" *
-        (Slices.is_charted(D.system) ? ". The equations are homogeneous and the dimension is projective. " *
+        (HCCore.is_charted(D.system) ? ". The equations are homogeneous and the dimension is projective. " *
             "Use `projective = false` for the affine cone" : "")))
     length(D.sets) == 1 || throw(ArgumentError(
         "dimension $d has multiple tracking systems. Use witness_superset with the same arguments"))
@@ -1174,7 +1174,7 @@ Return the system of a witness set, a pseudo-witness set or a decomposition. For
 variety these are the homogeneous equations without the affine chart.
 Treat the returned system as read-only. Use `copy(system(W))` to edit the equations.
 """
-system(W::Union{WitnessSet,NumericalIrreducibleDecomposition}) = Slices.original_system(W.system)
+system(W::Union{WitnessSet,NumericalIrreducibleDecomposition}) = HCCore.original_system(W.system)
 """
     linear_subspace(W)
 
@@ -1185,7 +1185,7 @@ function linear_subspace(W::WitnessSet)
     L = W.slice
     # On the chart cᵀx = 1 the equations Ax = b and (A - bcᵀ)x = 0 are the same.
     !W.projective || is_linear(L) ? L :
-        LinearSubspace(L.A - L.b * transpose(Slices.chart(W.system).coefficients))
+        LinearSubspace(L.A - L.b * transpose(HCCore.chart(W.system).coefficients))
 end
 
 """Return true for a numerical trace pass or a single isolated point, and :undecided otherwise."""
@@ -1206,7 +1206,7 @@ end
 function _slice_data(W::WitnessSet, rng)
     c, n = codim(W.slice), ambient_dim(W.slice)
     family = LinearSlices(n, c, W.slice)
-    (; family, F = Slices.build_slice_system(W.support, c, rng), p0 = Slices.subspace_to_params(W.slice),
+    (; family, F = HCCore.build_slice_system(W.support, c, rng), p0 = HCCore.subspace_to_params(W.slice),
         points = W.points)
 end
 
@@ -1223,7 +1223,7 @@ function trace_test(W, points = nothing; seed = 0,
     rng = Random.Xoshiro(seed)
     S = _slice_data(W, rng)
     _with_slice_blas() do
-        Slices.parallel_trace_error(S.F, something(points, S.points), S.p0, slice_trace_indices(S.family), rng;
+        HCCore.parallel_trace_error(S.F, something(points, S.points), S.p0, slice_trace_indices(S.family), rng;
             workers, polish, trace_point = x -> slice_trace_point(S.family, x))
     end
 end
@@ -1252,7 +1252,7 @@ function sample_points(W, N::Integer; seed::Integer = 0,
             for i in slice_trace_indices(S.family)
                 p[i] += scale * randn(rng, ComplexF64)
             end
-            for r in Slices.trace_translate(S.F, S.points, S.p0, p, workers, :default)
+            for r in HCCore.trace_translate(S.F, S.points, S.p0, p, workers, :default)
                 is_nonsingular(r) && push!(out, slice_trace_point(S.family, r.x))
                 length(out) == N && return out
             end

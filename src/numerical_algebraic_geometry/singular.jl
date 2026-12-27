@@ -22,7 +22,7 @@ function deflate_lvz(F, L::LinearSubspace, point::AbstractVector;
     cur_sys = System(ModelKit.inline_defs(sys), orig_vars)
     cur_L = L
     cur_x = _Point(point)
-    _on_system(Slices.sliced_system(cur_sys, cur_L), cur_x; tol = max(Float64(rtol), 1e-8)) ||
+    _on_system(HCCore.sliced_system(cur_sys, cur_L), cur_x; tol = max(Float64(rtol), 1e-8)) ||
         throw(ArgumentError("point is off the sliced equations"))
 
     rng = Random.Xoshiro(UInt64(seed))
@@ -30,7 +30,7 @@ function deflate_lvz(F, L::LinearSubspace, point::AbstractVector;
     for depth in 0:max_depth
         cur_vars = variables(cur_sys)
         m_cur, n_cur = size(cur_sys)
-        S_sliced = Slices.sliced_system(cur_sys, cur_L)
+        S_sliced = HCCore.sliced_system(cur_sys, cur_L)
         F_cur_int = InterpretedSystem(cur_sys)
         J_cur_val = Matrix{ComplexF64}(undef, m_cur, n_cur)
         ModelKit.jacobian!(J_cur_val, F_cur_int, cur_x)
@@ -40,7 +40,7 @@ function deflate_lvz(F, L::LinearSubspace, point::AbstractVector;
         push!(ranks, rk_full)
         if rk_full == n_cur
             # Polish in DD on the full lifted sliced system, then certify!
-            spec = Slices.row_scale_spec(S_sliced)
+            spec = HCCore.row_scale_spec(S_sliced)
             ref = _refine_dd_system(spec.interp, [cur_x]; workers)
             x_pol = ref.converged[1] ? ComplexF64.(ref.points[1]) : cur_x
             cert = nothing
@@ -61,7 +61,7 @@ function deflate_lvz(F, L::LinearSubspace, point::AbstractVector;
                     x_pol = copy(cert.solution)
                 else
                     sq_rows = _square_rows(cur_sys, n_cur - d, Random.Xoshiro(xor(UInt64(seed), UInt64(depth) + 0x9e3779b9)))
-                    square_sys = Slices.sliced_system(System(sq_rows, cur_vars), cur_L)
+                    square_sys = HCCore.sliced_system(System(sq_rows, cur_vars), cur_L)
                     C_sq = certify(square_sys, [x_pol]; workers)
                     c_sq = only(certificates(C_sq))
                     od = _confirm_overdetermined_roots(cur_sys, cur_L, [x_pol];
@@ -291,14 +291,14 @@ function _recover_cluster(sys, support, L, full, c)
     mult == c.multiplicity == length(c.members) || return nothing
     tracking, action = _regularize_cluster(sys, support, L, c.point)
     if !isnothing(tracking)
-        sliced = Slices.sliced_system(tracking, L)
+        sliced = HCCore.sliced_system(tracking, L)
         cert = only(certificates(certify(sliced, [c.point])))
     end
     if isnothing(tracking) || !is_certified(cert)
         tracking = _product_stratum(sys, L, c.point)
         isnothing(tracking) && return nothing
         action = :product_stratum
-        sliced = Slices.sliced_system(tracking, L)
+        sliced = HCCore.sliced_system(tracking, L)
         cert = only(certificates(certify(sliced, [c.point])))
         is_certified(cert) || return nothing
     end
@@ -314,7 +314,7 @@ end
 # classes on the same regularization, even when the path indices change.
 function _retains_clusters(W, first, second)
     isempty(first.result.clusters) && return true
-    full = Slices.sliced_system(W.support, W.slice)
+    full = HCCore.sliced_system(W.support, W.slice)
     for c in first.result.clusters
         witness = _recover_cluster(W.system, W.support, W.slice, full, c)
         isnothing(witness) && continue
@@ -324,7 +324,7 @@ function _retains_clusters(W, first, second)
                 1e-8 * max(1, LinearAlgebra.norm(witness.point, Inf)) || return false
             new = _recover_cluster(W.system, W.support, W.slice, full, other)
             isnothing(new) && return false
-            C = certify(Slices.sliced_system(witness.tracking, W.slice), [witness.point, new.point])
+            C = certify(HCCore.sliced_system(witness.tracking, W.slice), [witness.point, new.point])
             C.classes[1] != 0 && C.classes[1] == C.classes[2]
         end
         retained || return false
@@ -367,7 +367,7 @@ Base.@nospecializeinfer @noinline function _returns_to_witness_impl(W::WitnessSe
     @nospecialize(intrinsic = :auto))
     L = rand_subspace(x; codim = dim(W), real = false, rng = Random.Xoshiro(seed))
     square = _witness_square(W.support, L, isnothing(W.square))
-    C = certify(isnothing(square) ? Slices.sliced_system(W.support, L) : square, [x])
+    C = certify(isnothing(square) ? HCCore.sliced_system(W.support, L) : square, [x])
     cert = only(certificates(C))
     is_certified(cert) || return false
     LinearAlgebra.norm(cert.solution - x, Inf) <= tol * max(1, LinearAlgebra.norm(x, Inf)) ||
@@ -377,7 +377,7 @@ Base.@nospecializeinfer @noinline function _returns_to_witness_impl(W::WitnessSe
     if alternate && length(tracking) > dim(W.slice)
         rows = _square_rows(tracking, dim(W.slice), Random.Xoshiro(seed))
         tracking = System(rows, variables(tracking))
-        C = certify(Slices.sliced_system(tracking, L), [cert.solution])
+        C = certify(HCCore.sliced_system(tracking, L), [cert.solution])
         ncertified(C) == 1 || return false
     end
     start = _witness_with_proof(W.system, tracking, L, [cert.solution], C, :supplied, :untested,
@@ -404,14 +404,14 @@ Base.@nospecializeinfer @noinline function _forward_member_impl(W::WitnessSet,
     x::Vector{ComplexF64}, seed::UInt64, workers::Int,
     @nospecialize(checkpoints), checkpoint_revision::Int)
     L = rand_subspace(x; codim = dim(W), real = false, rng = Random.Xoshiro(seed))
-    full = Slices.sliced_system(W.support, L)
+    full = HCCore.sliced_system(W.support, L)
     for square in (false, true)
         V = W
         if square
             length(W.support) > dim(W.slice) || break
             rows = _square_rows(W.support, dim(W.slice), Random.Xoshiro(seed))
             F = System(rows, variables(W.support))
-            C = certify(Slices.sliced_system(F, W.slice), W.points; workers = 1)
+            C = certify(HCCore.sliced_system(F, W.slice), W.points; workers = 1)
             ndistinct_certified(C) == degree(W) && distinctness_proven(C) || break
             V = WitnessSet(W.system, F, W.slice, W.points, C, :supplied, :untested)
         end
@@ -469,7 +469,7 @@ Base.@nospecializeinfer @noinline function _resolve_slice_impl(W::WitnessSet,
     @nospecialize(report), higher::Vector{WitnessSet}, seed::UInt64, workers::Int,
     @nospecialize(checkpoints), checkpoint_revision::Int)
     sys, support, L = W.system, W.support, W.slice
-    full = Slices.sliced_system(support, L)
+    full = HCCore.sliced_system(support, L)
     statuses = copy(report.statuses)
     decisions = NamedTuple[]
     groups = NamedTuple[]

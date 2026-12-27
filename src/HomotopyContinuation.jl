@@ -74,11 +74,7 @@ for name in names(HCCore)
     @eval export $name
 end
 
-# Layer 7: Shared slice-system, projective chart, row-scaling, DD polish & parallel-trace module
-include("slices.jl")
-using .Slices: Slices
-
-# Layer 8: Start systems (MixedSubdivisions-free: scaling, total-degree, multi-homogeneous, ab-initio solve)
+# Layer 7: Start systems (MixedSubdivisions-free: scaling, total-degree, multi-homogeneous, ab-initio solve)
 include("StartSystems.jl")
 using .StartSystems
 using .StartSystems:
@@ -89,13 +85,13 @@ using .StartSystems:
 export bezout_number, multihomogeneous_bezout_number, paths_to_track,
     total_degree, total_degree_start_solutions
 
-# Layer 9: Polyhedral start-system submodule (isolates MixedSubdivisions)
+# Layer 8: Polyhedral start-system submodule (isolates MixedSubdivisions)
 include("PolyhedralHomotopy.jl")
 using .PolyhedralHomotopy
 using .PolyhedralHomotopy: ToricHomotopy, ToricStartPoint, polyhedral_start_system
 export PolyhedralStartSolutionsIterator, mixed_volume, polyhedral, PolyhedralTracker
 
-# Layer 10: Certified polydisk path tracking, monodromy groups & honest trace verification
+# Layer 9: Certified polydisk path tracking, monodromy groups & honest trace verification
 include("CertifiedPathTracking.jl")
 using .CertifiedPathTracking
 export CertifiedBox, CertifiedTubeSegment, CertifiedPathResult, CertifiedPaths,
@@ -104,7 +100,7 @@ export CertifiedBox, CertifiedTubeSegment, CertifiedPathResult, CertifiedPaths,
     is_primitive, minimal_block_systems, StrandSeparation, separate_strands,
     CertifiedTraceResult, certify_parallel_trace, checkpointed_certify_paths
 
-# Layer 11: Parameterized & slice monodromy solver
+# Layer 10: Parameterized & slice monodromy solver
 include("Monodromy.jl")
 using .Monodromy
 using .Monodromy: FiberPool # Used by wasm/src/workspace.jl
@@ -115,7 +111,7 @@ export find_start_pair, verify_solution_completeness, monodromy_solve, start_pai
     is_heuristic_stop, ndiscarded_uncertified, ncertified_distinct,
     SymmetricGroup, independent_normal, weighted_normal
 
-# Layer 12: Numerical algebraic geometry (witness sets, NID, projections, implicitization)
+# Layer 11: Numerical algebraic geometry (witness sets, NID, projections, implicitization)
 include("NumericalAlgebraicGeometry.jl")
 using .NumericalAlgebraicGeometry
 using .NumericalAlgebraicGeometry: index_subsets # Used by wasm/src/deflation.jl

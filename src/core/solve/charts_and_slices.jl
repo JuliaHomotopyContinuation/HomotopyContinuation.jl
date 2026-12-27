@@ -1,6 +1,4 @@
 # Core projective-chart, affine slice-system, and shared-evaluator primitives.
-# Re-exposed by Layer 7 `Slices` alongside higher-level DD polish, row scaling,
-# and parallel-trace helpers so `HCCore` has zero upward dependency on `Slices`.
 
 function _extract_modelkit_system(F)
     F isa ModelKit.System && return F
@@ -129,3 +127,37 @@ function _shared_evaluator(build, F::ModelKit.System, key::Symbol)
     end
     worker_system(base::ModelKit.InterpretedSystem)
 end
+
+# Build the UN-SQUARED `(m + c) × n` parameterized slice system:
+#   `F_slice(x; vec(A), b) = [F(x; fixed_p); A * x - b] = 0`
+# Zero Bertini squaring (`R_sq` deleted in WP-OD5) — exact variety with zero excess roots.
+function _build_slice_system(
+    F_in::Union{ModelKit.System,ModelKit.InterpretedSystem},
+    c::Int,
+    ::Random.AbstractRNG = Random.Xoshiro();
+    fixed_p::Union{Nothing,AbstractVector} = nothing,
+)
+    F_base = F_in isa ModelKit.System ? F_in : F_in.system
+    m, n = size(F_base)
+    (1 <= c <= n) || throw(ArgumentError("codimension $c out of range 1:$n"))
+    m + c >= n || throw(ArgumentError(
+        "system has $m equations in $n variables, fewer than n - codim = $(n - c)"))
+    k_orig = ModelKit.nparameters(F_base)
+    p_fixed = if k_orig > 0
+        fixed_p === nothing && throw(ArgumentError(
+            "system has $k_orig parameters; fix parameters before LinearSubspace slicing"))
+        fp = Vector{ComplexF64}(fixed_p)
+        length(fp) == k_orig || throw(DimensionMismatch(
+            "expected $k_orig fixed parameters, got $(length(fp))"))
+        fp
+    else
+        nothing
+    end
+    isnothing(p_fixed) || return _build_extrinsic_target_system(F_base, c, p_fixed)
+    _shared_evaluator(() -> _build_extrinsic_target_system(F_base, c, nothing), F_base, Symbol(:slice_, c))
+end
+
+# The evaluator of `support` together with the equations of the slice, and its parameters.
+# All slices of the same dimension share it.
+_slice_equations(support::System, L::LinearSubspace) = codim(L) == 0 ? (_evaluator(support), nothing) :
+    (_build_slice_system(support, codim(L)), _subspace_to_params(L))

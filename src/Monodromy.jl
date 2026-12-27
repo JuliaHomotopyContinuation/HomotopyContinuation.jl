@@ -28,7 +28,6 @@ using ..Certification: Certification, CERTIFY_MAX_PRECISION,
     newton_estimate!, refine!, reindex_certificate, square_up, stats, uf_find,
     uf_union!, weighted_krawczyk_rows!, widen_krawczyk_matrix!, wnorm
 import ..Certification: certify, kd_store_coord, kd_store_rad, ncertified_distinct, solutions
-using ..Slices: Slices
 using ..StartSystems: checked_bezout_product
 
 using ..CertifiedPathTracking: CertifiedPathTracking,
@@ -36,7 +35,7 @@ using ..CertifiedPathTracking: CertifiedPathTracking,
     boxes_disjoint, certify_parallel_trace
 import ..CertifiedPathTracking: certify_monodromy_group
 
-using ..HCCore:
+using ..HCCore: HCCore,
     AbstractBatchSink, AbstractSubspaceHomotopy, BATCH_CHUNK, BATCH_W,
     BatchWorkspace, ExtPoint,
     ExtrinsicSubspaceHomotopy, GroupActions, LinearSubspace, MAX_LEVEL,

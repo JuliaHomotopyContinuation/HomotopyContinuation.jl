@@ -12,7 +12,6 @@ using ..Progress: Progress
 using ..Checkpoints: Checkpoints
 using ..Certification: CertificationResult, SolutionCertificate, SquaredSystem,
     certifiable, is_certified, square_up
-using ..Slices: Slices
 
 using ..HCCore:
     AbstractAbInitioPlan, AbstractLinearBlendHomotopy,
@@ -30,7 +29,7 @@ using ..HCCore:
     projective_input_with_fixed, projective_patch_info,
     prune_dropped_records!, recertify_on_original,
     reconcile_cert_conflicts!, resolve_solve_options,
-    resolve_variable_groups, solutions, solve_core, solve_options,
+    resolve_variable_groups, sliced_system, solutions, solve_core, solve_options,
     solve_options_dict, solve_seed, specialize_parameters,
     stream_pool, stream_requested, stream_solve, throw_underdetermined,
     torn_plan, unwrap_interpreted_system, unwrap_modelkit_system,

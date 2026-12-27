@@ -130,7 +130,7 @@ end
     # Incomplete windings and counts different from the local algebra
     # must not produce isolated witnesses, even with an accurate center.
     c = only(r.result.clusters)
-    full = HomotopyContinuation.Slices.sliced_system(F, W.slice)
+    full = HomotopyContinuation.HCCore.sliced_system(F, W.slice)
     for (count, ok) in ((2, false), (3, true))
         bad = HomotopyContinuation.SingularCluster(collect(1:count), c.point, count, ones(Int, count), ok; dim = 0)
         @test isnothing(HomotopyContinuation.NumericalAlgebraicGeometry._recover_cluster(F, F, W.slice, full, bad))

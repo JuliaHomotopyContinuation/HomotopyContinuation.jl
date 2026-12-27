@@ -107,7 +107,7 @@ function _checkpointed_certify_paths(store, F, starts, waypoints; batch_size, re
         workers, revision, leg_options, retry, preconditioner, max_steps,
         max_precision, min_step, initial_step)
     store = Checkpoints.store(store)
-    sys = Slices.extract_modelkit_system(F)
+    sys = HCCore.extract_modelkit_system(F)
     m, n = size(sys)
     m == n && n > 0 || throw(ArgumentError("expected a nonempty square system"))
     isempty(starts) && throw(ArgumentError("an empty start set cannot establish a fiber"))

@@ -1,7 +1,7 @@
 # Package-internal Core API (unexported).
 #
 # This file is the single, explicit contract between `HCCore` and upper submodules
-# (`Slices`, `StartSystems`, `PolyhedralHomotopy`, `CertifiedPathTracking`,
+# (`StartSystems`, `PolyhedralHomotopy`, `CertifiedPathTracking`,
 # `Monodromy`, `NumericalAlgebraicGeometry`) plus `ext/`, `src/precompile.jl`, and `wasm/src/`.
 # Submodules import ONLY non-underscore bindings from `HCCore` (enforced by
 # `test/submodule_boundaries_test.jl`).
@@ -69,8 +69,22 @@ const subspace_to_params = _subspace_to_params
 const params_to_subspace = _params_to_subspace
 const evaluator = _evaluator
 const shared_evaluator = _shared_evaluator
+const build_slice_system = _build_slice_system
+const sample_scaled_subspace = _sample_scaled_subspace
+const slice_equations = _slice_equations
 
-# 3. Certification & result postprocessing hooks
+# 3. Certification, DD polish, trace-test & result postprocessing hooks
+const refine_dd_batch = _refine_dd_batch
+const RowScaleSpec = _RowScaleSpec
+const row_scale_spec = _row_scale_spec
+const row_terms = _row_terms
+const row_scales_at = _row_scales_at
+const dd_scaled_residual = _dd_scaled_residual
+const trace_parameters = _trace_parameters
+const trace_defect = _trace_defect
+const trace_translate = _trace_translate
+const parallel_trace_error = _parallel_trace_error
+const relative_trace_error = _relative_trace_error
 const projected_certificates = _projected_certificates
 const make_certify_caches = _make_certify_caches
 const recertify_on_original = _recertify_on_original

@@ -24,7 +24,7 @@ struct _LinearSlices <: _SliceFamily
 end
 
 # The square or overdetermined system [F; slice rows] with the slice parameters.
-slice_system(fam::_LinearSlices, F_orig, rng) = Slices.build_slice_system(F_orig, fam.c, rng)
+slice_system(fam::_LinearSlices, F_orig, rng) = HCCore.build_slice_system(F_orig, fam.c, rng)
 
 # A square slice system for certified path tracking. It contains some of the equations F, or
 # combinations of them, the same for all slices. Call them G. A component X of V(F) is also a component of V(G).
@@ -37,14 +37,14 @@ function _certifiable_slice_system(fam::_LinearSlices, F_orig, F_slice, points)
     k = fam.n - fam.c
     rows = _regular_rows(F, k, points)
     G = isnothing(rows) ? _integer_combinations(F, k) : F.expressions[rows]
-    Slices.build_slice_system(ModelKit.System(G, ModelKit.variables(F)), fam.c)
+    HCCore.build_slice_system(ModelKit.System(G, ModelKit.variables(F)), fam.c)
 end
 
 # `k` equations of `F` whose gradients are independent at all `points`, or `nothing`.
 # Equations of low degree are preferred.
 function _regular_rows(F::ModelKit.System, k::Int, points)
     m, n = size(F)
-    E, u = Slices.evaluator(F), zeros(ComplexF64, m)
+    E, u = HCCore.evaluator(F), zeros(ComplexF64, m)
     J = map(points) do x
         U = zeros(ComplexF64, m, n)
         ModelKit.evaluate_and_jacobian!(u, U, E, x)
@@ -76,7 +76,7 @@ _slice_trace_indices(fam::_LinearSlices) = (fam.c * fam.n + 1):(fam.c * (fam.n +
 
 # Parameters of a random slice of the family. `scale` is the size of the offsets.
 _slice_sample(fam::_LinearSlices, scale, rng) =
-    Slices.subspace_to_params(Slices.sample_scaled_subspace(fam.n, fam.c, scale, rng))
+    HCCore.subspace_to_params(HCCore.sample_scaled_subspace(fam.n, fam.c, scale, rng))
 
 # The coordinates whose sum the trace test checks.
 _slice_trace_point(::_LinearSlices, x) = x
@@ -87,7 +87,7 @@ _slice_key(::_LinearSlices) = nothing
 # Homotopy template for loop tracking, or `nothing` for square slice systems.
 function _slice_loop_template(fam::_LinearSlices, F_orig, F_slice, p0, rng)
     size(F_slice, 1) == fam.n && return nothing
-    L0 = something(fam.L0, Slices.params_to_subspace(p0, fam.c, fam.n))
+    L0 = something(fam.L0, HCCore.params_to_subspace(p0, fam.c, fam.n))
     linear_subspace_homotopy(F_orig, L0, L0; complex_twist = :auto, rng)
 end
 

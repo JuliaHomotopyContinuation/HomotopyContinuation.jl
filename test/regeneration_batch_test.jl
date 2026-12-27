@@ -44,7 +44,7 @@
     V = LinearSubspace(ComplexF64[0 1], ComplexF64[1])
     W = LinearSubspace(ComplexF64[0 1], ComplexF64[im])
     G = System([x^8 - y], [x, y])
-    geodesic = HC.NumericalAlgebraicGeometry._leg_geodesic(HC.Slices.evaluator(G), V, W, 17)
+    geodesic = HC.NumericalAlgebraicGeometry._leg_geodesic(HC.HCCore.evaluator(G), V, W, 17)
     ends, ok, _ = run_leg(HC.NumericalAlgebraicGeometry._LegTracker(geodesic, 2), starts[1:8:end], 8;
         to_start = HC.HCCore.start_coordinates, to_ambient = HC.HCCore.target_extrinsic)
     @test ok && all(isapprox.(ends, [ComplexF64[z[1], im] for z in target[1:8:end]]))

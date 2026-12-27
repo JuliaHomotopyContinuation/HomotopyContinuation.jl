@@ -538,7 +538,7 @@ end
     @var x y
     original = System([x^2 - y^2], [x, y])
     c = ComplexF64[0.125, 0.375]
-    F = HomotopyContinuation.Slices.charted_system(original, c)
+    F = HomotopyContinuation.HCCore.charted_system(original, c)
     rows = copy(expressions(F))
     @test_throws ArgumentError push!(F, y)
     @test_throws ArgumentError append!(F, [x, y])

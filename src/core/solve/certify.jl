@@ -207,3 +207,93 @@ function _projected_certificates(F::InterpretedSystem, p, R, points, workers)
     isempty(undecided) || return nothing
     CertificationResult(cs, classes, undecided)
 end
+
+# An evaluator, its parameters and the absolute values of the coefficients of each row.
+struct _RowScaleSpec
+    sys::System
+    interp::InterpretedSystem
+    p::Union{Nothing,Vector{ComplexF64}}
+    terms::Union{Nothing,Vector{Tuple{Matrix{Int},Vector{Float64}}}}
+end
+
+_row_scale_spec(sys::System) = _RowScaleSpec(sys, _evaluator(sys), nothing, _row_terms(sys))
+
+# The rows of `support` followed by those of the slice `L`.
+function _row_scale_spec(support::System, L::LinearSubspace)
+    F, p = _slice_equations(support, L)
+    terms = _row_terms(support)
+    if !isnothing(terms)
+        n = ambient_dim(L)
+        E = [Matrix{Int}(LinearAlgebra.I, n, n) zeros(Int, n)]
+        terms = [terms; [(E, [abs.(ComplexF64.(L.A[i, :])); abs(ComplexF64(L.b[i]))]) for i in 1:codim(L)]]
+    end
+    _RowScaleSpec(F.system, F, p, terms)
+end
+
+_row_terms(sys::System) = something(ModelKit.solver_cache!(sys, :row_terms) do
+    ModelKit.is_polynomial(sys) && ModelKit.estimate_expanded_terms(sys, 20_000) <= 20_000 || return Some(nothing)
+    vars = variables(sys)
+    try
+        Some(Tuple{Matrix{Int},Vector{Float64}}[
+            let (E, C) = ModelKit.exponents_coefficients(f, vars)
+                (E, Float64[abs(ComplexF64(c)) for c in C])
+            end for f in expressions(sys)
+        ])
+    catch err
+        err isa ModelKit.PolynomialError || rethrow()
+        Some(nothing)
+    end
+end)
+
+function _row_scales_at(spec::_RowScaleSpec, x::AbstractVector)
+    m, n = size(spec.sys)
+    scales = Vector{Float64}(undef, m)
+    if spec.terms !== nothing
+        ax = Float64[max(1.0, Float64(abs(x[i]))) for i in 1:n]
+        @inbounds for r in 1:m
+            E, C = spec.terms[r]
+            s = 0.0
+            for j in eachindex(C)
+                t = C[j]
+                for i in 1:n
+                    e = E[i, j]
+                    e == 0 || (t *= ax[i]^e)
+                end
+                s += t
+            end
+            scales[r] = s
+        end
+        return scales
+    end
+    # Fallback for huge DAGs: scale by Jacobian row norm * max(1, ‖x‖_∞).
+    u = Vector{ComplexF64}(undef, m)
+    U = Matrix{ComplexF64}(undef, m, n)
+    xf = ComplexF64[ComplexF64(z) for z in x]
+    ModelKit.evaluate_and_jacobian!(u, U, spec.interp, xf, spec.p)
+    xnorm = max(1.0, LinearAlgebra.norm(xf, Inf))
+    @inbounds for r in 1:m
+        rn = 0.0
+        for c in 1:n
+            rn += abs2(U[r, c])
+        end
+        scales[r] = max(1.0, sqrt(rn) * xnorm, abs(u[r]))
+    end
+    scales
+end
+
+function _dd_scaled_residual(spec::_RowScaleSpec, x_dd::Vector{ComplexDF64},
+        u_dd::Vector{ComplexDF64} = Vector{ComplexDF64}(undef, size(spec.sys, 1)))
+    all(z -> isfinite(Float64(real(z))) && isfinite(Float64(imag(z))), x_dd) || return Inf
+    ModelKit.evaluate!(u_dd, spec.interp, x_dd, spec.p)
+    scales = _row_scales_at(spec, x_dd)
+    worst = 0.0
+    @inbounds for i in eachindex(u_dd)
+        v = Float64(abs(u_dd[i]))
+        iszero(v) && continue
+        s = scales[i]
+        isfinite(v) && isfinite(s) && s > 0.0 || return Inf
+        r = v / s
+        r > worst && (worst = r)
+    end
+    worst
+end

@@ -851,8 +851,8 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
         # Item 4: :mixed_dd endpoint handoff centered on x0_dd & !handoff_ok escalation (no hang!)
         F_close2 = System([(u - v) * (u - v - 1 // big(10)^12)], [u, v])
         L0_c2 = LinearSubspace(ComplexF64[1.0 1.0], ComplexF64[b0_16])
-        F_c2_slice = HomotopyContinuation.Slices.build_slice_system(F_close2, 1)
-        p0_c2 = HomotopyContinuation.Slices.subspace_to_params(L0_c2)
+        F_c2_slice = HomotopyContinuation.HCCore.build_slice_system(F_close2, 1)
+        p0_c2 = HomotopyContinuation.HCCore.subspace_to_params(L0_c2)
         p1_c2 = copy(p0_c2); p1_c2[3] += 15.0 + 18.0im
         r_c2 = certify_path(F_c2_slice, ComplexF64[b0_16 / 2, b0_16 / 2], p0_c2, p1_c2; max_steps = 40)
         @test r_c2.certified

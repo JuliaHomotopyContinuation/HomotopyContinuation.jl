@@ -136,7 +136,7 @@ function _sample_image_points(PW::PseudoWitnessSet, count::Int, rng::Random.Abst
     S_param, _, _ = _build_projected_param_system(PW.support, PW.map, PW.source_dim,
         PW.fiber_slice, d, rng)
     F_param = InterpretedSystem(S_param)
-    p0 = Slices.subspace_to_params(PW.image_slice)
+    p0 = HCCore.subspace_to_params(PW.image_slice)
     # Use median (NOT maximum!) norm so a single near-infinity image point never ratchets
     # all sampling slices out toward infinity (which collapses samples onto points at ∞).
     img_norms = sort!(Float64[LinearAlgebra.norm(y, Inf) for y in PW.images])
@@ -147,14 +147,14 @@ function _sample_image_points(PW::PseudoWitnessSet, count::Int, rng::Random.Abst
     for r_idx in 1:n_rounds
         length(pts) >= count && break
         sc_r = med_scale * scale_schedule[mod1(r_idx, length(scale_schedule))]
-        L_new = Slices.sample_scaled_subspace(m, d, sc_r, rng)
-        p_new = Slices.subspace_to_params(L_new)
+        L_new = HCCore.sample_scaled_subspace(m, d, sc_r, rng)
+        p_new = HCCore.subspace_to_params(L_new)
         R = solve(ParameterHomotopy(F_param, p0, p_new), reps;
             targets = :regular, verify = :none, certify = :none, endgame = nothing,
             workers, progress = nothing)
         moved = _Point[r.x for r in R.records if is_nonsingular(r)]
         isempty(moved) && continue
-        ref = Slices.refine_dd_batch(F_param, moved, ComplexDF64.(p_new), workers)
+        ref = HCCore.refine_dd_batch(F_param, moved, ComplexDF64.(p_new), workers)
         for x_dd in ref
             _off_map_poles(PW.map, x_dd; tol = 1e-12) || continue
             y = ComplexF64.(PW.map(x_dd))

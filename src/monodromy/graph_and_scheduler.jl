@@ -972,8 +972,8 @@ end
     H = w.H
     c_dim = codim(H.V)
     n_amb = ambient_dim(H.V)
-    L_src = Slices.params_to_subspace(p_src, c_dim, n_amb)
-    L_dst = Slices.params_to_subspace(p_dst, c_dim, n_amb)
+    L_src = HCCore.params_to_subspace(p_src, c_dim, n_amb)
+    L_dst = HCCore.params_to_subspace(p_dst, c_dim, n_amb)
     retarget_subspaces!(H, L_src, L_dst; rng = w.rng)
     is_ext = H isa ExtrinsicSubspaceHomotopy
     starts_H = is_ext ? starts : Vector{ComplexF64}[start_coordinates(H, s) for s in starts]

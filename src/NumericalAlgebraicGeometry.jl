@@ -26,7 +26,6 @@ using ..Certification: CertificationResult, CertifyCache,
     projection_interval, reindex_certificate, syzygy_row_basis, uf_find,
     uf_union!
 import ..Certification: ncertified, ndistinct_certified, solutions
-using ..Slices: Slices
 using ..StartSystems: checked_bezout_product, paths_to_track, total_degree
 
 using ..CertifiedPathTracking: CertifiedPathTracking, CertifiedMonodromyGroup,

@@ -330,7 +330,7 @@ function _cross_check_fresh_slice_count(D::NumericalIrreducibleDecomposition, ba
         rng_d = Random.Xoshiro(s_d)
         L2 = rand_subspace(n; codim = d, rng = rng_d)
         sq_rows = m == k ? expressions(support) : _square_rows(support, k, rng_d)
-        probe_sys = Slices.sliced_system(System(sq_rows, vars), L2)
+        probe_sys = HCCore.sliced_system(System(sq_rows, vars), L2)
         n_paths = paths_to_track(probe_sys; start_system = :total_degree, projective = false, tearing = :none)
         if n_paths > max_slice_paths
             push!(out, CrossCheckResult(:fresh_slice_count, d, false, :skipped,

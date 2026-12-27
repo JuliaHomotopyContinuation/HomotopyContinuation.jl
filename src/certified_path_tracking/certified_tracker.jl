@@ -382,7 +382,7 @@ function _build_projective_chart_systems(F_exact::ModelKit.System)
 end
 
 function _prepare_certified_problem(F_in; projective::Bool = false)
-    F_raw = Slices.extract_modelkit_system(F_in)
+    F_raw = HCCore.extract_modelkit_system(F_in)
     m, n = size(F_raw)
     m >= n || throw(ArgumentError("certified path tracking requires m ≥ n equations (got $m × $n)"))
     k = ModelKit.nparameters(F_raw)

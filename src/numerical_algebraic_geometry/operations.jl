@@ -21,7 +21,7 @@ end
 function tangent_space(W::WitnessSet, x::AbstractVector; rtol::Real = 1e-10)
     x in W || throw(ArgumentError("the point is not on the variety of the witness set"))
     F = reduced_support(_component_system(W))
-    tangent_space(F == W.support ? W.support : F, Slices.on_chart(W, x); rtol)
+    tangent_space(F == W.support ? W.support : F, HCCore.on_chart(W, x); rtol)
 end
 
 """
@@ -215,7 +215,7 @@ function _intersect_witness_sets_report(X::WitnessSet, Y::Union{WitnessSet,Symbo
         vars == variables(Y.system) || throw(ArgumentError("different variable orders"))
         X.projective == Y.projective ||
             throw(ArgumentError("one of the varieties is affine and the other one is projective"))
-        Slices.equation_rows(_component_system(Y))
+        HCCore.equation_rows(_component_system(Y))
     else
         X.projective && !is_homogeneous(Y, vars) &&
             throw(ArgumentError("the variety is projective. Use a homogeneous equation"))
@@ -224,7 +224,7 @@ function _intersect_witness_sets_report(X::WitnessSet, Y::Union{WitnessSet,Symbo
     # Dropping factors here can turn points on a larger component into
     # regular isolated solutions of the restricted equations.
     system_X = residual ? X.system : _component_system(X)
-    F = System([Slices.equation_rows(system_X); rows], vars)
+    F = System([HCCore.equation_rows(system_X); rows], vars)
     progress = Progress.option(progress, show_progress, false)
     Progress.with(progress, :intersection, F, seed; mode = :intersect) do
         _with_slice_blas(checkpoints) do
@@ -278,7 +278,7 @@ function _intersect_witness_sets(X, Y, F, seed, checkpoints, workers, assume_com
 end
 
 function _projective_chart(F, groups, seed)
-    Slices.homogeneous_chart(_geometry_system(F), groups, seed)
+    HCCore.homogeneous_chart(_geometry_system(F), groups, seed)
 end
 
 """
@@ -380,7 +380,7 @@ of `expected_rank` is `codim(W)`. The intersection of `W` with other components 
 equations also belongs to the result.
 """
 function singular_locus(W::WitnessSet; expected_rank::Int = codim(W), workers::Int = 1, kwargs...)
-    D = singular_locus(Slices.original_system(_component_system(W)); expected_rank, workers,
+    D = singular_locus(HCCore.original_system(_component_system(W)); expected_rank, workers,
         projective = W.projective, kwargs...)
     _restrict_to(D, W; workers)
 end

@@ -18,13 +18,12 @@ const SUBMODULE_SPECS = [
     ("Checkpoints", "checkpoints.jl", ["checkpoints.jl"], 4),
     ("Certification", "Certification.jl", ["certification/", "Certification.jl"], 5),
     ("HCCore", "HCCore.jl", ["core/", "HCCore.jl"], 6),
-    ("Slices", "slices.jl", ["slices.jl"], 7),
-    ("StartSystems", "StartSystems.jl", ["start_systems/", "StartSystems.jl"], 8),
-    ("PolyhedralHomotopy", "PolyhedralHomotopy.jl", ["polyhedral/", "PolyhedralHomotopy.jl"], 9),
-    ("CertifiedPathTracking", "CertifiedPathTracking.jl", ["certified_path_tracking/", "CertifiedPathTracking.jl"], 10),
-    ("Monodromy", "Monodromy.jl", ["monodromy/", "Monodromy.jl"], 11),
-    ("NumericalAlgebraicGeometry", "NumericalAlgebraicGeometry.jl", ["numerical_algebraic_geometry/", "NumericalAlgebraicGeometry.jl"], 12),
-    ("HomotopyContinuation", "HomotopyContinuation.jl", ["HomotopyContinuation.jl", "precompile.jl"], 13),
+    ("StartSystems", "StartSystems.jl", ["start_systems/", "StartSystems.jl"], 7),
+    ("PolyhedralHomotopy", "PolyhedralHomotopy.jl", ["polyhedral/", "PolyhedralHomotopy.jl"], 8),
+    ("CertifiedPathTracking", "CertifiedPathTracking.jl", ["certified_path_tracking/", "CertifiedPathTracking.jl"], 9),
+    ("Monodromy", "Monodromy.jl", ["monodromy/", "Monodromy.jl"], 10),
+    ("NumericalAlgebraicGeometry", "NumericalAlgebraicGeometry.jl", ["numerical_algebraic_geometry/", "NumericalAlgebraicGeometry.jl"], 11),
+    ("HomotopyContinuation", "HomotopyContinuation.jl", ["HomotopyContinuation.jl", "precompile.jl"], 12),
 ]
 
 function _active_submodules()
@@ -151,7 +150,7 @@ end
     end
 
     @testset "4. Internal submodules have zero accidental exports" begin
-        for internal_mod in (HomotopyContinuation.LA, HomotopyContinuation.Printing, HomotopyContinuation.Slices)
+        for internal_mod in (HomotopyContinuation.LA, HomotopyContinuation.Printing)
             exps = filter(s -> s !== nameof(internal_mod), names(internal_mod))
             @test isempty(exps)
         end

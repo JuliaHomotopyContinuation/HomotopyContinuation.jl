@@ -29,7 +29,7 @@ function _product_slice_system(PW::PseudoWitnessSet, rng::Random.AbstractRNG)
 end
 
 _product_params(M::LinearSubspace, N::LinearSubspace) =
-    [Slices.subspace_to_params(M); codim(N) == 0 ? ComplexF64[] : Slices.subspace_to_params(N)]
+    [HCCore.subspace_to_params(M); codim(N) == 0 ? ComplexF64[] : HCCore.subspace_to_params(N)]
 
 # Copy a pseudo-witness set and replace some fields.
 function _pw_with(PW::PseudoWitnessSet; image_slice = PW.image_slice, fiber_slice = PW.fiber_slice,
@@ -61,11 +61,11 @@ function move_slice(PW::PseudoWitnessSet, M::LinearSubspace, fiber_slice::Linear
     p0 = _product_params(PW.image_slice, PW.fiber_slice)
     p1 = _product_params(M, fiber_slice)
     starts = _all_lifts_flat(PW)
-    records = Slices.trace_translate(F, starts, p0, p1, workers, :default)
+    records = HCCore.trace_translate(F, starts, p0, p1, workers, :default)
     ok = count(is_nonsingular, records)
     ok == length(starts) || throw(ArgumentError("incomplete slice move ($ok/$(length(starts)))"))
     pts = _Point[r.x for r in records]
-    dd = Slices.refine_dd_batch(F, pts, ComplexDF64.(p1), workers)
+    dd = HCCore.refine_dd_batch(F, pts, ComplexDF64.(p1), workers)
     C = certify(F, pts, p1; workers)
     imgs, glifts, _, boxes, _, ambiguous, _ =
         _group_projected_points(PW.map, pts, dd, trues(length(pts)), certificates(C); tol, workers)
@@ -106,13 +106,13 @@ _ProductSlices(PW::PseudoWitnessSet, rng) = _ProductSlices(PW.map, _product_slic
 slice_system(fam::_ProductSlices, F_orig, rng) = fam.system
 slice_trace_indices(fam::_ProductSlices) = (fam.d * fam.m + 1):(fam.d * (fam.m + 1))
 function slice_sample(fam::_ProductSlices, scale, rng)
-    p_im = Slices.subspace_to_params(Slices.sample_scaled_subspace(fam.m, fam.d, scale, rng))
+    p_im = HCCore.subspace_to_params(HCCore.sample_scaled_subspace(fam.m, fam.d, scale, rng))
     fam.f == 0 && return p_im
-    [p_im; Slices.subspace_to_params(Slices.sample_scaled_subspace(fam.n, fam.f, scale, rng))]
+    [p_im; HCCore.subspace_to_params(HCCore.sample_scaled_subspace(fam.n, fam.f, scale, rng))]
 end
 slice_trace_point(fam::_ProductSlices, x) = fam.map(x)
 slice_key(fam::_ProductSlices) = (:product_slices, fam.d, fam.f,
-    Checkpoints.content_hash(Slices.extract_modelkit_system(fam.system)))
+    Checkpoints.content_hash(HCCore.extract_modelkit_system(fam.system)))
 slice_loop_template(::_ProductSlices, F_orig, F_slice, p0, rng) = nothing
 # A single lift passes the trace test only on a linear image component. Accept it only
 # after the early loops, as for curved witness sets.
@@ -143,7 +143,7 @@ Base.@nospecializeinfer function _run_partition(X::_LiftSet, @nospecialize(disco
     certified_tracking && throw(ArgumentError(
         "certified tracking is not available for pseudo-witness sets"))
     S = _slice_data(X, Random.Xoshiro(seed))
-    family_decompose_impl!(S.family, Slices.evaluator(X.PW.support), copy.(X.points), S.p0,
+    family_decompose_impl!(S.family, HCCore.evaluator(X.PW.support), copy.(X.points), S.p0,
         nothing, discoveries, conjugation, trace_tol, limit, workers, checkpoints,
         checkpoint_revision, seed, :auto, :certified, combinatorial)
 end
@@ -413,11 +413,11 @@ image_dimension(PW::PseudoWitnessSet, map; kwargs...) =
         expected_source_dim = PW.source_dim, kwargs...)
 
 # The original equations of the source together with both slices.
-function Slices.sliced_system(PW::PseudoWitnessSet)
+function HCCore.sliced_system(PW::PseudoWitnessSet)
     F = PW.system
     vars = variables(F)
     System([ModelKit.inline_defs(F); _pullback_slice_rows(PW.map, PW.image_slice, vars);
-        Slices.slice_rows(PW.fiber_slice, vars)], vars, F.parameters; variable_groups = F.variable_groups)
+        HCCore.slice_rows(PW.fiber_slice, vars)], vars, F.parameters; variable_groups = F.variable_groups)
 end
 
 """
@@ -439,7 +439,7 @@ local_algebra(PW).multiplicity # 2
 ```
 """
 local_algebra(PW::PseudoWitnessSet, i::Int = 1, j::Int = 1; kwargs...) =
-    local_algebra(Slices.sliced_system(PW), PW.lifts[i][j]; kwargs...)
+    local_algebra(HCCore.sliced_system(PW), PW.lifts[i][j]; kwargs...)
 
 """
     intersect_hypersurface(PW::PseudoWitnessSet, h; variables = target variables, kwargs...)

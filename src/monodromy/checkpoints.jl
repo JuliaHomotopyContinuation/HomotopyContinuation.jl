@@ -78,7 +78,7 @@ Base.@nospecializeinfer @noinline function _discovery_progress_active(@nospecial
     opts.stopping === :rounds && (skip = (skip..., :stopping))
     opts.conjugation || (skip = (skip..., :conjugation))
     settings = _saved_fields(opts, _arc_mesh(opts.graph) ? skip : (skip..., :edges_per_pair))
-    spec = (Checkpoints.content_hash(Slices.extract_modelkit_system(F)), context, settings,
+    spec = (Checkpoints.content_hash(HCCore.extract_modelkit_system(F)), context, settings,
         G.graph_kind, G.nodes[1].p, G.nodes[1].pool.points, length(workers))
     # Older checkpoints can contain a two-leg loop chosen by numerical
     # sampling alone. Do not restore it if parameter scaling is unsafe.
@@ -131,7 +131,7 @@ end
 Base.@nospecializeinfer @noinline function _trace_samples_active(@nospecialize(f), @nospecialize(store),
         @nospecialize(F), @nospecialize(points), @nospecialize(params), @nospecialize(mode),
         @nospecialize(seed), @nospecialize(workers), @nospecialize(tol), @nospecialize(revision), mirror::Bool)
-    inputs = (Checkpoints.content_hash(Slices.extract_modelkit_system(F)), points, params, mode, seed, workers, tol)
+    inputs = (Checkpoints.content_hash(HCCore.extract_modelkit_system(F)), points, params, mode, seed, workers, tol)
     validate = (pair, _) -> length(pair) == 2 && length(pair[1]) == length(points) &&
         (isnothing(pair[2]) ? mirror && all(is_success, pair[1]) : length(pair[2]) == length(points))
     c = checkpoint!(_ -> f(), store, :trace_samples, inputs; validate, revision)
