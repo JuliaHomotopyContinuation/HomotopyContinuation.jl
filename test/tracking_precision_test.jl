@@ -3,7 +3,7 @@
     @var x p
     # Both starts round to 1 in Float64. At that point the Jacobian is singular.
     F = System([(x - 1)^2 - p^2], [x], [p])
-    a = 1e-18
+    a = 1.0e-18
     T = Tracker(ParameterHomotopy(F, [a], [2a]))
     E = EndgameTracker(ParameterHomotopy(F, [a], [a]); options = (; boundary = 0.0))
     for D in (HC.ComplexDF64, HC.ComplexQD), sign in (-1, 1)

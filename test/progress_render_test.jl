@@ -5,8 +5,10 @@ using Test, HomotopyContinuation
     batch(t, n; stage = :tracking, total = 100, leg = 1) =
         (; kind = :batch, elapsed = Float64(t), stage, done = n, total, leg, legs = 1)
     target(t, n; expected = 100, expected_orbits = nothing, stagnant = 0) =
-        (; kind = :discovery, elapsed = Float64(t), solutions = n, orbits = n ÷ 2,
-            expected, expected_orbits, stagnant)
+        (;
+        kind = :discovery, elapsed = Float64(t), solutions = n, orbits = n ÷ 2,
+        expected, expected_orbits, stagnant,
+    )
     trace(t, n; resumed = false) =
         (; kind = :loop, elapsed = Float64(t), verified = n, total = 10, resumed)
     estimate = HomotopyContinuation.Progress._ProgressEstimate()
@@ -46,7 +48,7 @@ using Test, HomotopyContinuation
 
     @testset "Counter and text overflow" begin
         n = typemax(Int)
-        @test HomotopyContinuation.Progress._progress_units(n-1, n, 100) == 99
+        @test HomotopyContinuation.Progress._progress_units(n - 1, n, 100) == 99
         @test HomotopyContinuation.Progress._progress_units(n, n, 100) == 100
         @test HomotopyContinuation.Progress._progress_units(n, 1, 16) == 16
         @test HomotopyContinuation.Progress._progress_units(0, 0, 16) == 0
@@ -54,7 +56,7 @@ using Test, HomotopyContinuation
         @test occursin("paths/s", HomotopyContinuation.Progress.throughput(n, 0.1, "paths"))
         @test HomotopyContinuation.Progress._eta_text((; eta_scope = :phase, eta_seconds = 3599.8)) == "Phase ETA 1:00:00"
         @test HomotopyContinuation.Progress._eta_text((; eta_scope = :leg, eta_seconds = 0.2)) == "Leg ETA <1s"
-        @test HomotopyContinuation.Progress._eta_text((; eta_scope = :target, eta_seconds = 1e30)) == "Target ETA >999d"
+        @test HomotopyContinuation.Progress._eta_text((; eta_scope = :target, eta_seconds = 1.0e30)) == "Target ETA >999d"
         @test HomotopyContinuation.Progress._eta_text((; eta_scope = :target, eta_seconds = nothing)) == "Target ETA --:--"
         @test HomotopyContinuation.Progress._eta_text((; eta_scope = :phase, eta_seconds = 42.0), 14) == "ETA 00:42"
         @test HomotopyContinuation.Progress._eta_text((; eta_scope = :phase, eta_seconds = 42.0), 6) == "00:42"
@@ -67,8 +69,10 @@ using Test, HomotopyContinuation
 
     @testset "Resize, clipping and final status" begin
         buffer = IOBuffer()
-        output(h, w) = TerminalProgress(IOContext(buffer, :displaysize => (h,w));
-            live = true, color = true, interval = 0)
+        output(h, w) = TerminalProgress(
+            IOContext(buffer, :displaysize => (h, w));
+            live = true, color = true, interval = 0
+        )
         panel = HomotopyContinuation.Progress.Panel(output(24, 80))
         panel.mode = :solve
         panel.method = "solve"
@@ -83,22 +87,34 @@ using Test, HomotopyContinuation
         nested = (; batch(7, 0)..., eta_scope = :leg, eta_seconds = 30.0)
         HomotopyContinuation.Progress._display_progress!(panel, nested)
         @test isempty(take!(buffer))
-        for (h,w) in ((4,36), (2,18), (1,1), (0,0), (12,2), (25,99), (5,40))
-            text = frame(h, w, batch(8, typemax(Int)-1; total = typemax(Int)))
+        for (h, w) in ((4, 36), (2, 18), (1, 1), (0, 0), (12, 2), (25, 99), (5, 40))
+            text = frame(h, w, batch(8, typemax(Int) - 1; total = typemax(Int)))
             @test !occursin("\e[1A", text)
             rows = readlines(IOBuffer(clean(text)))
-            @test length(rows) <= max(h-1, 0)
+            @test length(rows) <= max(h - 1, 0)
             @test all(row -> textwidth(row) < w, rows)
         end
         stopped = frame(3, 18, (; kind = :stopped, elapsed = 11.0, error = :InterruptException))
         @test occursin("Stopped", stopped) && !occursin("ETA", stopped)
         panel = HomotopyContinuation.Progress.Panel(output(10, 36))
-        frame(10, 36, (; kind = :partition, elapsed = 12.0, dimension = 1,
-            total = 1, step = 1, count = 100))
+        frame(
+            10, 36, (;
+                kind = :partition, elapsed = 12.0, dimension = 1,
+                total = 1, step = 1, count = 100,
+            )
+        )
         # A new report for a dimension replaces its previous row.
         for d in 1:100
-            rows = split(clean(frame(10, 36, (; kind = :components, elapsed = 15.0,
-                dimension = 1, degrees = fill(2, d), tested = true, passed = false))), '\n')
+            rows = split(
+                clean(
+                    frame(
+                        10, 36, (;
+                            kind = :components, elapsed = 15.0,
+                            dimension = 1, degrees = fill(2, d), tested = true, passed = false,
+                        )
+                    )
+                ), '\n'
+            )
             @test all(s -> textwidth(s) < 36, rows)
         end
         @test only(panel.degrees) == (1 => fill(2, 100))

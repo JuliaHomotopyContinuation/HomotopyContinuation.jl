@@ -18,10 +18,10 @@
 
         u = rand(1)
         x = A(u, Intrinsic)
-        @test coord_change(A, Extrinsic, Intrinsic, x) ≈ u rtol = 1e-12
-        @test coord_change(A, Intrinsic, Extrinsic, u) ≈ x rtol = 1e-12
-        @test norm(A(x, Extrinsic)) ≈ 0 atol = 1e-14
-        @test norm(ExtrinsicDescription(intrinsic(A))(x)) ≈ 0.0 atol = 1e-12
+        @test coord_change(A, Extrinsic, Intrinsic, x) ≈ u rtol = 1.0e-12
+        @test coord_change(A, Intrinsic, Extrinsic, u) ≈ x rtol = 1.0e-12
+        @test norm(A(x, Extrinsic)) ≈ 0 atol = 1.0e-14
+        @test norm(ExtrinsicDescription(intrinsic(A))(x)) ≈ 0.0 atol = 1.0e-12
 
         B = rand_subspace(3; codim = 2)
         @test B != A
@@ -46,10 +46,10 @@
         # rand subspace through a point
         x = randn(ComplexF64, 5)
         L = rand_subspace(x; dim = 2)
-        @test norm(L(x)) ≈ 0 atol = 1e-8
+        @test norm(L(x)) ≈ 0 atol = 1.0e-8
         L2 = rand_subspace(x; dim = 2, affine = false)
         @test is_linear(L2)
-        @test norm(L2(x)) ≈ 0 atol = 1e-8
+        @test norm(L2(x)) ≈ 0 atol = 1.0e-8
 
         # Test dimension 0 and codimension 0 case
         L3 = rand_subspace(3; dim = 0)
@@ -78,9 +78,9 @@
         @test dim(L₃) == 2
         @test ambient_dim(L₃) == 7
         E₃ = extrinsic(L₃)
-        @test norm(L₁(E₃.A \ E₃.b, Extrinsic)) ≈ 0 atol = 1e-12
-        @test norm(L₂(E₃.A \ E₃.b, Extrinsic)) ≈ 0 atol = 1e-12
-        @test norm(L₃(E₃.A \ E₃.b, Extrinsic)) ≈ 0 atol = 1e-12
+        @test norm(L₁(E₃.A \ E₃.b, Extrinsic)) ≈ 0 atol = 1.0e-12
+        @test norm(L₂(E₃.A \ E₃.b, Extrinsic)) ≈ 0 atol = 1.0e-12
+        @test norm(L₃(E₃.A \ E₃.b, Extrinsic)) ≈ 0 atol = 1.0e-12
     end
 
     @testset "IntrinsicSubspaceHomotopy" begin
@@ -120,7 +120,7 @@
         @test all(is_success, graff_path_result)
 
         @test all(
-            isapprox.([HC.HCCore.target_extrinsic(H_AB, solution(r)) for r in graff_path_result], W_B, rtol = 1e-12),
+            isapprox.([HC.HCCore.target_extrinsic(H_AB, solution(r)) for r in graff_path_result], W_B, rtol = 1.0e-12),
         )
     end
 

@@ -8,7 +8,7 @@
 A tracker for the paths of the homotopy `H`. Use [`track`](@ref) to follow a path. See also
 [`TrackerOptions`](@ref) and [`path_info`](@ref).
 """
-mutable struct Tracker{L,Tag}
+mutable struct Tracker{L, Tag}
     const homotopy::_TrackerHomotopy
     const seg::_TrackerSeg
     const options::TrackerOptions{Tag}
@@ -25,10 +25,10 @@ mutable struct Tracker{L,Tag}
     # problem scale sᵢ for `floor = :start_set`, see `set_scale!`
     const s::Vector{Float64}
     # Taylor coefficients of the path at the accepted point: row k+1 holds x_k
-    const tx::ModelKit.TaylorVector{4,ComplexF64}
-    const tx1::ModelKit.TaylorVector{1,ComplexF64}
-    const tx2::ModelKit.TaylorVector{2,ComplexF64}
-    const tx3::ModelKit.TaylorVector{3,ComplexF64}
+    const tx::ModelKit.TaylorVector{4, ComplexF64}
+    const tx1::ModelKit.TaylorVector{1, ComplexF64}
+    const tx2::ModelKit.TaylorVector{2, ComplexF64}
+    const tx3::ModelKit.TaylorVector{3, ComplexF64}
     # trust region τ (pole distance) at the accepted point
     const τ::Base.RefValue{Float64}
     # extended-precision buffers, allocated lazily on first use of each rung.
@@ -42,27 +42,27 @@ mutable struct Tracker{L,Tag}
     # reusable scratch TrackState for one-off derivative/refinement helpers
     const scratch_st::TrackState
     # Public tracking owns the current path. Internal solver kernels use their own workspaces.
-    current::Union{Nothing,TrackState,TrackerResult}
+    current::Union{Nothing, TrackState, TrackerResult}
 end
 
 # A SIMD batch has its own fixed LU layout. A tag that declines a
 # homotopy leaves the tracker eligible for the regular batch kernels.
 can_batch_track(T::Tracker) = T.LU isa SolverLU && can_batch_track(T.homotopy, T.options)
 function _can_batch_track(Ts)
-    can_batch_track(first(Ts)) && all(t -> t.LU isa SolverLU, Ts)
+    return can_batch_track(first(Ts)) && all(t -> t.LU isa SolverLU, Ts)
 end
 
 function dd_res_buffer(T::Tracker)
     EXTENDED_TRACKING || _extended_tracking_disabled()
     b = T.dd_res[]
     b !== nothing && return b
-    T.dd_res[] = DDResidualBuf(T.homotopy, length(T.u), length(T.x̂))
+    return T.dd_res[] = DDResidualBuf(T.homotopy, length(T.u), length(T.x̂))
 end
 function dd_buffer(T::Tracker)
     EXTENDED_TRACKING || _extended_tracking_disabled()
     b = T.dd_buf[]
     b !== nothing && return b
-    T.dd_buf[] = Extended{ComplexDF64}(T.homotopy, length(T.u), length(T.x̂))
+    return T.dd_buf[] = Extended{ComplexDF64}(T.homotopy, length(T.u), length(T.x̂))
 end
 @static if WASM_BUILD && EXTENDED_TRACKING
     @noinline _alloc_qd_buffer(H::AbstractHomotopy, m::Int, n::Int)::_QDBuffer =
@@ -75,7 +75,7 @@ function qd_buffer(T::Tracker)
     EXTENDED_TRACKING || _extended_tracking_disabled()
     b = T.qd_buf[]
     b !== nothing && return b
-    @static if WASM_BUILD && EXTENDED_TRACKING
+    return @static if WASM_BUILD && EXTENDED_TRACKING
         T.qd_buf[] = _alloc_qd_buffer(T.homotopy, length(T.u), length(T.x̂))
     else
         T.qd_buf[] = Base.inferencebarrier(_alloc_qd_buffer)(T.homotopy, length(T.u), length(T.x̂))
@@ -93,7 +93,7 @@ function _refresh_tracker_log_ratios!(T::Tracker)
     b_dd !== nothing && _update_ext_log_ratios!(b_dd.L, H)
     b_qd = T.qd_buf[]
     b_qd !== nothing && Base.inferencebarrier(_refresh_qd_log_ratios!)(b_qd, H)
-    nothing
+    return nothing
 end
 
 # the precision of Jacobian, LU and Taylor coefficients of a rung, as in `MAX_LEVEL`
@@ -136,7 +136,8 @@ function Tracker(H::_TrackerHomotopy, options::TrackerOptions, boundary_forcing:
     options.max_cost_units ≥ 1 || throw(ArgumentError("max_cost_units must be ≥ 1"))
     options.mode in (:main, :endgame_sampler, :chart) ||
         throw(ArgumentError("mode must be :main, :endgame_sampler or :chart, got :$(options.mode)"))
-    Tracker(H, make_segment(H), options, boundary_forcing, zeros(ComplexF64, m),
+    return Tracker(
+        H, make_segment(H), options, boundary_forcing, zeros(ComplexF64, m),
         zeros(ComplexF64, m, n), _tracker_factorization(H, m, n, options.factorization),
         zeros(ComplexF64, n), zeros(ComplexF64, n), zeros(ComplexF64, n),
         zeros(n), zeros(n), zeros(n), ModelKit.TaylorVector{4}(ComplexF64, n),
@@ -146,7 +147,8 @@ function Tracker(H::_TrackerHomotopy, options::TrackerOptions, boundary_forcing:
         EXTENDED_TRACKING ? _DDStorage(nothing) : nothing,
         EXTENDED_TRACKING ? _QDStorage(nothing) : nothing,
         EXTENDED_TRACKING ? Ref(initial_rung(options)) : _FixedFloat64(),
-        TrackState(zeros(ComplexF64, n), 0.0), nothing)
+        TrackState(zeros(ComplexF64, n), 0.0), nothing
+    )
 end
 
 # Specialize on the collection so indexing and taking the magnitude of
@@ -157,7 +159,7 @@ function compute_scale!(s::Vector{Float64}, starts)
     v = Vector{Float64}(undef, k)
     hi_idx = max(1, k - min(k ÷ 50, 3))
     @inbounds for i in eachindex(s)
-        for j = 1:k
+        for j in 1:k
             x = starts[j]
             i == 1 && _check_start(x, length(s))
             v[j] = Float64(abs(x[i]))
@@ -167,7 +169,7 @@ function compute_scale!(s::Vector{Float64}, starts)
         # Exclude numerical-zero coordinates from invariant coordinate hyperplanes (e.g.
         # z = 0 on >50% of start solutions), while staying exactly scale-invariant under
         # xᵢ ↦ dᵢ xᵢ and immune to up to 3 upper outliers when k ≥ 50.
-        thr = 1e-12 * v_hi
+        thr = 1.0e-12 * v_hi
         lo = 1
         if thr > 0.0
             while lo ≤ k && v[lo] ≤ thr
@@ -179,7 +181,7 @@ function compute_scale!(s::Vector{Float64}, starts)
         mid = lo + (m - 1) ÷ 2
         s[i] = isodd(m) ? v[mid] : (v[mid] + v[mid + 1]) / 2
     end
-    s
+    return s
 end
 
 """
@@ -190,7 +192,7 @@ Set the problem scale `sᵢ = median |xᵢ|` over the start solutions `starts`, 
 """
 function set_scale!(T::Tracker, @nospecialize(starts))
     _start_scale!(T.s, T.homotopy, starts)
-    T
+    return T
 end
 
 function _replace_noise_scales!(s::Vector{Float64}, level::Float64)
@@ -198,7 +200,7 @@ function _replace_noise_scales!(s::Vector{Float64}, level::Float64)
     for i in eachindex(s)
         s[i] <= level * m && (s[i] = m)
     end
-    s
+    return s
 end
 
 _start_scale!(s::Vector{Float64}, H, @nospecialize(starts)) =
@@ -206,9 +208,11 @@ _start_scale!(s::Vector{Float64}, H, @nospecialize(starts)) =
 
 # Update Mᵢ with the accepted point x and recompute the weights. A coordinate whose weight
 # is zero gets the largest weight of the others (or 1).
-@inline function _update_weights!(M::Vector{Float64}, w::Vector{Float64}, x::AbstractVector,
+@inline function _update_weights!(
+        M::Vector{Float64}, w::Vector{Float64}, x::AbstractVector,
         s::Vector{Float64}, opts::TrackerOptions,
-        inv_w::Union{Nothing,Vector{Float64}} = nothing)
+        inv_w::Union{Nothing, Vector{Float64}} = nothing
+    )
     δ = opts.scale_floor
     use_start = opts.floor === :start_set
     wmax = 0.0
@@ -241,7 +245,7 @@ _start_scale!(s::Vector{Float64}, H, @nospecialize(starts)) =
             end
         end
     end
-    w
+    return w
 end
 
 update_weights!(T::Tracker, x) = _update_weights!(T.M, T.w, x, T.s, T.options)
@@ -252,7 +256,7 @@ update_weights!(T::Tracker, x) = _update_weights!(T.M, T.w, x, T.s, T.options)
         a = abs(v[i]) / w[i]
         m = max(m, a)
     end
-    m
+    return m
 end
 
 # Branchless SIMD-friendly scaled squared-norm fast path in the normal Float64 window
@@ -266,5 +270,5 @@ function weighted_norm(v, w)
         sr, si = real(vi) / wi, imag(vi) / wi
         nrm2 = max(nrm2, muladd(sr, sr, si * si))
     end
-    (0x1p-996 <= nrm2 < 0x1p996) ? sqrt(nrm2) : _weighted_norm_safe(v, w)
+    return (0x1p-996 <= nrm2 < 0x1p996) ? sqrt(nrm2) : _weighted_norm_safe(v, w)
 end

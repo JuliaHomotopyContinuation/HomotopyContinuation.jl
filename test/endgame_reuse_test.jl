@@ -40,7 +40,7 @@
 
     # Compare each labelled branch near a turn. A set comparison alone can
     # miss a swap. Keep the results across successive uses of the same worker.
-    for δ in (1e-4im, -1e-4im)
+    for δ in (1.0e-4im, -1.0e-4im)
         a, b = 0.95 + δ, -0.05 + δ
         h = ParameterHomotopy(F, [a], [b])
         seeds = [ComplexF64[s * sqrt(a)] for s in (1, -1)]
@@ -56,8 +56,10 @@
         @test is_certified(warm.last_cert)
     end
     # A pause can lead to the singular branch of the endgame.
-    singular = Endgame(ParameterHomotopy(F, [1.0], [0.0]), starts;
-        endgame = EndgameOptions(finish_budget = 1))
+    singular = Endgame(
+        ParameterHomotopy(F, [1.0], [0.0]), starts;
+        endgame = EndgameOptions(finish_budget = 1)
+    )
     path, y = track_endgame(singular, first(starts))
     z = endgame(singular, path.x)
     @test y.kind === z.kind === :singular

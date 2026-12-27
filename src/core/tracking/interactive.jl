@@ -1,9 +1,9 @@
 export PathStepper, init!, step!, iterator, path_info, is_finished, PathInfo, path_table
 
 """State of a paused scalar path. The path has exclusive use of its tracker."""
-mutable struct PathStepper{T<:Tracker}
+mutable struct PathStepper{T <: Tracker}
     tracker::T
-    state::Union{TrackState,TrackerResult}
+    state::Union{TrackState, TrackerResult}
 end
 
 """
@@ -21,7 +21,7 @@ function init!(T::Tracker, x::AbstractVector; from::Number = 1.0, to::Number = 0
     _check_start(x, length(T.x̂))
     set_segment!(T.seg, T.homotopy, from, to)
     T.current = track_line(T, x, 0, true; check_start = true)
-    PathStepper(T, T.current)
+    return PathStepper(T, T.current)
 end
 
 """Return `true` when a [`PathStepper`](@ref) has reached a final status, including a failure."""
@@ -44,14 +44,14 @@ function step!(path::PathStepper)
     if steps + 1 >= T.options.max_steps
         path.state = drive_line(T, s, T.options.max_steps, false)
     else
-        path.state = drive_line(T, s, steps+1, true)
+        path.state = drive_line(T, s, steps + 1, true)
         # A cost or precision budget can stop a path before the next step.
         if !is_finished(path) && s.accepted + s.rejected == steps
             path.state = drive_line(T, s, steps, false)
         end
     end
     T.current = path.state
-    path
+    return path
 end
 
 """Return a snapshot. The value of t is the fraction of the segment completed."""
@@ -60,11 +60,13 @@ function path_info(path::PathStepper)
     if s isa TrackerResult
         status, t, accepted, rejected = s.status, s.t, s.accepted_steps, s.rejected_steps
     else
-        status, t = :tracking, s.start_clock ? s.t : 1.0-s.r
+        status, t = :tracking, s.start_clock ? s.t : 1.0 - s.r
         accepted, rejected = s.accepted, s.rejected
     end
-    (; status, t, x = copy(s.x), accepted, rejected, weights = copy(path.tracker.w),
-        factorizations = s.factorizations, solves = s.solves)
+    return (;
+        status, t, x = copy(s.x), accepted, rejected, weights = copy(path.tracker.w),
+        factorizations = s.factorizations, solves = s.solves,
+    )
 end
 
 """
@@ -129,7 +131,7 @@ function path_info(T::Tracker, x₀::AbstractVector, t₁::Number = 1.0, t₀::N
         push!(precision, precision_level(T))
         push!(contraction, s.last_contraction)
     end
-    PathInfo(t, Δt, accepted, norm_x, precision, contraction, path.state)
+    return PathInfo(t, Δt, accepted, norm_x, precision, contraction, path.state)
 end
 
 path_table(info::PathInfo) = path_table(stdout, info)
@@ -140,42 +142,50 @@ Print the table of steps of a [`PathInfo`](@ref).
 """
 function path_table(io::IO, info::PathInfo)
     fmt(x) = isfinite(x) ? string(round(x; sigdigits = 3)) : string(x)
-    tfmt(z) = abs(imag(z)) < 1e-14 * max(1, abs(z)) ? fmt(real(z)) : fmt(real(z)) * (imag(z) < 0 ? " - " : " + ") * fmt(abs(imag(z))) * "im"
-    rows = [Any[info.accepted[i] ? "✓" : "✗", tfmt(info.t[i]), fmt(info.Δt[i]), fmt(info.norm_x[i]),
-        _PRECISION_NAMES[min(info.precision[i], 2) + 1]] for i in eachindex(info.accepted)]
+    tfmt(z) = abs(imag(z)) < 1.0e-14 * max(1, abs(z)) ? fmt(real(z)) : fmt(real(z)) * (imag(z) < 0 ? " - " : " + ") * fmt(abs(imag(z))) * "im"
+    rows = [
+        Any[
+            info.accepted[i] ? "✓" : "✗", tfmt(info.t[i]), fmt(info.Δt[i]), fmt(info.norm_x[i]),
+            _PRECISION_NAMES[min(info.precision[i], 2) + 1],
+        ] for i in eachindex(info.accepted)
+    ]
     highlight(i, j) = j == 1 ? (info.accepted[i] ? :green : :red) :
         j == 5 && info.precision[i] > 0 ? :blue : nothing
-    Printing.box_table(io, ["", "t", "Δt", "|x|", "precision"], rows;
-        align = [:center, :right, :right, :right, :center], highlight)
+    return Printing.box_table(
+        io, ["", "t", "Δt", "|x|", "precision"], rows;
+        align = [:center, :right, :right, :right, :center], highlight
+    )
 end
 
 function Base.show(io::IO, info::PathInfo)
-    print(io, "PathInfo(:", info.result.status, ", ", length(info.accepted), " steps)")
+    return print(io, "PathInfo(:", info.result.status, ", ", length(info.accepted), " steps)")
 end
 
 function Base.show(io::IO, ::MIME"text/plain", info::PathInfo)
     r = info.result
     println(io, "PathInfo:")
     Printing.fieldname(io, "# return code", r.status)
-    Printing.fieldname(io, "# steps (✓/✗)",
-        "$(length(info.accepted)) ( $(count(info.accepted)) / $(count(!, info.accepted)) )")
+    Printing.fieldname(
+        io, "# steps (✓/✗)",
+        "$(length(info.accepted)) ( $(count(info.accepted)) / $(count(!, info.accepted)) )"
+    )
     Printing.fieldname(io, "# factorizations", r.factorizations)
     Printing.fieldname(io, "# ldivs", r.solves)
     ext = count(>(0), info.precision)
     ext > 0 && Printing.fieldname(io, "# extended precision steps", ext)
-    isempty(info.accepted) || path_table(io, info)
+    return isempty(info.accepted) || path_table(io, info)
 end
 
 Base.broadcastable(T::Tracker) = Ref(T)
 
-struct _PathIterator{T,R,P}
+struct _PathIterator{T, R, P}
     tracker::T
     x::Vector{P}
     t₁::R
     t₀::R
 end
 Base.IteratorSize(::Type{<:_PathIterator}) = Base.SizeUnknown()
-Base.eltype(::Type{_PathIterator{T,R,P}}) where {T,R,P} = Tuple{Vector{P},R}
+Base.eltype(::Type{_PathIterator{T, R, P}}) where {T, R, P} = Tuple{Vector{P}, R}
 Base.show(io::IO, it::_PathIterator) =
     print(io, "PathIterator(", it.t₁, " → ", it.t₀, ", ", it.tracker, ")")
 
@@ -195,14 +205,14 @@ end
 function iterator(T::Tracker, x₁::AbstractVector, t₁::Number = 1.0, t₀::Number = 0.0)
     R = t₁ isa Real && t₀ isa Real ? Float64 : ComplexF64
     P = eltype(x₁) in (ComplexDF64, ComplexQD) ? eltype(x₁) : ComplexF64
-    _PathIterator(T, Vector{P}(x₁), R(t₁), R(t₀))
+    return _PathIterator(T, Vector{P}(x₁), R(t₁), R(t₀))
 end
 
 function Base.iterate(it::_PathIterator)
     path = init!(it.tracker, it.x; from = it.t₁, to = it.t₀)
-    (copy(it.x), it.t₁), path
+    return (copy(it.x), it.t₁), path
 end
-function Base.iterate(it::_PathIterator{T,R,P}, path) where {T,R,P}
+function Base.iterate(it::_PathIterator{T, R, P}, path) where {T, R, P}
     accepted(s) = s isa TrackerResult ? s.accepted_steps : s.accepted
     while !is_finished(path)
         n = accepted(path.state)
@@ -218,7 +228,7 @@ function Base.iterate(it::_PathIterator{T,R,P}, path) where {T,R,P}
         x = P === ComplexF64 ? copy(s.x) : Vector{P}(_resume_point(it.tracker, s))
         return (x, t), path
     end
-    nothing
+    return nothing
 end
 
 include("public.jl")

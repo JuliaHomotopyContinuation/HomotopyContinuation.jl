@@ -30,7 +30,7 @@ slice_system_and_params(H::AbstractLinearBlendHomotopy, r_e::Real) =
 function chart_source_system(H::AbstractLinearBlendHomotopy)
     is_chart_homotopy(H) && return nothing
     csys = certifiable(H.F)
-    csys isa ModelKit.InterpretedSystem &&
+    return csys isa ModelKit.InterpretedSystem &&
         ModelKit.analyze_system(csys.system).is_polynomial ? csys.system : nothing
 end
 
@@ -38,34 +38,40 @@ end
 # ComplexVec{2}, ComplexVec{4}, ComplexVec{8}}`) for all linear-blend homotopies.
 # Concrete subtypes only implement `make_homotopy_work`, `homotopy_work_type`, `blend_taylor_buf`,
 # `blend_eval_and_jac!`, and `blend_taylor!`.
-@inline function homotopy_eval_and_jac_t!(u::Vector{E}, U::Matrix{E},
-        H::AbstractLinearBlendHomotopy, x::AbstractVector, c::E, omc::E, work) where {E}
+@inline function homotopy_eval_and_jac_t!(
+        u::Vector{E}, U::Matrix{E},
+        H::AbstractLinearBlendHomotopy, x::AbstractVector, c::E, omc::E, work
+    ) where {E}
     if E <: Complex && iszero(c)
         ModelKit.evaluate_and_jacobian!(u, U, H.F, x, nothing)
         return nothing
     end
     (E <: Complex && iszero(omc)) || ModelKit.evaluate_and_jacobian!(u, U, H.F, x, nothing)
     blend_eval_and_jac!(u, U, H, x, c, omc, work)
-    nothing
+    return nothing
 end
 
-@inline function homotopy_eval_t!(u::Vector{E}, H::AbstractLinearBlendHomotopy,
-        x::AbstractVector, c::E, omc::E, work) where {E}
+@inline function homotopy_eval_t!(
+        u::Vector{E}, H::AbstractLinearBlendHomotopy,
+        x::AbstractVector, c::E, omc::E, work
+    ) where {E}
     if E <: Complex && iszero(c)
         ModelKit.evaluate!(u, H.F, x, nothing)
         return nothing
     end
     (E <: Complex && iszero(omc)) || ModelKit.evaluate!(u, H.F, x, nothing)
     blend_eval_and_jac!(u, nothing, H, x, c, omc, work)
-    nothing
+    return nothing
 end
 
-@inline function homotopy_taylor_t!(u::Vector{E}, ::Val{K}, H::AbstractLinearBlendHomotopy,
-        tx, c0::E, omc0::E, c1::E, work; incremental::Bool = false) where {K,E}
+@inline function homotopy_taylor_t!(
+        u::Vector{E}, ::Val{K}, H::AbstractLinearBlendHomotopy,
+        tx, c0::E, omc0::E, c1::E, work; incremental::Bool = false
+    ) where {K, E}
     tf = blend_taylor_buf(H, work)
     ModelKit.taylor!(tf, Val(K), H.F, tx, nothing; incremental, assign_highest_order_only = false)
     blend_taylor!(u, Val(K), H, tf.data, tx, c0, omc0, c1, work; incremental)
-    nothing
+    return nothing
 end
 
 function can_batch_track(H::AbstractLinearBlendHomotopy, options::TrackerOptions)
@@ -75,7 +81,7 @@ function can_batch_track(H::AbstractLinearBlendHomotopy, options::TrackerOptions
     options.residual === :double_double && return false
     options.predictor_order == 3 || return false
     m, n = size(F_int)
-    n >= 1 && m == n && (n <= BATCH_MAX_DENSE_N || (H.jac_subset_F && schur_layout(F_int) !== nothing))
+    return n >= 1 && m == n && (n <= BATCH_MAX_DENSE_N || (H.jac_subset_F && schur_layout(F_int) !== nothing))
 end
 
 batch_eval_target(H::AbstractLinearBlendHomotopy) = batch_eval_system(H.F)
@@ -106,7 +112,7 @@ function HomotopySliceSystem(H::AbstractHomotopy, r_e::Real)
     set_segment!(seg, Hs, 1.0, 0.0)
     set_remaining!(seg, Hs, Float64(r_e))
     ddb = DDResidualBuf(Hs, m, n)
-    HomotopySliceSystem(Hs, Float64(r_e), seg, ddb)
+    return HomotopySliceSystem(Hs, Float64(r_e), seg, ddb)
 end
 
 Base.size(S::HomotopySliceSystem) = size(S.H)
@@ -118,22 +124,28 @@ solver_lu(S::HomotopySliceSystem, m::Integer, n::Integer) = homotopy_lu(S.H, m, 
 certifiable(::HomotopySliceSystem) = nothing
 worker_system(S::HomotopySliceSystem) = HomotopySliceSystem(worker_homotopy(S.H), S.r_e)
 
-function ModelKit.evaluate_and_jacobian!(u, U, S::HomotopySliceSystem,
-        x::AbstractVector{ComplexF64}, p = nothing)
+function ModelKit.evaluate_and_jacobian!(
+        u, U, S::HomotopySliceSystem,
+        x::AbstractVector{ComplexF64}, p = nothing
+    )
     homotopy_eval_and_jac!(u, U, S.H, S.seg, x, S.r_e, nothing)
-    nothing
+    return nothing
 end
 
-function ModelKit.evaluate!(u, S::HomotopySliceSystem,
-        x::AbstractVector{ComplexF64}, p = nothing)
+function ModelKit.evaluate!(
+        u, S::HomotopySliceSystem,
+        x::AbstractVector{ComplexF64}, p = nothing
+    )
     homotopy_eval!(u, S.H, S.seg, x, S.r_e, nothing)
-    u
+    return u
 end
 
-function ModelKit.evaluate!(u, S::HomotopySliceSystem,
-        x::AbstractVector{ComplexDF64}, p = nothing)
+function ModelKit.evaluate!(
+        u, S::HomotopySliceSystem,
+        x::AbstractVector{ComplexDF64}, p = nothing
+    )
     homotopy_eval!(u, S.H, S.seg, x, S.r_e, S.dd_buf)
-    u
+    return u
 end
 
 # Default target & boundary-slice fiber for any custom `AbstractHomotopy` without

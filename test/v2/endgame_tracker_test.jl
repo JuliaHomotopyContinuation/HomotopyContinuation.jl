@@ -22,31 +22,33 @@
         # v3 records winding one on a regular path. v2 left it unset.
         @test winding_number(res[1]) == 1
         @test !is_failed(res[1])
-        @test accuracy(res[1]) < 1e-12
-        @test residual(res[1]) < 1e-12
+        @test accuracy(res[1]) < 1.0e-12
+        @test residual(res[1]) < 1.0e-12
         @test steps(res[1]) < 20
         @test accepted_steps(res[1]) < 20
         @test rejected_steps(res[1]) == 0
         @test is_success(res[2])
         @test is_nonsingular(res[2])
-        @test cond(res[2]) < 1e3
+        @test cond(res[2]) < 1.0e3
         @test is_at_infinity(res[3])
         @test is_at_infinity(res[4])
         @test !isempty(sprint(show, res[1]))
-        @test valuation(res[3]) ≈ [-1, -1] rtol = 1e-3
+        @test valuation(res[3]) ≈ [-1, -1] rtol = 1.0e-3
         # Set the endgame tolerance to match the realness tests for the double root.
         @var x
         f = [(x - 10)^2]
-        tracker, starts = total_degree(System(f); scaling = :none, seed = 7,
-            endgame_options = (; method = :cauchy, boundary = 0.01, tol = 1e-16))
+        tracker, starts = total_degree(
+            System(f); scaling = :none, seed = 7,
+            endgame_options = (; method = :cauchy, boundary = 0.01, tol = 1.0e-16)
+        )
         res = track.(tracker, starts)
         @test winding_number(res[1]) == 2
-        @test last_path_point(res[1]) isa Tuple{Vector{ComplexF64},Float64}
+        @test last_path_point(res[1]) isa Tuple{Vector{ComplexF64}, Float64}
         @test 0 < last(last_path_point(res[1])) < 0.1
         @test all(is_real, res)
         @test !any(pr -> is_real(pr; atol = 0.0), res)  # there's a tiny imaginary part
-        @test all(pr -> is_real(pr; atol = 1e-16), res)
-        @test all(pr -> is_real(pr; atol = 0.0, rtol = 1e-16), res)
+        @test all(pr -> is_real(pr; atol = 1.0e-16), res)
+        @test all(pr -> is_real(pr; atol = 0.0, rtol = 1.0e-16), res)
         @test all(r -> is_real(r) && only(solution(r)) ≈ 10.0, res)
         @test all(is_singular, res)
     end

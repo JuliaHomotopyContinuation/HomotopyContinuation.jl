@@ -14,7 +14,7 @@ function _closed_mesh(G, n)
             1 <= j <= n && e.bwd[j] == i || return false
         end
     end
-    true
+    return true
 end
 
 # The refreshed node has incoming edges in bundles (line, left, right, ...).
@@ -25,7 +25,7 @@ function _connect_draw!(state::_ConnectedValidation, G, newest, n)
     ids = G.nodes[newest].incident_edges
     k = findfirst(id -> G.edges[id].u == anchor, ids)
     (isnothing(k) || k + 2 > length(ids)) && return false
-    straight, left, right = G.edges[ids[k]], G.edges[ids[k+1]], G.edges[ids[k+2]]
+    straight, left, right = G.edges[ids[k]], G.edges[ids[k + 1]], G.edges[ids[k + 2]]
     straight.u == left.u == right.u == anchor || return false
     straight.v == left.v == right.v == newest || return false
     a(i) = left.bwd[straight.fwd[i]]
@@ -48,14 +48,14 @@ function _connect_draw!(state::_ConnectedValidation, G, newest, n)
     end
     all(i -> uf_find(parent, i) == 1, 2:n) || return false
     empty!(parent) # A second group must use completely new draws.
-    true
+    return true
 end
 
 function _reset_validation!(state::_ConnectedValidation)
     v = state.checks
     v.clean = v.mixed = 0
     empty!(state.parent)
-    nothing
+    return nothing
 end
 
 function _validation_decision!(state::_ConnectedValidation, G, stats, n)
@@ -70,8 +70,10 @@ function _validation_decision!(state::_ConnectedValidation, G, stats, n)
     end
     newest = last(G.active_node_ids)
     key = hash(G.nodes[newest].p)
-    fresh = !(key in v.draws) && all(id -> id == newest ||
-        G.nodes[id].p != G.nodes[newest].p, G.active_node_ids)
+    fresh = !(key in v.draws) && all(
+        id -> id == newest ||
+            G.nodes[id].p != G.nodes[newest].p, G.active_node_ids
+    )
     grew = n > G.round_start_best_orbits
     if grew
         v.late_gain |= v.clean > 0
@@ -111,7 +113,7 @@ function _validation_decision!(state::_ConnectedValidation, G, stats, n)
     # Probe the same number of nodes on a new draw before adding more
     # edges. If a probe finds a missed orbit, resume normal graph growth.
     hold = n >= 100 && !v.late_gain && (grew || v.mixed > 0)
-    :continue, hold
+    return :continue, hold
 end
 
 # Change to the common scale of all parameters if the search is about to stop or finds nothing
@@ -122,13 +124,13 @@ function _wide_round!(G, opts, stats, p_base, stop::Bool)
             _has_small_parameter(p_base) || return false
     end
     G.wide_rounds += 1
-    G.wide_rounds <= _WIDE_ROUNDS
+    return G.wide_rounds <= _WIDE_ROUNDS
 end
 
 function _saturation_decision!(G, opts, stats, orbits, points, p_base)
     decision, hold = _saturation_decision(G, opts, stats, orbits, points)
     _wide_round!(G, opts, stats, p_base, decision !== :continue) && return :continue, false
-    decision, hold
+    return decision, hold
 end
 function _saturation_decision(G, opts, stats, orbits, points)
     exhausted = stats.stagnant_cycles >= opts.max_loops_no_progress
@@ -142,5 +144,5 @@ function _saturation_decision(G, opts, stats, orbits, points)
     # In adaptive mode this is a hard limit. An unmet minimum cannot
     # justify stopping successfully or allow the draw history to grow forever.
     exhausted && return :inconclusive, false
-    :continue, hold && enough
+    return :continue, hold && enough
 end

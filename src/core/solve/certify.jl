@@ -1,26 +1,28 @@
 # High-level multi-threaded, projective, and ResultIterator orchestration for `certify`.
 # The core Krawczyk/Arb/KD-tree certification engine lives in `HomotopyContinuation.Certification`.
 
-function certify(F::System, xs, p = nothing; cache::Union{Nothing,CertifyCache} = nothing, kwargs...)
+function certify(F::System, xs, p = nothing; cache::Union{Nothing, CertifyCache} = nothing, kwargs...)
     isnothing(cache) && return certify(InterpretedSystem(F), xs, p; kwargs...)
-    certify(Certification.checked_cache_system(F, cache), xs, p; cache, kwargs...)
+    return certify(Certification.checked_cache_system(F, cache), xs, p; cache, kwargs...)
 end
 certify(F::InterpretedSystem, xs::AbstractVector{<:AbstractVector}, p = nothing; kwargs...) =
     _certify_inputs(F, xs, p; kwargs...)
 certify(F::InterpretedSystem, x::AbstractVector{<:Number}, p = nothing; kwargs...) =
     _certify_inputs(F, [x], p; kwargs...)
-certify(F::Union{System,InterpretedSystem}, xs, p, cache::CertifyCache; kwargs...) =
+certify(F::Union{System, InterpretedSystem}, xs, p, cache::CertifyCache; kwargs...) =
     certify(F, xs, p; cache, kwargs...)
 
-Base.@nospecializeinfer function _certify_inputs(@nospecialize(F), @nospecialize(xs), @nospecialize(p);
+Base.@nospecializeinfer function _certify_inputs(
+        @nospecialize(F), @nospecialize(xs), @nospecialize(p);
         level::Symbol = :full, max_precision::Int = CERTIFY_MAX_PRECISION,
         @nospecialize(workers = nothing), @nospecialize(threading = nothing),
         @nospecialize(progress = :auto), @nospecialize(show_progress = nothing),
         @nospecialize(target_parameters = nothing), default_workers::Int = _default_workers(),
         summary::Bool = false, batch_size::Int = 256, extended_certificate::Bool = false,
-        @nospecialize(cache::Union{Nothing,CertifyCache} = nothing),
+        @nospecialize(cache::Union{Nothing, CertifyCache} = nothing),
         refine_solution::Bool = true, projective::Bool = size(F, 1) < size(F, 2),
-        @nospecialize(variable_groups = nothing), kwargs...)
+        @nospecialize(variable_groups = nothing), kwargs...
+    )
     _no_more_keywords(:certify, _certify_inputs, kwargs)
     F, chart = projective ? _certify_on_chart(F, variable_groups) : (F, nothing)
     # As in v2, show progress by default, but only on a live terminal and
@@ -30,8 +32,10 @@ Base.@nospecializeinfer function _certify_inputs(@nospecialize(F), @nospecialize
         !haskey(task_local_storage(), Progress.Observer) && Progress.live_terminal(stderr) :
         isnothing(option) ? false : option
     with_single_blas_thread() do
-        _certify_inputs_impl(F, xs, p, level, max_precision, workers, threading, show,
-            target_parameters, default_workers, summary, batch_size, cache, refine_solution, chart)
+        _certify_inputs_impl(
+            F, xs, p, level, max_precision, workers, threading, show,
+            target_parameters, default_workers, summary, batch_size, cache, refine_solution, chart
+        )
     end
 end
 
@@ -42,35 +46,47 @@ Base.@nospecializeinfer @noinline function _certify_on_chart(@nospecialize(F), @
     InterpretedSystem(patched), _chart_scaling(sys, patched, groups)
 end
 
-Base.@nospecializeinfer @noinline function _certify_inputs_impl(@nospecialize(F), @nospecialize(xs), @nospecialize(p),
+Base.@nospecializeinfer @noinline function _certify_inputs_impl(
+        @nospecialize(F), @nospecialize(xs), @nospecialize(p),
         level::Symbol, max_precision::Int, @nospecialize(workers), @nospecialize(threading),
         @nospecialize(show_progress), @nospecialize(target_parameters),
         default_workers::Int, summary::Bool, batch_size::Int, @nospecialize(cache),
-        refine_solution::Bool, @nospecialize(chart))
+        refine_solution::Bool, @nospecialize(chart)
+    )
     isnothing(p) || isnothing(target_parameters) ||
         throw(ArgumentError("provide parameters either by position or with target_parameters"))
     q = isnothing(p) ? target_parameters : p
     nw = _worker_count(workers, threading, default_workers)
-    show_progress === false && return _certify_points_impl(F, xs, q, level, max_precision, nw,
-        summary, batch_size, false, cache, refine_solution, chart)
+    show_progress === false && return _certify_points_impl(
+        F, xs, q, level, max_precision, nw,
+        summary, batch_size, false, cache, refine_solution, chart
+    )
     Progress.with(show_progress, :certification, F, nothing; mode = :solve) do
         Progress.solve_stage(:certification, length(xs))
-        _certify_points_impl(F, xs, q, level, max_precision, nw, summary, batch_size,
-            true, cache, refine_solution, chart)
+        _certify_points_impl(
+            F, xs, q, level, max_precision, nw, summary, batch_size,
+            true, cache, refine_solution, chart
+        )
     end
 end
 
-Base.@nospecializeinfer function _certify_points(@nospecialize(F), @nospecialize(xs), @nospecialize(p);
+Base.@nospecializeinfer function _certify_points(
+        @nospecialize(F), @nospecialize(xs), @nospecialize(p);
         level::Symbol, max_precision::Int, workers::Int, summary::Bool, batch_size::Int,
         show_progress::Bool = false, @nospecialize(cache = nothing),
-        refine_solution::Bool = true)
-    _certify_points_impl(F, xs, p, level, max_precision, workers, summary, batch_size,
-        show_progress, cache, refine_solution)
+        refine_solution::Bool = true
+    )
+    _certify_points_impl(
+        F, xs, p, level, max_precision, workers, summary, batch_size,
+        show_progress, cache, refine_solution
+    )
 end
 
-Base.@nospecializeinfer @noinline function _certify_points_impl(@nospecialize(F), @nospecialize(xs), @nospecialize(p),
+Base.@nospecializeinfer @noinline function _certify_points_impl(
+        @nospecialize(F), @nospecialize(xs), @nospecialize(p),
         level::Symbol, max_precision::Int, workers::Int, summary::Bool, batch_size::Int,
-        show_progress::Bool, @nospecialize(cache), refine_solution::Bool, @nospecialize(chart = nothing))
+        show_progress::Bool, @nospecialize(cache), refine_solution::Bool, @nospecialize(chart = nothing)
+    )
     level in (:mild, :full) || throw(ArgumentError("level must be :mild or :full"))
     workers > 0 && batch_size > 0 || throw(ArgumentError("workers and batch_size must be positive"))
     if length(F.system.parameters) != (isnothing(p) ? 0 : length(p))
@@ -99,9 +115,11 @@ end
 Certification.cert_candidates(it::ResultIterator) =
     (isnothing(r.x_ext) ? r.x : r.x_ext for r in it if is_nonsingular(r))
 
-Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @nospecialize(p),
+Base.@nospecializeinfer @noinline function _certify_batches(
+        @nospecialize(xs), @nospecialize(p),
         @nospecialize(caches), @nospecialize(options), batch_size::Int, @nospecialize(d),
-        show_progress::Bool, @nospecialize(chart))
+        show_progress::Bool, @nospecialize(chart)
+    )
     cs = SolutionCertificate[]
     real_ids, nonreal_ids = BitSet(), BitSet()
     ncert = nreal_cert = nnonreal_cert = nfailed = 0
@@ -124,7 +142,7 @@ Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @
         done += n
         empty!(points)
         isnothing(d) && !show_progress && return
-        for j in base+1:base+n
+        for j in (base + 1):(base + n)
             c = cs[j]
             if !is_certified(c)
                 nfailed += 1
@@ -132,8 +150,10 @@ Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @
             end
             ncert += 1
             if !isnothing(d)
-                _, _, representative, _ = Certification.insert_certificate!(d, c;
-                    level = options.level, max_precision = options.max_precision, cache = first(caches))
+                _, _, representative, _ = Certification.insert_certificate!(
+                    d, c;
+                    level = options.level, max_precision = options.max_precision, cache = first(caches)
+                )
             end
             if is_real(c)
                 nreal_cert += 1
@@ -147,12 +167,18 @@ Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @
     end
     function report()
         Progress.observing(:monodromy) && return
-        counts = (; certified = ncert, real_certified = nreal_cert,
+        counts = (;
+            certified = ncert, real_certified = nreal_cert,
             nonreal_certified = nnonreal_cert, failed = nfailed,
             paths = seen, iterator = Int(xs isa ResultIterator),
-            (isnothing(d) ? (;) : (; distinct = length(d), distinct_real = length(real_ids),
-                distinct_nonreal = length(nonreal_ids),
-                spilled = length(d.roots.offsets), file_bytes = position(d.roots.io)))...)
+            (
+                isnothing(d) ? (;) : (;
+                        distinct = length(d), distinct_real = length(real_ids),
+                        distinct_nonreal = length(nonreal_ids),
+                        spilled = length(d.roots.offsets), file_bytes = position(d.roots.io),
+                    )
+            )...,
+        )
         Progress.emit(:batch; stage = :certification, done = seen, total, leg = 1, legs = 1, counts)
     end
     # Normalize on the producer. Keep iterator order, skipped paths and memory bounds.
@@ -181,14 +207,17 @@ Base.@nospecializeinfer @noinline function _certify_batches(@nospecialize(xs), @
         classes, undecided = distinct_classes(cs)
         if !isempty(undecided) && options.level === :full
             classes, undecided = Certification.tighten_undecided_certificates!(
-                cs, undecided, first(caches), p, options.real_system, options.max_precision)
+                cs, undecided, first(caches), p, options.real_system, options.max_precision
+            )
         end
         return CertificationResult(cs, classes, undecided, first(caches).F.cache.f64.eval.sequence)
     end
     store = d.roots
     seekend(store.io)
-    CertificationSummary(ncert, nreal_cert, nnonreal_cert, nfailed, length(d),
-        length(real_ids), length(nonreal_ids), d.undecided, length(store.offsets), position(store.io))
+    CertificationSummary(
+        ncert, nreal_cert, nnonreal_cert, nfailed, length(d),
+        length(real_ids), length(nonreal_ids), d.undecided, length(store.offsets), position(store.io)
+    )
 end
 
 function _projected_certificates(F::InterpretedSystem, p, R, points, workers)
@@ -205,5 +234,5 @@ function _projected_certificates(F::InterpretedSystem, p, R, points, workers)
     all(is_certified, cs) || return nothing
     classes, undecided = distinct_classes(cs)
     isempty(undecided) || return nothing
-    CertificationResult(cs, classes, undecided)
+    return CertificationResult(cs, classes, undecided)
 end

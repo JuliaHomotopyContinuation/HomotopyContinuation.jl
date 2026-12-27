@@ -12,7 +12,7 @@ struct AutoStartAlg <: AbstractStartSystem end
 
 abstract type AbstractStartBundle end
 
-const _START_SYSTEMS = Dict{Symbol,AbstractStartSystem}()
+const _START_SYSTEMS = Dict{Symbol, AbstractStartSystem}()
 
 """
     register_start_system!(name::Symbol, alg::AbstractStartSystem)
@@ -23,7 +23,7 @@ automatic strategy without method overwrites.
 """
 function register_start_system!(name::Symbol, alg::AbstractStartSystem)
     _START_SYSTEMS[name] = alg
-    nothing
+    return nothing
 end
 
 @noinline function _throw_unknown_start_system(s::Symbol)
@@ -43,7 +43,7 @@ end
 function resolve_start_system(s::Symbol)::AbstractStartSystem
     alg = get(_START_SYSTEMS, s, nothing)
     alg === nothing && _throw_unknown_start_system(s)
-    alg
+    return alg
 end
 resolve_start_system(alg::AbstractStartSystem) = alg
 

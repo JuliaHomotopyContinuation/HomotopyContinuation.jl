@@ -19,7 +19,7 @@ end
 
 function _ToricCellDupCache(H::ToricHomotopy)
     n = H.table.n
-    _ToricCellDupCache(
+    return _ToricCellDupCache(
         _ToricScratch(ComplexDF64, H.table),
         zeros(ComplexF64, n),
         zeros(ComplexF64, n, n),
@@ -36,48 +36,54 @@ function _ToricCellDupCache(H::ToricHomotopy)
     )
 end
 
-@inline function _toric_cell_dd_newton_step!(dc::_ToricCellDupCache, H::ToricHomotopy,
-        z::Vector{ComplexF64}, one_f64::ComplexF64, one_dd::ComplexDF64)
+@inline function _toric_cell_dd_newton_step!(
+        dc::_ToricCellDupCache, H::ToricHomotopy,
+        z::Vector{ComplexF64}, one_f64::ComplexF64, one_dd::ComplexDF64
+    )
     n = length(z)
     _eval_toric_scalar!(dc.u, dc.U, H, H.scratch_f64, z, one_f64)
     LinearAlgebra.issuccess(factorize!(dc.LU, dc.U)) || return false
-    @inbounds for j = 1:n; dc.zd[j] = ComplexDF64(z[j]); end
+    @inbounds for j in 1:n
+        dc.zd[j] = ComplexDF64(z[j])
+    end
     _eval_toric_scalar!(dc.ud, nothing, H, dc.sc_dd, dc.zd, one_dd)
-    @inbounds for i = 1:n; dc.u[i] = ComplexF64(dc.ud[i]); end
+    @inbounds for i in 1:n
+        dc.u[i] = ComplexF64(dc.ud[i])
+    end
     LinearAlgebra.ldiv!(dc.Δ, dc.LU, dc.u)
-    true
+    return true
 end
 
 # Refine cell-local endpoint `z` at s = 1.0 (c = 0.0) in O(1)-conditioned cell coordinates
 # and compute cell-local Kantorovich NewtonEstimate(β, ω, safety) with weights w_j = max(|z_j|, 1e-8).
 function _toric_cell_newton_estimate!(
-    dc::_ToricCellDupCache,
-    H::ToricHomotopy,
-    cid::Int,
-    z::Vector{ComplexF64},
-    w_out::Vector{Float64};
-    refine::Int = 3,
-    probes::Int = 2,
-    ρ::Float64 = 1e-4,
-    safety::Float64 = 4.0,
-)
+        dc::_ToricCellDupCache,
+        H::ToricHomotopy,
+        cid::Int,
+        z::Vector{ComplexF64},
+        w_out::Vector{Float64};
+        refine::Int = 3,
+        probes::Int = 2,
+        ρ::Float64 = 1.0e-4,
+        safety::Float64 = 4.0,
+    )
     H.active_cell[] = Int32(cid)
     n = length(z)
-    @inbounds for j = 1:n
-        w_out[j] = max(abs(z[j]), 1e-8)
+    @inbounds for j in 1:n
+        w_out[j] = max(abs(z[j]), 1.0e-8)
     end
     one_f64 = ComplexF64(1.0, 0.0)
     one_dd = one(ComplexDF64)
     prev = Inf
-    for _ = 1:max(refine, 1)
+    for _ in 1:max(refine, 1)
         _toric_cell_dd_newton_step!(dc, H, z, one_f64, one_dd) || return NewtonEstimate(Inf, Inf, Inf, 0.0)
         nrm = wnorm(dc.Δ, w_out)
         (isfinite(nrm) && nrm < prev) || break
-        @inbounds for j = 1:n
+        @inbounds for j in 1:n
             z[j] -= dc.Δ[j]
-            w_out[j] = max(abs(z[j]), 1e-8)
+            w_out[j] = max(abs(z[j]), 1.0e-8)
         end
-        nrm <= 1e-10 && break
+        nrm <= 1.0e-10 && break
         prev = nrm
     end
     # Final residual & LU at refined z
@@ -87,49 +93,49 @@ function _toric_cell_newton_estimate!(
 
     _eval_toric_scalar!(dc.u, nothing, H, H.scratch_f64, z, one_f64)
     ω = 0.0
-    for k = 1:probes
-        @inbounds for j = 1:n
+    for k in 1:probes
+        @inbounds for j in 1:n
             δ = ρ * w_out[j] * probe_phase(dc.phases, j, k)
             dc.y[j] = z[j] + δ
             dc.v[j] = z[j] - δ
         end
         _eval_toric_scalar!(dc.s, nothing, H, H.scratch_f64, dc.y, one_f64)
         _eval_toric_scalar!(dc.u2, nothing, H, H.scratch_f64, dc.v, one_f64)
-        @inbounds for i = 1:n
+        @inbounds for i in 1:n
             dc.s[i] = dc.s[i] + dc.u2[i] - 2 * dc.u[i]
         end
         LinearAlgebra.ldiv!(dc.Δ, dc.LU, dc.s)
         ω = max(ω, wnorm(dc.Δ, w_out) / ρ^2)
     end
     (isfinite(β) && isfinite(ω)) || return NewtonEstimate(Inf, Inf, Inf, 0.0)
-    NewtonEstimate(β, ω, safety)
+    return NewtonEstimate(β, ω, safety)
 end
 
 # Isometric cell-local Kantorovich convergence & cross-cell duplicate detector:
 # Compares pairs (i, k) across distinct binary gauges via exact `ldexp(z_k[j], e_{C_k, j} - e_{C_i, j})`.
 function _toric_gauged_duplicates!(
-    records::Vector{PathResult},
-    H::ToricHomotopy,
-    dc::_ToricCellDupCache,
-)
+        records::Vector{PathResult},
+        H::ToricHomotopy,
+        dc::_ToricCellDupCache,
+    )
     N = length(records)
     n = H.table.n
     cell_e = H.cell_e
     cell_of_path = H.cell_of_path
 
-    ok = Int[i for i = 1:N if is_nonsingular(records[i])]
+    ok = Int[i for i in 1:N if is_nonsingular(records[i])]
     M = length(ok)
     M == 0 && return Vector{Int}[], Int[]
 
     ests = Vector{NewtonEstimate}(undef, M)
-    ws = [Vector{Float64}(undef, n) for _ = 1:M]
+    ws = [Vector{Float64}(undef, n) for _ in 1:M]
     cids = Vector{Int}(undef, M)
     log2_y = Matrix{Float64}(undef, n, M)
     max_log2_y = Vector{Float64}(undef, M)
     unconverged = Int[]
     conv = Int[]
 
-    for idx = 1:M
+    for idx in 1:M
         p_idx = ok[idx]
         cid = Int(cell_of_path[p_idx])
         cids[idx] = cid
@@ -139,8 +145,8 @@ function _toric_gauged_duplicates!(
         if is_converged(est)
             push!(conv, idx)
             ml = -Inf
-            @inbounds for j = 1:n
-                lj = log2(max(abs(r.x[j]), 1e-300)) + Float64(cell_e[j, cid])
+            @inbounds for j in 1:n
+                lj = log2(max(abs(r.x[j]), 1.0e-300)) + Float64(cell_e[j, cid])
                 log2_y[j, idx] = lj
                 lj > ml && (ml = lj)
             end
@@ -156,22 +162,22 @@ function _toric_gauged_duplicates!(
     parent = collect(1:M)
     unsure_set = Set{Int}(unconverged)
     nc = length(conv)
-    @inbounds for a = 1:(nc - 1)
+    @inbounds for a in 1:(nc - 1)
         ia = conv[a]
         ma = max_log2_y[ia]
         za = records[ok[ia]].x
         wa = ws[ia]
         ea = ests[ia]
         ca = cids[ia]
-        for b = (a + 1):nc
+        for b in (a + 1):nc
             ib = conv[b]
             max_log2_y[ib] - ma > 2.0 && break
             zb = records[ok[ib]].x
             cb = cids[ib]
             # Fast per-coordinate log2 rejection when neither coordinate is near float64 noise
             far = false
-            for j = 1:n
-                if min(abs(za[j]), abs(zb[j])) > 1e-4 && abs(log2_y[j, ia] - log2_y[j, ib]) > 2.0
+            for j in 1:n
+                if min(abs(za[j]), abs(zb[j])) > 1.0e-4 && abs(log2_y[j, ia] - log2_y[j, ib]) > 2.0
                     far = true
                     break
                 end
@@ -184,7 +190,7 @@ function _toric_gauged_duplicates!(
             scale_ba = 0.0
             db = 0.0
             scale_ab = 0.0
-            for j = 1:n
+            for j in 1:n
                 Δe = cell_e[j, cb] - cell_e[j, ca]
                 zb_in_a = ldexp_complex(zb[j], Δe)
                 za_in_b = ldexp_complex(za[j], -Δe)
@@ -212,25 +218,25 @@ function _toric_gauged_duplicates!(
         end
     end
 
-    groups = Dict{Int,Vector{Int}}()
-    for idx = 1:M
+    groups = Dict{Int, Vector{Int}}()
+    for idx in 1:M
         root = uf_find(parent, idx)
         push!(get!(groups, root, Int[]), ok[idx])
     end
     conflicts = Vector{Int}[sort!(g) for g in values(groups) if length(g) > 1]
     sort!(conflicts; by = first)
-    conflicts, sort!(collect(unsure_set))
+    return conflicts, sort!(collect(unsure_set))
 end
 
 # Retrack a single gauged ToricHomotopy path with optional local complex detour fallback
 function _retrack_toric_path!(
-    T::Tracker,
-    r::PathResult,
-    x0::ToricStartPoint,
-    stage_idx::Int,
-    detours::DetourOptions,
-    scale::Vector{Float64},
-)
+        T::Tracker,
+        r::PathResult,
+        x0::ToricStartPoint,
+        stage_idx::Int,
+        detours::DetourOptions,
+        scale::Vector{Float64},
+    )
     set_active_start!(T.homotopy, x0)
     copyto!(T.s, scale)
     pr = track_segment(T, x0; from = 1.0, to = 0.0)
@@ -244,18 +250,20 @@ function _retrack_toric_path!(
         return true
     end
     if detours.mode !== :none && pr.t > 0.01 && pr.t < 0.99
-        c_star = clamp(1.0 - pr.t, 1e-4, 1.0 - 1e-4)
+        c_star = clamp(1.0 - pr.t, 1.0e-4, 1.0 - 1.0e-4)
         c_chk, x_chk = if pr.chk_x !== nothing && isfinite(pr.chk_t)
             cc = 1.0 - pr.chk_t
-            (c_star + 1e-4 < cc <= 1.0 + 1e-12) ? (min(1.0, cc), pr.chk_x) : (1.0, x0)
+            (c_star + 1.0e-4 < cc <= 1.0 + 1.0e-12) ? (min(1.0, cc), pr.chk_x) : (1.0, x0)
         else
             (1.0, x0)
         end
-        δ_im = clamp(max(c_chk - c_star, 0.02), 5e-4, 0.15)
+        δ_im = clamp(max(c_chk - c_star, 0.02), 5.0e-4, 0.15)
         for sgn in (1.0, -1.0)
             set_active_start!(T.homotopy, x0)
-            res_det = try_local_bypass(T, x_chk, c_chk, c_star, sgn * δ_im, 0.0;
-                max_chords = detours.max_chords)
+            res_det = try_local_bypass(
+                T, x_chk, c_chk, c_star, sgn * δ_im, 0.0;
+                max_chords = detours.max_chords
+            )
             if res_det !== nothing
                 pr_d, _ = res_det
                 push!(r.attempts, pr_d)
@@ -268,27 +276,27 @@ function _retrack_toric_path!(
             end
         end
     end
-    false
+    return false
 end
 
 @noinline function _unscale_toric_qd!(r::PathResult, ec::AbstractVector{Int})
     y_qd = ldexp_vec(r.x_ext::Vector{ComplexQD}, ec)
-    @inbounds for j = 1:length(y_qd)
+    @inbounds for j in 1:length(y_qd)
         r.x[j] = ComplexF64(y_qd[j])
     end
     r.x_ext = y_qd
-    nothing
+    return nothing
 end
 
 # 106-bit ComplexDF64 polish in each cell's O(1) z-gauge (when |e_cell| >= 16 or x_ext !== nothing),
 # followed by bit-exact `ldexp_vec` unscaling into shared y-coordinates (skipped for cells
 # in `skip_unscale_cells` that carry their binary gauge into Stage 2).
 function _polish_and_unscale_toric_records!(
-    records::Vector{PathResult},
-    H::ToricHomotopy,
-    dc::_ToricCellDupCache;
-    skip_unscale_cells::Union{Nothing,BitVector} = nothing,
-)
+        records::Vector{PathResult},
+        H::ToricHomotopy,
+        dc::_ToricCellDupCache;
+        skip_unscale_cells::Union{Nothing, BitVector} = nothing,
+    )
     n = H.table.n
     cell_e = H.cell_e
     cell_of_path = H.cell_of_path
@@ -302,7 +310,7 @@ function _polish_and_unscale_toric_records!(
         skip_unscale = skip_unscale_cells !== nothing && skip_unscale_cells[cid]
         ec = @view cell_e[:, cid]
         max_e = 0
-        @inbounds for j = 1:n
+        @inbounds for j in 1:n
             ae = abs(ec[j])
             ae > max_e && (max_e = ae)
         end
@@ -311,18 +319,24 @@ function _polish_and_unscale_toric_records!(
         elseif r.x_ext !== nothing || max_e >= 16
             H.active_cell[] = Int32(cid)
             z_dd = r.x_ext !== nothing ? ComplexDF64.(r.x_ext) : ComplexDF64.(r.x)
-            @inbounds for j = 1:n; z_f64[j] = ComplexF64(z_dd[j]); end
+            @inbounds for j in 1:n
+                z_f64[j] = ComplexF64(z_dd[j])
+            end
             _eval_toric_scalar!(dc.u, dc.U, H, H.scratch_f64, z_f64, one_f64)
             if LinearAlgebra.issuccess(factorize!(dc.LU, dc.U))
                 _eval_toric_scalar!(dc.ud, nothing, H, dc.sc_dd, z_dd, one_dd)
                 res_cur = maximum(i -> Float64(abs(dc.ud[i])), 1:n; init = 0.0)
                 z_try = Vector{ComplexDF64}(undef, n)
-                for _ = 1:2
+                for _ in 1:2
                     isfinite(res_cur) && res_cur > 0.0 || break
-                    @inbounds for i = 1:n; dc.u[i] = ComplexF64(dc.ud[i]); end
+                    @inbounds for i in 1:n
+                        dc.u[i] = ComplexF64(dc.ud[i])
+                    end
                     LinearAlgebra.ldiv!(dc.Δ, dc.LU, dc.u)
                     all(isfinite, dc.Δ) || break
-                    @inbounds for j = 1:n; z_try[j] = z_dd[j] - ComplexDF64(dc.Δ[j]); end
+                    @inbounds for j in 1:n
+                        z_try[j] = z_dd[j] - ComplexDF64(dc.Δ[j])
+                    end
                     _eval_toric_scalar!(dc.ud, nothing, H, dc.sc_dd, z_try, one_dd)
                     res_new = maximum(i -> Float64(abs(dc.ud[i])), 1:n; init = Inf)
                     if isfinite(res_new) && res_new < res_cur
@@ -334,7 +348,9 @@ function _polish_and_unscale_toric_records!(
                 end
             end
             pt_dd = skip_unscale ? z_dd : ldexp_vec(z_dd, ec)
-            @inbounds for j = 1:n; r.x[j] = ComplexF64(pt_dd[j]); end
+            @inbounds for j in 1:n
+                r.x[j] = ComplexF64(pt_dd[j])
+            end
             if r.x_ext !== nothing || max_e >= 28
                 r.x_ext = pt_dd
             end
@@ -342,5 +358,5 @@ function _polish_and_unscale_toric_records!(
             ldexp_vec!(r.x, ec)
         end
     end
-    nothing
+    return nothing
 end

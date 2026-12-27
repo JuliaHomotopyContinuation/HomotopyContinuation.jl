@@ -6,33 +6,37 @@ function _cached_evaluator(F::ModelKit.System)
         certification_system(G)
         G
     end
-    worker_system(base::ModelKit.InterpretedSystem)
+    return worker_system(base::ModelKit.InterpretedSystem)
 end
 
 # An evaluator, its parameters and the absolute values of the coefficients of each row.
 struct RowScaleSpec
     sys::System
     interp::InterpretedSystem
-    p::Union{Nothing,Vector{ComplexF64}}
-    terms::Union{Nothing,Vector{Tuple{Matrix{Int},Vector{Float64}}}}
+    p::Union{Nothing, Vector{ComplexF64}}
+    terms::Union{Nothing, Vector{Tuple{Matrix{Int}, Vector{Float64}}}}
 end
 
 row_scale_spec(sys::System) = RowScaleSpec(sys, _cached_evaluator(sys), nothing, row_terms(sys))
 
-row_terms(sys::System) = something(ModelKit.solver_cache!(sys, :row_terms) do
-    ModelKit.is_polynomial(sys) && ModelKit.estimate_expanded_terms(sys, 20_000) <= 20_000 || return Some(nothing)
-    vars = variables(sys)
-    try
-        Some(Tuple{Matrix{Int},Vector{Float64}}[
-            let (E, C) = exponents_coefficients(f, vars)
-                (E, Float64[abs(ComplexF64(c)) for c in C])
-            end for f in expressions(sys)
-        ])
-    catch err
-        err isa ModelKit.PolynomialError || rethrow()
-        Some(nothing)
+row_terms(sys::System) = something(
+    ModelKit.solver_cache!(sys, :row_terms) do
+        ModelKit.is_polynomial(sys) && ModelKit.estimate_expanded_terms(sys, 20_000) <= 20_000 || return Some(nothing)
+        vars = variables(sys)
+        try
+            Some(
+                Tuple{Matrix{Int}, Vector{Float64}}[
+                    let (E, C) = exponents_coefficients(f, vars)
+                        (E, Float64[abs(ComplexF64(c)) for c in C])
+                    end for f in expressions(sys)
+                ]
+            )
+        catch err
+            err isa ModelKit.PolynomialError || rethrow()
+            Some(nothing)
+        end
     end
-end)
+)
 
 function row_scales_at(spec::RowScaleSpec, x::AbstractVector)
     m, n = size(spec.sys)
@@ -67,11 +71,13 @@ function row_scales_at(spec::RowScaleSpec, x::AbstractVector)
         end
         scales[r] = max(1.0, sqrt(rn) * xnorm, abs(u[r]))
     end
-    scales
+    return scales
 end
 
-function dd_scaled_residual(spec::RowScaleSpec, x_dd::Vector{ComplexDF64},
-        u_dd::Vector{ComplexDF64} = Vector{ComplexDF64}(undef, size(spec.sys, 1)))
+function dd_scaled_residual(
+        spec::RowScaleSpec, x_dd::Vector{ComplexDF64},
+        u_dd::Vector{ComplexDF64} = Vector{ComplexDF64}(undef, size(spec.sys, 1))
+    )
     all(z -> isfinite(Float64(real(z))) && isfinite(Float64(imag(z))), x_dd) || return Inf
     ModelKit.evaluate!(u_dd, spec.interp, x_dd, spec.p)
     scales = row_scales_at(spec, x_dd)
@@ -84,5 +90,5 @@ function dd_scaled_residual(spec::RowScaleSpec, x_dd::Vector{ComplexDF64},
         r = v / s
         r > worst && (worst = r)
     end
-    worst
+    return worst
 end

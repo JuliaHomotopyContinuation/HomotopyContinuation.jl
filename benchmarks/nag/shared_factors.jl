@@ -4,15 +4,15 @@ using HomotopyContinuation, LinearAlgebra, Random, Statistics
 # the timing loop. In v2 the previous call sets the RNG for the next slice.
 function examples(seed)
     @var x y z u
-    p = x*y - x^2 - z + 1
+    p = x * y - x^2 - z + 1
     q = x^4 + x^2 - y - 1
     h = (z - 3) * (z - 5)
     sphere = x^2 + y^2 + z^2 - 1
     a = x^2 + y^2 + z^2 + u^2
     b = x^3 + y^3 + z^3 + 3u^3
     c = x^4 + y^4 + 4z^4 - u^4
-    projective = System([a*c, b*c], [x, y, z, u])
-    mixed = System([p*q*(x-3)*(x-5), p*q*(y-3)*(y-5), p*h], [x, y, z])
+    projective = System([a * c, b * c], [x, y, z, u])
+    mixed = System([p * q * (x - 3) * (x - 5), p * q * (y - 3) * (y - 5), p * h], [x, y, z])
     pair = System([q, h, sphere], [x, y, z])
     F = System([q, h], [x, y, z])
     opts = (; threading = false, show_progress = false)
@@ -28,7 +28,7 @@ function examples(seed)
         decompose([W]; opts..., seed)
     end
     H = witness_set(System([sphere], [x, y, z]); dim = 2, seed, show_progress = false)
-    (; seed, projective, mixed, pair, W, H)
+    return (; seed, projective, mixed, pair, W, H)
 end
 
 function computation(A, name)
@@ -37,7 +37,7 @@ function computation(A, name)
         return pkgversion(HomotopyContinuation).major == 2 ? intersect(A.W, A.H; opts...) :
             intersect(A.W, A.H; opts..., seed = A.seed)
     end
-    nid(getproperty(A, name); opts..., seed = A.seed, sorted = true)
+    return nid(getproperty(A, name); opts..., seed = A.seed, sorted = true)
 end
 
 function check_result(A, name, R)
@@ -50,15 +50,15 @@ function check_result(A, name, R)
     name === :pair || @assert all(W -> is_irreducible(W) === true, sets)
     F = getproperty(A, name)
     residual = maximum(norm(F(x), Inf) for W in sets for x in solutions(W))
-    @assert residual < 1e-5
-    residual
+    @assert residual < 1.0e-5
+    return residual
 end
 
 function measure(A, name)
     Random.seed!(A.seed)
     r = @timed computation(A, name)
     residual = check_result(A, name, r.value)
-    r, residual
+    return r, residual
 end
 
 function main()
@@ -73,10 +73,17 @@ function main()
             end
             GC.gc(false)
             samples = [measure(A, name) for _ in 1:11]
-            println(join((name, Int(seed), median([1000r.time for (r, _) in samples]),
-                median([r.bytes for (r, _) in samples]), maximum(last, samples)), '\t'))
+            println(
+                join(
+                    (
+                        name, Int(seed), median([1000r.time for (r, _) in samples]),
+                        median([r.bytes for (r, _) in samples]), maximum(last, samples),
+                    ), '\t'
+                )
+            )
         end
     end
+    return
 end
 
 abspath(PROGRAM_FILE) == (@__FILE__) && main()

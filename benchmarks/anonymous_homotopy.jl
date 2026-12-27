@@ -15,26 +15,28 @@ HC.make_segment(::Quadratic) = HC.make_chord_segment()
 function HC.homotopy_eval!(u::Vector{E}, H::Quadratic, S, x, at, B) where {E}
     c, _, _ = HC._chord_c_omc_dc(E, S, at)
     u[1] = x[1]^2 - first(H.coefficient(c))
-    nothing
+    return nothing
 end
 function HC.homotopy_eval_and_jac!(u, J, H::Quadratic, S, x, at, B)
     HC.homotopy_eval!(u, H, S, x, at, B)
     J[1, 1] = 2x[1]
-    nothing
+    return nothing
 end
 HC.homotopy_prepare_taylor!(::Quadratic, S, at, B) = nothing
-function HC.homotopy_taylor!(u::Vector{E}, ::Val{K}, H::Quadratic, S, tx, at, B;
-        incremental = false) where {E,K}
+function HC.homotopy_taylor!(
+        u::Vector{E}, ::Val{K}, H::Quadratic, S, tx, at, B;
+        incremental = false
+    ) where {E, K}
     c, _, dc = HC._chord_c_omc_dc(E, S, at)
     u[1] = K == 1 ? -last(H.coefficient(c)) * dc :
         K == 2 ? tx[1, 2]^2 : 2tx[1, 2] * tx[1, 3]
-    nothing
+    return nothing
 end
 
 function sample(T, x, root)
     t = @timed track(T, x)
     @assert is_success(t.value) && only(solution(t.value)) ≈ root
-    t
+    return t
 end
 
 function measure(@nospecialize(H), root, label)
@@ -45,10 +47,16 @@ function measure(@nospecialize(H), root, label)
     first = @timed Base.invokelatest(track, T, x)
     @assert is_success(first.value) && only(solution(first.value)) ≈ root
     times = [sample(T, x, root) for _ in 1:1000]
-    println(join((label, 1e3 * setup.time, 1e3 * first.time, 1e3 * first.compile_time,
-        1e6 * median(t.time for t in times), median(t.bytes for t in times),
-        first.value.accepted_steps, first.value.rejected_steps), '\t'))
-    T, first.value
+    println(
+        join(
+            (
+                label, 1.0e3 * setup.time, 1.0e3 * first.time, 1.0e3 * first.compile_time,
+                1.0e6 * median(t.time for t in times), median(t.bytes for t in times),
+                first.value.accepted_steps, first.value.rejected_steps,
+            ), '\t'
+        )
+    )
+    return T, first.value
 end
 
 function main()
@@ -66,6 +74,7 @@ function main()
         @assert solution(r) == solution(s) && r.accepted_steps == s.accepted_steps &&
             r.rejected_steps == s.rejected_steps
     end
+    return
 end
 
 abspath(PROGRAM_FILE) == (@__FILE__) && main()

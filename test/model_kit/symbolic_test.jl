@@ -109,7 +109,7 @@
         @test differentiate(f, [x, y]) == [2x, 2y]
 
         @test differentiate([f, g], x) == [2x, 3 * x^2]
-        @test differentiate([f, g], [x, y]) == [2x 2y; 3*x^2 3*y^2]
+        @test differentiate([f, g], [x, y]) == [2x 2y; 3 * x^2 3 * y^2]
     end
 
     @testset "Expand" begin
@@ -120,7 +120,7 @@
     @testset "to_dict" begin
         @var x y a
         @test ModelKit.to_dict(x^2 + y * x * a + y * x, [x, y]) ==
-              Dict([2, 0] => Expression(1), [1, 1] => a + 1)
+            Dict([2, 0] => Expression(1), [1, 1] => a + 1)
         @test ModelKit.degree(x * y^5 + y^2, [x, y]) == 6
     end
 
@@ -148,7 +148,7 @@
             @var x y z
             f = [
                 (0.3 * x^2 + 0.5z + 0.3x + 1.2 * y^2 - 1.1)^2 +
-                (0.7 * (y - 0.5x)^2 + y + 1.2 * z^2 - 1)^2 - 0.3,
+                    (0.7 * (y - 0.5x)^2 + y + 1.2 * z^2 - 1)^2 - 0.3,
             ]
 
             I = let x = [x, y, z]
@@ -217,10 +217,10 @@
         ν = monomials(x, 5; affine = false)
         N = length(ν)
         q₀ = randn(ComplexF64, N - 1)
-        @var q[1:N-1]
-        F = sum(q[i] * ν[i] for i = 1:N-1) + 1
+        @var q[1:(N - 1)]
+        F = sum(q[i] * ν[i] for i in 1:(N - 1)) + 1
 
-        @var a[1:n-1] b[1:n-1] t
+        @var a[1:(n - 1)] b[1:(n - 1)] t
         L = [a; 1] .* t + [b; 0]
 
         G = subs(F, x => L)
@@ -294,18 +294,20 @@
         @test variables(F4) == [x, y]
 
         @var x y a b
-        f = Any[(x+y)^3+x^2+x+5y+3a, 2*x^2+b]
+        f = Any[(x + y)^3 + x^2 + x + 5y + 3a, 2 * x^2 + b]
         F = System(f, [x, y], [b, a])
         @test F isa System
     end
 
     @testset "System variables groups + homogeneous" begin
         @var x y z
-        f = System([
-            (x^2 + y^2 + x * y - 3 * z^2) * (x + 3z),
-            (x^2 + y^2 + x * y - 3 * z^2) * (y - x + 2z),
-            2x + 5y - 3z,
-        ])
+        f = System(
+            [
+                (x^2 + y^2 + x * y - 3 * z^2) * (x + 3z),
+                (x^2 + y^2 + x * y - 3 * z^2) * (y - x + 2z),
+                2x + 5y - 3z,
+            ]
+        )
         @test is_homogeneous(f)
         multi_degrees(f) == [1 1; 2 0]
 
@@ -364,9 +366,9 @@
 
     @testset "rational functions" begin
         @var x y z
-        f = x^2 + y^2 - z # a polynomial 
+        f = x^2 + y^2 - z # a polynomial
         g = x / (y - 1) + y + z - 1 # a sum of rational expressions
-        h = f * g # product form 
+        h = f * g # product form
         @test is_polynomial(f) == true
         @test is_polynomial(g) == false
         @test is_polynomial(h) == false
@@ -419,7 +421,7 @@
             cosh(x0)
             tanh(x0)
         ]
-        @test norm(F0 - F1) < 1e-14
+        @test norm(F0 - F1) < 1.0e-14
     end
 end
 
@@ -463,13 +465,13 @@ end
     w = let_var!(b, x + y)
     @test sprint(show, b) == "DAGBuilder with 1 definition"
     @test occursin(string(w, " = "), plain(b))
-    H = Homotopy([w^2 + t*a*w], [x, y], t; parameters = [a], defs = b.defs)
+    H = Homotopy([w^2 + t * a * w], [x, y], t; parameters = [a], defs = b.defs)
     Hopt = optimize(H)
     @test Hopt([1, 2], 0.5, [4]) == H([1, 2], 0.5, [4]) == [15]
     @test first.(definitions(Hopt)) == [w]
     @test !applicable(support_coefficients, H)
     @test !applicable(support_coefficients, 1)
-    G = System([w^2 + a*w, w^2 + w], [x, y], [a]; defs = b.defs)
+    G = System([w^2 + a * w, w^2 + w], [x, y], [a]; defs = b.defs)
     Gopt = optimize(G)
     @test Gopt([2, 3], [4]) == G([2, 3], [4]) == [45, 30]
     @test first.(definitions(Gopt)) == [w]
@@ -482,12 +484,12 @@ end
     analysis = analyze_system(F)
     @test occursin("2 equations in 2 variables", sprint(show, analysis))
     @test occursin("degrees: [1, 2]", plain(analysis))
-    @test occursin("nonpolynomial", plain(analyze_system(System([x/y]))))
+    @test occursin("nonpolynomial", plain(analyze_system(System([x / y]))))
     T = tear(F)
     @test occursin("2×2 to 1×1 with 1 elimination", sprint(show, T))
     @test occursin("Equation 1 gives", sprint(show, only(T.eliminations)))
     @test occursin("remaining variables", plain(T))
-    M = matroid_circuit_squaring(System([x^2, y^2, x*y], [x, y]))
+    M = matroid_circuit_squaring(System([x^2, y^2, x * y], [x, y]))
     @test occursin("from 3 to 2 equations", sprint(show, M))
     @test occursin("basis rows:", plain(M)) && occursin("excess rows:", plain(M))
     E = DirectionalEvaluator(F; max_lanes = 3)
@@ -557,8 +559,10 @@ end
 @testset "ModelKit is self-contained (no parent back-imports)" begin
     M = HomotopyContinuation.ModelKit
     src_dir = joinpath(@__DIR__, "..", "..", "src")
-    mk_files = vcat([joinpath(src_dir, "ModelKit.jl")],
-        sort(filter(f -> endswith(f, ".jl"), readdir(joinpath(src_dir, "model_kit"); join = true))))
+    mk_files = vcat(
+        [joinpath(src_dir, "ModelKit.jl")],
+        sort(filter(f -> endswith(f, ".jl"), readdir(joinpath(src_dir, "model_kit"); join = true)))
+    )
     for path in mk_files
         for line in eachline(path)
             @test !occursin(r"^\s*(?:import|using)\s+\.\.", line)

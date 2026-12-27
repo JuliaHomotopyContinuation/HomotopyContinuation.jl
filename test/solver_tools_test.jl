@@ -1,11 +1,11 @@
 @testset "Solver tools" begin
     @var x p u
-    F = System([x^2-p], [x], [p])
+    F = System([x^2 - p], [x], [p])
     G = fix_parameters(F, [4.0])
     @test G([2.0]) == [0]
     @test nparameters(G) == 0
-    @test compose(G, System([u+1], [u]))([1]) == [0]
-    @test_throws DimensionMismatch fix_parameters(F, [2,3])
+    @test compose(G, System([u + 1], [u]))([1]) == [0]
+    @test_throws DimensionMismatch fix_parameters(F, [2, 3])
     for mode in (InterpretedSystem,)
         H = ParameterHomotopy(mode(F), [1.0], [4.0])
         T = Tracker(H)
@@ -16,7 +16,7 @@
             is_finished(path) && break
             step!(path)
             info = path_info(path)
-            @test info.accepted+info.rejected == i
+            @test info.accepted + info.rejected == i
         end
         @test is_success(path)
         @test path_info(path).x ≈ [2.0]
@@ -28,7 +28,7 @@
     end
     mktempdir() do dir
         file = joinpath(dir, "points")
-        points = [[-1.0+2im, 1e-120], [1.0-2im, -1.0]]
+        points = [[-1.0 + 2im, 1.0e-120], [1.0 - 2im, -1.0]]
         write_solutions(file, points)
         @test read_solutions(file) == points
         write_parameters(file, points[1])

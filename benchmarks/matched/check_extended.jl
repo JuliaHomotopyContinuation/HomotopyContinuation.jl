@@ -5,7 +5,7 @@ BLAS.set_num_threads(1)
 
 function checked_read(path, hash)
     @assert bytes2hex(open(sha256, path)) == hash
-    deserialize(path)
+    return deserialize(path)
 end
 
 function differences(a, b)
@@ -18,11 +18,11 @@ function differences(a, b)
         elseif x.status in (:success, :singular)
             compared += 1
             err = norm(x.x - y.x, Inf) / max(1, norm(x.x, Inf), norm(y.x, Inf))
-            numerical += !(err <= 1e-8)
+            numerical += !(err <= 1.0e-8)
             worst = max(worst, err)
         end
     end
-    (; status, compared, numerical, worst)
+    return (; status, compared, numerical, worst)
 end
 
 function max_residual(F, xs, p)
@@ -34,13 +34,13 @@ function max_residual(F, xs, p)
         scale = max(1, opnorm(J, Inf) * max(1, norm(x, Inf)))
         worst = max(worst, norm(u, Inf) / scale)
     end
-    worst
+    return worst
 end
 
 function read_table(path)
     lines = readlines(path)
     labels = Tuple(Symbol.(split(first(lines), '\t')))
-    [NamedTuple{labels}(Tuple(split(line, '\t'))) for line in lines[2:end]]
+    return [NamedTuple{labels}(Tuple(split(line, '\t'))) for line in lines[2:end]]
 end
 
 function check_endgame(name, endpoints, expected)
@@ -58,6 +58,7 @@ function check_endgame(name, endpoints, expected)
         n = ndistinct_certified(certify(F, xs, p; level = :full))
         n == length(xs) || error("$arm $name certified $n of $(length(xs)) regular endpoints")
     end
+    return
 end
 
 function check(dir, inputs)
@@ -72,7 +73,7 @@ function check(dir, inputs)
     for name in unique(r.system for r in rows)
         rs = filter(r -> r.system == name, rows)
         hash = only(unique(r.input_sha256 for r in rs))
-        endpoints = Dict{String,Any}()
+        endpoints = Dict{String, Any}()
         for arm in ["main1", "main8", "pr1", "pr8"]
             trials = filter(r -> r.version * r.threads == arm, rs)
             h = only(unique(r.endpoint_sha256 for r in trials))
@@ -89,8 +90,10 @@ function check(dir, inputs)
             @assert length(d.start) == length(endpoints["main1"])
             F = InterpretedSystem(large_problem(name).F)
             start = max_residual(F, d.start, d.p₀)
-            target = maximum(max_residual(F, (z.x for z in es if z.status in (:success, :singular)), d.p₁)
-                             for es in values(endpoints))
+            target = maximum(
+                max_residual(F, (z.x for z in es if z.status in (:success, :singular)), d.p₁)
+                    for es in values(endpoints)
+            )
             @assert isfinite(start) && isfinite(target)
         end
         for (a, b) in [("main1", "pr1"), ("main8", "pr8"), ("main1", "main8"), ("pr1", "pr8")]
@@ -98,6 +101,7 @@ function check(dir, inputs)
             println(join((name, a * "-" * b, length(endpoints[a]), diff..., start, target), '\t'))
         end
     end
+    return
 end
 if abspath(PROGRAM_FILE) == @__FILE__
     check(ARGS...)

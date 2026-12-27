@@ -19,26 +19,28 @@ include("../src/systems.jl")
     s.p[[1, 2, 11, 14, 17, 19, 20]] .= [-1, 1, -1, -1, 3, -3, 1]
     s.q .= s.p
     s.q[11] = -2
-    for (d, precision, bound) in ((1e6, 2, 1e-12), (1e8, 2, 1e-8), (2e8, 4, 1e-31),
-                                  (2.0, 1, 1e-12))
+    for (d, precision, bound) in (
+            (1.0e6, 2, 1.0e-12), (1.0e8, 2, 1.0e-8), (2.0e8, 4, 1.0e-31),
+            (2.0, 1, 1.0e-12),
+        )
         s.q[1] = -d
         HomotopyContinuation.retarget_homotopy!(E.homotopy, s.p, s.q)
         r, result = track_endgame(E, ComplexF64[1, 2])
         @test is_success(r)
         @test result.kind === :regular
         @test result.x[1] == d
-        @test result.x[2] ≈ d + cbrt(2) rtol=1e-15
+        @test result.x[2] ≈ d + cbrt(2) rtol = 1.0e-15
         @test all(isreal, result.x)
         @test E.last_cert === nothing
         # BigFloat is an independent host-side check. The module has no MPFR.
         parts = isnothing(result.x_ext) ? (real(result.x[2]),) : real(result.x_ext[2])._limbs
         @test length(parts) == precision
         @test abs((sum(BigFloat, parts) - d)^3 - 2) < bound
-        if d == 1e6
+        if d == 1.0e6
             # Float64 CDisk fails at d = 10^6 (monomial cancellation ~ 10^18 * u),
             # while the adaptive DDDisk Krawczyk fallback certifies the real root.
             copyto!(s.proof.x, result.x)
-            @test !CubicSystems.certify_box!(s.proof, s.q, 1e-12 * d)
+            @test !CubicSystems.certify_box!(s.proof, s.q, 1.0e-12 * d)
             box = CubicSystems.check_box!(s.proof, s.q, result.x, result.x_ext)
             @test box.radius > 0
             @test box.real_status == 1

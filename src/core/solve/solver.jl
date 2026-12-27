@@ -4,44 +4,49 @@ export Solver
 # `(start_parameters, target_parameters)` updates `Hs`, `Ws`, `Hs_rev`, `Ws_rev`, `Es`,
 # and cached chart bundles in place, eliminating repeated preprocessing, symbolic analysis,
 # LU planning, and buffer allocation across repeated solves.
-mutable struct _SolverPool{T<:Tracker,R,V}
+mutable struct _SolverPool{T <: Tracker, R, V}
     Hs::Vector{_TrackerHomotopy}
     Ws_ref::Base.RefValue{Any}
     Ts_first::Vector{T}
     Ts_retrack::R
-    Hs_rev::Union{Nothing,Vector{_TrackerHomotopy}}
+    Hs_rev::Union{Nothing, Vector{_TrackerHomotopy}}
     Ts_rev::V
     Ws_rev_ref::Base.RefValue{Any}
     Es::Any
-    chart_templates::Union{Nothing,ChartTemplateDict}
+    chart_templates::Union{Nothing, ChartTemplateDict}
     ccs::Any
     dcs::Any
     scale_buf::Vector{Float64}
 end
 
-Base.@nospecializeinfer @noinline function _build_solver_pool(@nospecialize(H::AbstractHomotopy),
+Base.@nospecializeinfer @noinline function _build_solver_pool(
+        @nospecialize(H::AbstractHomotopy),
         @nospecialize(options::TrackerOptions), @nospecialize(retrack),
-        verify::Symbol, certify::Symbol, @nospecialize(endgame::Union{Nothing,EndgameOptions}),
-        workers::Int)
+        verify::Symbol, certify::Symbol, @nospecialize(endgame::Union{Nothing, EndgameOptions}),
+        workers::Int
+    )
     H = solver_homotopy(H)
     m_sys, n_sys = size(H)
     m_sys >= n_sys || _throw_underdetermined(m_sys, n_sys)
     F_t, _ = target_system_and_params(H)
     csys = certifiable(F_t)
-    certify === :none || csys !== nothing || throw(ArgumentError(
-        "certify = :$certify needs an InterpretedSystem; pass certify = :none"))
+    certify === :none || csys !== nothing || throw(
+        ArgumentError(
+            "certify = :$certify needs an InterpretedSystem; pass certify = :none"
+        )
+    )
     # Warm symbolic LU / geometry / certification metadata once serially before worker fork.
     homotopy_lu(H, m_sys, n_sys)
     if F_t isa ModelKit.InterpretedSystem
         system_geometry(F_t.system)
     end
     nw = max(1, min(workers, Threads.nthreads(:default)))
-    Hs = [k == 1 ? H : worker_homotopy(H) for k = 1:nw]
+    Hs = [k == 1 ? H : worker_homotopy(H) for k in 1:nw]
     forcing = endgame !== nothing && endgame.boundary_forcing
     opts_first = endgame === nothing ? options : _first_pass_boundary_options(options, forcing)
-    Ts_first = [Tracker(Hs[k], opts_first, forcing) for k = 1:nw]
+    Ts_first = [Tracker(Hs[k], opts_first, forcing) for k in 1:nw]
     # Each retry can select a different factorization.
-    Ts_retrack = map(o -> [Tracker(Hs[k]; options = o) for k = 1:nw], retrack)
+    Ts_retrack = map(o -> [Tracker(Hs[k]; options = o) for k in 1:nw], retrack)
     # The number of starts determines the SIMD width at the first solve.
     Ws_ref = Ref{Any}(nothing)
     Hs_rev = nothing
@@ -50,10 +55,10 @@ Base.@nospecializeinfer @noinline function _build_solver_pool(@nospecialize(H::A
     if verify !== :none
         rev_opts = _reverse_options(options.factorization)
         if endgame === nothing && can_reverse(H)
-            Hs_rev = [reverse(Hs[k]) for k = 1:nw]
-            Ts_rev = [Tracker(Hs_rev[k]; options = rev_opts) for k = 1:nw]
+            Hs_rev = [reverse(Hs[k]) for k in 1:nw]
+            Ts_rev = [Tracker(Hs_rev[k]; options = rev_opts) for k in 1:nw]
         else
-            Ts_rev = [Tracker(Hs[k]; options = rev_opts) for k = 1:nw]
+            Ts_rev = [Tracker(Hs[k]; options = rev_opts) for k in 1:nw]
         end
     end
     scale_buf = ones(Float64, n_sys)
@@ -62,8 +67,10 @@ Base.@nospecializeinfer @noinline function _build_solver_pool(@nospecialize(H::A
         nothing
     else
         dummy_starts = Vector{ComplexF64}[ones(ComplexF64, n_sys)]
-        _make_endgame_workers(Hs, dummy_starts; options, endgame, certify_level = certify,
-            scale = scale_buf, chart_templates)
+        _make_endgame_workers(
+            Hs, dummy_starts; options, endgame, certify_level = certify,
+            scale = scale_buf, chart_templates
+        )
     end
     ccs = if certify === :none || csys === nothing
         nothing
@@ -71,11 +78,13 @@ Base.@nospecializeinfer @noinline function _build_solver_pool(@nospecialize(H::A
         # Reuse task-private CertifyCache already allocated inside each Endgame worker.
         [Ew.cert_cache for Ew in Es]
     else
-        _make_certify_caches([certifiable(first(target_system_and_params(Hs[k]))) for k = 1:nw], nw)
+        _make_certify_caches([certifiable(first(target_system_and_params(Hs[k]))) for k in 1:nw], nw)
     end
-    dcs = [DuplicateCache(first(target_system_and_params(Hs[k]))) for k = 1:nw]
-    _SolverPool(Hs, Ws_ref, Ts_first, Ts_retrack, Hs_rev, Ts_rev, Ws_rev_ref,
-        Es, chart_templates, ccs, dcs, scale_buf)
+    dcs = [DuplicateCache(first(target_system_and_params(Hs[k]))) for k in 1:nw]
+    _SolverPool(
+        Hs, Ws_ref, Ts_first, Ts_retrack, Hs_rev, Ts_rev, Ws_rev_ref,
+        Es, chart_templates, ccs, dcs, scale_buf
+    )
 end
 
 # Protocol implemented by `StartSystems` for nonparametric ab-initio `Solver` plans.
@@ -106,7 +115,7 @@ Set `seed` when you construct the solver. Each call to `solve(S)` or
 If the solver generates its starts, the result records the start system it
 selected, including when you use `:auto`.
 """
-mutable struct Solver{H<:AbstractHomotopy,R,Tag}
+mutable struct Solver{H <: AbstractHomotopy, R, Tag}
     base_H::H
     targets::Symbol
     profile::Symbol
@@ -114,7 +123,7 @@ mutable struct Solver{H<:AbstractHomotopy,R,Tag}
     retrack::R
     verify::Symbol
     certify::Symbol
-    endgame::Union{Nothing,EndgameOptions}
+    endgame::Union{Nothing, EndgameOptions}
     deflation::DeflationOptions
     detours::DetourOptions
     rtol::Float64
@@ -123,67 +132,82 @@ mutable struct Solver{H<:AbstractHomotopy,R,Tag}
     workers::Int
     tearing::Symbol
     pool::Any # _SolverPool or nothing (when torn delegates to core_solver)
-    torn::Union{Nothing,ModelKit.TornSystem}
-    torn_plan::Union{Nothing,_TornPlan}
+    torn::Union{Nothing, ModelKit.TornSystem}
+    torn_plan::Union{Nothing, _TornPlan}
     core_solver::Any # Union{Nothing,Solver}
     lift_bufs::Any
     base_starts::Any # Cached generic-fiber starts for parametric bootstrap
-    base_p0::Union{Nothing,Vector{ComplexF64}}
-    ab_initio::Union{Nothing,AbstractAbInitioPlan}
+    base_p0::Union{Nothing, Vector{ComplexF64}}
+    ab_initio::Union{Nothing, AbstractAbInitioPlan}
     bootstrap_opts::Any
-    construction_seed::Union{Nothing,Integer}
+    construction_seed::Union{Nothing, Integer}
     start_system::Symbol  # Method that generated the solver's own starts.
 end
 
-Base.@nospecializeinfer function Solver(@nospecialize(H::ParameterHomotopy);
+Base.@nospecializeinfer function Solver(
+        @nospecialize(H::ParameterHomotopy);
         targets::Symbol = :isolated, profile::Symbol = :default,
-        @nospecialize(options::Union{Nothing,TrackerOptions} = nothing),
+        @nospecialize(options::Union{Nothing, TrackerOptions} = nothing),
         @nospecialize(retrack = nothing),
-        verify::Symbol = :retracked, @nospecialize(certify::Union{Nothing,Symbol} = nothing),
-        @nospecialize(endgame::Union{Nothing,EndgameOptions,Symbol,Bool} = :auto),
-        @nospecialize(deflation::Union{Nothing,DeflationOptions} = nothing),
-        @nospecialize(detours::Union{Symbol,DetourOptions} = :default),
-        rtol::Float64 = 1e-6, @nospecialize(normalize::Real = 1e6),
+        verify::Symbol = :retracked, @nospecialize(certify::Union{Nothing, Symbol} = nothing),
+        @nospecialize(endgame::Union{Nothing, EndgameOptions, Symbol, Bool} = :auto),
+        @nospecialize(deflation::Union{Nothing, DeflationOptions} = nothing),
+        @nospecialize(detours::Union{Symbol, DetourOptions} = :default),
+        rtol::Float64 = 1.0e-6, @nospecialize(normalize::Real = 1.0e6),
         normalize_path::Symbol = :auto, workers::Int = _default_workers(H),
-        tearing::Symbol = :safe, @nospecialize(seed::Union{Nothing,Integer} = nothing), kwargs...)
+        tearing::Symbol = :safe, @nospecialize(seed::Union{Nothing, Integer} = nothing), kwargs...
+    )
     _no_more_keywords(:solve, (_SOLVE_HOMOTOPY_PARAM_KWS..., _SOLVE_ENTRY_KWS...), kwargs)
-    S = _solver_param_impl(H, targets, profile, options, retrack, verify, certify, endgame,
-        deflation, detours, rtol, Float64(normalize), normalize_path, workers, tearing)
+    S = _solver_param_impl(
+        H, targets, profile, options, retrack, verify, certify, endgame,
+        deflation, detours, rtol, Float64(normalize), normalize_path, workers, tearing
+    )
     S.construction_seed = seed
     S
 end
 
-Base.@nospecializeinfer @noinline function _build_torn_param_solver(@nospecialize(H_own::ParameterHomotopy),
+Base.@nospecializeinfer @noinline function _build_torn_param_solver(
+        @nospecialize(H_own::ParameterHomotopy),
         torn::ModelKit.TornSystem, targets::Symbol, profile::Symbol,
         @nospecialize(opts_eff), @nospecialize(retrack_eff), verify::Symbol,
         cert_eff::Symbol, @nospecialize(eg_eff), def_eff::DeflationOptions,
         det_eff::DetourOptions, rtol::Float64, normalize::Float64,
-        normalize_path::Symbol, workers::Int, tear_mode::Symbol)
+        normalize_path::Symbol, workers::Int, tear_mode::Symbol
+    )
     plan = _torn_plan(H_own.F, torn)
     H_core = ParameterHomotopy(plan.F_core, copy(H_own.p), copy(H_own.q); path = H_own.path, bend = H_own.bend[])
-    core_solver = _solver_param_impl(H_core, targets, profile, opts_eff,
+    core_solver = _solver_param_impl(
+        H_core, targets, profile, opts_eff,
         retrack_eff, verify, cert_eff, eg_eff, def_eff, det_eff, rtol, normalize,
-        normalize_path, workers, :none)
+        normalize_path, workers, :none
+    )
     n_core = length(torn.core_var_indices)
     n_full = length(torn.original.variables)
     ev_dd = ModelKit.tapes(plan.F_lift.cache, Vector{ComplexDF64}).eval
     lift_bufs = (ev_dd, zeros(ComplexDF64, n_core), zeros(ComplexDF64, n_full))
-    Solver(H_own, targets, profile, opts_eff, retrack_eff, verify, cert_eff,
+    Solver(
+        H_own, targets, profile, opts_eff, retrack_eff, verify, cert_eff,
         eg_eff, def_eff, det_eff, Float64(rtol), Float64(normalize), normalize_path,
         workers, tear_mode, nothing, torn, plan, core_solver, lift_bufs,
-        nothing, nothing, nothing, nothing, nothing, :none)
+        nothing, nothing, nothing, nothing, nothing, :none
+    )
 end
 
-Base.@nospecializeinfer @noinline function _solver_param_impl(@nospecialize(H::ParameterHomotopy),
+Base.@nospecializeinfer @noinline function _solver_param_impl(
+        @nospecialize(H::ParameterHomotopy),
         targets::Symbol, profile::Symbol,
         @nospecialize(options), @nospecialize(retrack), verify::Symbol,
         @nospecialize(certify), @nospecialize(endgame), @nospecialize(deflation),
         @nospecialize(detours), rtol::Float64, normalize::Float64,
-        normalize_path::Symbol, workers::Int, tearing::Symbol)
+        normalize_path::Symbol, workers::Int, tearing::Symbol
+    )
     endgame isa Bool && (endgame = endgame ? :auto : nothing)
     workers > 0 || throw(ArgumentError("workers must be positive"))
-    workers == 1 || has_worker_homotopy(H) || throw(ArgumentError(
-        "no task-owned evaluator for $(typeof(H.F)); use workers = 1"))
+    workers == 1 || has_worker_homotopy(H) || throw(
+        ArgumentError(
+            "no task-owned evaluator for $(typeof(H.F)); use workers = 1"
+        )
+    )
     verify in (:none, :retracked, :all) ||
         throw(ArgumentError("verify must be :none, :retracked or :all"))
     normalize_path in (:auto, :two_stage, :geometric) ||
@@ -192,37 +216,45 @@ Base.@nospecializeinfer @noinline function _solver_param_impl(@nospecialize(H::P
         throw(ArgumentError("tearing must be :safe, :aggressive, :none or :auto"))
     tear_mode = tearing === :auto ? :safe : tearing
     opts_eff, retrack_eff, cert_eff, eg_eff, def_eff, det_eff =
-        _resolve_solve_options(H, targets, profile, options, retrack, certify, endgame,
-            deflation, detours)
+        _resolve_solve_options(
+        H, targets, profile, options, retrack, certify, endgame,
+        deflation, detours
+    )
     # Own private copies of p, q so retargeting `Solver` never mutates caller's `H`.
     H_own = ParameterHomotopy(H.F, copy(H.p), copy(H.q); path = H.path, bend = H.bend[])
     if tear_mode !== :none && H_own.F isa ModelKit.InterpretedSystem
         torn = _maybe_tear_system(H_own.F.system; mode = tear_mode, parameter_homotopy = true)
         if torn !== nothing
-            return Base.inferencebarrier(_build_torn_param_solver)(H_own, torn, targets, profile,
+            return Base.inferencebarrier(_build_torn_param_solver)(
+                H_own, torn, targets, profile,
                 opts_eff, retrack_eff, verify, cert_eff, eg_eff, def_eff, det_eff, rtol,
-                normalize, normalize_path, workers, tear_mode)
+                normalize, normalize_path, workers, tear_mode
+            )
         end
     end
     pool = _build_solver_pool(H_own, opts_eff, retrack_eff, verify, cert_eff, eg_eff, workers)
-    Solver(H_own, targets, profile, opts_eff, retrack_eff, verify, cert_eff,
+    Solver(
+        H_own, targets, profile, opts_eff, retrack_eff, verify, cert_eff,
         eg_eff, def_eff, det_eff, Float64(rtol), Float64(normalize), normalize_path,
         workers, tear_mode, pool, nothing, nothing, nothing, nothing,
-        nothing, nothing, nothing, nothing, nothing, :none)
+        nothing, nothing, nothing, nothing, nothing, :none
+    )
 end
 
-Base.@nospecializeinfer function Solver(@nospecialize(F::_StartSystemInput);
-        @nospecialize(start_parameters::Union{Nothing,AbstractVector} = nothing),
-        @nospecialize(target_parameters::Union{Nothing,AbstractVector} = nothing),
+Base.@nospecializeinfer function Solver(
+        @nospecialize(F::_StartSystemInput);
+        @nospecialize(start_parameters::Union{Nothing, AbstractVector} = nothing),
+        @nospecialize(target_parameters::Union{Nothing, AbstractVector} = nothing),
         path::Symbol = :linear,
-        @nospecialize(start_system::Union{Nothing,Symbol} = nothing),
+        @nospecialize(start_system::Union{Nothing, Symbol} = nothing),
         only_torus::Bool = false,
         balance::Bool = false,
-        @nospecialize(variable_groups::Union{Nothing,AbstractVector} = nothing),
+        @nospecialize(variable_groups::Union{Nothing, AbstractVector} = nothing),
         scaling::Symbol = :auto,
-        @nospecialize(seed::Union{Nothing,Integer} = nothing),
+        @nospecialize(seed::Union{Nothing, Integer} = nothing),
         @nospecialize(projective = :auto),
-        fixed_rows::Int = 0, kw...)
+        fixed_rows::Int = 0, kw...
+    )
     kw = _solve_options(; kw...)
     input = F
     F, n_fixed_proj, proj_groups = _projective_patch_info(F, variable_groups, seed, projective)
@@ -230,8 +262,10 @@ Base.@nospecializeinfer function Solver(@nospecialize(F::_StartSystemInput);
     np = ModelKit.nparameters(F)
     if np == 0 && start_parameters === nothing && target_parameters === nothing
         ss = start_system === nothing ? :auto : start_system
-        S = build_ab_initio_solver(F; start_system = ss, only_torus,
-            variable_groups, scaling, seed, balance, fixed_rows = n_fixed, kw...)
+        S = build_ab_initio_solver(
+            F; start_system = ss, only_torus,
+            variable_groups, scaling, seed, balance, fixed_rows = n_fixed, kw...
+        )
         if proj_groups !== nothing
             S.bootstrap_opts = (; chart = nothing, projective_groups = proj_groups)
         end
@@ -245,14 +279,18 @@ Base.@nospecializeinfer function Solver(@nospecialize(F::_StartSystemInput);
     if np > 0 || proj_groups !== nothing
         chart = F === input ? nothing :
             _chart_scaling(_unwrap_modelkit_system(input), F, variable_groups)
-        S.bootstrap_opts = (; only_torus, variable_groups, scaling, balance, chart,
-            fixed_rows = n_fixed, projective_groups = proj_groups)
+        S.bootstrap_opts = (;
+            only_torus, variable_groups, scaling, balance, chart,
+            fixed_rows = n_fixed, projective_groups = proj_groups,
+        )
     end
     if np > 0 && start_system !== nothing
         p0 = _generic_base_parameters(np, seed)
-        R0 = bootstrap_generic_fiber(F, p0; start_system, only_torus,
+        R0 = bootstrap_generic_fiber(
+            F, p0; start_system, only_torus,
             variable_groups, scaling, seed, balance,
-            workers = S.workers, fixed_rows = n_fixed)
+            workers = S.workers, fixed_rows = n_fixed
+        )
         R0.stopped && throw(InterruptException())
         S.base_starts = solutions(R0)
         S.base_p0 = p0
@@ -268,7 +306,7 @@ function Base.show(io::IO, S::Solver)
     print(io, "Solver(", Printing.count_string(m, "equation"), " in ", Printing.count_string(n, "variable"))
     np > 0 && print(io, ", ", Printing.count_string(np, "parameter"))
     S.ab_initio === nothing || print(io, ", ", length(ab_initio_starts(S.ab_initio)), " paths")
-    print(io, ")")
+    return print(io, ")")
 end
 
 function _retarget_pool!(pool::_SolverPool, p::AbstractVector, q::AbstractVector, n::Int)
@@ -276,41 +314,51 @@ function _retarget_pool!(pool::_SolverPool, p::AbstractVector, q::AbstractVector
     if Ws !== nothing && n > length(Ws)
         Ws = pool.Ws_ref[] = nothing
     end
-    for k = 1:n
+    for k in 1:n
         retarget_homotopy!(pool.Hs[k], p, q)
         Ws !== nothing && init_batch_homotopy!(Ws[k], pool.Hs[k])
     end
-    nothing
+    return nothing
 end
 
 const _SOLVE_REUSING_STARTS_KWS = (:start_parameters, :target_parameters, :expected, :rtol)
 const _SOLVE_REUSING_NOPARAM_KWS = (:path_range, :target_parameters, :expected, :rtol)
 
-Base.@nospecializeinfer @noinline _stream_parameters_dict(@nospecialize(S::Solver),
-        @nospecialize(starts), @nospecialize(stop_early_cb), @nospecialize(bitmask),
-        d::Dict{Symbol,Any}) =
+Base.@nospecializeinfer @noinline _stream_parameters_dict(
+    @nospecialize(S::Solver),
+    @nospecialize(starts), @nospecialize(stop_early_cb), @nospecialize(bitmask),
+    d::Dict{Symbol, Any}
+) =
     _stream_parameters(S, starts, stop_early_cb; bitmask, pairs(d)...)
 
-Base.@nospecializeinfer @noinline _solve_torn_reusing(@nospecialize(S::Solver),
-        @nospecialize(starts::AbstractVector), @nospecialize(expected), rtol::Float64) =
-    _solve_torn(S.base_H, S.torn::ModelKit.TornSystem, starts;
-        targets = S.targets, profile = S.profile, options = S.options,
-        retrack = S.retrack, verify = S.verify, certify = S.certify,
-        endgame = S.endgame, deflation = S.deflation, detours = S.detours,
-        expected, rtol, normalize = S.normalize, normalize_path = S.normalize_path,
-        workers = S.workers, plan = S.torn_plan, core_solver = S.core_solver,
-        lift_bufs = S.lift_bufs)
+Base.@nospecializeinfer @noinline _solve_torn_reusing(
+    @nospecialize(S::Solver),
+    @nospecialize(starts::AbstractVector), @nospecialize(expected), rtol::Float64
+) =
+    _solve_torn(
+    S.base_H, S.torn::ModelKit.TornSystem, starts;
+    targets = S.targets, profile = S.profile, options = S.options,
+    retrack = S.retrack, verify = S.verify, certify = S.certify,
+    endgame = S.endgame, deflation = S.deflation, detours = S.detours,
+    expected, rtol, normalize = S.normalize, normalize_path = S.normalize_path,
+    workers = S.workers, plan = S.torn_plan, core_solver = S.core_solver,
+    lift_bufs = S.lift_bufs
+)
 
-Base.@nospecializeinfer function solve(@nospecialize(S::Solver), @nospecialize(starts::AbstractVector);
+Base.@nospecializeinfer function solve(
+        @nospecialize(S::Solver), @nospecialize(starts::AbstractVector);
         @nospecialize(progress = :auto), @nospecialize(show_progress = nothing),
         catch_interrupt::Bool = false, iterator_only::Bool = false,
-        @nospecialize(bitmask = nothing), @nospecialize(stop_early_cb = nothing), kwargs...)
-    d = Dict{Symbol,Any}()
+        @nospecialize(bitmask = nothing), @nospecialize(stop_early_cb = nothing), kwargs...
+    )
+    d = Dict{Symbol, Any}()
     for (k, v) in pairs(kwargs)
         d[k] = v
     end
-    _solve_reusing_starts_entry(S, starts, d, Progress.option(progress, show_progress),
-        catch_interrupt, iterator_only, bitmask, stop_early_cb)
+    _solve_reusing_starts_entry(
+        S, starts, d, Progress.option(progress, show_progress),
+        catch_interrupt, iterator_only, bitmask, stop_early_cb
+    )
 end
 
 @inline _solver_projective_groups(S::Solver) =
@@ -324,17 +372,21 @@ function _with_solver_info(R, S::Solver, start_system::Symbol)
     if R.seed === seed && R.seed_from_solver == seed_from_solver && R.start_system === start_system
         return R
     end
-    with_fields(R; seed, seed_from_solver, start_system)
+    return with_fields(R; seed, seed_from_solver, start_system)
 end
 
-Base.@nospecializeinfer @noinline function _solve_reusing_starts_entry(@nospecialize(S::Solver),
-        @nospecialize(starts_in::AbstractVector), d::Dict{Symbol,Any},
+Base.@nospecializeinfer @noinline function _solve_reusing_starts_entry(
+        @nospecialize(S::Solver),
+        @nospecialize(starts_in::AbstractVector), d::Dict{Symbol, Any},
         @nospecialize(progress), catch_interrupt::Bool, iterator_only::Bool,
-        @nospecialize(bitmask), @nospecialize(stop_early_cb))
+        @nospecialize(bitmask), @nospecialize(stop_early_cb)
+    )
     if !isnothing(S.ab_initio)
         d[:path_range] = _start_indices(S, starts_in)
-        return _solve_reusing_noparam_entry(S, d, progress, catch_interrupt, iterator_only,
-            bitmask, stop_early_cb)
+        return _solve_reusing_noparam_entry(
+            S, d, progress, catch_interrupt, iterator_only,
+            bitmask, stop_early_cb
+        )
     end
     starts = _starts(starts_in)
     bo_chart = S.bootstrap_opts === nothing ? nothing : get(S.bootstrap_opts, :chart, nothing)
@@ -353,26 +405,32 @@ Base.@nospecializeinfer @noinline function _solve_reusing_starts_entry(@nospecia
             exp_default = S.endgame === nothing ? length(starts) : nothing
             p = get(d, :start_parameters, nothing)
             _with_checked_starts(S.base_H, starts, p) do valid
-                _solve_reusing_starts_impl(S, valid, p, get(d, :target_parameters, nothing),
-                    get(d, :expected, exp_default), Float64(get(d, :rtol, S.rtol)))
+                _solve_reusing_starts_impl(
+                    S, valid, p, get(d, :target_parameters, nothing),
+                    get(d, :expected, exp_default), Float64(get(d, :rtol, S.rtol))
+                )
             end
         end
     end
     _with_solver_info(R, S, own_starts ? S.start_system : :none)
 end
 
-Base.@nospecializeinfer function _solve_reusing(@nospecialize(S::Solver), @nospecialize(starts::AbstractVector);
-        @nospecialize(start_parameters::Union{Nothing,AbstractVector} = nothing),
-        @nospecialize(target_parameters::Union{Nothing,AbstractVector} = nothing),
-        @nospecialize(expected::Union{Nothing,Int} = S.endgame === nothing ? length(starts) : nothing),
-        rtol::Float64 = S.rtol)
+Base.@nospecializeinfer function _solve_reusing(
+        @nospecialize(S::Solver), @nospecialize(starts::AbstractVector);
+        @nospecialize(start_parameters::Union{Nothing, AbstractVector} = nothing),
+        @nospecialize(target_parameters::Union{Nothing, AbstractVector} = nothing),
+        @nospecialize(expected::Union{Nothing, Int} = S.endgame === nothing ? length(starts) : nothing),
+        rtol::Float64 = S.rtol
+    )
     _solve_reusing_starts_impl(S, starts, start_parameters, target_parameters, expected, rtol)
 end
 
-Base.@nospecializeinfer @noinline function _solve_reusing_starts_impl(@nospecialize(S::Solver),
+Base.@nospecializeinfer @noinline function _solve_reusing_starts_impl(
+        @nospecialize(S::Solver),
         @nospecialize(starts::AbstractVector),
         @nospecialize(start_parameters), @nospecialize(target_parameters),
-        @nospecialize(expected), rtol::Float64)
+        @nospecialize(expected), rtol::Float64
+    )
     p = start_parameters === nothing ? S.base_H.p : start_parameters
     q = target_parameters === nothing ? S.base_H.q : target_parameters
     if start_parameters !== nothing || target_parameters !== nothing
@@ -382,42 +440,54 @@ Base.@nospecializeinfer @noinline function _solve_reusing_starts_impl(@nospecial
         return Base.inferencebarrier(_solve_torn_reusing)(S, starts, expected, rtol)::Result
     end
     H = S.base_H
-    R_norm = _maybe_normalize_solve(H, starts;
+    R_norm = _maybe_normalize_solve(
+        H, starts;
         targets = S.targets, profile = S.profile, options = S.options,
         retrack = S.retrack, verify = S.verify, certify = S.certify,
         endgame = S.endgame, deflation = S.deflation, detours = S.detours,
         expected, rtol, normalize = S.normalize, normalize_path = S.normalize_path,
-        workers = S.workers)
+        workers = S.workers
+    )
     R_norm === nothing || return R_norm
     pool = S.pool::_SolverPool
     n = isempty(starts) ? 1 : min(S.workers, Threads.nthreads(:default), length(starts))
     _retarget_pool!(pool, H.p, H.q, n)
-    _solve_core(pool.Hs[1], starts;
+    _solve_core(
+        pool.Hs[1], starts;
         targets = S.targets, profile = S.profile, options = S.options,
         retrack = S.retrack, verify = S.verify, certify = S.certify,
         endgame = S.endgame, deflation = S.deflation, detours = S.detours,
-        expected, rtol, workers = S.workers, pool)
+        expected, rtol, workers = S.workers, pool
+    )
 end
 
-Base.@nospecializeinfer @noinline _stream_auto_dict(@nospecialize(S::Solver),
-        @nospecialize(stop_early_cb), @nospecialize(bitmask), d::Dict{Symbol,Any}) =
+Base.@nospecializeinfer @noinline _stream_auto_dict(
+    @nospecialize(S::Solver),
+    @nospecialize(stop_early_cb), @nospecialize(bitmask), d::Dict{Symbol, Any}
+) =
     _stream_auto(S, stop_early_cb; bitmask, pairs(d)...)
 
-Base.@nospecializeinfer function solve(@nospecialize(S::Solver); @nospecialize(progress = :auto),
+Base.@nospecializeinfer function solve(
+        @nospecialize(S::Solver); @nospecialize(progress = :auto),
         @nospecialize(show_progress = nothing), catch_interrupt::Bool = false,
         iterator_only::Bool = false, @nospecialize(bitmask = nothing),
-        @nospecialize(stop_early_cb = nothing), kwargs...)
-    d = Dict{Symbol,Any}()
+        @nospecialize(stop_early_cb = nothing), kwargs...
+    )
+    d = Dict{Symbol, Any}()
     for (k, v) in pairs(kwargs)
         d[k] = v
     end
-    _solve_reusing_noparam_entry(S, d, Progress.option(progress, show_progress),
-        catch_interrupt, iterator_only, bitmask, stop_early_cb)
+    _solve_reusing_noparam_entry(
+        S, d, Progress.option(progress, show_progress),
+        catch_interrupt, iterator_only, bitmask, stop_early_cb
+    )
 end
 
-Base.@nospecializeinfer @noinline function _solve_reusing_noparam_entry(@nospecialize(S::Solver), d::Dict{Symbol,Any},
+Base.@nospecializeinfer @noinline function _solve_reusing_noparam_entry(
+        @nospecialize(S::Solver), d::Dict{Symbol, Any},
         @nospecialize(progress), catch_interrupt::Bool, iterator_only::Bool,
-        @nospecialize(bitmask), @nospecialize(stop_early_cb))
+        @nospecialize(bitmask), @nospecialize(stop_early_cb)
+    )
     stream = _stream_requested(iterator_only, bitmask, stop_early_cb, catch_interrupt)
     F = isnothing(S.ab_initio) ? S.base_H : ab_initio_system(S.ab_initio)
     expected = get(d, :expected, nothing)
@@ -427,28 +497,36 @@ Base.@nospecializeinfer @noinline function _solve_reusing_noparam_entry(@nospeci
                 return Base.inferencebarrier(_stream_auto_dict)(S, stop_early_cb, bitmask, d)
             end
             _check_known_kwargs(_solve_reusing, d, _SOLVE_REUSING_NOPARAM_KWS)
-            _solve_reusing_noparam_impl(S, get(d, :path_range, nothing), iterator_only,
+            _solve_reusing_noparam_impl(
+                S, get(d, :path_range, nothing), iterator_only,
                 bitmask, stop_early_cb, get(d, :target_parameters, nothing),
-                expected, Float64(get(d, :rtol, S.rtol)))
+                expected, Float64(get(d, :rtol, S.rtol))
+            )
         end
     end
     _with_solver_info(R, S, S.start_system)
 end
 
-Base.@nospecializeinfer function _solve_reusing(@nospecialize(S::Solver);
+Base.@nospecializeinfer function _solve_reusing(
+        @nospecialize(S::Solver);
         @nospecialize(path_range = nothing), iterator_only::Bool = false,
         @nospecialize(bitmask = nothing), @nospecialize(stop_early_cb = nothing),
-        @nospecialize(target_parameters::Union{Nothing,AbstractVector} = nothing),
-        @nospecialize(expected::Union{Nothing,Int} = nothing),
-        rtol::Float64 = S.rtol, @nospecialize(stream_pools = nothing))
-    _solve_reusing_noparam_impl(S, path_range, iterator_only, bitmask, stop_early_cb,
-        target_parameters, expected, rtol, stream_pools)
+        @nospecialize(target_parameters::Union{Nothing, AbstractVector} = nothing),
+        @nospecialize(expected::Union{Nothing, Int} = nothing),
+        rtol::Float64 = S.rtol, @nospecialize(stream_pools = nothing)
+    )
+    _solve_reusing_noparam_impl(
+        S, path_range, iterator_only, bitmask, stop_early_cb,
+        target_parameters, expected, rtol, stream_pools
+    )
 end
 
-Base.@nospecializeinfer @noinline function _solve_reusing_noparam_impl(@nospecialize(S::Solver),
+Base.@nospecializeinfer @noinline function _solve_reusing_noparam_impl(
+        @nospecialize(S::Solver),
         @nospecialize(path_range), iterator_only::Bool, @nospecialize(bitmask),
         @nospecialize(stop_early_cb), @nospecialize(target_parameters),
-        @nospecialize(expected), rtol::Float64, @nospecialize(stream_pools = nothing))
+        @nospecialize(expected), rtol::Float64, @nospecialize(stream_pools = nothing)
+    )
     plan = S.ab_initio
     if plan !== nothing
         return solve_ab_initio_plan(plan, S, path_range, target_parameters, expected, rtol, stream_pools)
@@ -456,8 +534,11 @@ Base.@nospecializeinfer @noinline function _solve_reusing_noparam_impl(@nospecia
 
     # Parametric Solver without explicit `starts`: lazy offline bootstrap if needed,
     # then fast 1-stage ParameterHomotopy tracking from `S.base_p0 -> target_parameters`.
-    S.base_H isa ParameterHomotopy || throw(ArgumentError(
-        "Solver does not hold a ParameterHomotopy or ab-initio plan."))
+    S.base_H isa ParameterHomotopy || throw(
+        ArgumentError(
+            "Solver does not hold a ParameterHomotopy or ab-initio plan."
+        )
+    )
     np = length(S.base_H.p)
     q_eff = isnothing(target_parameters) ? copy(S.base_H.q) : target_parameters
     bo = S.bootstrap_opts
@@ -468,18 +549,22 @@ Base.@nospecializeinfer @noinline function _solve_reusing_noparam_impl(@nospecia
         bo_seed = S.construction_seed
         bo_fixed = bo === nothing ? 0 : get(bo, :fixed_rows, 0)
         p0 = _generic_base_parameters(np, bo_seed)
-        R0 = bootstrap_generic_fiber(S.base_H.F, p0; start_system = :auto,
+        R0 = bootstrap_generic_fiber(
+            S.base_H.F, p0; start_system = :auto,
             only_torus = bo_torus, variable_groups = bo_vg, scaling = bo_sc, seed = bo_seed,
             balance = !isnothing(bo) && bo.balance,
-            workers = S.workers, fixed_rows = bo_fixed)
+            workers = S.workers, fixed_rows = bo_fixed
+        )
         R0.stopped && return _stopped(_empty_solve_result(S.targets, S.certify, S.endgame; expected))
         S.base_starts = solutions(R0)
         S.base_p0 = p0
         S.start_system = R0.start_system
         retarget_homotopy!(S.base_H, p0, p0)
     end
-    R = solve(S, S.base_starts; start_parameters = S.base_p0, target_parameters = q_eff,
-        expected, rtol, iterator_only, bitmask, stop_early_cb)
+    R = solve(
+        S, S.base_starts; start_parameters = S.base_p0, target_parameters = q_eff,
+        expected, rtol, iterator_only, bitmask, stop_early_cb
+    )
     if bo_torus && R isa Result
         R = filter_torus_boundary!(R; F_cert = S.base_H.F, q_cert = ComplexF64.(q_eff))
     end
@@ -489,7 +574,7 @@ end
 # A fresh tracker for the homotopy and tracker options of the solver.
 function path_info(S::Solver, x₀::AbstractVector{<:Number}, t₁::Number = 1.0, t₀::Number = 0.0)
     S.torn === nothing || throw(ArgumentError("path_info needs a solver without tearing"))
-    path_info(Tracker(S.base_H; options = S.options), x₀, t₁, t₀)
+    return path_info(Tracker(S.base_H; options = S.options), x₀, t₁, t₀)
 end
 path_info(S::Solver, starts::AbstractVector{<:AbstractVector}, i::Integer) =
     path_info(S, collect(starts[i]))

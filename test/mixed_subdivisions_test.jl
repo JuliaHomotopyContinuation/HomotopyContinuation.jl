@@ -6,7 +6,7 @@ using HomotopyContinuation: polyhedral_start_system
     # A high interior term has no effect on the subdivision. Its height
     # exceeds Int32. Check the full path from refinement to toric gaps.
     A = [Int32[0 4 0 1; 0 0 4 1], Int32[0 3 0 1; 0 0 3 1]]
-    w = [Int64[0,0,0,2^40], Int64[0,0,0,2^42]]
+    w = [Int64[0, 0, 0, 2^40], Int64[0, 0, 0, 2^42]]
     for threaded in (false, true)
         cells, heights = MS.fine_refinement(A, w; rng = Random.Xoshiro(17), threads = threaded)
         @test heights isa Vector{Vector{Int64}}
@@ -19,19 +19,19 @@ using HomotopyContinuation: polyhedral_start_system
             V = Matrix{Int32}(undef, 2, 2)
             for i in 1:2
                 a, b = cell.indices[i]
-                V[i,:] = A[i][:,a] - A[i][:,b]
+                V[i, :] = A[i][:, a] - A[i][:, b]
             end
             L, U = PH.column_hnf(V)
-            offsets = Int32[1,5,9]
+            offsets = Int32[1, 5, 9]
             gaps = PH.exact_cell_exponents(A, h, cell, L, U, offsets)
             @test gaps == PH._exact_cell_exponents_typed(BigInt, A, h, cell, L, U, offsets)
             @test minimum(filter(>(0), first(gaps))) == 1.0
         end
     end
     @var x y
-    F = System([x^2 + y - 2, x + y^2 - 2], [x,y])
+    F = System([x^2 + y - 2, x + y^2 - 2], [x, y])
     @test mixed_volume(F; workers = 2) == 4
-    for G in (F, System([x^2 + 2.0^-30*y - 2, x + y^2 - 2], [x,y]))
+    for G in (F, System([x^2 + 2.0^-30 * y - 2, x + y^2 - 2], [x, y]))
         for balance in (true, false)
             rng = Random.Xoshiro(24)
             ref = copy(Random.default_rng())
@@ -47,7 +47,7 @@ using HomotopyContinuation: polyhedral_start_system
     for R in (solve(F; opts...), solve(Solver(F; opts...)))
         @test nsolutions(R) == 4
         @test ndistinct_certified(R.certification) == 4
-        @test all(q -> norm(F(q), Inf) < 1e-8, solutions(R))
+        @test all(q -> norm(F(q), Inf) < 1.0e-8, solutions(R))
     end
 end
 
@@ -74,7 +74,7 @@ end
         @test typeof(W) === HomotopyContinuation.HCCore.BatchWorkspace{8}
         @test W.homotopy isa HomotopyContinuation.OpaqueHomotopy
         HomotopyContinuation.HCCore.init_batch_homotopy!(W, H)
-        for w = 1:8
+        for w in 1:8
             W.slots[w].path_idx = min(w, length(H.cell_of_path))
             W.batch_ids[w] = w
             W.r_buf[w] = 0.5
@@ -95,7 +95,9 @@ end
     S, _ = polyhedral(F; seed = 3)
     @test S isa PolyhedralTracker
     mods = (HomotopyContinuation, HomotopyContinuation.ModelKit, PH)
-    internal_ambs = [(m1, m2) for (m1, m2) in Test.detect_ambiguities(mods...)
-                     if m1.module in mods && m2.module in mods]
+    internal_ambs = [
+        (m1, m2) for (m1, m2) in Test.detect_ambiguities(mods...)
+            if m1.module in mods && m2.module in mods
+    ]
     @test isempty(internal_ambs)
 end

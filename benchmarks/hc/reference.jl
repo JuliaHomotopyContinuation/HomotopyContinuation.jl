@@ -41,7 +41,7 @@ for path in HARNESS_SYSTEMS
 end
 # <name>_g1.._g3: generic -> generic, three more random complex targets per hard system
 # (an Integer target is the seed of p₁ = randn(MersenneTwister(seed), ComplexF64, m)).
-for path in HARNESS_SYSTEMS[end-3:end], k in 1:3
+for path in HARNESS_SYSTEMS[(end - 3):end], k in 1:3
     SCENARIOS[replace(basename(path), ".toml" => "") * "_g$k"] = (path, k)
 end
 # steiner_conics_real_g<k>: generic -> real again, but starting at the p₁ of
@@ -65,7 +65,7 @@ function chained_start(from)
     S = [p.x for p in d.hc]
     n = length(S)
     length(unique(s -> round.(s, sigdigits = 8), S)) == n || error("$from: endpoints not distinct")
-    d.p₁, S
+    return d.p₁, S
 end
 
 # Coefficient families whose stored coefficients span many orders of magnitude: random
@@ -73,8 +73,8 @@ end
 # random members are well scaled and only the stored instance (c = 1) is badly scaled.
 const NORMALIZED = ["rc_circuit_badly_scaled_issue414"]
 function coefficient_scales(sys)
-    env = Dict{Symbol,Any}(v => 1.0 for v in sys.vars)
-    [abs(_ev(term.args[3], env)) for e in sys.eqs for term in e.args[2:end]]
+    env = Dict{Symbol, Any}(v => 1.0 for v in sys.vars)
+    return [abs(_ev(term.args[3], env)) for e in sys.eqs for term in e.args[2:end]]
 end
 
 function reference(path; name = nothing, target = nothing, from = nothing, tier_c_ver = nothing)
@@ -114,15 +114,21 @@ function reference(path; name = nothing, target = nothing, from = nothing, tier_
     track(T, S[1], 1.0, 0.0) # compile
     paths = map(S) do s
         t = @elapsed r = track(T, s, 1.0, 0.0)
-        (; status = Symbol(r.return_code), x = copy(solution(r)),
-            accepted = r.accepted_steps, rejected = r.rejected_steps, seconds = t)
+        (;
+            status = Symbol(r.return_code), x = copy(solution(r)),
+            accepted = r.accepted_steps, rejected = r.rejected_steps, seconds = t,
+        )
     end
-    data = (; name, system = path, vars = sys.vars, params = sys.params, p₀, p₁,
-        start = S, hc = paths, hc_version = "2.22.4", t_start_solve = t_solve)
+    data = (;
+        name, system = path, vars = sys.vars, params = sys.params, p₀, p₁,
+        start = S, hc = paths, hc_version = "2.22.4", t_start_solve = t_solve,
+    )
     serialize(joinpath(CACHE, name * ".jls"), data)
     ok = count(p -> p.status === :success, paths)
-    println(rpad(name, 34), length(S), " paths, v2 success $ok, ",
-        round(sum(p -> p.seconds, paths) * 1e3, digits = 1), " ms tracking")
+    return println(
+        rpad(name, 34), length(S), " paths, v2 success $ok, ",
+        round(sum(p -> p.seconds, paths) * 1.0e3, digits = 1), " ms tracking"
+    )
 end
 
 # args: system paths or scenario names; without args, all missing caches are built

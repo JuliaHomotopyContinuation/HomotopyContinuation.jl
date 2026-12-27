@@ -5,7 +5,7 @@ const HC = HomotopyContinuation
 
 function inventory(dir)
     mkpath(dir)
-    open(joinpath(dir, "methods.tsv"), "w") do methods_io
+    return open(joinpath(dir, "methods.tsv"), "w") do methods_io
         println(methods_io, "module\tname\tdefining_module\tsignature\tkeywords")
         open(joinpath(dir, "bindings.tsv"), "w") do io
             println(io, "module\tname\tkind\tshow")
@@ -21,7 +21,7 @@ function inventory(dir)
                     display_method = string(m.module, " ", m.sig)
                 end
                 println(io, join((nameof(mod), name, kind, display_method), '\t'))
-                (value isa Union{DataType,UnionAll,Function}) || continue
+                (value isa Union{DataType, UnionAll, Function}) || continue
                 for m in methods(value)
                     # Exclude methods from unrelated packages extending e.g. norm.
                     own = m.module in modules

@@ -5,7 +5,7 @@ using HomotopyContinuation, LinearAlgebra, Test
 struct SplitTag end
 
 function HomotopyContinuation.factorization_workspace(tag::SplitTag, H, default)
-    HomotopyContinuation.FactorizationWorkspace(tag, default, HomotopyContinuation.SplitLU(size(H, 2)))
+    return HomotopyContinuation.FactorizationWorkspace(tag, default, HomotopyContinuation.SplitLU(size(H, 2)))
 end
 HomotopyContinuation.factorize_jacobian!(w::HomotopyContinuation.FactorizationWorkspace{SplitTag}, J) =
     HomotopyContinuation.factorize!(w.factors, J)
@@ -20,7 +20,7 @@ function HomotopyContinuation.factorization_workspace(tag::DenseTag, H, default)
     size(H, 1) == size(H, 2) || error("square only")
     tag.mode === :decline && return nothing
     work = zeros(ComplexF64, size(H))
-    HomotopyContinuation.FactorizationWorkspace(tag, default, lu!(work; check = false), work)
+    return HomotopyContinuation.FactorizationWorkspace(tag, default, lu!(work; check = false), work)
 end
 
 function HomotopyContinuation.factorize_jacobian!(w::HomotopyContinuation.FactorizationWorkspace{DenseTag}, J)
@@ -33,7 +33,7 @@ function HomotopyContinuation.factorize_jacobian!(w::HomotopyContinuation.Factor
     elseif w.tag.mode === :broken
         error("custom solver failed")
     end
-    lu!(copyto!(w.data, J); check = false)
+    return lu!(copyto!(w.data, J); check = false)
 end
 
 function check_kernel(T, A, rhs)
@@ -46,7 +46,7 @@ function check_kernel(T, A, rhs)
     @test (@inferred HomotopyContinuation.LA.ldiv_adjoint!(x, w, rhs)) ≈ A' \ rhs
     @test (@allocated HomotopyContinuation.factorize!(w, A)) == 0
     @test (@allocated ldiv!(x, w, rhs)) == 0
-    @test (@allocated HomotopyContinuation.LA.ldiv_adjoint!(x, w, rhs)) == 0
+    return @test (@allocated HomotopyContinuation.LA.ldiv_adjoint!(x, w, rhs)) == 0
 end
 
 @testset "Positional tracker options" begin
@@ -64,7 +64,7 @@ end
     H = ParameterHomotopy(F, [1, 1], [4, 9])
     tag = DenseTag()
     options = TrackerOptions(; factorization = tag)
-    A = ComplexF64[2+im 3; 4im 1-im]
+    A = ComplexF64[2 + im 3; 4im 1 - im]
     rhs = ComplexF64[1, 2im]
 
     @testset "Default trackers keep the precompiled solver type" begin
@@ -146,8 +146,10 @@ end
         base = ComplexF64[im]
         starts = [[cis((π / 2 + 2π * k) / 9)] for k in 0:8]
         K = ParameterHomotopy(G, base, [2im])
-        S = Solver(K; options, targets = :regular, workers = 2,
-            certify = :full, verify = :none, endgame = nothing)
+        S = Solver(
+            K; options, targets = :regular, workers = 2,
+            certify = :full, verify = :none, endgame = nothing
+        )
         @test all(o -> o.factorization === tag, S.retrack)
         @test !HomotopyContinuation.HCCore._can_batch_track(S.pool.Ts_first)
         if length(S.pool.Ts_first) > 1
@@ -161,12 +163,14 @@ end
             R = solve(S, starts; target_parameters = [q])
             @test tag.calls[] > 0
             @test length(solutions(R)) == 9
-            @test all(v -> abs(only(v)^9 - q) < 1e-10, solutions(R))
+            @test all(v -> abs(only(v)^9 - q) < 1.0e-10, solutions(R))
         end
         tag.calls[] = 0
-        M = monodromy_solve(G, starts, base; graph = :petal, workers = 2, seed = 41,
+        M = monodromy_solve(
+            G, starts, base; graph = :petal, workers = 2, seed = 41,
             max_loops_no_progress = 1, tracker_options = (; factorization = tag),
-            parameter_sampler = (rng, q) -> (1 + 0.05 * rand(rng)) .* q)
+            parameter_sampler = (rng, q) -> (1 + 0.05 * rand(rng)) .* q
+        )
         @test tag.calls[] > 0
         @test M.statistics.tracked_paths == 27
         @test M.statistics.tracking_failures == 0

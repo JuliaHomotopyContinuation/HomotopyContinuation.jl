@@ -18,7 +18,7 @@ Base.show(io::IO, p::_StartPaths) = show(io, p.source)
 Base.show(io::IO, ::MIME"text/plain", p::_StartPaths) = show(io, p.source)
 function Base.getindex(p::_StartPaths, i::Int)
     checkbounds(p, i)
-    _StartPath(p.source, i)
+    return _StartPath(p.source, i)
 end
 Base.broadcastable(S::Solver) = Ref(S)
 # The paths of the solver that belong to the given start solutions, `nothing` for all paths.
@@ -27,18 +27,18 @@ function _start_indices(S::Solver, starts)
     starts isa _StartPaths && starts.source === all_starts && return nothing
     all(p -> p isa _StartPath && p.source === all_starts, starts) ||
         throw(ArgumentError("use the start solutions from solver_startsolutions"))
-    Int[p.index for p in starts]
+    return Int[p.index for p in starts]
 end
 function track(S::Solver, p::_StartPath)
     !isnothing(S.ab_initio) && ab_initio_starts(S.ab_initio) === p.source ||
         throw(ArgumentError("start belongs to a different solver"))
     r = only(_solve_reusing(S; path_range = p.index:p.index).records)
     r.start = p.index
-    r
+    return r
 end
 function track(S::Solver, x::AbstractVector)
     isnothing(S.ab_initio) || throw(ArgumentError("use a start from solver_startsolutions"))
-    only(solve(S, [x]; progress = false).records)
+    return only(solve(S, [x]; progress = false).records)
 end
 
 """
@@ -49,7 +49,7 @@ Set the start parameters of `S` to `p`.
 function start_parameters!(S::Solver, p)
     isnothing(S.ab_initio) || throw(ArgumentError("expected a parameter solver"))
     retarget_homotopy!(S.base_H, p, S.base_H.q)
-    S
+    return S
 end
 """
     target_parameters!(S::Solver, q)
@@ -59,7 +59,7 @@ Set the target parameters of `S` to `q`.
 function target_parameters!(S::Solver, q)
     isnothing(S.ab_initio) || throw(ArgumentError("expected a parameter solver"))
     retarget_homotopy!(S.base_H, S.base_H.p, q)
-    S
+    return S
 end
 
 """
@@ -76,19 +76,27 @@ Set `seed` here to repeat the construction. Both `solve(solver)` and
 """
 function solver_startsolutions end
 
-function solver_startsolutions(F::_StartSystemInput, starts::Union{Nothing,AbstractVector};
+function solver_startsolutions(
+        F::_StartSystemInput, starts::Union{Nothing, AbstractVector};
         generic_parameters = nothing, p₁ = generic_parameters, start_parameters = p₁,
-        p₀ = generic_parameters, target_parameters = p₀, show_progress = false, kwargs...)
-    isnothing(start_parameters) && return solver_startsolutions(F; target_parameters,
-        show_progress, kwargs...)
-    S = Solver(F; start_parameters, target_parameters = something(target_parameters, start_parameters),
-        kwargs...)
-    S, starts
+        p₀ = generic_parameters, target_parameters = p₀, show_progress = false, kwargs...
+    )
+    isnothing(start_parameters) && return solver_startsolutions(
+        F; target_parameters,
+        show_progress, kwargs...
+    )
+    S = Solver(
+        F; start_parameters, target_parameters = something(target_parameters, start_parameters),
+        kwargs...
+    )
+    return S, starts
 end
 
-function solver_startsolutions(H::ParameterHomotopy, starts = nothing;
-        show_progress = false, seed = nothing, kwargs...)
-    Solver(H; seed, _solve_options(; kwargs...)...), starts
+function solver_startsolutions(
+        H::ParameterHomotopy, starts = nothing;
+        show_progress = false, seed = nothing, kwargs...
+    )
+    return Solver(H; seed, _solve_options(; kwargs...)...), starts
 end
 solver_startsolutions(H::Homotopy, starts = nothing; parameters = ComplexF64[], kwargs...) =
     solver_startsolutions(_symbolic_path(H, parameters), starts; kwargs...)
@@ -97,9 +105,11 @@ solver_startsolutions(H::InterpretedHomotopy, starts = nothing; kwargs...) =
 
 # Use one parameter for the linear blend so that the ordinary reusable
 # parameter solver owns both the evaluation workspace and the tracking pool.
-function solver_startsolutions(G::_StartSystemInput, F::_StartSystemInput, starts = nothing;
+function solver_startsolutions(
+        G::_StartSystemInput, F::_StartSystemInput, starts = nothing;
         γ = 1, gamma = γ, seed = nothing, projective = :auto,
-        start_parameters = nothing, target_parameters = nothing, kwargs...)
+        start_parameters = nothing, target_parameters = nothing, kwargs...
+    )
     seed = _solve_seed(seed, nothing)
     g = _specialize_parameters(_unwrap_modelkit_system(G), start_parameters)
     f = _specialize_parameters(_unwrap_modelkit_system(F), target_parameters)
@@ -110,25 +120,29 @@ function solver_startsolutions(G::_StartSystemInput, F::_StartSystemInput, start
         g.variable_groups == f.variable_groups || throw(ArgumentError("projective coordinates must agree"))
         f = _projective_input(f, nothing, seed, true)
     end
-    phase = isnothing(gamma) ? cis(2π*rand(Random.Xoshiro(seed))) : ComplexF64(gamma)
+    phase = isnothing(gamma) ? cis(2π * rand(Random.Xoshiro(seed))) : ComplexF64(gamma)
     isfinite(phase) && !iszero(phase) || throw(ArgumentError("expected a finite nonzero gamma"))
     t = ModelKit.unique_variable(:t)
     a, b = ModelKit.inline_defs(patched), ModelKit.inline_defs(f)
-    rows = Expression[i > length(a) - fixed ? a[i] :
-        t * phase * a[i] + (1 - t) * b[i] for i in eachindex(a)]
+    rows = Expression[
+        i > length(a) - fixed ? a[i] :
+            t * phase * a[i] + (1 - t) * b[i] for i in eachindex(a)
+    ]
     S, _ = solver_startsolutions(Homotopy(rows, variables(g), t), starts; seed, kwargs...)
     if patched !== g
         S.bootstrap_opts = (; chart = _chart_scaling(g, patched), projective_groups = groups)
     end
-    S, starts
+    return S, starts
 end
 function solver_startsolutions(H::CoefficientHomotopy, starts = nothing; kwargs...)
-    solver_startsolutions(H.G, H.F, starts; kwargs...)
+    return solver_startsolutions(H.G, H.F, starts; kwargs...)
 end
-function solver_startsolutions(rows::AbstractVector{<:Union{Symbolic,ModelKit.MP.AbstractPolynomialLike}},
+function solver_startsolutions(
+        rows::AbstractVector{<:Union{Symbolic, ModelKit.MP.AbstractPolynomialLike}},
         args...; parameters = nothing, variable_ordering = nothing, variables = variable_ordering,
-        variable_groups = nothing, kwargs...)
-    solver_startsolutions(System(rows; parameters, variables, variable_groups), args...; kwargs...)
+        variable_groups = nothing, kwargs...
+    )
+    return solver_startsolutions(System(rows; parameters, variables, variable_groups), args...; kwargs...)
 end
 export slice, fixed
 
@@ -139,7 +153,7 @@ Prepare `F` for a fast numerical evaluation. The same as [`InterpretedSystem`](@
 """
 function fixed(F::System; compile = nothing)
     isnothing(compile) || _legacy_compile(compile, :fixed)
-    InterpretedSystem(F)
+    return InterpretedSystem(F)
 end
 
 struct Slice{F}
@@ -153,8 +167,10 @@ The system `F` restricted to the linear subspace `L`. The same as `F ∩ L`, but
 separately.
 """
 slice(F, L::LinearSubspace) = Slice(F, L)
-Base.show(io::IO, S::Slice) = print(io, "Slice(", Printing.count_string(size(S.system, 1), "equation"), " in ",
-    Printing.count_string(size(S.system, 2), "variable"), ", ", S.subspace, ")")
+Base.show(io::IO, S::Slice) = print(
+    io, "Slice(", Printing.count_string(size(S.system, 1), "equation"), " in ",
+    Printing.count_string(size(S.system, 2), "variable"), ", ", S.subspace, ")"
+)
 Base.show(io::IO, m::MIME"text/plain", S::Slice) = Printing.block(io) do io
     println(io, "Slice of the system")
     show(io, m, S.system)
@@ -173,7 +189,7 @@ function solver_startsolutions(G::Slice, F::Slice; intrinsic = :auto, seed = not
     opts = _solve_options(; kwargs...)
     t_opts = get(opts, :options, nothing)
     T = isnothing(t_opts) ? Tracker(H) : Tracker(H; options = t_opts)
-    SliceSolver([(; tracker = T)], F.subspace), solutions(R)
+    return SliceSolver([(; tracker = T)], F.subspace), solutions(R)
 end
 function track(S::SliceSolver, x::AbstractVector)
     T = only(S.trackers).tracker
@@ -184,15 +200,19 @@ function track(S::SliceSolver, x::AbstractVector)
         r = track(T, start_coordinates(H, x))
         x_ext = r.x_ext === nothing ? nothing : target_extrinsic(H, r.x_ext)
         x_f64 = x_ext === nothing ? target_extrinsic(H, r.x) : ComplexF64.(x_ext)
-        TrackerResult(r.status, x_f64, r.t, r.accuracy,
+        TrackerResult(
+            r.status, x_f64, r.t, r.accuracy,
             r.accepted_steps, r.rejected_steps, r.factorizations, r.solves, x_ext,
-            r.reason, r.cost_units, r.chk_t, nothing)
+            r.reason, r.cost_units, r.chk_t, nothing
+        )
     end
     ok = is_success(r_amb)
-    rec = PathResult(1, r_amb.status, copy(r_amb.x), 1, TrackerResult[r_amb], :none,
-        ok ? :regular : :failed, ok ? 1 : 0, 0, nothing, r_amb.x_ext)
+    rec = PathResult(
+        1, r_amb.status, copy(r_amb.x), 1, TrackerResult[r_amb], :none,
+        ok ? :regular : :failed, ok ? 1 : 0, 0, nothing, r_amb.x_ext
+    )
     rec.start_solution = Vector{ComplexF64}(x)
-    rec
+    return rec
 end
 
 
@@ -205,8 +225,8 @@ _slice_system(F) = _unwrap_modelkit_system(F)
 
 Return the system with the equations of `F` and the linear equations of `L`.
 """
-Base.intersect(F::Union{System,InterpretedSystem}, L::LinearSubspace) = _sliced_system(_slice_system(F), L)
-Base.intersect(L::LinearSubspace, F::Union{System,InterpretedSystem}) = F ∩ L
+Base.intersect(F::Union{System, InterpretedSystem}, L::LinearSubspace) = _sliced_system(_slice_system(F), L)
+Base.intersect(L::LinearSubspace, F::Union{System, InterpretedSystem}) = F ∩ L
 is_real(S::Slice) = is_real(_slice_system(S.system)) && isreal(S.subspace.A) && isreal(S.subspace.b)
 certify(S::Slice, points; kwargs...) =
     certify(_sliced_system(_slice_system(S.system), S.subspace), points; kwargs...)

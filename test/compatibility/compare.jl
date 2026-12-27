@@ -3,11 +3,11 @@ using Test
 rows(path) = (split(line, '\t') for line in Iterators.drop(readlines(path), 1))
 function read_inventory(dir)
     bindings = Dict((a, b) => (kind, display) for (a, b, kind, display) in rows(joinpath(dir, "bindings.tsv")))
-    signatures = Dict{Tuple{String,String},Set{String}}()
+    signatures = Dict{Tuple{String, String}, Set{String}}()
     for (a, b, _, signature, keywords) in rows(joinpath(dir, "methods.tsv"))
         push!(get!(signatures, (a, b), Set{String}()), string(signature, "; ", keywords))
     end
-    bindings, signatures
+    return bindings, signatures
 end
 
 base, target = ARGS
@@ -20,6 +20,12 @@ for key in sort!(collect(keys(old)))
     kind, display = old[key]
     newkind, newdisplay = get(new, key, ("absent", "-"))
     a, b = get(before, key, Set{String}()), get(after, key, Set{String}())
-    println(join((key..., kind, newkind, length(a), length(b), length(intersect(a, b)),
-        display, newdisplay), '\t'))
+    println(
+        join(
+            (
+                key..., kind, newkind, length(a), length(b), length(intersect(a, b)),
+                display, newdisplay,
+            ), '\t'
+        )
+    )
 end

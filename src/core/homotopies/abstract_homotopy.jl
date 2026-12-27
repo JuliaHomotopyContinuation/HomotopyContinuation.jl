@@ -1,5 +1,3 @@
-
-
 # Homotopy protocol on `ModelKit.AbstractHomotopy` (re-exported as `AbstractHomotopy`)
 # separating solver algorithms (`Tracker`, `BatchWorkspace`, `Endgame`, `ChartBundle`,
 # `solve`) from concrete homotopy representations (`ParameterHomotopy`,
@@ -22,11 +20,11 @@ function homotopy_taylor_t! end
 
 @inline make_homotopy_work(::Type{E}, ::AbstractHomotopy) where {E} = nothing
 @inline homotopy_work_type(::Type{E}, ::Type{<:AbstractHomotopy}) where {E} = Nothing
-@inline _as_work(::Type{E}, ::H, w) where {E,H<:AbstractHomotopy} =
+@inline _as_work(::Type{E}, ::H, w) where {E, H <: AbstractHomotopy} =
     w::homotopy_work_type(E, H)
 
-function _has_chord_kernel(::Type{H}) where {H<:AbstractHomotopy}
-    !isempty(methods(homotopy_eval_and_jac_t!, Tuple{Any,Any,H,Any,Any,Any,Any}))
+function _has_chord_kernel(::Type{H}) where {H <: AbstractHomotopy}
+    return !isempty(methods(homotopy_eval_and_jac_t!, Tuple{Any, Any, H, Any, Any, Any, Any}))
 end
 @inline _has_chord_kernel(H::AbstractHomotopy) = _has_chord_kernel(typeof(H))
 
@@ -43,7 +41,7 @@ _can_probe(::AbstractHomotopy) = false
 @inline _is_curved_param(::AbstractHomotopy) = false
 @inline _has_reuse_homotopy_eval(H::AbstractHomotopy) = _has_chord_kernel(H)
 @inline supports_extended_precision(H::AbstractHomotopy) = _has_chord_kernel(H)
-@inline _noise_level(::AbstractHomotopy) = 1e-12
+@inline _noise_level(::AbstractHomotopy) = 1.0e-12
 @inline _supports_narrow_batch(H::AbstractHomotopy) = _has_chord_kernel(H)
 
 # Lifecycle & concurrency
@@ -73,21 +71,23 @@ mutable struct ChordSegment
     c::ComplexF64
     omc::ComplexF64
     dc::ComplexF64
-    seg::Tuple{ComplexF64,ComplexF64}
+    seg::Tuple{ComplexF64, ComplexF64}
     chord::Bool
     const work::Any
 end
 
 make_chord_segment(work = nothing) =
-    ChordSegment(ComplexF64(1.0), ComplexF64(0.0), ComplexF64(-1.0),
-        (ComplexF64(1.0), ComplexF64(0.0)), false, work)
+    ChordSegment(
+    ComplexF64(1.0), ComplexF64(0.0), ComplexF64(-1.0),
+    (ComplexF64(1.0), ComplexF64(0.0)), false, work
+)
 
 function set_segment!(S::ChordSegment, H::AbstractHomotopy, ca::Number, cb::Number)
     ca_c, cb_c = ComplexF64(ca), ComplexF64(cb)
     S.seg = (ca_c, cb_c)
     S.chord = !(ca_c == ComplexF64(1.0) && cb_c == ComplexF64(0.0))
     S.dc = cb_c - ca_c
-    set_remaining!(S, H, 1.0)
+    return set_remaining!(S, H, 1.0)
 end
 
 @inline function set_remaining!(S::ChordSegment, ::AbstractHomotopy, r::Float64)
@@ -102,7 +102,7 @@ end
         S.omc = ComplexF64(1.0 - r)
         S.dc = ComplexF64(-1.0)
     end
-    S
+    return S
 end
 
 @inline function set_remaining!(S::ChordSegment, ::AbstractHomotopy, clock::StartTime)
@@ -117,7 +117,7 @@ end
         S.omc = ComplexF64(clock.t)
         S.dc = ComplexF64(-1.0)
     end
-    S
+    return S
 end
 
 @inline function _chord_c_omc_dc(::Type{E}, S::ChordSegment, at::StartTime) where {E}
@@ -155,7 +155,7 @@ end
 
 @inline function _chord_c_omc_dc(::Type{E}, S::ChordSegment, at) where {E}
     at isa Real && return _chord_c_omc_dc(E, S, Float64(at))
-    (convert(E, S.c), convert(E, S.omc), convert(E, S.dc))
+    return (convert(E, S.c), convert(E, S.omc), convert(E, S.dc))
 end
 
 # Multi-precision evaluation & Taylor hooks
@@ -185,12 +185,14 @@ homotopy_lu(H::AbstractHomotopy, m::Integer, n::Integer) =
 function target_system_and_params end
 function slice_system_and_params end
 slice_params_ext(H::AbstractHomotopy, r_e::Real) = last(slice_system_and_params(H, r_e))
-function homotopy_params_and_deriv!(p_out::Vector{ComplexF64}, dp_dc::Vector{ComplexF64},
-        H::AbstractHomotopy, ::Float64)
+function homotopy_params_and_deriv!(
+        p_out::Vector{ComplexF64}, dp_dc::Vector{ComplexF64},
+        H::AbstractHomotopy, ::Float64
+    )
     _, q = target_system_and_params(H)
     q === nothing || copyto!(p_out, q)
     fill!(dp_dc, zero(ComplexF64))
-    nothing
+    return nothing
 end
 # Per-path active state hooks (used by multi-cell ToricHomotopy; no-op elsewhere)
 @inline set_active_path!(::AbstractHomotopy, ::Int) = nothing
@@ -224,23 +226,31 @@ function batch_eval_values! end
 @inline homotopy_prepare_taylor!(H::AbstractHomotopy, S::ChordSegment, at, ::Nothing) =
     (set_remaining!(S, H, at); nothing)
 
-function homotopy_eval_and_jac!(u::Vector{ComplexF64}, U::Matrix{ComplexF64},
-        H::AbstractHomotopy, S::ChordSegment, x::AbstractVector, at, ::Nothing = nothing)
+function homotopy_eval_and_jac!(
+        u::Vector{ComplexF64}, U::Matrix{ComplexF64},
+        H::AbstractHomotopy, S::ChordSegment, x::AbstractVector, at, ::Nothing = nothing
+    )
     set_remaining!(S, H, at)
     homotopy_eval_and_jac_t!(u, U, H, x, S.c, S.omc, _as_work(ComplexF64, H, S.work))
-    nothing
+    return nothing
 end
 
-function homotopy_eval!(u::Vector{ComplexF64}, H::AbstractHomotopy, S::ChordSegment,
-        x::AbstractVector, at, ::Nothing = nothing; reuse_at::Bool = false)
+function homotopy_eval!(
+        u::Vector{ComplexF64}, H::AbstractHomotopy, S::ChordSegment,
+        x::AbstractVector, at, ::Nothing = nothing; reuse_at::Bool = false
+    )
     reuse_at || set_remaining!(S, H, at)
     homotopy_eval_t!(u, H, x, S.c, S.omc, _as_work(ComplexF64, H, S.work))
-    nothing
+    return nothing
 end
 
-function homotopy_taylor!(u::Vector{ComplexF64}, ::Val{K}, H::AbstractHomotopy,
-        S::ChordSegment, tx, at, ::Nothing; incremental::Bool = false) where {K}
-    homotopy_taylor_t!(u, Val(K), H, tx, S.c, S.omc, S.dc, _as_work(ComplexF64, H, S.work);
-        incremental)
-    nothing
+function homotopy_taylor!(
+        u::Vector{ComplexF64}, ::Val{K}, H::AbstractHomotopy,
+        S::ChordSegment, tx, at, ::Nothing; incremental::Bool = false
+    ) where {K}
+    homotopy_taylor_t!(
+        u, Val(K), H, tx, S.c, S.omc, S.dc, _as_work(ComplexF64, H, S.work);
+        incremental
+    )
+    return nothing
 end

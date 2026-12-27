@@ -29,8 +29,10 @@
     # old parameter vector in a cached forward or reverse workspace.
     S = Solver(H; verify = :all, certify = :mild, workers = 1)
     for (n, to) in ((2, im), (3, -im), (4, im), (7, -im), (8, im), (5, -im), (2, im))
-        R = solve(S, starts[1:n]; start_parameters = [1.0], target_parameters = [to],
-            expected = n)
+        R = solve(
+            S, starts[1:n]; start_parameters = [1.0], target_parameters = [to],
+            expected = n
+        )
         @test HC.HCCore._width(only(S.pool.Ws_ref[])) == (n >= 8 ? 8 : n >= 4 ? 4 : 2)
         @test ndistinct_certified(R.certification) == n
         @test all(r -> is_success(r) && r.reverse === :ok, R.records)

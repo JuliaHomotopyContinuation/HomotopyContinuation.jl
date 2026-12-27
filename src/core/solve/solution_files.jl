@@ -4,11 +4,11 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 # coordinate per line. The two columns contain its real and imaginary parts.
 # Keep integer coordinates exact. Other numeric types (e.g. rationals) must
 # have a decimal representation that the two-column reader can parse.
-_file_number(x::Union{Integer,AbstractFloat}) = x
+_file_number(x::Union{Integer, AbstractFloat}) = x
 _file_number(x) = Float64(x)
 
 function _write_points(filename, count, points)
-    open(filename, "w") do io
+    return open(filename, "w") do io
         println(io, count)
         # The release reader expects the blank line even for zero solutions.
         isempty(points) && println(io)
@@ -35,7 +35,7 @@ function write_solutions(filename, points::AbstractVector{<:AbstractVector{<:Num
         n > 0 && all(x -> length(x) == n, points) ||
             throw(DimensionMismatch("expected points of equal positive dimension"))
     end
-    _write_points(filename, length(points), points)
+    return _write_points(filename, length(points), points)
 end
 write_solutions(filename, R::Result) = write_solutions(filename, solutions(R))
 """
@@ -50,13 +50,13 @@ function _read_file_number(s)
     s == "true" && return 1
     s == "false" && return 0
     n = tryparse(Int, s)
-    isnothing(n) ? parse(Float64, s) : n
+    return isnothing(n) ? parse(Float64, s) : n
 end
 
 function _read_coordinate(line)
     parts = split(line)
     length(parts) == 2 || throw(ArgumentError("expected two numeric columns"))
-    complex(_read_file_number(parts[1]), _read_file_number(parts[2]))
+    return complex(_read_file_number(parts[1]), _read_file_number(parts[2]))
 end
 
 _read_points(filename) = open(_read_points, filename)
@@ -83,7 +83,7 @@ function _read_points(io::IO)
     isempty(lines) || push!(points, map(_read_coordinate, lines))
     # Infer a concrete element type for uniform files without converting
     # integers to floating point when the file contains both kinds of point.
-    n, isempty(points) ? Vector{ComplexF64}[] : map(identity, points)
+    return n, isempty(points) ? Vector{ComplexF64}[] : map(identity, points)
 end
 
 """
@@ -96,7 +96,7 @@ function read_solutions(filename)
     n == length(points) || throw(ArgumentError("incorrect solution count"))
     all(x -> length(x) == length(first(points)), points) ||
         throw(DimensionMismatch("inconsistent point dimensions"))
-    points
+    return points
 end
 """
     read_parameters(filename)
@@ -107,7 +107,7 @@ function read_parameters(filename)
     n, points = _read_points(filename)
     p = isempty(points) ? ComplexF64[] : collect(Iterators.flatten(points))
     n == length(p) || throw(ArgumentError("incorrect parameter count"))
-    p
+    return p
 end
 
 export save
@@ -139,7 +139,7 @@ function save(filename, result::CertificationResult)
         end
         println(io, "Unresolved pairs ", result.undecided)
     end
-    filename
+    return filename
 end
 
 save(filename, result::IteratorCertificationResult) = save(filename, result.result)

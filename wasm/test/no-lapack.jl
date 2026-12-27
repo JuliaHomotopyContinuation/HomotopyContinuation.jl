@@ -10,9 +10,9 @@ Random.seed!(0x8b868a97)
     A = ComplexF64[1.2 0.3 -0.5; -0.4 2.1 0.7; 0.6 -0.2 1.8]
     d_sym = ModelKit.to_number(ModelKit.symbolic_det(A))
     d_ref = A[1, 1] * (A[2, 2] * A[3, 3] - A[2, 3] * A[3, 2]) -
-            A[1, 2] * (A[2, 1] * A[3, 3] - A[2, 3] * A[3, 1]) +
-            A[1, 3] * (A[2, 1] * A[3, 2] - A[2, 2] * A[3, 1])
-    @test d_sym ≈ d_ref rtol = 1e-12
+        A[1, 2] * (A[2, 1] * A[3, 3] - A[2, 3] * A[3, 1]) +
+        A[1, 3] * (A[2, 1] * A[3, 2] - A[2, 2] * A[3, 1])
+    @test d_sym ≈ d_ref rtol = 1.0e-12
 
     @var x y
     F = System([x^2 + y^2 - 1, x - y, (x^2 + y^2 - 1) + 2.0 * (x - y)], [x, y])
@@ -36,17 +36,17 @@ Random.seed!(0x8b868a97)
     end
 
     @testset "Scaled least squares" begin
-        for t in (nextfloat(0.0), 1e-309, 1e308)
+        for t in (nextfloat(0.0), 1.0e-309, 1.0e308)
             factor = ModelKit._mk_ls_factor(ComplexF64[t;;])
             @test ModelKit._mk_ls_solve(factor, ComplexF64[t]) ≈ [1.0]
             @test ModelKit._mk_ls_solve(factor, ComplexF64[im * t]) ≈ [im]
         end
         # A common scale for the RHS must retain the smaller component.
-        A = ComplexF64[1e-309 0; 0 1e308]
-        @test ModelKit._mk_ls_solve(ModelKit._mk_ls_factor(A), ComplexF64[1e-309, 1e308]) ≈ [1, 1]
+        A = ComplexF64[1.0e-309 0; 0 1.0e308]
+        @test ModelKit._mk_ls_solve(ModelKit._mk_ls_factor(A), ComplexF64[1.0e-309, 1.0e308]) ≈ [1, 1]
 
         # Row scaling would change the minimizer of this inconsistent system.
-        A = ComplexF64[1 im; 0 2; 3 1-im]
+        A = ComplexF64[1 im; 0 2; 3 1 - im]
         b = ComplexF64[1, 2im, -1]
         @test ModelKit._mk_ls_solve(ModelKit._mk_ls_factor(A), b) ≈ A \ b
     end

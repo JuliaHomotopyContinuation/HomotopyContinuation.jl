@@ -37,16 +37,20 @@ struct SolutionCertificate
     solution::Vector{ComplexF64}
     enclosure::Vector{CDisk}
     uniqueness::Vector{CDisk}
-    arb_enclosure::Union{Nothing,Arblib.AcbMatrix}
-    arb_uniqueness::Union{Nothing,Arblib.AcbMatrix}
+    arb_enclosure::Union{Nothing, Arblib.AcbMatrix}
+    arb_uniqueness::Union{Nothing, Arblib.AcbMatrix}
     candidate::Vector{ComplexF64}
 end
 SolutionCertificate(index, certified, real, precision, solution, enclosure, uniqueness, arb_enc, arb_uniq) =
-    SolutionCertificate(index, certified, real, precision, solution, enclosure, uniqueness,
-        arb_enc, arb_uniq, solution)
-_with_candidate(c::SolutionCertificate, x) = SolutionCertificate(c.index, c.certified, c.real,
+    SolutionCertificate(
+    index, certified, real, precision, solution, enclosure, uniqueness,
+    arb_enc, arb_uniq, solution
+)
+_with_candidate(c::SolutionCertificate, x) = SolutionCertificate(
+    c.index, c.certified, c.real,
     c.precision, c.solution, c.enclosure, c.uniqueness, c.arb_enclosure, c.arb_uniqueness,
-    Vector{ComplexF64}(x))
+    Vector{ComplexF64}(x)
+)
 SolutionCertificate(index, certified, real, precision, solution, enclosure, uniqueness) =
     SolutionCertificate(index, certified, real, precision, solution, enclosure, uniqueness, nothing, nothing)
 SolutionCertificate(index, x) = SolutionCertificate(index, false, false, 0, Vector{ComplexF64}(x), CDisk[], CDisk[], nothing, nothing)
@@ -70,8 +74,8 @@ exactly the distinct zeros).
 struct CertificationResult
     certificates::Vector{SolutionCertificate}
     classes::Vector{Int}
-    undecided::Vector{Tuple{Int,Int}}
-    program::Union{Nothing,ModelKit.InstructionSequence}
+    undecided::Vector{Tuple{Int, Int}}
+    program::Union{Nothing, ModelKit.InstructionSequence}
 end
 CertificationResult(cs, classes, undecided) = CertificationResult(cs, classes, undecided, nothing)
 
@@ -101,6 +105,7 @@ function show_straight_line_program(io::IO, C::CertificationResult)
     for (i, slot) in seq.u_assignments
         println(io, "u[", i, "] = t[", slot, "]")
     end
+    return
 end
 
 """
@@ -133,11 +138,11 @@ ndistinct_real_certified(R::CertificationResult) =
     length(unique(R.classes[i] for i in eachindex(R.classes) if is_real(R.certificates[i])))
 "Groups of endpoints (indices, length ≥ 2) proven to be the same zero."
 function duplicate_groups(R::CertificationResult)
-    g = Dict{Int,Vector{Int}}()
+    g = Dict{Int, Vector{Int}}()
     for (i, c) in enumerate(R.classes)
         c == 0 || push!(get!(g, c, Int[]), i)
     end
-    sort!([v for v in values(g) if length(v) > 1])
+    return sort!([v for v in values(g) if length(v) > 1])
 end
 "True if every pair of certified endpoints is proven either distinct or equal."
 distinctness_proven(R::CertificationResult) = isempty(R.undecided)
@@ -145,13 +150,13 @@ distinctness_proven(R::CertificationResult) = isempty(R.undecided)
 function Base.show(io::IO, R::CertificationResult)
     n = ndistinct_certified(R)
     label = distinctness_proven(R) ? "$n distinct" : "at most $n distinct, unresolved pairs"
-    print(io, "CertificationResult(", ncertified(R), " certified, ", label, ")")
+    return print(io, "CertificationResult(", ncertified(R), " certified, ", label, ")")
 end
 
 function _reality_counts(n, real, nonreal)
     unknown = n - real - nonreal
     suffix = unknown > 0 ? ", $unknown undecided" : ""
-    "($real real, $nonreal proven nonreal$suffix)"
+    return "($real real, $nonreal proven nonreal$suffix)"
 end
 
 Base.show(io::IO, ::MIME"text/plain", R::CertificationResult) = Printing.block(io) do io
@@ -159,22 +164,30 @@ Base.show(io::IO, ::MIME"text/plain", R::CertificationResult) = Printing.block(i
     n = length(R.certificates)
     println(io, "• $n solution $(Printing.plural("candidate", n)) given")
     c = ncertified(R)
-    println(io, "• $c certified solution $(Printing.plural("interval", c)) ",
-        _reality_counts(c, nreal_certified(R), ncomplex_certified(R)))
+    println(
+        io, "• $c certified solution $(Printing.plural("interval", c)) ",
+        _reality_counts(c, nreal_certified(R), ncomplex_certified(R))
+    )
     d = ndistinct_certified(R)
     if distinctness_proven(R)
-        println(io, "• $d distinct certified solution $(Printing.plural("interval", d)) ",
-            _reality_counts(d, ndistinct_real_certified(R), ndistinct_complex_certified(R)))
+        println(
+            io, "• $d distinct certified solution $(Printing.plural("interval", d)) ",
+            _reality_counts(d, ndistinct_real_certified(R), ndistinct_complex_certified(R))
+        )
     else
         nund = length(R.undecided)
-        Printing.warnln(io, "• at most $d distinct certified solutions, " *
-            "$nund undecided $(Printing.plural("pair", nund)) (see distinctness_proven)")
+        Printing.warnln(
+            io, "• at most $d distinct certified solutions, " *
+                "$nund undecided $(Printing.plural("pair", nund)) (see distinctness_proven)"
+        )
     end
 end
 
 function Base.show(io::IO, c::SolutionCertificate)
-    print(io, "SolutionCertificate(", c.index, ", ", c.certified ? "certified" : "not certified",
-        c.certified ? (c.real ? ", real" : is_complex(c) ? ", nonreal" : ", reality undecided") : "", ", ", Printing.point_string(c.solution), ")")
+    return print(
+        io, "SolutionCertificate(", c.index, ", ", c.certified ? "certified" : "not certified",
+        c.certified ? (c.real ? ", real" : is_complex(c) ? ", nonreal" : ", reality undecided") : "", ", ", Printing.point_string(c.solution), ")"
+    )
 end
 
 _interval_string(d::CDisk) = string(d.m, " ± ", d.r)
@@ -184,13 +197,14 @@ function _print_candidate(io, c)
     for z in c.candidate
         println(io, "  ", z, ",")
     end
-    println(io, "]")
+    return println(io, "]")
 end
 
 function _print_certificate_intervals(io, c)
     for (name, arb, disks) in (
             (:certified_solution_interval, c.arb_uniqueness, c.uniqueness),
-            (:certified_solution_interval_after_krawczyk, c.arb_enclosure, c.enclosure))
+            (:certified_solution_interval_after_krawczyk, c.arb_enclosure, c.enclosure),
+        )
         println(io, name, " = [")
         if isnothing(arb)
             for d in disks
@@ -203,6 +217,7 @@ function _print_certificate_intervals(io, c)
         end
         println(io, "]")
     end
+    return
 end
 
 # Preserve the v2 report format independently of the interactive display.
@@ -226,7 +241,7 @@ function _certificate_radius(arb, disks)
         Arblib.max!(r, r, Arblib.radref(Arblib.realref(z)))
         Arblib.max!(r, r, Arblib.radref(Arblib.imagref(z)))
     end
-    r
+    return r
 end
 
 Base.show(io::IO, ::MIME"text/plain", c::SolutionCertificate) = Printing.block(io) do io
@@ -238,10 +253,14 @@ Base.show(io::IO, ::MIME"text/plain", c::SolutionCertificate) = Printing.block(i
     if c.certified
         println(io, "   ·   ", c.precision, " bits of precision")
         radius = isnothing(c.arb_uniqueness) ? "radius" : "component radius"
-        println(io, "Largest $radius before the Krawczyk step   ",
-            _certificate_radius(c.arb_uniqueness, c.uniqueness))
-        println(io, "Largest $radius after the Krawczyk step    ",
-            _certificate_radius(c.arb_enclosure, c.enclosure))
+        println(
+            io, "Largest $radius before the Krawczyk step   ",
+            _certificate_radius(c.arb_uniqueness, c.uniqueness)
+        )
+        println(
+            io, "Largest $radius after the Krawczyk step    ",
+            _certificate_radius(c.arb_enclosure, c.enclosure)
+        )
     else
         println(io)
     end
@@ -279,9 +298,9 @@ struct ArbWork
     J::AcbRefMatrix
     M::AcbRefMatrix
     mag::Arblib.Mag
-    x_buf::Union{Nothing,AcbRefVector}
-    r_full::Union{Nothing,AcbRefVector}
-    J_full::Union{Nothing,AcbRefMatrix}
+    x_buf::Union{Nothing, AcbRefVector}
+    r_full::Union{Nothing, AcbRefVector}
+    J_full::Union{Nothing, AcbRefMatrix}
 end
 @noinline function ArbWork(F::InterpretedSystem, prec::Int)
     m, n = size(F)
@@ -292,9 +311,11 @@ end
     x_buf = m > n ? AcbRefVector(n; prec) : nothing
     r_full = m > n ? AcbRefVector(m; prec) : nothing
     J_full = m > n ? AcbRefMatrix(m, n; prec) : nothing
-    ArbWork(prec, has_branched, ev, jac, AcbRefMatrix(n, n; prec), v(), v(), v(), v(), v(), v(),
+    return ArbWork(
+        prec, has_branched, ev, jac, AcbRefMatrix(n, n; prec), v(), v(), v(), v(), v(), v(),
         AcbRefMatrix(n, n; prec), AcbRefMatrix(n, n; prec), Arblib.Mag(),
-        x_buf, r_full, J_full)
+        x_buf, r_full, J_full
+    )
 end
 
 # Extra state allocated ONLY for overdetermined (m > n) CertifyCache instances.
@@ -315,8 +336,8 @@ mutable struct _OverdetCertState
     eval_dd_full::ModelKit.Interpreter{Vector{DDDisk}}
     xdd_full::Vector{DDDisk}
     rdd_full::Vector{DDDisk}
-    arb_full::Dict{Int,ArbWork}
-    factor_interps::Dict{Int32,ModelKit.Interpreter{AcbRefVector}}
+    arb_full::Dict{Int, ArbWork}
+    factor_interps::Dict{Int32, ModelKit.Interpreter{AcbRefVector}}
     default_basis::Vector{Int}
     last_basis::Vector{Int}
     JT_buf::Matrix{ComplexF64}
@@ -338,7 +359,7 @@ mutable struct CertifyCache
     const u::Vector{ComplexF64}
     const U::Matrix{ComplexF64}
     const LU::SolverLU
-    const inverse_block::Union{Nothing,LA.InverseBlock}
+    const inverse_block::Union{Nothing, LA.InverseBlock}
     const C::Matrix{ComplexF64}
     const Δ::Vector{ComplexF64}
     const e::Vector{ComplexF64}
@@ -367,8 +388,8 @@ mutable struct CertifyCache
     const eval_dd::ModelKit.Interpreter{Vector{DDDisk}}
     const xdd::Vector{DDDisk}
     const rdd::Vector{DDDisk}
-    const arb::Dict{Int,ArbWork}
-    const overdet::Union{Nothing,_OverdetCertState}
+    const arb::Dict{Int, ArbWork}
+    const overdet::Union{Nothing, _OverdetCertState}
 end
 
 function CertifyCache(F::InterpretedSystem; lu = nothing)
@@ -379,21 +400,22 @@ function CertifyCache(F::InterpretedSystem; lu = nothing)
     eval_dd = ModelKit.interpreter(Vector{DDDisk}, P.eval_ComplexF64)
     xdd = zeros(DDDisk, n)
     rdd = zeros(DDDisk, m)
-    arb = Dict{Int,ArbWork}()
+    arb = Dict{Int, ArbWork}()
     od = m == n ? nothing : _OverdetCertState(
-        m, n, P, SplitDDQR(m, n), SplitLU(n), zeros(ComplexF64, n, n),
-        zeros(CDisk, m), zeros(CDisk, m, n),
-        zeros(ComplexDF64, n), zeros(ComplexDF64, m, n),
-        zeros(ComplexDF64, m), zeros(ComplexDF64, n),
-        eval_dd, xdd, rdd, arb,
-        Dict{Int32,ModelKit.Interpreter{AcbRefVector}}(),
-        Int[], Int[],
-        zeros(ComplexF64, n, m), zeros(Float64, m), collect(1:m),
-        ones(Float64, m), falses(m),
-    )
+            m, n, P, SplitDDQR(m, n), SplitLU(n), zeros(ComplexF64, n, n),
+            zeros(CDisk, m), zeros(CDisk, m, n),
+            zeros(ComplexDF64, n), zeros(ComplexDF64, m, n),
+            zeros(ComplexDF64, m), zeros(ComplexDF64, n),
+            eval_dd, xdd, rdd, arb,
+            Dict{Int32, ModelKit.Interpreter{AcbRefVector}}(),
+            Int[], Int[],
+            zeros(ComplexF64, n, m), zeros(Float64, m), collect(1:m),
+            ones(Float64, m), falses(m),
+        )
     lu_sol = isnothing(lu) ? (m == n ? solver_lu(F, n) : solver_lu(F, m, n)) : SolverLU(lu)
     block = m > n || lu_sol.tag == LU_SPLIT ? LA.inverse_block(n) : nothing
-    CertifyCache(F, zeros(ComplexF64, m), zeros(ComplexF64, m, n), lu_sol, block,
+    return CertifyCache(
+        F, zeros(ComplexF64, m), zeros(ComplexF64, m, n), lu_sol, block,
         zeros(ComplexF64, n, n), zeros(ComplexF64, n), zeros(ComplexF64, n),
         zeros(ComplexDF64, n), zeros(ComplexDF64, np), zeros(ComplexDF64, m),
         ModelKit.interpreter(Vector{CDisk}, P.eval_ComplexF64),
@@ -401,15 +423,16 @@ function CertifyCache(F::InterpretedSystem; lu = nothing)
         zeros(CDisk, n), zeros(CDisk, n), zeros(CDisk, n), zeros(CDisk, n),
         zeros(CDisk, n, n), zeros(ComplexF64, n, n), zeros(n, n), zeros(n, n), zeros(n, n),
         zeros(ComplexF64, n, n), zeros(n, n), zeros(n, n), zeros(n), zeros(n),
-        eval_dd, xdd, rdd, arb, od)
+        eval_dd, xdd, rdd, arb, od
+    )
 end
 
-function _certify_inverse!(c::CertifyCache, lu::Union{SplitLU,SolverLU})
+function _certify_inverse!(c::CertifyCache, lu::Union{SplitLU, SolverLU})
     split = lu isa SolverLU ? lu.split : lu
     if c.inverse_block !== nothing && split !== nothing && LinearAlgebra.issuccess(split)
         return LA.inverse_columns!(c.C, split, c.inverse_block)
     end
-    inv_matrix!(c.C, lu, c.e, c.Δ)
+    return inv_matrix!(c.C, lu, c.e, c.Δ)
 end
 
 certify_cache(F::InterpretedSystem) =
@@ -426,26 +449,28 @@ arb_work(c::CertifyCache, prec) = get!(() -> ArbWork(certification_system(c.F), 
         mag[] = b.r
         Arblib.add_error!(dst[i], mag)
     end
-    dst
+    return dst
 end
 
 # The uniqueness box proves a root is real by also containing its conjugate.
 # This requires F(conj(x)) = conj(F(x)), not just a real value at a test point.
 function is_real_system(F::InterpretedSystem, p)
     seq = F.eval_ComplexF64.sequence
-    (isnothing(p) || all(isreal, p)) && all(isreal, seq.constants) &&
+    return (isnothing(p) || all(isreal, p)) && all(isreal, seq.constants) &&
         all(i -> i.op in REAL_SYMMETRIC_OPS, seq.instructions)
 end
 is_real_cert_system(F::InterpretedSystem, p) =
     is_real_system(F, p) && is_real_system(certification_system(F), p)
 is_real_cert_system(F, p) = false
-const REAL_SYMMETRIC_OPS = (ModelKit.OP_STOP, ModelKit.OP_IDENTITY, ModelKit.OP_NEG,
+const REAL_SYMMETRIC_OPS = (
+    ModelKit.OP_STOP, ModelKit.OP_IDENTITY, ModelKit.OP_NEG,
     ModelKit.OP_SQR, ModelKit.OP_CB, ModelKit.OP_INV, ModelKit.OP_INVSQR, ModelKit.OP_POW_INT,
     ModelKit.OP_ADD, ModelKit.OP_SUB, ModelKit.OP_MUL, ModelKit.OP_DIV, ModelKit.OP_ADD3,
     ModelKit.OP_MUL3, ModelKit.OP_ADD4, ModelKit.OP_MUL4, ModelKit.OP_MULADD, ModelKit.OP_MULSUB,
     ModelKit.OP_SUBMUL, ModelKit.OP_MULMULADD, ModelKit.OP_MULMULSUB, ModelKit.OP_EXP,
     ModelKit.OP_COS, ModelKit.OP_SIN, ModelKit.OP_TAN, ModelKit.OP_COSH, ModelKit.OP_SINH,
-    ModelKit.OP_TANH, ModelKit.OP_ATAN, ModelKit.OP_ASINH, ModelKit.OP_EXPM1)
+    ModelKit.OP_TANH, ModelKit.OP_ATAN, ModelKit.OP_ASINH, ModelKit.OP_EXPM1,
+)
 
 # Shared coordinate-relative Newton step norm (returns `Inf` on any non-finite Δ entry).
 function _rel_step_norm(Δ::AbstractVector, x::AbstractVector; scale_floor::Bool = false)
@@ -454,15 +479,15 @@ function _rel_step_norm(Δ::AbstractVector, x::AbstractVector; scale_floor::Bool
     z_sc = 1.0
     if scale_floor
         nx = 0.0
-        @inbounds for j = 1:n
+        @inbounds for j in 1:n
             ax = abs(ComplexF64(x[j]))
             ax > nx && (nx = ax)
         end
-        z_thr = nx > 0.0 ? min(1e-12, 1e-12 * nx) : 1e-12
+        z_thr = nx > 0.0 ? min(1.0e-12, 1.0e-12 * nx) : 1.0e-12
         z_sc = nx > 0.0 ? min(1.0, nx) : 1.0
     end
     nrm = 0.0
-    @inbounds for i = 1:n
+    @inbounds for i in 1:n
         d = abs(ComplexF64(Δ[i]))
         isfinite(d) || return Inf
         d == 0.0 && continue
@@ -470,7 +495,7 @@ function _rel_step_norm(Δ::AbstractVector, x::AbstractVector; scale_floor::Bool
         r = scale_floor ? d / (xi > z_thr ? xi : z_sc) : (xi > z_thr ? d / xi : d)
         r > nrm && (nrm = r)
     end
-    nrm
+    return nrm
 end
 
 # The Newton step shared by `refine!` and the duplicate detector (`newton_estimate!`):
@@ -478,12 +503,12 @@ end
 function jacobian_lu!(c, x, p)
     ModelKit.evaluate_and_jacobian!(c.u, c.U, c.F, x, p)
     factorize!(c.LU, c.U)
-    LinearAlgebra.issuccess(c.LU)
+    return LinearAlgebra.issuccess(c.LU)
 end
 function dd_residual!(c, x, p)
     c.xd .= x
     ModelKit.evaluate!(c.ud, c.F, c.xd, isnothing(p) ? nothing : c.pd)
-    c.u .= ComplexF64.(c.ud)
+    return c.u .= ComplexF64.(c.ud)
 end
 
 # Newton refinement of x in place: Float64 Jacobian and LU, double-double residual.
@@ -492,7 +517,7 @@ function refine!(c::CertifyCache, x::AbstractVector{ComplexF64}, p)
     isnothing(p) || (c.pd .= p)
     prev = Inf
     ok = false
-    for k = 1:4
+    for k in 1:4
         jacobian_lu!(c, x, p) || break
         ok = true
         dd_residual!(c, x, p)
@@ -501,23 +526,23 @@ function refine!(c::CertifyCache, x::AbstractVector{ComplexF64}, p)
         isfinite(nrm) || return false
         k > 1 && nrm > prev && break
         x .-= c.Δ
-        nrm ≤ 1e-12 && break
+        nrm ≤ 1.0e-12 && break
         prev = nrm
     end
     ok || return false
     c.overdet === nothing || return true
     _certify_inverse!(c, c.LU)
-    all(isfinite, c.C)
+    return all(isfinite, c.C)
 end
 
 # Refine a batch of approximate zeros of `F_sys(x; p_dd) = 0` in `ComplexDF64` (~32 decimal
 # digits) using `SplitDDLU` (m == n) or `SplitDDQR` (m > n), parallelized across `workers` threads.
 function refine_dd_batch(
-    F_sys::ModelKit.InterpretedSystem,
-    xs::Vector{Vector{ComplexF64}},
-    p_dd::Vector{ComplexDF64},
-    workers::Int,
-)
+        F_sys::ModelKit.InterpretedSystem,
+        xs::Vector{Vector{ComplexF64}},
+        p_dd::Vector{ComplexDF64},
+        workers::Int,
+    )
     D = length(xs)
     m, n = size(F_sys)
     out = Vector{Vector{ComplexDF64}}(undef, D)
@@ -529,16 +554,16 @@ function refine_dd_batch(
         u_dd = Vector{ComplexDF64}(undef, m)
         U_dd = Matrix{ComplexDF64}(undef, m, n)
         Δ_dd = Vector{ComplexDF64}(undef, n)
-        for k = lo:hi
+        for k in lo:hi
             x_dd = ComplexDF64.(xs[k])
-            for _ = 1:4
+            for _ in 1:4
                 ModelKit.evaluate_and_jacobian!(u_dd, U_dd, F_w, x_dd, p_dd)
                 factorize!(la, U_dd)
                 LinearAlgebra.issuccess(la) || break
                 LinearAlgebra.ldiv!(Δ_dd, la, u_dd)
                 max_rel = 0.0
                 ok = true
-                @inbounds for i = 1:n
+                @inbounds for i in 1:n
                     d = Δ_dd[i]
                     if !isfinite(d)
                         ok = false
@@ -550,21 +575,21 @@ function refine_dd_batch(
                     r > max_rel && (max_rel = r)
                 end
                 ok || break
-                max_rel <= 1e-30 && break
+                max_rel <= 1.0e-30 && break
             end
             out[k] = x_dd
         end
-        nothing
+        return nothing
     end
 
     if nw == 1
         refine_range!(F_sys, 1, D)
     else
         # Pre-instantiate worker-private evaluators on main thread for zero contention
-        F_ws = [worker_system(F_sys) for _ = 1:nw]
+        F_ws = [worker_system(F_sys) for _ in 1:nw]
         chunk = cld(D, nw)
         with_single_blas_thread() do
-            @sync for w = 1:nw
+            @sync for w in 1:nw
                 lo = (w - 1) * chunk + 1
                 hi = min(D, w * chunk)
                 lo > hi && continue
@@ -573,7 +598,7 @@ function refine_dd_batch(
             end
         end
     end
-    out
+    return out
 end
 
 # y = A b for a point matrix A and Euclidean disk matrix B (column j):
@@ -584,7 +609,7 @@ end
     n = size(A, 2)
     m = zero(ComplexF64)
     R = S = 0.0
-    @inbounds for k = 1:n
+    @inbounds for k in 1:n
         a, b = A[i, k], B[k, j]
         m += a * b.m
         aa = abs_up(a)
@@ -592,7 +617,7 @@ end
         S = muladd(aa, abs_up(b.m), S)
     end
     γ = (3n + 6) * BALL_U
-    CDisk(m, up(fma(γ, S, R) * (1 + γ)))
+    return CDisk(m, up(fma(γ, S, R) * (1 + γ)))
 end
 
 # Concurrent calls to BLAS for small products can dominate certification.
@@ -603,19 +628,19 @@ end
 @inline function _cert_fma(a::ComplexF64, b::ComplexF64, c::ComplexF64)
     r = fma(-imag(a), imag(b), fma(real(a), real(b), real(c)))
     i = fma(imag(a), real(b), fma(real(a), imag(b), imag(c)))
-    ComplexF64(r, i)
+    return ComplexF64(r, i)
 end
 
-function _cert_product!(C::Matrix{T}, A::Matrix{T}, B::Matrix{T}) where {T<:Union{Float64,ComplexF64}}
+function _cert_product!(C::Matrix{T}, A::Matrix{T}, B::Matrix{T}) where {T <: Union{Float64, ComplexF64}}
     n = size(C, 1)
     n > 12 && return LinearAlgebra.mul!(C, A, B)
     fill!(C, zero(T))
-    @inbounds for j in 1:2:n-1, k in 1:n
-        b, d = B[k, j], B[k, j+1]
+    @inbounds for j in 1:2:(n - 1), k in 1:n
+        b, d = B[k, j], B[k, j + 1]
         @simd for i in 1:n
             a = A[i, k]
             C[i, j] = _cert_fma(a, b, C[i, j])
-            C[i, j+1] = _cert_fma(a, d, C[i, j+1])
+            C[i, j + 1] = _cert_fma(a, d, C[i, j + 1])
         end
     end
     if isodd(n)
@@ -625,7 +650,7 @@ function _cert_product!(C::Matrix{T}, A::Matrix{T}, B::Matrix{T}) where {T<:Unio
             end
         end
     end
-    C
+    return C
 end
 
 # M = C J(X) - I from c.C (Float64) and c.J (Euclidean disks) as midpoint and radius matrices
@@ -642,10 +667,10 @@ function ball_krawczyk_matrix!(c::CertifyCache)
     end
     _cert_product!(Mm, C, Jm)
     _cert_product!(S, Ca, Ja)
-    @inbounds for i = 1:n
+    @inbounds for i in 1:n
         Mm[i, i] -= 1
     end
-    _ball_krawczyk_radius!(c)
+    return _ball_krawczyk_radius!(c)
 end
 
 function _ball_krawczyk_radius!(c::CertifyCache)
@@ -656,10 +681,10 @@ function _ball_krawczyk_radius!(c::CertifyCache)
     @inbounds for k in eachindex(Mr)
         Mr[k] = up(fma(γ, S[k], Mr[k]) * (1 + γ))
     end
-    @inbounds for i = 1:n
+    @inbounds for i in 1:n
         Mr[i, i] = up(Mr[i, i] + BALL_U * abs(real(Mm[i, i])))
     end
-    nothing
+    return nothing
 end
 
 # Only for another box with the same inverse immediately after a disk test.
@@ -670,17 +695,17 @@ function _widen_krawczyk_matrix!(c::CertifyCache)
         c.J[k].m === c.Jm[k] || return ball_krawczyk_matrix!(c)
         c.Jr[k] = c.J[k].r
     end
-    _ball_krawczyk_radius!(c)
+    return _ball_krawczyk_radius!(c)
 end
 
 # Upper bound of Σⱼ |Mᵢⱼ| εⱼ for Euclidean polydisks X - x̃ = {|δⱼ| ≤ εⱼ}.
 @inline function krawczyk_row(c::CertifyCache, i, ε)
     n = size(c.Mm, 1)
     row = 0.0
-    @inbounds for j = 1:n
+    @inbounds for j in 1:n
         row = muladd(abs_up(c.Mm[i, j]) + c.Mr[i, j], ε[j], row)
     end
-    up(row * (1 + (2n + 4) * BALL_U))
+    return up(row * (1 + (2n + 4) * BALL_U))
 end
 
 # Fill c.row[i] = upper bound of Σⱼ |Mᵢⱼ| εⱼ and return true iff ‖E⁻¹ M E‖ < 1.
@@ -692,14 +717,14 @@ function weighted_krawczyk_rows!(c::CertifyCache, ε, ε_lo = ε)
         row[i] = r
         ok &= isfinite(r) && r < ε_lo[i]
     end
-    ok
+    return ok
 end
 
 function _select_cert_rows!(out, full, S::Vector{Int})
     @inbounds for j in axes(out, 2), i in axes(out, 1)
         out[i, j] = full[S[i], j]
     end
-    out
+    return out
 end
 
 # The witness projection uses the same binary coefficients as the exact
@@ -723,34 +748,36 @@ function _select_cert_rows!(out, full::VecOrMat{T}, R::Matrix{ComplexF64}) where
             out[i, j] = v
         end
         for i in 1:(n - k)
-            out[k+i, j] = full[m+i, j]
+            out[k + i, j] = full[m + i, j]
         end
     end
-    out
+    return out
 end
 
 # Unified Krawczyk test in Float64/DD Euclidean disk arithmetic at x̃ (C must be set).
 # When S is given, evaluate all equations before selecting or projecting
 # rows into the square buffers.
-function ball_krawczyk!(c::CertifyCache, x̃, p, real_system;
-        residual::Symbol = :float64, S::Union{Nothing,Vector{Int},Matrix{ComplexF64}} = nothing)
+function ball_krawczyk!(
+        c::CertifyCache, x̃, p, real_system;
+        residual::Symbol = :float64, S::Union{Nothing, Vector{Int}, Matrix{ComplexF64}} = nothing
+    )
     n = length(x̃)
     xb, rb, Δb, x₁, J, ε, C = c.xb, c.rb, c.Δb, c.x₁, c.J, c.ε, c.C
     od = c.overdet
     if residual === :double_double
-        @inbounds for i = 1:n
+        @inbounds for i in 1:n
             c.xdd[i] = DDDisk(x̃[i])
         end
         ModelKit.execute!(c.rdd, c.eval_dd, c.xdd, p)
         if S === nothing
-            @inbounds for i = 1:n
+            @inbounds for i in 1:n
                 rb[i] = CDisk(c.rdd[i])
             end
         else
             _select_cert_rows!(rb, c.rdd, S)
         end
     else
-        @inbounds for i = 1:n
+        @inbounds for i in 1:n
             xb[i] = CDisk(x̃[i])
         end
         if S === nothing
@@ -762,16 +789,16 @@ function ball_krawczyk!(c::CertifyCache, x̃, p, real_system;
         end
     end
     rbm = reshape(rb, n, 1)
-    @inbounds for i = 1:n
+    @inbounds for i in 1:n
         Δb[i] = point_ball_dot(C, rbm, i, 1)
     end
-    @inbounds for i = 1:n
+    @inbounds for i in 1:n
         e = BALL_INFLATION * max(disk_mag(Δb[i]), eps() * abs(x̃[i]), floatmin(Float64))
         (isfinite(e) && e > 0) || return (false, false)
         ε[i] = e
     end
-    for attempt = 1:4
-        @inbounds for i = 1:n
+    for attempt in 1:4
+        @inbounds for i in 1:n
             xb[i] = CDisk(x̃[i], ε[i])
         end
         if S === nothing
@@ -784,7 +811,7 @@ function ball_krawczyk!(c::CertifyCache, x̃, p, real_system;
         ball_krawczyk_matrix!(c)
         if weighted_krawczyk_rows!(c, ε)
             certified = conj_inside = true
-            @inbounds for i = 1:n
+            @inbounds for i in 1:n
                 a = CDisk(x̃[i]) - Δb[i]
                 x₁[i] = CDisk(a.m, up(a.r + c.row[i]))
                 r = x₁[i].r
@@ -795,7 +822,7 @@ function ball_krawczyk!(c::CertifyCache, x̃, p, real_system;
         end
         attempt == 4 && break
         bumped = false
-        @inbounds for i = 1:n
+        @inbounds for i in 1:n
             r = c.row[i]
             isfinite(r) || return (false, false)
             need = BALL_INFLATION * max(disk_mag(Δb[i]) + r, eps() * abs(x̃[i]), floatmin(Float64))
@@ -807,7 +834,7 @@ function ball_krawczyk!(c::CertifyCache, x̃, p, real_system;
         end
         bumped || break
     end
-    (false, false)
+    return (false, false)
 end
 
 # Float64 Euclidean disk (outer) enclosing the rectangular Acb box z:
@@ -817,7 +844,7 @@ end
     mr, mi = Float64(Arblib.midref(re)), Float64(Arblib.midref(im))
     rr = up(Float64(Arblib.radref(re), Arblib.ArbRoundUp) + BALL_U * abs(mr))
     ri = up(Float64(Arblib.radref(im), Arblib.ArbRoundUp) + BALL_U * abs(mi))
-    CDisk(complex(mr, mi), up(abs_up(ComplexF64(rr, ri))))
+    return CDisk(complex(mr, mi), up(abs_up(ComplexF64(rr, ri))))
 end
 
 # Float64 Euclidean disk contained INSIDE the rectangular Acb box z (inscribed disk).
@@ -830,9 +857,9 @@ end
         Arblib.sub!(t, t, Arblib.Arf(m))
         off = Float64(Arblib.abs_ubound(Arblib.Arf, t), RoundUp)
         rad = Float64(Arblib.Arf(Arblib.radref(x)), RoundDown)
-        max((rad - off) * (1 - 4BALL_U), 0.0)
+        return max((rad - off) * (1 - 4BALL_U), 0.0)
     end
-    CDisk(complex(mr, mi), min(inner(re, mr), inner(im, mi)))
+    return CDisk(complex(mr, mi), min(inner(re, mr), inner(im, mi)))
 end
 
 # Rigorous upper bound of ‖E⁻¹ M E‖∞ < KRAWCZYK_NORM_BOUND in Arb, where E = diag(rad(x₀)).
@@ -840,9 +867,9 @@ end
     n = size(M, 1)
     row = Arblib.Mag()
     prod = Arblib.Mag()
-    for i = 1:n
+    for i in 1:n
         Arblib.zero!(row)
-        for j = 1:n
+        for j in 1:n
             Arblib.get!(m, M[i, j])
             Arblib.mul!(prod, m, Arblib.radref(Arblib.realref(x₀[j])))
             Arblib.add!(row, row, prod)
@@ -850,11 +877,11 @@ end
         Arblib.div!(row, row, Arblib.radref(Arblib.realref(x₀[i])))
         Arblib.get(row) < KRAWCZYK_NORM_BOUND || return false
     end
-    true
+    return true
 end
 
-@noinline function _arb_eval_rows!(r₀::AcbRefMatrix, W::ArbWork, x, p, S::Union{Nothing,Vector{Int}})
-    if S === nothing
+@noinline function _arb_eval_rows!(r₀::AcbRefMatrix, W::ArbWork, x, p, S::Union{Nothing, Vector{Int}})
+    return if S === nothing
         ModelKit.execute!(r₀, W.eval, x, p)
     else
         rf = W.r_full::AcbRefVector
@@ -865,14 +892,14 @@ end
     end
 end
 
-@noinline function _arb_jac_rows!(J::AcbRefMatrix, W::ArbWork, x, p, S::Union{Nothing,Vector{Int}})
-    if S === nothing
+@noinline function _arb_jac_rows!(J::AcbRefMatrix, W::ArbWork, x, p, S::Union{Nothing, Vector{Int}})
+    return if S === nothing
         ModelKit.execute!(nothing, J, W.jac, x, p)
     else
         Jf = W.J_full::AcbRefMatrix
         ModelKit.execute!(nothing, Jf, W.jac, x, p)
         n = length(S)
-        @inbounds for j = 1:n, k = 1:n
+        @inbounds for j in 1:n, k in 1:n
             Arblib.set!(J[k, j], Jf[S[k], j])
         end
     end
@@ -883,23 +910,25 @@ end
 # weighting, so a lower bound of 1 suffices to rule out contraction.
 @inline function _arb_excludes_contraction(C, J, m, n)
     n >= 4 || return false
-    for i = 1:min(2, n), k = 1:n
+    for i in 1:min(2, n), k in 1:n
         rad = Arblib.radref(Arblib.realref(J[k, i]))
         Arblib.get_mag_lower!(m, C[i, k])
         Arblib.mul_lower!(m, m, rad)
         Arblib.cmp_2exp(m, 0) >= 0 && return true
     end
-    false
+    return false
 end
 
 # Unified Krawczyk test in Arb (both square `S === nothing` and row-sliced `S::Vector{Int}`).
 # Returns `(certified, real, ran_full_arb)` where `ran_full_arb` is true if full `prec`-bit
 # Arb Krawczyk ran (either `mixed == false` or `C` was refreshed in full precision during
 # chord Newton), letting `_arb_certify_loop!` skip a duplicate same-precision retry.
-Base.@nospecializeinfer @noinline function _arb_krawczyk_step!(c::CertifyCache, W::ArbWork, @nospecialize(p);
+Base.@nospecializeinfer @noinline function _arb_krawczyk_step!(
+        c::CertifyCache, W::ArbWork, @nospecialize(p);
         mixed::Bool = false, refresh_on_failure::Bool = true,
         refresh_if_full::Bool = refresh_on_failure,
-        reuse_residual::Bool = false, S::Union{Nothing,Vector{Int}} = nothing)
+        reuse_residual::Bool = false, S::Union{Nothing, Vector{Int}} = nothing
+    )
     r₀, Δx, x̃, x₀, x₁, J, M, δx, C, m = W.r₀, W.Δx, W.x̃, W.x₀, W.x₁, W.J, W.M, W.δx, W.C, W.mag
     prec = W.prec
     n = size(x̃, 1)
@@ -907,13 +936,13 @@ Base.@nospecializeinfer @noinline function _arb_krawczyk_step!(c::CertifyCache, 
     mach = exp2(-prec)
     tiny_rel = exp2(16 - prec)
     refreshed_C = false
-    for i = 1:10
+    for i in 1:10
         reuse_residual || _arb_eval_rows!(r₀, W, x̃, p, S)
         reuse_residual = false
         Bool(Arblib.is_finite(r₀)) || break
         Arblib.mul!(Δx, C, r₀)
         acc_new = 0.0
-        for j = 1:n
+        for j in 1:n
             dj = Arblib.get(Arblib.get!(m, Δx[j]))
             xj = Arblib.get(Arblib.get!(m, x̃[j]))
             rj = dj / max(xj, mach)
@@ -923,7 +952,7 @@ Base.@nospecializeinfer @noinline function _arb_krawczyk_step!(c::CertifyCache, 
             break
         end
         if acc_new > acc / 16
-            if !refreshed_C && (!mixed || acc_new > 1e-12)
+            if !refreshed_C && (!mixed || acc_new > 1.0e-12)
                 # C stalled chord Newton before reaching target precision: refresh C at the
                 # current midpoint in full working precision and continue iterating.
                 _arb_jac_rows!(J, W, x̃, p, S)
@@ -946,7 +975,7 @@ Base.@nospecializeinfer @noinline function _arb_krawczyk_step!(c::CertifyCache, 
     end
     Arblib.get_mid!(x₀, x̃)
     incr = exp2(div(prec, 4))
-    for i = 1:n
+    for i in 1:n
         m[] = max(Arblib.get(Arblib.get!(m, Δx[i])), mach) * incr
         Arblib.add_error!(x₀[i], m)
     end
@@ -963,12 +992,12 @@ Base.@nospecializeinfer @noinline function _arb_krawczyk_step!(c::CertifyCache, 
     # The correction and contraction must use the same inverse. After a
     # chord refresh, W.C holds the new inverse while c.C still holds the old one.
     if cut_ok && mixed && !refreshed_C
-        for j = 1:n, i = 1:n
+        for j in 1:n, i in 1:n
             c.J[i, j] = outer_ball(J[i, j])
         end
         # Each rectangular Acb entry `x₀[j] - x̃[j]` has Euclidean radius ≤ √2 * rad(x₀[j]).
         ok_rad = true
-        for j = 1:n
+        for j in 1:n
             rad = Arblib.radref(Arblib.realref(x₀[j]))
             c.ε[j] = up(ModelKit.SQRT2_UP * Float64(rad, Arblib.ArbRoundUp))
             ok_rad &= isfinite(c.ε[j]) && c.ε[j] > 0
@@ -976,7 +1005,7 @@ Base.@nospecializeinfer @noinline function _arb_krawczyk_step!(c::CertifyCache, 
         if ok_rad
             ball_krawczyk_matrix!(c)
             contract = true
-            for i = 1:n
+            for i in 1:n
                 r = krawczyk_row(c, i, c.ε)
                 c.row[i] = r
                 lo = Float64(Arblib.Arf(Arblib.radref(Arblib.realref(x₀[i]))), RoundDown)
@@ -984,7 +1013,7 @@ Base.@nospecializeinfer @noinline function _arb_krawczyk_step!(c::CertifyCache, 
             end
             if contract
                 Arblib.sub!(x₁, x̃, Δx)
-                for i = 1:n
+                for i in 1:n
                     m[] = c.row[i]
                     Arblib.add_error!(x₁[i], m)
                 end
@@ -995,7 +1024,7 @@ Base.@nospecializeinfer @noinline function _arb_krawczyk_step!(c::CertifyCache, 
         end
     elseif cut_ok && !_arb_excludes_contraction(C, J, m, n)
         Arblib.mul!(M, C, J)
-        for i = 1:n
+        for i in 1:n
             Arblib.sub!(M[i, i], M[i, i], 1)
         end
         if arb_weighted_contraction(M, x₀, m)
@@ -1022,11 +1051,13 @@ Base.@nospecializeinfer @noinline function _arb_krawczyk_step!(c::CertifyCache, 
     certified, real, ran_full_arb
 end
 
-function arb_krawczyk!(c::CertifyCache, W::ArbWork, @nospecialize(p);
+function arb_krawczyk!(
+        c::CertifyCache, W::ArbWork, @nospecialize(p);
         mixed::Bool = false, refresh_on_failure::Bool = true,
-        reuse_residual::Bool = false, S::Union{Nothing,Vector{Int}} = nothing)
+        reuse_residual::Bool = false, S::Union{Nothing, Vector{Int}} = nothing
+    )
     certified, real, _ = _arb_krawczyk_step!(c, W, p; mixed, refresh_on_failure, reuse_residual, S)
-    certified, real
+    return certified, real
 end
 
 @inline _is_ext_scalar(z) =
@@ -1040,14 +1071,16 @@ end
     (v isa AbstractVector && !isconcretetype(eltype(v)) && any(z -> z isa ComplexQD || z isa Float64x4, v))
 @inline _needs_exact_acb_params(p) =
     p !== nothing && (
-        _is_ext_vec(p) ||
-        !(p isa AbstractVector{Float64} || p isa AbstractVector{ComplexF64} ||
-          p isa AbstractVector{Int} || p isa Arblib.AcbRefVector || p isa AbstractVector{Arblib.Acb})
+    _is_ext_vec(p) ||
+        !(
+        p isa AbstractVector{Float64} || p isa AbstractVector{ComplexF64} ||
+            p isa AbstractVector{Int} || p isa Arblib.AcbRefVector || p isa AbstractVector{Arblib.Acb}
     )
+)
 
-@noinline function _set_acb_exact!(dst::Union{AcbRefMatrix,AcbRefVector}, @nospecialize(x̃::AbstractVector), prec::Int)
+@noinline function _set_acb_exact!(dst::Union{AcbRefMatrix, AcbRefVector}, @nospecialize(x̃::AbstractVector), prec::Int)
     n = length(x̃)
-    for i = 1:n
+    for i in 1:n
         zi = x̃[i]
         di = dst[i]
         if zi isa Arblib.Acb || zi isa Arblib.AcbRef
@@ -1062,21 +1095,23 @@ end
             dst[i] = zi
         end
     end
-    dst
+    return dst
 end
 
 @noinline function _copy_acb_matrix(M::AcbRefMatrix, prec::Int)
     A = Arblib.AcbMatrix(size(M, 1), size(M, 2); prec)
     Arblib.set!(A, M)
-    A
+    return A
 end
 
 # Unified Arb precision-escalation driver (handles both square `S === nothing` and
 # overdetermined `S::Vector{Int}` with excess-row + common-zero verification).
-Base.@nospecializeinfer @noinline function _arb_certify_loop!(c::CertifyCache, @nospecialize(x̃), @nospecialize(p),
+Base.@nospecializeinfer @noinline function _arb_certify_loop!(
+        c::CertifyCache, @nospecialize(x̃), @nospecialize(p),
         real_system::Bool, max_precision::Int;
         has_f64_C::Bool = true, start_precision::Int = 128,
-        S::Union{Nothing,Vector{Int}} = nothing)
+        S::Union{Nothing, Vector{Int}} = nothing
+    )
     n = length(x̃)
     od = S === nothing ? nothing : c.overdet::_OverdetCertState
     prev = nothing
@@ -1087,7 +1122,7 @@ Base.@nospecializeinfer @noinline function _arb_certify_loop!(c::CertifyCache, @
         if isnothing(prev)
             _set_acb_exact!(W.x̃, x̃, prec)
             if has_f64_C
-                for j = 1:n, i = 1:n
+                for j in 1:n, i in 1:n
                     W.C[i, j] = c.C[i, j]
                 end
             else
@@ -1112,16 +1147,20 @@ Base.@nospecializeinfer @noinline function _arb_certify_loop!(c::CertifyCache, @
         # A mixed test can retry at the same precision, even on the last pass,
         # unless chord Newton already refreshed C and ran full `prec`-bit Arb Krawczyk.
         escalate = max_precision - prec >= 64
-        certified, real, ran_full_arb = _arb_krawczyk_step!(c, W, p_eval; mixed = use_mixed,
+        certified, real, ran_full_arb = _arb_krawczyk_step!(
+            c, W, p_eval; mixed = use_mixed,
             refresh_on_failure = use_mixed || escalate,
-            refresh_if_full = escalate, S)
+            refresh_if_full = escalate, S
+        )
         if !certified && use_mixed && !ran_full_arb &&
                 Bool(Arblib.is_finite(W.C)) && Bool(Arblib.is_finite(W.x̃))
             # Mixed Float64-ball contraction failed at `prec`; retry full `prec`-bit Arb Krawczyk
             # at the same precision with the refreshed `W.C` before escalating `prec += 64`.
             # The mixed pass leaves the residual at its final midpoint in W.r₀.
-            certified, real, _ = _arb_krawczyk_step!(c, W, p_eval; mixed = false,
-                refresh_on_failure = escalate, reuse_residual = true, S)
+            certified, real, _ = _arb_krawczyk_step!(
+                c, W, p_eval; mixed = false,
+                refresh_on_failure = escalate, reuse_residual = true, S
+            )
         end
         if certified
             if od !== nothing
@@ -1129,18 +1168,22 @@ Base.@nospecializeinfer @noinline function _arb_certify_loop!(c::CertifyCache, @
                 if ex === :rejected
                     return (:rejected, false, 0, CDisk[], CDisk[], nothing, nothing)
                 elseif ex === :ok
-                    enc = CDisk[outer_ball(W.x₁[i]) for i = 1:n]
-                    uniq = CDisk[inner_ball(W.x₀[i]) for i = 1:n]
+                    enc = CDisk[outer_ball(W.x₁[i]) for i in 1:n]
+                    uniq = CDisk[inner_ball(W.x₀[i]) for i in 1:n]
                     if _proves_common_zero(od, S, enc, uniq, p, W)
-                        return (:ok, real && real_system, prec, enc, uniq,
-                            _copy_acb_matrix(W.x₁, prec), _copy_acb_matrix(W.x₀, prec))
+                        return (
+                            :ok, real && real_system, prec, enc, uniq,
+                            _copy_acb_matrix(W.x₁, prec), _copy_acb_matrix(W.x₀, prec),
+                        )
                     end
                 end
             else
-                enc = CDisk[outer_ball(W.x₁[i]) for i = 1:n]
-                uniq = CDisk[inner_ball(W.x₀[i]) for i = 1:n]
-                return (:ok, real && real_system, prec, enc, uniq,
-                    _copy_acb_matrix(W.x₁, prec), _copy_acb_matrix(W.x₀, prec))
+                enc = CDisk[outer_ball(W.x₁[i]) for i in 1:n]
+                uniq = CDisk[inner_ball(W.x₀[i]) for i in 1:n]
+                return (
+                    :ok, real && real_system, prec, enc, uniq,
+                    _copy_acb_matrix(W.x₁, prec), _copy_acb_matrix(W.x₀, prec),
+                )
             end
         end
         prev = W
@@ -1149,11 +1192,14 @@ Base.@nospecializeinfer @noinline function _arb_certify_loop!(c::CertifyCache, @
     (:failed, false, 0, CDisk[], CDisk[], nothing, nothing)
 end
 
-Base.@nospecializeinfer @noinline function arb_certify!(c::CertifyCache, @nospecialize(x̃), @nospecialize(p),
+Base.@nospecializeinfer @noinline function arb_certify!(
+        c::CertifyCache, @nospecialize(x̃), @nospecialize(p),
         real_system::Bool, max_precision::Int;
-        has_f64_C::Bool = true, start_precision::Int = 128)
+        has_f64_C::Bool = true, start_precision::Int = 128
+    )
     st, real, prec, enc, uniq, arb_enc, arb_uniq = _arb_certify_loop!(
-        c, x̃, p, real_system, max_precision; has_f64_C, start_precision)
+        c, x̃, p, real_system, max_precision; has_f64_C, start_precision
+    )
     (st === :ok, real, prec, enc, uniq, arb_enc, arb_uniq)
 end
 
@@ -1166,15 +1212,15 @@ end
 function _fill_row_scale!(row_scale::Vector{Float64}, J::Matrix{ComplexF64}, x̃::AbstractVector)
     m, n = size(J)
     nx = 0.0
-    @inbounds for j = 1:n
+    @inbounds for j in 1:n
         ax = abs(ComplexF64(x̃[j]))
         ax > nx && (nx = ax)
     end
-    zero_thresh = nx > 0.0 ? min(1e-12, 1e-12 * nx) : 1e-12
+    zero_thresh = nx > 0.0 ? min(1.0e-12, 1.0e-12 * nx) : 1.0e-12
     zero_scale = nx > 0.0 ? min(1.0, nx) : 1.0
-    @inbounds for i = 1:m
+    @inbounds for i in 1:m
         sx = sr = 0.0
-        for j = 1:n
+        for j in 1:n
             aij = abs(J[i, j])
             sr += aij
             xj = abs(ComplexF64(x̃[j]))
@@ -1182,7 +1228,7 @@ function _fill_row_scale!(row_scale::Vector{Float64}, J::Matrix{ComplexF64}, x̃
         end
         row_scale[i] = sx > 0.0 ? sx : (sr > 0.0 ? sr : 1.0)
     end
-    row_scale
+    return row_scale
 end
 
 @inline _max_comp(z::ComplexF64) = max(abs(real(z)), abs(imag(z)))
@@ -1191,13 +1237,13 @@ end
 
 # Row- and column-equilibrated (2-pass Ruiz) column-pivoted double Gram–Schmidt on J' (n × m)
 # selecting the best-conditioned n-row subset S (sorted canonically for CertifyCache reuse).
-function _select_row_basis!(od::_OverdetCertState, J::Matrix{ComplexF64}; relative_cut = 1e-24)
+function _select_row_basis!(od::_OverdetCertState, J::Matrix{ComplexF64}; relative_cut = 1.0e-24)
     m, n = od.m, od.n
     JT, cn, piv = od.JT_buf, od.col_norms, od.piv
     col_scale = Vector{Float64}(undef, n)
-    @inbounds for j = 1:n
+    @inbounds for j in 1:n
         cm = 0.0
-        for i = 1:m
+        for i in 1:m
             a = _max_comp(J[i, j])
             a > cm && (cm = a)
         end
@@ -1205,9 +1251,9 @@ function _select_row_basis!(od::_OverdetCertState, J::Matrix{ComplexF64}; relati
     end
     row_str = Vector{Float64}(undef, m)
     max_rstr = 0.0
-    @inbounds for i = 1:m
+    @inbounds for i in 1:m
         rm = 0.0
-        for j = 1:n
+        for j in 1:n
             a = _max_comp(J[i, j]) * col_scale[j]
             a > rm && (rm = a)
         end
@@ -1215,84 +1261,102 @@ function _select_row_basis!(od::_OverdetCertState, J::Matrix{ComplexF64}; relati
         rm > max_rstr && (max_rstr = rm)
     end
     zero_row_cut = relative_cut * max_rstr
-    @inbounds for i = 1:m
+    @inbounds for i in 1:m
         piv[i] = i
         if row_str[i] > zero_row_cut && isfinite(row_str[i])
             s = _pow2_inv_scale(row_str[i])
-            for j = 1:n
+            for j in 1:n
                 JT[j, i] = conj(J[i, j]) * col_scale[j] * s
             end
         else
-            for j = 1:n
+            for j in 1:n
                 JT[j, i] = zero(ComplexF64)
             end
         end
     end
     sort!(piv; by = i -> row_str[i], rev = true)
     # 2 Ruiz passes of row (j) and column (i) max-norm equilibration on JT
-    @inbounds for pass = 1:2
-        for j = 1:n
+    @inbounds for pass in 1:2
+        for j in 1:n
             cm = 0.0
-            for i = 1:m
+            for i in 1:m
                 a = _max_comp(JT[j, i]); a > cm && (cm = a)
             end
             s = _pow2_inv_scale(cm)
-            s != 1.0 && for i = 1:m; JT[j, i] *= s; end
+            s != 1.0 && for i in 1:m
+                JT[j, i] *= s
+            end
         end
         pass == 2 && break
-        for i = 1:m
+        for i in 1:m
             rm = 0.0
-            for j = 1:n
+            for j in 1:n
                 a = _max_comp(JT[j, i]); a > rm && (rm = a)
             end
             s = _pow2_inv_scale(rm)
-            s != 1.0 && for j = 1:n; JT[j, i] *= s; end
+            s != 1.0 && for j in 1:n
+                JT[j, i] *= s
+            end
         end
     end
     # Normalize each equilibrated row of J (column of JT) to unit 2-norm
-    @inbounds for i = 1:m
+    @inbounds for i in 1:m
         s2 = 0.0
-        for j = 1:n; s2 += abs2(JT[j, i]); end
+        for j in 1:n
+            s2 += abs2(JT[j, i])
+        end
         if s2 > 0.0 && isfinite(s2)
             inv_rn = inv(sqrt(s2))
-            for j = 1:n; JT[j, i] *= inv_rn; end
+            for j in 1:n
+                JT[j, i] *= inv_rn
+            end
             cn[i] = 1.0
         else
             cn[i] = 0.0
         end
     end
-    @inbounds for k = 1:n
+    @inbounds for k in 1:n
         best_l = k
         best_n = cn[piv[k]]
-        for l = k+1:m
+        for l in (k + 1):m
             v = cn[piv[l]]
             v > best_n && (best_n = v; best_l = l)
         end
-        best_n > 1e-14 || return Int[]
+        best_n > 1.0e-14 || return Int[]
         if best_l != k
             piv[k], piv[best_l] = piv[best_l], piv[k]
         end
         ck = piv[k]
         # Second Gram–Schmidt pass on chosen pivot column for machine-precision orthogonality
         if k > 1
-            for q = 1:k-1
+            for q in 1:(k - 1)
                 cq = piv[q]
                 dot = zero(ComplexF64)
-                for j = 1:n; dot += conj(JT[j, cq]) * JT[j, ck]; end
-                for j = 1:n; JT[j, ck] -= dot * JT[j, cq]; end
+                for j in 1:n
+                    dot += conj(JT[j, cq]) * JT[j, ck]
+                end
+                for j in 1:n
+                    JT[j, ck] -= dot * JT[j, cq]
+                end
             end
         end
         s2 = 0.0
-        for j = 1:n; s2 += abs2(JT[j, ck]); end
-        s2 > 1e-28 || return Int[]
+        for j in 1:n
+            s2 += abs2(JT[j, ck])
+        end
+        s2 > 1.0e-28 || return Int[]
         inv_nv = inv(sqrt(s2))
-        for j = 1:n; JT[j, ck] *= inv_nv; end
-        for l = k+1:m
+        for j in 1:n
+            JT[j, ck] *= inv_nv
+        end
+        for l in (k + 1):m
             cl = piv[l]
             dot = zero(ComplexF64)
-            for j = 1:n; dot += conj(JT[j, ck]) * JT[j, cl]; end
+            for j in 1:n
+                dot += conj(JT[j, ck]) * JT[j, cl]
+            end
             rem2 = 0.0
-            for j = 1:n
+            for j in 1:n
                 v = JT[j, cl] - dot * JT[j, ck]
                 JT[j, cl] = v
                 rem2 += abs2(v)
@@ -1300,46 +1364,50 @@ function _select_row_basis!(od::_OverdetCertState, J::Matrix{ComplexF64}; relati
             cn[cl] = sqrt(rem2)
         end
     end
-    sort!(piv[1:n])
+    return sort!(piv[1:n])
 end
 
-@inline function _mark_basis!(in_basis::BitVector, basis::Union{Nothing,Vector{Int}})
+@inline function _mark_basis!(in_basis::BitVector, basis::Union{Nothing, Vector{Int}})
     basis === nothing && return nothing
     fill!(in_basis, false)
     @inbounds for i in basis
         in_basis[i] = true
     end
-    nothing
+    return nothing
 end
 
 # Verify excess equations (or all m equations when `basis === nothing`) in DDDisk on polydisk K.
-function _check_excess_dd!(od::_OverdetCertState, K::AbstractVector{CDisk}, p,
-        basis::Union{Nothing,Vector{Int}}; tol::Float64 = 1e-6)
+function _check_excess_dd!(
+        od::_OverdetCertState, K::AbstractVector{CDisk}, p,
+        basis::Union{Nothing, Vector{Int}}; tol::Float64 = 1.0e-6
+    )
     _mark_basis!(od.in_basis, basis)
-    @inbounds for j = 1:od.n
+    @inbounds for j in 1:od.n
         od.xdd_full[j] = DDDisk(K[j])
     end
     ModelKit.execute!(od.rdd_full, od.eval_dd_full, od.xdd_full, p)
     any_smear = false
-    @inbounds for i = 1:od.m
+    @inbounds for i in 1:od.m
         (basis !== nothing && od.in_basis[i]) && continue
         bi = od.rdd_full[i]
         _ddball_excludes_zero(bi) && return :rejected
         mag = dddisk_mag(bi)
         (!isfinite(mag) || mag > tol * od.row_scale[i]) && (any_smear = true)
     end
-    any_smear ? :smear : :ok
+    return any_smear ? :smear : :ok
 end
 
-Base.@nospecializeinfer @noinline function _check_excess_arb!(od::_OverdetCertState,
-        @nospecialize(K_arb::Union{Arblib.AcbMatrix,AcbRefMatrix,AbstractVector{CDisk}}),
-        @nospecialize(p), prec::Int, basis::Union{Nothing,Vector{Int}})
+Base.@nospecializeinfer @noinline function _check_excess_arb!(
+        od::_OverdetCertState,
+        @nospecialize(K_arb::Union{Arblib.AcbMatrix, AcbRefMatrix, AbstractVector{CDisk}}),
+        @nospecialize(p), prec::Int, basis::Union{Nothing, Vector{Int}}
+    )
     W = get!(() -> ArbWork(od.P_full, prec), od.arb_full, prec)
     _mark_basis!(od.in_basis, basis)
     xb = W.x_buf::AcbRefVector
     rf = W.r_full::AcbRefVector
     if K_arb isa Arblib.AcbMatrix || K_arb isa AcbRefMatrix
-        @inbounds for j = 1:od.n
+        @inbounds for j in 1:od.n
             Arblib.set!(xb[j], K_arb[j, 1])
         end
     else
@@ -1347,9 +1415,9 @@ Base.@nospecializeinfer @noinline function _check_excess_arb!(od::_OverdetCertSt
     end
     p_eval = _needs_exact_acb_params(p) ? _set_acb_exact!(AcbRefVector(length(p); prec), p, prec) : p
     ModelKit.execute!(rf, W.eval, xb, p_eval)
-    tol = max(1e-12, exp2(-div(prec, 3)))
+    tol = max(1.0e-12, exp2(-div(prec, 3)))
     any_smear = false
-    @inbounds for i = 1:od.m
+    @inbounds for i in 1:od.m
         (basis !== nothing && od.in_basis[i]) && continue
         ri = rf[i]
         if !Bool(Arblib.is_finite(ri))
@@ -1373,7 +1441,7 @@ function _overdet_dd_polish!(c::CertifyCache, od::_OverdetCertState, x_in::Abstr
     end
     prev = Inf
     ok = false
-    for k = 1:4
+    for k in 1:4
         ModelKit.evaluate_and_jacobian!(od.ud_work, od.Jd_work, c.F, od.xd_work, p_dd)
         factorize!(od.dd_qr, od.Jd_work)
         LinearAlgebra.issuccess(od.dd_qr) || break
@@ -1383,41 +1451,50 @@ function _overdet_dd_polish!(c::CertifyCache, od::_OverdetCertState, x_in::Abstr
         isfinite(nrm) || return false
         k == 1 && nrm > 0.05 && return false
         k > 1 && nrm > prev && break
-        @inbounds for j = 1:od.n
+        @inbounds for j in 1:od.n
             od.xd_work[j] -= od.Δd_work[j]
         end
-        nrm ≤ 1e-26 && break
+        nrm ≤ 1.0e-26 && break
         prev = nrm
     end
-    ok
+    return ok
 end
 
-Base.@nospecializeinfer @noinline function _overdet_try_basis_arb!(c::CertifyCache,
+Base.@nospecializeinfer @noinline function _overdet_try_basis_arb!(
+        c::CertifyCache,
         od::_OverdetCertState, S::Vector{Int}, @nospecialize(x_cand::AbstractVector),
         @nospecialize(x_orig::AbstractVector), @nospecialize(p), index::Int,
-        max_precision::Int, real_system::Bool, has_C::Bool, x_is_ext::Bool, p_is_ext::Bool)
+        max_precision::Int, real_system::Bool, has_C::Bool, x_is_ext::Bool, p_is_ext::Bool
+    )
     is_qd = _is_qd_vec(x_cand) || _is_qd_vec(p)
     start_precision = is_qd ? 256 : 128
     max_prec = max(max_precision, is_qd ? 512 : 256)
     st, real, prec, enc, uniq, arb_enc, arb_uniq = _arb_certify_loop!(
         c, x_cand, p, real_system, max_prec;
-        has_f64_C = has_C && !x_is_ext && !p_is_ext, start_precision, S)
+        has_f64_C = has_C && !x_is_ext && !p_is_ext, start_precision, S
+    )
     if st === :ok
         od.last_basis = S
-        return (:ok, SolutionCertificate(index, true, real, prec,
-            ComplexF64[b.m for b in enc], enc, uniq, arb_enc, arb_uniq))
+        return (
+            :ok, SolutionCertificate(
+                index, true, real, prec,
+                ComplexF64[b.m for b in enc], enc, uniq, arb_enc, arb_uniq
+            ),
+        )
     end
     (st, SolutionCertificate(index, x_orig))
 end
 
-Base.@nospecializeinfer @noinline function _overdet_try_basis!(c::CertifyCache, od::_OverdetCertState, S::Vector{Int},
+Base.@nospecializeinfer @noinline function _overdet_try_basis!(
+        c::CertifyCache, od::_OverdetCertState, S::Vector{Int},
         @nospecialize(x_cand::AbstractVector), x_f64::Vector{ComplexF64},
         @nospecialize(x_orig::AbstractVector), @nospecialize(p), index::Int,
-        level::Symbol, max_precision::Int, real_system::Bool)
+        level::Symbol, max_precision::Int, real_system::Bool
+    )
     n = od.n
     x_is_ext = _is_ext_vec(x_cand)
     p_is_ext = _is_ext_vec(p) || _needs_exact_acb_params(p)
-    @inbounds for j = 1:n, k = 1:n
+    @inbounds for j in 1:n, k in 1:n
         od.U_sub[k, j] = c.U[S[k], j]
     end
     factorize!(od.lu_sub, od.U_sub)
@@ -1432,11 +1509,15 @@ Base.@nospecializeinfer @noinline function _overdet_try_basis!(c::CertifyCache, 
         if certified
             ex = _check_excess_dd!(od, c.x₁, p, S)
             if ex === :ok
-                uniq = CDisk[CDisk(x_f64[i], c.ε[i]) for i = 1:n]
+                uniq = CDisk[CDisk(x_f64[i], c.ε[i]) for i in 1:n]
                 if _proves_common_zero(od, S, c.x₁, uniq, p)
                     od.last_basis = S
-                    return (:ok, SolutionCertificate(index, true, real, 53,
-                        ComplexF64[b.m for b in c.x₁], copy(c.x₁), uniq))
+                    return (
+                        :ok, SolutionCertificate(
+                            index, true, real, 53,
+                            ComplexF64[b.m for b in c.x₁], copy(c.x₁), uniq
+                        ),
+                    )
                 end
             elseif ex === :rejected
                 return (:rejected, SolutionCertificate(index, x_orig))
@@ -1444,8 +1525,10 @@ Base.@nospecializeinfer @noinline function _overdet_try_basis!(c::CertifyCache, 
         end
     end
     level === :full || return (:failed, SolutionCertificate(index, x_orig))
-    Base.inferencebarrier(_overdet_try_basis_arb!)(c, od, S, x_cand, x_orig, p, index,
-        max_precision, real_system, has_C, x_is_ext, p_is_ext)::Tuple{Symbol,SolutionCertificate}
+    Base.inferencebarrier(_overdet_try_basis_arb!)(
+        c, od, S, x_cand, x_orig, p, index,
+        max_precision, real_system, has_C, x_is_ext, p_is_ext
+    )::Tuple{Symbol, SolutionCertificate}
 end
 
 function _max_scaled_residual(u::AbstractVector, row_scale::Vector{Float64})
@@ -1455,12 +1538,14 @@ function _max_scaled_residual(u::AbstractVector, row_scale::Vector{Float64})
         isfinite(ri) || return Inf
         ri > r_eq && (r_eq = ri)
     end
-    r_eq
+    return r_eq
 end
 
-Base.@nospecializeinfer @noinline function _certify_overdetermined!(c::CertifyCache, od::_OverdetCertState,
+Base.@nospecializeinfer @noinline function _certify_overdetermined!(
+        c::CertifyCache, od::_OverdetCertState,
         @nospecialize(x::AbstractVector), @nospecialize(p), index::Int;
-        level::Symbol, max_precision::Int, real_system::Bool, pre_refined::Bool)
+        level::Symbol, max_precision::Int, real_system::Bool, pre_refined::Bool
+    )
     x̃ = Vector{ComplexF64}(x)
     all(isfinite, x̃) || return SolutionCertificate(index, x)
     x_is_ext = _is_ext_vec(x)
@@ -1472,7 +1557,7 @@ Base.@nospecializeinfer @noinline function _certify_overdetermined!(c::CertifyCa
         isnothing(p) || (c.pd .= p)
         if !pre_refined
             prev = Inf
-            for k = 1:4
+            for k in 1:4
                 jacobian_lu!(c, x̃, p) || break
                 dd_residual!(c, x̃, p)
                 LinearAlgebra.ldiv!(c.Δ, c.LU, c.u)
@@ -1484,20 +1569,20 @@ Base.@nospecializeinfer @noinline function _certify_overdetermined!(c::CertifyCa
                 end
                 k > 1 && nrm > prev && break
                 x̃ .-= c.Δ
-                nrm ≤ 1e-12 && break
+                nrm ≤ 1.0e-12 && break
                 prev = nrm
             end
         end
         ModelKit.evaluate_and_jacobian!(c.u, c.U, c.F, x̃, p)
         _fill_row_scale!(od.row_scale, c.U, x̃)
         dd_residual!(c, x̃, p)
-        if _max_scaled_residual(c.u, od.row_scale) > 1e-2
+        if _max_scaled_residual(c.u, od.row_scale) > 1.0e-2
             if level === :full && Base.inferencebarrier(_overdet_dd_polish!)(c, od, x, p)::Bool
                 x̃ .= ComplexF64.(od.xd_work)
                 ModelKit.evaluate_and_jacobian!(c.u, c.U, c.F, x̃, p)
                 _fill_row_scale!(od.row_scale, c.U, x̃)
                 ModelKit.evaluate!(od.ud_work, c.F, od.xd_work, isnothing(p) ? nothing : c.pd)
-                _max_scaled_residual(od.ud_work, od.row_scale) ≤ 1e-2 || return SolutionCertificate(index, x)
+                _max_scaled_residual(od.ud_work, od.row_scale) ≤ 1.0e-2 || return SolutionCertificate(index, x)
                 x_cand = od.xd_work
             else
                 return SolutionCertificate(index, x)
@@ -1517,24 +1602,32 @@ Base.@nospecializeinfer @noinline function _certify_overdetermined!(c::CertifyCa
     end
     S0 = od.default_basis
     if !x_is_ext && !p_is_ext
-        st0, cert0 = _overdet_try_basis!(c, od, S0, x_cand, x̃, x, p, index,
-            :mild, max_precision, real_system)
+        st0, cert0 = _overdet_try_basis!(
+            c, od, S0, x_cand, x̃, x, p, index,
+            :mild, max_precision, real_system
+        )
         (st0 === :ok || st0 === :rejected) && return cert0
     end
     S_opt = _select_row_basis!(od, c.U)
     if !isempty(S_opt) && S_opt != S0
-        st_opt, cert_opt = _overdet_try_basis!(c, od, S_opt, x_cand, x̃, x, p, index,
-            level, max_precision, real_system)
+        st_opt, cert_opt = _overdet_try_basis!(
+            c, od, S_opt, x_cand, x̃, x, p, index,
+            level, max_precision, real_system
+        )
         (st_opt === :ok || st_opt === :rejected) && return cert_opt
     end
     if level === :full || x_is_ext || p_is_ext
-        st_f, cert_f = _overdet_try_basis!(c, od, S0, x_cand, x̃, x, p, index,
-            level, max_precision, real_system)
+        st_f, cert_f = _overdet_try_basis!(
+            c, od, S0, x_cand, x̃, x, p, index,
+            level, max_precision, real_system
+        )
         st_f !== :failed && return cert_f
         strong = _select_row_basis!(od, c.U; relative_cut = sqrt(eps(Float64)))
         if !isempty(strong) && strong != S0 && strong != S_opt
-            st, cert = _overdet_try_basis!(c, od, strong, x_cand, x̃, x, p, index,
-                level, max_precision, real_system)
+            st, cert = _overdet_try_basis!(
+                c, od, strong, x_cand, x̃, x, p, index,
+                level, max_precision, real_system
+            )
             st === :ok && return cert
         end
     end
@@ -1543,7 +1636,7 @@ end
 
 @inline function _make_f64_cert(c::CertifyCache, index::Int, real::Bool, x̃::AbstractVector{ComplexF64})
     uniq = CDisk[CDisk(x̃[i], c.ε[i]) for i in eachindex(x̃)]
-    SolutionCertificate(index, true, real, 53, ComplexF64[b.m for b in c.x₁], copy(c.x₁), uniq)
+    return SolutionCertificate(index, true, real, 53, ComplexF64[b.m for b in c.x₁], copy(c.x₁), uniq)
 end
 
 # Fast first pass for a square witness projection. A full slice evaluator
@@ -1558,23 +1651,27 @@ function _projected_certificate!(c::CertifyCache, x, p, R, i, real_system)
     LinearAlgebra.issuccess(od.lu_sub) || return nothing
     _select_cert_rows!(c.e, c.u, R)
     LinearAlgebra.ldiv!(c.Δ, od.lu_sub, c.e)
-    all(j -> abs(c.Δ[j]) <= 1e-10 * max(1.0, abs(x[j])), eachindex(x)) || return nothing
+    all(j -> abs(c.Δ[j]) <= 1.0e-10 * max(1.0, abs(x[j])), eachindex(x)) || return nothing
     _certify_inverse!(c, od.lu_sub)
     all(isfinite, c.C) || return nothing
     ok, real = ball_krawczyk!(c, x, p, real_system; S = R)
     ok || return nothing
-    _with_candidate(_make_f64_cert(c, i, real, x), x)
+    return _with_candidate(_make_f64_cert(c, i, real, x), x)
 end
 
-Base.@nospecializeinfer @noinline function _certify_overdet_dispatch!(c::CertifyCache,
+Base.@nospecializeinfer @noinline function _certify_overdet_dispatch!(
+        c::CertifyCache,
         od::_OverdetCertState, @nospecialize(x::AbstractVector), @nospecialize(p), index::Int,
-        level::Symbol, max_precision::Int, real_system::Bool, pre_refined::Bool)::SolutionCertificate
+        level::Symbol, max_precision::Int, real_system::Bool, pre_refined::Bool
+    )::SolutionCertificate
     _certify_overdetermined!(c, od, x, p, index; level, max_precision, real_system, pre_refined)
 end
 
-Base.@nospecializeinfer @noinline function _certify_endpoint_ext!(c::CertifyCache,
+Base.@nospecializeinfer @noinline function _certify_endpoint_ext!(
+        c::CertifyCache,
         @nospecialize(x::AbstractVector), x̃::Vector{ComplexF64}, @nospecialize(p), index::Int,
-        level::Symbol, max_precision::Int, real_system::Bool)::SolutionCertificate
+        level::Symbol, max_precision::Int, real_system::Bool
+    )::SolutionCertificate
     p_is_ext = _needs_exact_acb_params(p)
     if !p_is_ext && jacobian_lu!(c, x̃, p) &&
             (_certify_inverse!(c, c.LU); all(isfinite, c.C))
@@ -1587,22 +1684,30 @@ Base.@nospecializeinfer @noinline function _certify_endpoint_ext!(c::CertifyCach
     start_prec = is_qd ? 256 : 128
     max_prec = max(max_precision, is_qd ? 512 : 256)
     certified, real, prec, enc, uniq, arb_enc, arb_uniq =
-        arb_certify!(c, x, p, real_system, max_prec;
-            has_f64_C = false, start_precision = start_prec)
+        arb_certify!(
+        c, x, p, real_system, max_prec;
+        has_f64_C = false, start_precision = start_prec
+    )
     certified || return SolutionCertificate(index, x)
-    SolutionCertificate(index, true, real, prec, ComplexF64[b.m for b in enc], enc, uniq,
-        arb_enc, arb_uniq)
+    SolutionCertificate(
+        index, true, real, prec, ComplexF64[b.m for b in enc], enc, uniq,
+        arb_enc, arb_uniq
+    )
 end
 
-Base.@nospecializeinfer @noinline function _certify_endpoint_arb!(c::CertifyCache,
+Base.@nospecializeinfer @noinline function _certify_endpoint_arb!(
+        c::CertifyCache,
         work::Vector{ComplexF64}, @nospecialize(x::AbstractVector), @nospecialize(p),
-        index::Int, real_system::Bool, max_precision::Int, ok_ref::Bool)::SolutionCertificate
+        index::Int, real_system::Bool, max_precision::Int, ok_ref::Bool
+    )::SolutionCertificate
     certified, real, prec, enc, uniq, arb_enc, arb_uniq =
         arb_certify!(c, work, p, real_system, max_precision; has_f64_C = ok_ref)
     if !certified && ok_ref
         certified, real, prec, enc, uniq, arb_enc, arb_uniq =
-            arb_certify!(c, Vector{ComplexF64}(x), p,
-                real_system, max_precision; has_f64_C = false)
+            arb_certify!(
+            c, Vector{ComplexF64}(x), p,
+            real_system, max_precision; has_f64_C = false
+        )
     end
     certified || return SolutionCertificate(index, x)
     SolutionCertificate(index, true, real, prec, ComplexF64[b.m for b in enc], enc, uniq, arb_enc, arb_uniq)
@@ -1614,20 +1719,26 @@ end
 
 Certify one endpoint `x` of `cache.F(x; p) = 0`; see [`certify`](@ref).
 """
-Base.@nospecializeinfer function certify_endpoint!(c::CertifyCache, @nospecialize(x::AbstractVector),
-    @nospecialize(p), index::Int;
-    level::Symbol = :full, max_precision::Int = CERTIFY_MAX_PRECISION,
-    real_system::Bool = is_real_cert_system(c.F, p),
-    pre_refined::Bool = false, refine_solution::Bool = true)
+Base.@nospecializeinfer function certify_endpoint!(
+        c::CertifyCache, @nospecialize(x::AbstractVector),
+        @nospecialize(p), index::Int;
+        level::Symbol = :full, max_precision::Int = CERTIFY_MAX_PRECISION,
+        real_system::Bool = is_real_cert_system(c.F, p),
+        pre_refined::Bool = false, refine_solution::Bool = true
+    )
     if c.overdet !== nothing
-        return Base.inferencebarrier(_certify_overdet_dispatch!)(c, c.overdet::_OverdetCertState,
-            x, p, index, level, max_precision, real_system, pre_refined || !refine_solution)::SolutionCertificate
+        return Base.inferencebarrier(_certify_overdet_dispatch!)(
+            c, c.overdet::_OverdetCertState,
+            x, p, index, level, max_precision, real_system, pre_refined || !refine_solution
+        )::SolutionCertificate
     end
     x̃ = pre_refined && x isa Vector{ComplexF64} ? x : Vector{ComplexF64}(x)
     all(isfinite, x̃) || return SolutionCertificate(index, x)
     if _is_ext_vec(x) || _needs_exact_acb_params(p)
-        return Base.inferencebarrier(_certify_endpoint_ext!)(c, x, x̃, p, index, level,
-            max_precision, real_system)::SolutionCertificate
+        return Base.inferencebarrier(_certify_endpoint_ext!)(
+            c, x, x̃, p, index, level,
+            max_precision, real_system
+        )::SolutionCertificate
     end
     fast_ok = false
     if jacobian_lu!(c, x̃, p)
@@ -1638,7 +1749,7 @@ Base.@nospecializeinfer function certify_endpoint!(c::CertifyCache, @nospecializ
             # reuse the already-computed `c.u` and `c.LU` with a single `ldiv!`.
             LinearAlgebra.ldiv!(c.Δ, c.LU, c.u)
             fast_ok = all(isfinite, c.Δ) &&
-                all(i -> abs(c.Δ[i]) <= 1e-10 * max(1.0, abs(x̃[i])), eachindex(x̃))
+                all(i -> abs(c.Δ[i]) <= 1.0e-10 * max(1.0, abs(x̃[i])), eachindex(x̃))
         end
         if fast_ok && (_certify_inverse!(c, c.LU); all(isfinite, c.C))
             certified, real = ball_krawczyk!(c, x̃, p, real_system)
@@ -1655,8 +1766,10 @@ Base.@nospecializeinfer function certify_endpoint!(c::CertifyCache, @nospecializ
         copyto!(work, x)
     end
     level === :full || return SolutionCertificate(index, x)
-    Base.inferencebarrier(_certify_endpoint_arb!)(c, work, x, p, index, real_system,
-        max_precision, ok_ref)::SolutionCertificate
+    Base.inferencebarrier(_certify_endpoint_arb!)(
+        c, work, x, p, index, real_system,
+        max_precision, ok_ref
+    )::SolutionCertificate
 end
 
 certifiable(F::ModelKit.InterpretedSystem) = F
@@ -1682,7 +1795,7 @@ function certify end
 function projection_interval(B::AbstractVector{CDisk}, a, b, s)
     n = length(B)
     c = R = S = 0.0
-    @inbounds for i = 1:n
+    @inbounds for i in 1:n
         ai, bi = a[i] / s[i], b[i] / s[i]
         t = muladd(ai, real(B[i].m), bi * imag(B[i].m))
         c += t
@@ -1691,7 +1804,7 @@ function projection_interval(B::AbstractVector{CDisk}, a, b, s)
     end
     γ = (2n + 4) * BALL_U
     rad = up(fma(γ, S, R) * (1 + γ))
-    prevfloat(c - rad), nextfloat(c + rad)
+    return prevfloat(c - rad), nextfloat(c + rad)
 end
 
 # Polydisks A and B are rigorously disjoint iff |A_i.m - B_i.m| > A_i.r + B_i.r for some i.
@@ -1700,7 +1813,7 @@ function disjoint(A::AbstractVector{CDisk}, B::AbstractVector{CDisk})
         (isfinite(A[i]) && isfinite(B[i])) || continue
         disk_dist_down(A[i].m, B[i].m) > up(A[i].r + B[i].r) && return true
     end
-    false
+    return false
 end
 
 # Polydisk A lies rigorously inside polydisk U iff |A_i.m - U_i.m| + A_i.r ≤ U_i.r for all i.
@@ -1709,20 +1822,20 @@ function inside(A::AbstractVector{CDisk}, U::AbstractVector{CDisk})
         (isfinite(A[i]) && isfinite(U[i])) || return false
         up(disk_dist_up(A[i].m, U[i].m) + A[i].r) ≤ U[i].r || return false
     end
-    true
+    return true
 end
 
 @noinline function _arb_disjoint(A::Arblib.AcbMatrix, B::Arblib.AcbMatrix)
-    for i = 1:size(A, 1)
+    for i in 1:size(A, 1)
         Bool(Arblib.overlaps(A[i], B[i])) || return true
     end
-    false
+    return false
 end
 @noinline function _arb_inside(A::Arblib.AcbMatrix, U::Arblib.AcbMatrix)
-    for i = 1:size(A, 1)
+    for i in 1:size(A, 1)
         Bool(Arblib.contains(U[i], A[i])) || return false
     end
-    true
+    return true
 end
 
 """
@@ -1736,14 +1849,14 @@ function distinct_classes(certs::AbstractVector{SolutionCertificate})
         result = _indexed_classes(certs)
         isnothing(result) || return result
     end
-    _distinct_classes_sweep(certs)
+    return _distinct_classes_sweep(certs)
 end
 
 function _distinct_classes_sweep(certs::AbstractVector{SolutionCertificate})
     N = length(certs)
-    idx = [i for i = 1:N if certs[i].certified]
+    idx = [i for i in 1:N if certs[i].certified]
     classes = zeros(Int, N)
-    undecided = Tuple{Int,Int}[]
+    undecided = Tuple{Int, Int}[]
     isempty(idx) && return classes, undecided
     n = length(certs[idx[1]].enclosure)
     a, b = projection_coefficients(n)
@@ -1757,7 +1870,7 @@ function _distinct_classes_sweep(certs::AbstractVector{SolutionCertificate})
         lo[k], hi[k] = projection_interval(certs[k].enclosure, a, b, s)
     end
     parent = collect(1:N)
-    candidates = Tuple{Int,Int}[]
+    candidates = Tuple{Int, Int}[]
     overlapping_pairs(idx, lo, hi) do i, j
         relation = _certificate_relation(certs[i], certs[j])
         if relation === :same
@@ -1772,13 +1885,13 @@ function _distinct_classes_sweep(certs::AbstractVector{SolutionCertificate})
     for (i, j) in candidates
         classes[i] == classes[j] || push!(undecided, (i, j))
     end
-    classes, undecided
+    return classes, undecided
 end
 
-@noinline function _acb_mid_to_qd(V::Union{Arblib.AcbRefVector,Arblib.AcbMatrix})
+@noinline function _acb_mid_to_qd(V::Union{Arblib.AcbRefVector, Arblib.AcbMatrix})
     n = size(V, 1)
     out = Vector{ComplexQD}(undef, n)
-    for i = 1:n
+    for i in 1:n
         vi = V isa Arblib.AcbMatrix ? V[i, 1] : V[i]
         re = Arblib.midref(Arblib.realref(vi))
         im = Arblib.midref(Arblib.imagref(vi))
@@ -1795,27 +1908,32 @@ end
         i4 = Float64(t)
         out[i] = ComplexQD(Float64x4((r1, r2, r3, r4)), Float64x4((i1, i2, i3, i4)))
     end
-    out
+    return out
 end
 
 # Refine a single certified endpoint at explicit Arb precision `prec` so overlapping
 # `:undecided` pairs can be separated or merged rigorously.
-@noinline function _refine_certificate_arb!(cc::CertifyCache, c::SolutionCertificate, @nospecialize(p),
-        index::Int, prec::Int, real_system::Bool)
+@noinline function _refine_certificate_arb!(
+        cc::CertifyCache, c::SolutionCertificate, @nospecialize(p),
+        index::Int, prec::Int, real_system::Bool
+    )
     x = c.arb_enclosure === nothing ? c.solution : _acb_mid_to_qd(c.arb_enclosure)
     if cc.overdet !== nothing
         return certify_endpoint!(cc, x, p, index; level = :full, max_precision = prec, real_system)
     end
     ok, real, bits, enc, uniq, arb_enc, arb_uniq = arb_certify!(
-        cc, x, p, real_system, prec; has_f64_C = false, start_precision = prec)
+        cc, x, p, real_system, prec; has_f64_C = false, start_precision = prec
+    )
     ok || return SolutionCertificate(index, c.solution)
-    SolutionCertificate(index, true, real, bits, [b.m for b in enc], enc, uniq, arb_enc, arb_uniq)
+    return SolutionCertificate(index, true, real, bits, [b.m for b in enc], enc, uniq, arb_enc, arb_uniq)
 end
 
 # Resolve a single overlapping `:undecided` pair by escalating Arb precision on both
 # endpoints while verifying that each refined proof still refers to its original zero.
-@noinline function _resolve_undecided_pair!(cc::CertifyCache, a::SolutionCertificate, b::SolutionCertificate,
-        @nospecialize(p), real_system::Bool, max_precision::Int)
+@noinline function _resolve_undecided_pair!(
+        cc::CertifyCache, a::SolutionCertificate, b::SolutionCertificate,
+        @nospecialize(p), real_system::Bool, max_precision::Int
+    )
     limit = max(512, max_precision)
     prec = max(128, max(a.precision, b.precision) + 64)
     a_best, b_best = a, b
@@ -1832,17 +1950,19 @@ end
         rel === :undecided || return (rel, a_best, b_best)
         prec += 128
     end
-    (:undecided, a_best, b_best)
+    return (:undecided, a_best, b_best)
 end
 
 # Auto-tighten overlapping `:undecided` pairs in standalone `certify` results.
-@noinline function _tighten_undecided_certificates!(cs::Vector{SolutionCertificate},
-        undecided::Vector{Tuple{Int,Int}}, cc::CertifyCache, @nospecialize(p),
-        real_system::Bool, max_precision::Int)
+@noinline function _tighten_undecided_certificates!(
+        cs::Vector{SolutionCertificate},
+        undecided::Vector{Tuple{Int, Int}}, cc::CertifyCache, @nospecialize(p),
+        real_system::Bool, max_precision::Int
+    )
     limit = max(512, max_precision)
     classes = Int[]
     cur_undecided = undecided
-    for step = 1:4
+    for step in 1:4
         isempty(cur_undecided) && break
         ids = BitSet(i for pair in cur_undecided for i in pair)
         improved = false
@@ -1859,14 +1979,14 @@ end
         improved || break
         classes, cur_undecided = distinct_classes(cs)
     end
-    isempty(classes) ? distinct_classes(cs) : (classes, cur_undecided)
+    return isempty(classes) ? distinct_classes(cs) : (classes, cur_undecided)
 end
 
 export ncomplex_certified, ndistinct_complex_certified
 @noinline function _proven_nonreal(c::SolutionCertificate)
     is_certified(c) || return false
     isnothing(c.arb_enclosure) && return any(z -> abs(imag(z.m)) > z.r, c.enclosure)
-    any(z -> !Bool(Arblib.contains_zero(imag(z))), c.arb_enclosure)
+    return any(z -> !Bool(Arblib.contains_zero(imag(z))), c.arb_enclosure)
 end
 """
     ncomplex_certified(C)
@@ -1888,7 +2008,7 @@ ndistinct_complex_certified(R::CertificationResult) =
         z = c.enclosure[i]
         return real(z.m) > z.r
     end
-    Bool(Arblib.is_positive(real(c.arb_enclosure[i, 1])))
+    return Bool(Arblib.is_positive(real(c.arb_enclosure[i, 1])))
 end
 is_positive(c::SolutionCertificate) = is_certified(c) && is_real(c) &&
     all(i -> is_positive(c, i), eachindex(c.solution))
@@ -1920,7 +2040,7 @@ uniqueness applies to the disks, not the corners of their rectangular bounds. Re
 function certified_solution_interval(c::SolutionCertificate)
     is_certified(c) || return nothing
     isnothing(c.arb_uniqueness) || return c.arb_uniqueness
-    _interval_matrix(c.uniqueness, max(c.precision, 64))
+    return _interval_matrix(c.uniqueness, max(c.precision, 64))
 end
 
 """
@@ -1932,7 +2052,7 @@ For the disk test, both interval functions give rectangular bounds on the proof 
 function certified_solution_interval_after_krawczyk(c::SolutionCertificate)
     is_certified(c) || return nothing
     isnothing(c.arb_enclosure) || return c.arb_enclosure
-    _interval_matrix(c.enclosure, max(c.precision, 64))
+    return _interval_matrix(c.enclosure, max(c.precision, 64))
 end
 
 function _interval_matrix(disks, prec)
@@ -1942,7 +2062,7 @@ function _interval_matrix(disks, prec)
     for i in 1:n
         I[i, 1] = v[i]
     end
-    I
+    return I
 end
 
 """
@@ -1954,7 +2074,7 @@ The midpoint of [`certified_solution_interval_after_krawczyk`](@ref) as a `Vecto
 function solution_approximation(c::SolutionCertificate)
     is_certified(c) || return nothing
     isnothing(c.arb_enclosure) || return vec(ComplexF64.(c.arb_enclosure))
-    ComplexF64[d.m for d in c.enclosure]
+    return ComplexF64[d.m for d in c.enclosure]
 end
 
 """
@@ -1972,7 +2092,7 @@ One certificate for each distinct certified zero.
 """
 function distinct_certificates(C::CertificationResult)
     seen = Set{Int}()
-    [c for (c, k) in zip(C.certificates, C.classes) if k != 0 && !(k in seen) && (push!(seen, k); true)]
+    return [c for (c, k) in zip(C.certificates, C.classes) if k != 0 && !(k in seen) && (push!(seen, k); true)]
 end
 
 """
@@ -1982,5 +2102,7 @@ One numerical solution for each distinct certified zero.
 """
 distinct_solutions(C::CertificationResult) = solution_approximation.(distinct_certificates(C))
 
-Base.show(io::IO, c::CertifyCache) = print(io, "CertificationCache(",
-    size(c.F, 1), "×", size(c.F, 2), " system)")
+Base.show(io::IO, c::CertifyCache) = print(
+    io, "CertificationCache(",
+    size(c.F, 1), "×", size(c.F, 2), " system)"
+)

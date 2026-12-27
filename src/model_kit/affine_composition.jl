@@ -2,28 +2,28 @@
 # Keep the programs before tape allocation. Only the output map and the last
 # rows change. The lowering pass assigns fresh storage to each worker.
 function _row_programs(F::System)
-    solver_cache!(F, :row_programs) do
+    return solver_cache!(F, :row_programs) do
         G = exact_system(F)
         _row_programs(G.expressions, G.variables, G.defs)
-    end::Tuple{IntermediateRepresentation,IntermediateRepresentation}
+    end::Tuple{IntermediateRepresentation, IntermediateRepresentation}
 end
 
 function _row_programs(exprs, vars, defs)
     f = _best_ir(exprs, vars; defs, optimize_products = true)
     J = _colored_jacobian_ir(exprs, vars; defs, primal_ir = f)
     # Discard the construction dictionaries. Callers never mutate these programs.
-    map((f, J)) do ir
+    return map((f, J)) do ir
         IntermediateRepresentation(ir.statements, ir.assignments, length(exprs), nothing)
     end
 end
 
 function _extend_rows(base, rows)
-    ir = IntermediateRepresentation(copy(base.statements), Tuple{Int,IRStatementArg}[], rows, nothing)
+    ir = IntermediateRepresentation(copy(base.statements), Tuple{Int, IRStatementArg}[], rows, nothing)
     for (i, ref) in base.assignments
         col, row = divrem(i - 1, base.output_dim)
         _assign_ir_output!(ir, col * rows + row + 1, ref)
     end
-    ir
+    return ir
 end
 
 # Regeneration adds a single equation and possibly an extra variable. The
@@ -39,7 +39,7 @@ function _append_row(base, tail)
     for (i, ref) in tail.assignments
         _assign_ir_output!(ir, i * rows, shift(ref))
     end
-    ir
+    return ir
 end
 
 function _program_evaluator(G::System, programs)
@@ -47,12 +47,12 @@ function _program_evaluator(G::System, programs)
     tapes = map(programs) do ir
         interpreter(Vector{ComplexF64}, ir; variables = vars, parameters = params)
     end
-    InterpretedSystem(G, TapeCache(tapes...))
+    return InterpretedSystem(G, TapeCache(tapes...))
 end
 
 function _appended_evaluator(G::System, F::System)
     tail = _row_programs(G.expressions[end:end], G.variables, G.defs)
-    _program_evaluator(G, map(_append_row, _row_programs(F), tail))
+    return _program_evaluator(G, map(_append_row, _row_programs(F), tail))
 end
 
 # The joint program stores [F; vec(J)]. Extend each column by the
@@ -64,35 +64,35 @@ function _affine_rows(base::IntermediateRepresentation, x, A, b, R, jacobian)
     if isnothing(R)
         ir = _extend_rows(base, rows)
     else
-        ir = IntermediateRepresentation(copy(base.statements), Tuple{Int,IRStatementArg}[], rows, nothing)
+        ir = IntermediateRepresentation(copy(base.statements), Tuple{Int, IRStatementArg}[], rows, nothing)
         nz = [findall(!iszero, col) for col in eachcol(R)]
         cols = jacobian ? length(x) + 1 : 1
         values = Matrix{IRStatementArg}(nothing, k, cols)
         for (i, ref) in base.assignments
             col, row = divrem(i - 1, m)
-            for h in nz[row+1]
-                a = R[h, row+1]
-                values[h, col+1] = muladd!(ir, a, ref, values[h, col+1])
+            for h in nz[row + 1]
+                a = R[h, row + 1]
+                values[h, col + 1] = muladd!(ir, a, ref, values[h, col + 1])
             end
         end
         for j in 1:cols, i in 1:k
             v = values[i, j]
-            isnothing(v) || _assign_ir_output!(ir, (j-1)*rows + i, v)
+            isnothing(v) || _assign_ir_output!(ir, (j - 1) * rows + i, v)
         end
     end
     for i in eachindex(b)
         v = neg!(ir, b[i])
         for j in eachindex(x)
             v = muladd!(ir, A[i, j], x[j], v)
-            jacobian && !_ir_is_zero(A[i, j]) && _assign_ir_output!(ir, j*rows + k+i, A[i, j])
+            jacobian && !_ir_is_zero(A[i, j]) && _assign_ir_output!(ir, j * rows + k + i, A[i, j])
         end
-        isnothing(v) || _assign_ir_output!(ir, k+i, v)
+        isnothing(v) || _assign_ir_output!(ir, k + i, v)
     end
-    ir
+    return ir
 end
 
 function _affine_evaluator(G::System, F::System, A, b, R = nothing)
     f, J = _row_programs(F)
     x = Symbol.(G.variables)
-    _program_evaluator(G, (_affine_rows(f, x, A, b, R, false), _affine_rows(J, x, A, b, R, true)))
+    return _program_evaluator(G, (_affine_rows(f, x, A, b, R, false), _affine_rows(J, x, A, b, R, true)))
 end

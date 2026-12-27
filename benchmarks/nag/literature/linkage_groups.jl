@@ -13,17 +13,17 @@ function check(io, D, seed, nloops, checkpoints; proposed = nothing)
     group = layer.group
     group.certified || error("Could not certify all loops")
     @assert all(l -> l.inferred_last_root == 0 && all(p -> p.certified, l.path_results), group.loops)
-    @assert sort(length.(orbits(group))) == [4,4,4,4,4,4,6,6]
+    @assert sort(length.(orbits(group))) == [4, 4, 4, 4, 4, 4, 6, 6]
     @assert all(r -> r.dimension == 1 || r.status === :unsupported, R.layers)
     @assert all(a -> a.symmetric, layer.actions)
-    @assert sort(group_order.(layer.actions)) == [24,24,24,24,24,24,720,720]
+    @assert sort(group_order.(layer.actions)) == [24, 24, 24, 24, 24, 24, 720, 720]
     for (id, action) in enumerate(component_groups(R))
         isnothing(action) && continue
         row = (D.seed, seed, nloops, layer.status, id, action.degree, action.name, action.order)
         println(io, join(row, '\t'))
     end
     flush(io)
-    layer
+    return layer
 end
 
 function run(io)
@@ -45,6 +45,7 @@ function run(io)
             @assert extended.status === :verified && extended.same_group
         end
     end
+    return
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__

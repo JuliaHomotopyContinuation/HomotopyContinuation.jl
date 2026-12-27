@@ -6,7 +6,7 @@ function _message(f)
     catch err
         return err isa ArgumentError ? err.msg : "unexpected $(typeof(err))"
     end
-    "no error"
+    return "no error"
 end
 
 @testset "Data of a path" begin
@@ -14,11 +14,11 @@ end
     R = solve([(x - 1)^2 * (x + 2), y - x]; seed = 1, show_progress = false)
     s, r = only(singular(R)), only(nonsingular(R))
     @test multiplicity(s) == 2 && multiplicity(r) == 1
-    @test cond(s) > 1e8 && 1 <= cond(r) < 1e3
-    @test residual(r) < 1e-10 && accuracy(r) < 1e-10
+    @test cond(s) > 1.0e8 && 1 <= cond(r) < 1.0e3
+    @test residual(r) < 1.0e-10 && accuracy(r) < 1.0e-10
     @test steps(r) == accepted_steps(r) + rejected_steps(r) > 0
     @test winding_number(r) in (nothing, 1)
-    @test last_path_point(r) isa Tuple{Vector{ComplexF64},Float64}
+    @test last_path_point(r) isa Tuple{Vector{ComplexF64}, Float64}
     @test length(real(R)) == 2
     @test occursin("[-2.0, -2.0]", string(r)) && occursin("condition_jacobian", _shown(r))
     # An overdetermined system has a rectangular Jacobian matrix.
@@ -45,13 +45,15 @@ end
     F = [x^2 - 1]
     A = System([x^2 - a]; parameters = [a])
     par = (; start_parameters = [1], target_parameters = [4])
-    for f in (() -> solve(F; show_progres = false),
-              () -> solve(F; show_progres = false, stop_early_cb = _ -> false),
-              () -> solve(A, [[1.0]]; par..., show_progres = false),
-              () -> certify(F, [[1.0]]; show_progres = false),
-              () -> nid(F; show_progres = false),
-              () -> witness_set(F; dim = 0, show_progres = false),
-              () -> monodromy_solve(A; target_solution_count = 2, show_progress = false))
+    for f in (
+            () -> solve(F; show_progres = false),
+            () -> solve(F; show_progres = false, stop_early_cb = _ -> false),
+            () -> solve(A, [[1.0]]; par..., show_progres = false),
+            () -> certify(F, [[1.0]]; show_progres = false),
+            () -> nid(F; show_progres = false),
+            () -> witness_set(F; dim = 0, show_progres = false),
+            () -> monodromy_solve(A; target_solution_count = 2, show_progress = false),
+        )
         msg = _message(f)
         @test occursin("does not accept", msg)
         @test occursin("Did you mean `show_progress`?", msg) || occursin("`target_solutions_count`?", msg)
@@ -96,7 +98,7 @@ end
 @testset "Witness sets and subspaces" begin
     @var x y
     W = witness_set([x * y]; projective = false, show_progress = false)
-    @test trace_test(W; show_progress = false) < 1e-8
+    @test trace_test(W; show_progress = false) < 1.0e-8
     @test degree(intersect(W, x - 1; show_progress = false)) == 1
     @test length(intersect_witness_sets(W, x - 1; show_progress = false)) == 1
     @test length(intersect_hypersurface(W, x - 1; show_progress = false)) == 1
@@ -110,10 +112,12 @@ end
 end
 
 @testset "Every important function has documentation" begin
-    for name in (:solve, :monodromy_solve, :certify, :nid, :witness_set, :solutions, :real_solutions,
-                 :results, :nsolutions, :nreal, :path_results, :is_success, :newton, :paths_to_track,
-                 :PathResult, :Result, :TrackerResult, :Homotopy, :System, :Expression, :Variable, :total_degree, :polyhedral,
-                 :permutations, :certificates, :expand, Symbol("@var"), :track, :Tracker)
+    for name in (
+            :solve, :monodromy_solve, :certify, :nid, :witness_set, :solutions, :real_solutions,
+            :results, :nsolutions, :nreal, :path_results, :is_success, :newton, :paths_to_track,
+            :PathResult, :Result, :TrackerResult, :Homotopy, :System, :Expression, :Variable, :total_degree, :polyhedral,
+            :permutations, :certificates, :expand, Symbol("@var"), :track, :Tracker,
+        )
         @test Base.Docs.hasdoc(HomotopyContinuation, name) ||
             Base.Docs.hasdoc(HomotopyContinuation.ModelKit, name)
     end
@@ -134,8 +138,8 @@ end
     W = only(D)
     @test W.projective && dim(W) == codim(W) == 1 && length(system(W)) == length(system(D)) == 1
     L = linear_subspace(W)
-    @test is_linear(L) && all(p -> norm(L(p)) < 1e-10, solutions(W))
-    @test trace_test(W) < 1e-8
+    @test is_linear(L) && all(p -> norm(L(p)) < 1.0e-10, solutions(W))
+    @test trace_test(W) < 1.0e-8
     for c in (1, -3, 2im)
         @test c .* [1, 2, 1] in W && !(c .* [1, 1, 1] in W) && c .* [1, 2, 1] in D
     end
@@ -194,45 +198,53 @@ end
     @test seed(solve(G, [[1]]; start_parameters = [1], target_parameters = [2], show_progress = false)) isa Integer
     @test seed(solve([x^2 - 1], [x^2 - 2], [[1]]; seed = 4, show_progress = false)) == 4
 
-@testset "Examples of the documentation of version 2" begin
-    @var x y a b c t
-    F = System([x^2 + y^2 - 3, 2x^2 + 0.5x*y + 3y^2 - 2])
-    G = System(im * [x^2 - 1, y^2 - 1])
-    T = Tracker(StraightLineHomotopy(G, F))
-    @test count(is_success, track.(T, [[1, 1], [-1, 1], [1, -1], [-1, -1]])) == 4
+    @testset "Examples of the documentation of version 2" begin
+        @var x y a b c t
+        F = System([x^2 + y^2 - 3, 2x^2 + 0.5x * y + 3y^2 - 2])
+        G = System(im * [x^2 - 1, y^2 - 1])
+        T = Tracker(StraightLineHomotopy(G, F))
+        @test count(is_success, track.(T, [[1, 1], [-1, 1], [1, -1], [-1, -1]])) == 4
 
-    S, starts = solver_startsolutions(F)
-    @test nsolutions(solve(S, starts; show_progress = false)) == 4
-    @test length(path_results(solve(S, starts[2:3]; show_progress = false))) == 2
-    @test_throws ArgumentError solve(S, [[1, 1]]; show_progress = false)
+        S, starts = solver_startsolutions(F)
+        @test nsolutions(solve(S, starts; show_progress = false)) == 4
+        @test length(path_results(solve(S, starts[2:3]; show_progress = false))) == 2
+        @test_throws ArgumentError solve(S, [[1, 1]]; show_progress = false)
 
-    P = Tracker(parameter_homotopy(System([x^2 - a]; parameters = [a]);
-        start_parameters = [1], target_parameters = [4]))
-    points = collect(iterator(P, [1.0]))
-    @test first(points) == ([1.0], 1.0) && last(points)[1] ≈ [2] && last(points)[2] == 0
-    @test all(((x, t),) -> x[1]^2 ≈ 4 - 3t, points)
+        P = Tracker(
+            parameter_homotopy(
+                System([x^2 - a]; parameters = [a]);
+                start_parameters = [1], target_parameters = [4]
+            )
+        )
+        points = collect(iterator(P, [1.0]))
+        @test first(points) == ([1.0], 1.0) && last(points)[1] ≈ [2] && last(points)[2] == 0
+        @test all(((x, t),) -> x[1]^2 ≈ 4 - 3t, points)
 
-    # All loops of the search are reported, not only those of the last round.
-    c1, c2 = (x - 2)^2 + y^2 - 1, (x + 2)^2 + y^2 - 1
-    for seed in 1:6
-        M = monodromy_solve([c1 * c2; a*x + b*y - c], [[1, 0]], [1, 1, 1]; seed,
-            parameters = [a, b, c], permutations = true, show_progress = false)
-        nsolutions(M) == 2 && @test [2, 1] in eachcol(permutations(M))
+        # All loops of the search are reported, not only those of the last round.
+        c1, c2 = (x - 2)^2 + y^2 - 1, (x + 2)^2 + y^2 - 1
+        for seed in 1:6
+            M = monodromy_solve(
+                [c1 * c2; a * x + b * y - c], [[1, 0]], [1, 1, 1]; seed,
+                parameters = [a, b, c], permutations = true, show_progress = false
+            )
+            nsolutions(M) == 2 && @test [2, 1] in eachcol(permutations(M))
+        end
+        # The recorded permutations describe one labeling. Those of a cubic generate S₃.
+        M = monodromy_solve(
+            [x^3 + a * x + b]; parameters = [a, b],
+            options = MonodromyOptions(target_solutions_count = 3, permutations = true), show_progress = false
+        )
+        @test nsolutions(M) == 3 && all(isperm, eachcol(permutations(M)))
+
+        f = (x^2 + y^2 - 1) * ((x - 1)^2 + (y - 1)^2 - 1)
+        N = NumericalIrreducibleDecomposition(decompose(regeneration([f]; show_progress = false); show_progress = false))
+        @test degrees(N) == Dict(1 => [2, 2])
+        H = on_affine_chart(System([x^2 - y^2]))
+        @test size(H) == (2, 2) && nsolutions(solve(H; show_progress = false)) == 2
+        @test distance([1, 2], [4, 6], EuclideanNorm()) ≈ 5 && distance([1, 2], [4, 6], InfNorm()) == 4
+        @test length(unique_points([[1, 0], [1, 1.0e-3]]; distance = InfNorm(), atol = 1.0e-2)) == 1
+        C = certify(F, [[1.0, 1.0], solutions(solve(F; show_progress = false))[1]]; show_progress = false)
+        @test nnotcertified(C) + ncertified(C) == 2 && certificate_index(certificates(C)[2]) == 2
     end
-    # The recorded permutations describe one labeling. Those of a cubic generate S₃.
-    M = monodromy_solve([x^3 + a*x + b]; parameters = [a, b],
-        options = MonodromyOptions(target_solutions_count = 3, permutations = true), show_progress = false)
-    @test nsolutions(M) == 3 && all(isperm, eachcol(permutations(M)))
-
-    f = (x^2 + y^2 - 1) * ((x - 1)^2 + (y - 1)^2 - 1)
-    N = NumericalIrreducibleDecomposition(decompose(regeneration([f]; show_progress = false); show_progress = false))
-    @test degrees(N) == Dict(1 => [2, 2])
-    H = on_affine_chart(System([x^2 - y^2]))
-    @test size(H) == (2, 2) && nsolutions(solve(H; show_progress = false)) == 2
-    @test distance([1, 2], [4, 6], EuclideanNorm()) ≈ 5 && distance([1, 2], [4, 6], InfNorm()) == 4
-    @test length(unique_points([[1, 0], [1, 1e-3]]; distance = InfNorm(), atol = 1e-2)) == 1
-    C = certify(F, [[1.0, 1.0], solutions(solve(F; show_progress = false))[1]]; show_progress = false)
-    @test nnotcertified(C) + ncertified(C) == 2 && certificate_index(certificates(C)[2]) == 2
-end
 
 end

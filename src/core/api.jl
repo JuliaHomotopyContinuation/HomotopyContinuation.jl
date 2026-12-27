@@ -149,7 +149,7 @@ function precompile_warm_dd!(H::AbstractHomotopy, x0::AbstractVector)
     _refresh_tau_cold!(T_w, st_w, 1.0, 0.0, 1.0, 0.0, 1)
     _dd_escalate!(T_w, st_w.x, 1.0, st_w)
     _det_init!(st_w, D_w.LU, length(x0))
-    nothing
+    return nothing
 end
 
 function precompile_warm_homotopy_dd!(H::AbstractHomotopy, start_pt)
@@ -163,5 +163,5 @@ function precompile_warm_homotopy_dd!(H::AbstractHomotopy, start_pt)
     T_w.rung[] = DOUBLE_DOUBLE
     extended_newton_update!(T_w, D_w, D_w.x̂, 1.0, st_w)
     taylor_coefficients!(T_w, D_w.x̂, 1.0, st_w)
-    nothing
+    return nothing
 end

@@ -15,12 +15,14 @@ const EP = joinpath(ROOT, "benchmarks", "cache", "endpoints")
 reldist(a, b) = maximum(abs, a .- b) / max(1.0, maximum(abs, b))
 
 # indices j with reldist(x, xs[j]) < tol, using a sort on real(x[1])
-struct Index; xs; perm; keys; end
+struct Index
+    xs; perm; keys
+end
 Index(xs) = (p = sortperm(xs; by = x -> real(x[1])); Index(xs, p, [real(xs[i][1]) for i in p]))
-function matches(ix::Index, x; tol = 1e-6)
+function matches(ix::Index, x; tol = 1.0e-6)
     w = 2tol * max(1.0, maximum(abs, x))
     lo = searchsortedfirst(ix.keys, real(x[1]) - w); hi = searchsortedlast(ix.keys, real(x[1]) + w)
-    [ix.perm[j] for j in lo:hi if reldist(x, ix.xs[ix.perm[j]]) < tol]
+    return [ix.perm[j] for j in lo:hi if reldist(x, ix.xs[ix.perm[j]]) < tol]
 end
 
 sha, prefix = ARGS[1], ARGS[2]
@@ -42,12 +44,20 @@ for f in sort(readdir(EP))
         rix = Index(r.x[rsucc])
         ok = fail = vis = sil = unk = 0
         for i in gsucc
-            if r.status[i] !== :success; fail += 1; continue; end
+            if r.status[i] !== :success
+                fail += 1; continue
+            end
             x = r.x[i]
-            if reldist(x, g.x[i]) < 1e-6; ok += 1; continue; end
-            if length(matches(rix, x)) > 1; vis += 1
-            elseif isempty(matches(gix, x)); unk += 1
-            else sil += 1; end
+            if reldist(x, g.x[i]) < 1.0e-6
+                ok += 1; continue
+            end
+            if length(matches(rix, x)) > 1
+                vis += 1
+            elseif isempty(matches(gix, x))
+                unk += 1
+            else
+                sil += 1
+            end
         end
         println(out, join(Any[variant, sc, name, length(r.status), length(gsucc), ok, fail, vis, sil, unk], '\t'))
     end

@@ -14,7 +14,7 @@ Store the tag, standard solver, custom factors and optional scratch data.
 Define [`factorize_jacobian!`](@ref) for `FactorizationWorkspace{MyTag}`.
 Keep mutable data private to this tracker.
 """
-mutable struct FactorizationWorkspace{Tag,F,D}
+mutable struct FactorizationWorkspace{Tag, F, D}
     const tag::Tag
     const default::SolverLU
     factors::F
@@ -44,7 +44,7 @@ function _tracker_factorization(H, m, n, tag)
     # once at construction. The tracker stores the concrete workspace type.
     w = Base.inferencebarrier(factorization_workspace)(tag, H, default)
     w === nothing && return default
-    w::FactorizationWorkspace{typeof(tag)}
+    return w::FactorizationWorkspace{typeof(tag)}
 end
 
 Base.size(w::FactorizationWorkspace) = size(w.default)
@@ -62,18 +62,18 @@ Base.size(w::FactorizationWorkspace) = size(w.default)
     else
         w.factors = factors
     end
-    w
+    return w
 end
 
 @inline function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, w::FactorizationWorkspace, b::AbstractVector)
     w.use_default && return LinearAlgebra.ldiv!(x, w.default, b)
-    LinearAlgebra.ldiv!(x, w.factors, b)
+    return LinearAlgebra.ldiv!(x, w.factors, b)
 end
 
 function ldiv_adjoint!(x::AbstractVector{<:Complex}, w::FactorizationWorkspace, b::AbstractVector)
     w.use_default && return ldiv_adjoint!(x, w.default, b)
     F = w.factors
-    if applicable(ldiv_adjoint!, x, F, b)
+    return if applicable(ldiv_adjoint!, x, F, b)
         ldiv_adjoint!(x, F, b)
     else
         LinearAlgebra.ldiv!(x, adjoint(F), b)

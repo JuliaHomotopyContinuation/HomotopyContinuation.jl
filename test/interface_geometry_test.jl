@@ -1,49 +1,49 @@
 @testset "Monodromy and membership interface" begin
     @var x y p
-    opts = (; seed=UInt32(17), show_progress=false, threading=false)
-    A = System([x^2-p], [x], [p])
-    M = monodromy_solve(A, [1.0], [1.0]; target_solutions_count=2, opts...)
+    opts = (; seed = UInt32(17), show_progress = false, threading = false)
+    A = System([x^2 - p], [x], [p])
+    M = monodromy_solve(A, [1.0], [1.0]; target_solutions_count = 2, opts...)
     @test nsolutions(M) == 2
-    from_M = solve(M; target_parameters=[4.0], threading=false, show_progress=false)
-    @test sort(only.(real_solutions(from_M))) ≈ [-2,2]
-    @test_throws DimensionMismatch solve(M, [1.0,2.0])
-    @test ndistinct_certified(certify(A, M; threading=false)) == 2
-    @test_throws ArgumentError MonodromyOptions(; expected=2, target_solutions_count=3)
+    from_M = solve(M; target_parameters = [4.0], threading = false, show_progress = false)
+    @test sort(only.(real_solutions(from_M))) ≈ [-2, 2]
+    @test_throws DimensionMismatch solve(M, [1.0, 2.0])
+    @test ndistinct_certified(certify(A, M; threading = false)) == 2
+    @test_throws ArgumentError MonodromyOptions(; expected = 2, target_solutions_count = 3)
 
-    c = x^2+y^2-9
+    c = x^2 + y^2 - 9
     for method in (:slices, :u_regeneration)
-        D = nid([c*(x+y-3), c*(x-y-1)]; method, opts...)
-        @test degrees(D) == Dict(1=>[2], 0=>[1])
+        D = nid([c * (x + y - 3), c * (x - y - 1)]; method, opts...)
+        @test degrees(D) == Dict(1 => [2], 0 => [1])
         @test ncomponents(D) == 2
-        @test ncomponents(D; dim=1) == 1
+        @test ncomponents(D; dim = 1) == 1
         @test witness_supersets(D) === D.sets
         @test Set(keys(witness_sets(D))) == Set([0, 1])
-        W = only(witness_sets(D; dim=1)[1])
+        W = only(witness_sets(D; dim = 1)[1])
         @test W === only(components(D, 1))
-        @test membership(W, [2,1]) === :nonmember
-        @test membership([[3,0], [2,1]], W; show_progress=false) == [true,false]
-        @test membership([2,1], only(components(D,0))) === true
+        @test membership(W, [2, 1]) === :nonmember
+        @test membership([[3, 0], [2, 1]], W; show_progress = false) == [true, false]
+        @test membership([2, 1], only(components(D, 0))) === true
 
         io = IOBuffer()
         panel = TerminalProgress(io; live = true, color = false, interval = 0)
-        @test membership(W, [2,1]; progress = panel) === :nonmember
+        @test membership(W, [2, 1]; progress = panel) === :nonmember
         @test occursin("Points checked: 1 / 1", String(take!(io)))
-        @test membership(D, [2,1]; show_progress = panel) === :member
+        @test membership(D, [2, 1]; show_progress = panel) === :member
         @test occursin("Points checked: 1 / 1", String(take!(io)))
-        @test only(membership([2,1], D; progress = panel)) === only(components(D,0))
+        @test only(membership([2, 1], D; progress = panel)) === only(components(D, 0))
         @test occursin("Points checked: 1 / 1", String(take!(io)))
 
         events = NamedTuple[]
-        hits = membership([[2,1], [1,1]], D; show_progress = e -> push!(events, e))
-        @test only(hits[1]) === only(components(D,0)) && isempty(hits[2])
+        hits = membership([[2, 1], [1, 1]], D; show_progress = e -> push!(events, e))
+        @test only(hits[1]) === only(components(D, 0)) && isempty(hits[2])
         @test count(e -> e.kind === :start, events) == count(e -> e.kind === :finish, events) == 1
         @test [(e.done, e.total) for e in events if e.kind === :batch && e.stage === :membership] ==
             [(1, 2), (2, 2)]
-        for args in ((W, [2,1]), (D, [2,1]), ([2,1], D), ([[2,1]], D))
+        for args in ((W, [2, 1]), (D, [2, 1]), ([2, 1], D), ([[2, 1]], D))
             @test_throws ArgumentError membership(args...; progress = true, show_progress = false)
         end
     end
-    W = witness_set(System([c], [x,y]); dim=1)
+    W = witness_set(System([c], [x, y]); dim = 1)
     part = witness_set(W.system, W.slice, W.points[1:1])
     @test ismissing(membership(W.points[2], part))
     @test membership(part, W.points[2]) === :inconclusive
@@ -54,20 +54,20 @@ end
     F = System([y], [x, y])
     W = witness_set(F, LinearSubspace([1 0], [1]), [[1, 0]])
     p = [1.0, 1.15e-8]
-    @test membership(p, W) === membership(p, W; atol = 1e-14, rtol = sqrt(eps())) === true
-    @test membership([p, [1.0, 2e-8]], W) == [true, false]
+    @test membership(p, W) === membership(p, W; atol = 1.0e-14, rtol = sqrt(eps())) === true
+    @test membership([p, [1.0, 2.0e-8]], W) == [true, false]
     @test membership(W, p) === :nonmember
-    @test membership(p, W; tol = 1e-8) === false
+    @test membership(p, W; tol = 1.0e-8) === false
     @test membership([1, 0], W; atol = 0, rtol = 0) === true
     @test membership([1, eps()], W; atol = 0, rtol = 0) === false
     V = witness_set(F, LinearSubspace([1 0], [0]), [[0, 0]]; projective = false)
     @test membership([0, 0], V; atol = 0) === true
-    @test membership([0, 1e-12], V) === false
-    @test membership(V, [0, 1e-12]) === :member
+    @test membership([0, 1.0e-12], V) === false
+    @test membership(V, [0, 1.0e-12]) === :member
     @test_throws ArgumentError membership(p, W; tol = 0)
     @test_throws ArgumentError membership(p, W; tol = Inf)
     @test_throws ArgumentError membership(p, W; atol = -1)
-    @test_throws ArgumentError membership(p, W; rtol = 0, tol = 1e-8)
+    @test_throws ArgumentError membership(p, W; rtol = 0, tol = 1.0e-8)
 end
 
 @testset "Membership moves keep start order at batch and worker boundaries" begin
@@ -76,15 +76,17 @@ end
     L = LinearSubspace([1 0], [1])
     M = LinearSubspace([1 0], [2])
     for n in (8, 9, 47, 48, 49)
-        starts = [ComplexF64[1, cispi(2j/n)] for j in 0:n-1]
-        W = witness_set(System([y^n-1], [x, y]), L, starts)
+        starts = [ComplexF64[1, cispi(2j / n)] for j in 0:(n - 1)]
+        W = witness_set(System([y^n - 1], [x, y]), L, starts)
         for workers in (1, 2)
-            move(near) = HC.NumericalAlgebraicGeometry._transport_membership(W, M, near, 1e-8, UInt64(17), workers,
-                nothing, 1, :auto)
+            move(near) = HC.NumericalAlgebraicGeometry._transport_membership(
+                W, M, near, 1.0e-8, UInt64(17), workers,
+                nothing, 1, :auto
+            )
             points, ok, hit = move(_ -> false)
             @test ok && !hit && length(points) == n
             @test all(i -> points[i] ≈ [2, starts[i][2]], eachindex(starts))
-            @test last(move(p -> abs(p[2] - starts[end][2]) < 1e-8))
+            @test last(move(p -> abs(p[2] - starts[end][2]) < 1.0e-8))
         end
     end
 end
@@ -92,11 +94,13 @@ end
 @testset "Batch membership and individual slice moves" begin
     HC = HomotopyContinuation
     @var x y z
-    W = witness_set(System([y-x^2], [x, y]), LinearSubspace([0 1], [1]),
-        [ComplexF64[-1, 1], ComplexF64[1, 1]])
+    W = witness_set(
+        System([y - x^2], [x, y]), LinearSubspace([0 1], [1]),
+        [ComplexF64[-1, 1], ComplexF64[1, 1]]
+    )
     # The long move can select different coordinates. The next query must
     # still start on the original slice. Also include a point off the curve.
-    P = [ComplexF64[t, t^2] for t in (0.25, 2+im, 1e3, -0.5, 0.25)]
+    P = [ComplexF64[t, t^2] for t in (0.25, 2 + im, 1.0e3, -0.5, 0.25)]
     push!(P, [0, 1])
     for workers in (1, 2)
         opts = (; workers, seed = 5)
@@ -114,7 +118,7 @@ end
         end
     end
     Q = witness_set([x^2 + y^2 - z^2]; dim = 1, seed = 3)
-    queries = [[3,4,5], [0,1,1], [0,1,2], [6,8,10]]
+    queries = [[3, 4, 5], [0, 1, 1], [0, 1, 2], [6, 8, 10]]
     @test isequal(membership(queries, Q), [membership(p, Q) for p in queries])
 end
 
@@ -122,9 +126,9 @@ end
     HC = HomotopyContinuation
     @var x y z
     L = LinearSubspace([0 1], [1])
-    F = System([y-x^2], [x, y])
+    F = System([y - x^2], [x, y])
     W = witness_set(F, L, [[-1, 1], [1, 1]])
-    P = [ComplexF64[t, t^2] for t in ((2i-65)/128 for i in 1:64)]
+    P = [ComplexF64[t, t^2] for t in ((2i - 65) / 128 for i in 1:64)]
     @test all(membership(P, W; threading = false))
     batch = HC.NumericalAlgebraicGeometry._MembershipBatch(W)
     @test all(p -> HC.NumericalAlgebraicGeometry._membership_status(W, p, batch) === :member, P)
@@ -139,31 +143,31 @@ end
     @test isnothing(HC.NumericalAlgebraicGeometry._membership_proof(W, UInt64(0)))
 
     # Three witnesses do not attain the degree bound of four for these equations.
-    G = System([y-x^2, z-x*y], [x, y, z])
-    starts = [ComplexF64[a, a^2, 1] for a in (cispi(2k/3) for k in 0:2)]
+    G = System([y - x^2, z - x * y], [x, y, z])
+    starts = [ComplexF64[a, a^2, 1] for a in (cispi(2k / 3) for k in 0:2)]
     T = witness_set(G, LinearSubspace([0 0 1], [1]), starts)
     @test isnothing(HC.NumericalAlgebraicGeometry._membership_proof(T, UInt64(0)))
     @test membership([[2, 4, 8], [2, 4, 9]], T) == [true, false]
 
     # The supplied witness represents only the line in either form.
-    for f in (y*(y-x^2), y^2 - x^2*y)
+    for f in (y * (y - x^2), y^2 - x^2 * y)
         line = witness_set(System([f], [x, y]), LinearSubspace([1 0], [1]), [[1, 0]])
         @test isnothing(HC.NumericalAlgebraicGeometry._membership_proof(line, UInt64(0)))
         @test membership([[2, 0], [2, 4]], line; workers = 1) == [true, false]
     end
 
     # Different floating-point evaluation orders can straddle the tolerance.
-    C = witness_set(System([y-x^3], [x,y]), L, [[p[1], 1] for p in starts])
+    C = witness_set(System([y - x^3], [x, y]), L, [[p[1], 1] for p in starts])
     a = ComplexF64[1.0000000024876157 + 6.1851607039570794e-9im, 1]
     @test isequal(membership([a, a], C), fill(membership(a, C), 2))
 
     # A tiny residual is insufficient, and a singular query needs tracking.
     M = LinearSubspace([1 0], [1])
-    V = witness_set(System([y^2-1e-10], [x,y]), M, [[1, 1e-5], [1, -1e-5]])
-    @test membership([[2, 0], [2, 1e-5]], V) == [false, true]
-    cusp = witness_set(System([y^2-x^3], [x,y]), L, [[p[1], 1] for p in starts])
+    V = witness_set(System([y^2 - 1.0e-10], [x, y]), M, [[1, 1.0e-5], [1, -1.0e-5]])
+    @test membership([[2, 0], [2, 1.0e-5]], V) == [false, true]
+    cusp = witness_set(System([y^2 - x^3], [x, y]), L, [[p[1], 1] for p in starts])
     @test membership(cusp, [0, 0]) === :member
-    pole = witness_set(System([y/(x-2)], [x,y]); dim = 1, seed = 0)
+    pole = witness_set(System([y / (x - 2)], [x, y]); dim = 1, seed = 0)
     @test membership([[2, 0], [3, 0]], pole) == [false, true]
 end
 
@@ -171,7 +175,7 @@ end
     @var x y
     L = LinearSubspace([0 1], [1])
     points = [[0, 0], [1, 3], [0, 1], [2, 6], [0, 0]]
-    for f in ((y-x^2)*(y-x^2-2), y^2-2x^2*y+x^4-2y+2x^2)
+    for f in ((y - x^2) * (y - x^2 - 2), y^2 - 2x^2 * y + x^4 - 2y + 2x^2)
         F = System([f], [x, y])
         U = witness_set(F, L, [[-1, 1], [1, 1]])
         V = witness_set(F, L, [[-im, 1], [im, 1]])
@@ -192,17 +196,19 @@ end
         push!(raw.reports, (; stage = :restriction))
         @test all(isempty, membership([[0, 1], [0, 1]], raw))
     end
-    U = witness_set(System([y-x^2], [x, y]), L, [[1, 1]])
+    U = witness_set(System([y - x^2], [x, y]), L, [[1, 1]])
     D = NumericalIrreducibleDecomposition([U])
-    @test_logs (:warn, r"inconclusive") (:warn, r"inconclusive") all(isempty,
-        membership([[-1, 1], [-1, 1]], D))
+    @test_logs (:warn, r"inconclusive") (:warn, r"inconclusive") all(
+        isempty,
+        membership([[-1, 1], [-1, 1]], D)
+    )
 end
 
 @testset "Geometry Jacobian workspaces" begin
     @var x y
-    F = System([y-x^2], [x, y])
+    F = System([y - x^2], [x, y])
     W = witness_set(F, LinearSubspace([0 1], [1]), [[-1, 1], [1, 1]])
-    check(t, A) = size(A) == (2, 1) && norm(A) ≈ 1 && abs(A[2] - 2t*A[1]) < 1e-12
+    check(t, A) = size(A) == (2, 1) && norm(A) ≈ 1 && abs(A[2] - 2t * A[1]) < 1.0e-12
     ts = [-1.0, 0.0, 0.25, 2.0]
     tasks = [Threads.@spawn tangent_space(F, [t, t^2]) for t in ts]
     @test all(check.(ts, fetch.(tasks)))
@@ -227,10 +233,10 @@ end
 @testset "Membership separates nearby components" begin
     @var x y
     L = LinearSubspace([1 0], [1])
-    for (gap, seed, a, tol) in ((5e-8, 3, 2.0, 1e-8), (1e-7, 5, 1.0, 1e-8), (1e-9, 0, 2.0, 1e-12))
+    for (gap, seed, a, tol) in ((5.0e-8, 3, 2.0, 1.0e-8), (1.0e-7, 5, 1.0, 1.0e-8), (1.0e-9, 0, 2.0, 1.0e-12))
         # The expanded form has no explicit factor. It requires a slice move.
-        for f in (y*(y-gap), y^2-gap*y)
-            W = witness_set(System([f], [x,y]), L, [[1, 0]])
+        for f in (y * (y - gap), y^2 - gap * y)
+            W = witness_set(System([f], [x, y]), L, [[1, 0]])
             P = [[a, gap], [a, 0.0], [a, gap]]
             @test membership(W, P[1]; seed, tol) === :nonmember
             @test membership(W, P[2]; seed, tol) === :member
@@ -247,10 +253,12 @@ end
     @test nid === numerical_irreducible_decomposition
     @test n_components === ncomponents
     opts = (; threading = false, seed = 41, show_progress = false)
-    A = System([x^2-p], [x], [p])
-    M = monodromy_solve([x^2-p], [1.0], [1.0]; variables = [x], parameters = [p],
+    A = System([x^2 - p], [x], [p])
+    M = monodromy_solve(
+        [x^2 - p], [1.0], [1.0]; variables = [x], parameters = [p],
         duplicate_check = :certified, group_action = x -> -x,
-        target_solutions_count = 1, opts...)
+        target_solutions_count = 1, opts...
+    )
     @test is_success(M)
     @test nresults(M) == ncertified_distinct(M) == 1
     @test results(M) isa Vector{PathResult}
@@ -260,16 +268,16 @@ end
     @test MonodromyOptions(reuse_loops = :none).graph === :petal
     @test_throws ArgumentError MonodromyOptions(group_action = identity, symmetry = identity)
     @test_throws ArgumentError MonodromyOptions(duplicate_check = :certified, distance = (-))
-    d = distinct_certified_solutions(A, [[1.0],[-1.0],[1.0]], [1.0])
+    d = distinct_certified_solutions(A, [[1.0], [-1.0], [1.0]], [1.0])
     @test stats(d).duplicates == 1
     @test ncertified_distinct(d) == 2
 
-    F = System([x^2-y-1], [x,y])
+    F = System([x^2 - y - 1], [x, y])
     W = only(regeneration(F; opts...))
     @test degree(W) == 2
     @test only(decompose([W]; opts...)).trace_status === :heuristic_complete
     L = LinearSubspace(ComplexF64[0 1], ComplexF64[0])
-    w = WitnessSet(fixed(F), L, [[1,0]])
+    w = WitnessSet(fixed(F), L, [[1, 0]])
     @test is_irreducible(w) === :undecided
     @test degree(only(decompose(w; opts...))) == 2
     D = nid(F; max_loops_no_progress = 0, opts...)
@@ -318,8 +326,8 @@ end
     @test dim(extrinsic(A)) == dim(intrinsic(A)) == 1
     @test codim(extrinsic(A)) == codim(intrinsic(A)) == 2
     p = A([0.3], Intrinsic)
-    @test A(p, Extrinsic) ≈ zeros(2) atol = 1e-13
-    @test ExtrinsicDescription(intrinsic(A))(p) ≈ zeros(2) atol = 1e-13
+    @test A(p, Extrinsic) ≈ zeros(2) atol = 1.0e-13
+    @test ExtrinsicDescription(intrinsic(A))(p) ≈ zeros(2) atol = 1.0e-13
     @test intrinsic(A)([0.3]) == p
     @test translate(A, [1, 1], Extrinsic) == translate(A, [1, 1])
     @test identity.(A) === A
@@ -391,7 +399,7 @@ end
     L = LinearSubspace([1 0 0; 0 1 0], [1, 1])
     # The finite result occurs in different path positions for these two seeds.
     for seed in (0, 17)
-        W = witness_set(x*y - x^2 - z + 1; codim = 1, seed)
+        W = witness_set(x * y - x^2 - z + 1; codim = 1, seed)
         store = MemoryCheckpoints()
         events = NamedTuple[]
         V = witness_set(W, L; seed, checkpoints = store, progress = e -> push!(events, e))
@@ -417,19 +425,19 @@ end
 
 @testset "Staged rational decomposition (Breiding, Section 5.4)" begin
     @var x y z
-    F = System([x^2 + y^2 - z, x/(y - 1) + y + z - 1], [x, y, z])
+    F = System([x^2 + y^2 - z, x / (y - 1) + y + z - 1], [x, y, z])
     opts = (; seed = 17, progress = false)
     sets = regeneration(F; opts...)
     W = only(sets)
     @test dim(W) == 1 && degree(W) == 4
     @test system(W) == F
     @test ndistinct_certified(certification(W)) == 4
-    @test all(v -> abs(v[2] - 1) > 1e-8 && norm(F(v), Inf) < 1e-8, solutions(W))
+    @test all(v -> abs(v[2] - 1) > 1.0e-8 && norm(F(v), Inf) < 1.0e-8, solutions(W))
     D = NumericalIrreducibleDecomposition(decompose(sets; opts...))
     @test degrees(D) == degrees(nid(F; opts...)) == Dict(1 => [4])
 
     # Clearing denominators introduces (0, 1). Do not count this pole.
-    G = System([x/(y - 1), y^2 - 1], [x, y])
+    G = System([x / (y - 1), y^2 - 1], [x, y])
     A = HomotopyContinuation.regenerate(G; opts...)
     @test any(r -> r.stage === :domain && length(r.unresolved) == 1, A.reports)
     for V in (only(witness_supersets(A)), only(regeneration(G; opts...)))
@@ -465,10 +473,10 @@ end
     @test all(x -> first(x) ≈ 1, solutions(moved))
     @test all(r -> steps(r) > 0, results(moved))
     @test all(V -> solution.(results(V)) == solutions(V), decompose(moved; opts...))
-    @test membership([1, 2], W; atol = 1e-10, rtol = 0.0) === true
-    @test membership([[1, 2], [2, 2]], W; rtol = 1e-9) == [true, false]
+    @test membership([1, 2], W; atol = 1.0e-10, rtol = 0.0) === true
+    @test membership([[1, 2], [2, 2]], W; rtol = 1.0e-9) == [true, false]
     @test_throws ArgumentError membership([1, 2], W; atol = -1)
-    @test_throws ArgumentError membership([1, 2], W; tol = 1e-5, rtol = 1e-5)
+    @test_throws ArgumentError membership([1, 2], W; tol = 1.0e-5, rtol = 1.0e-5)
 
     # All accepted points on the same slice form one set, even for two isolated points.
     line = witness_set(System([x - 1], [x, y]); opts...)
@@ -520,8 +528,10 @@ end
         @test occursin(geometry * " witness set", txt([set]))
         @test all(line -> textwidth(line) <= 64, split(txt(set), '\n'))
     end
-    wide = sprint(io -> HomotopyContinuation.Printing.print_points(io, [fill(1.0 + 2.0im, 20)]);
-        context = :displaysize => (24, 40))
+    wide = sprint(
+        io -> HomotopyContinuation.Printing.print_points(io, [fill(1.0 + 2.0im, 20)]);
+        context = :displaysize => (24, 40)
+    )
     @test occursin("more", wide) && textwidth(chomp(wide)) <= 40
 
     io = IOBuffer()
@@ -534,9 +544,11 @@ end
     @test_throws ArgumentError regenerate(conic; progress = panel, show_progress = false)
     @test_throws ArgumentError regeneration(conic; progress = panel, show_progress = false)
 
-    A = System([x^2-p], [x], [p])
-    M = monodromy_solve(A, [1.0], [1.0]; target_solutions_count = 2,
-        seed = 17, threading = false, progress = false)
+    A = System([x^2 - p], [x], [p])
+    M = monodromy_solve(
+        A, [1.0], [1.0]; target_solutions_count = 2,
+        seed = 17, threading = false, progress = false
+    )
     # Model a stop between loop reports without changing the saved statistics.
     history = deepcopy(M.statistics)
     history.solutions = [1]
@@ -548,9 +560,11 @@ end
     @test !occursin("additional", txt(partial))
     empty!(history.solutions)
     @test !occursin("additional", txt(partial))
-    s = ResultStatistics(; total = 4, nonsingular = 1, singular = 1,
+    s = ResultStatistics(;
+        total = 4, nonsingular = 1, singular = 1,
         singular_with_multiplicity = 2, real = 2, real_nonsingular = 1,
-        real_singular = 1, real_singular_with_multiplicity = 2, at_infinity = 0, unsure = 1)
+        real_singular = 1, real_singular_with_multiplicity = 2, at_infinity = 0, unsure = 1
+    )
     @test occursin("paths tracked: 4", txt(s))
     @test occursin("singular solutions with multiplicity: 2 (2 real)", txt(s))
     @test occursin("unsure endpoints: 1", txt(s))

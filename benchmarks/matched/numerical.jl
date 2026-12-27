@@ -22,20 +22,31 @@ function compare(file, j, scaled)
             Random.seed!(1234); GC.gc()
             cpu = ccall(:clock, Clong, ()); start = time_ns()
             R = solve(H, X; certify = :full, endgame = opts, workers = 1)
-            elapsed = (time_ns() - start) / 1e9; cpu_s = (ccall(:clock, Clong, ()) - cpu) / 1e6
-            observed = ([(r.x .* d, r.status, r.kind, r.winding, r.stage, r.reverse, r.cluster)
-                for r in R.records], R.certification.classes, R.certification.undecided)
+            elapsed = (time_ns() - start) / 1.0e9; cpu_s = (ccall(:clock, Clong, ()) - cpu) / 1.0e6
+            observed = (
+                [
+                    (r.x .* d, r.status, r.kind, r.winding, r.stage, r.reverse, r.cluster)
+                        for r in R.records
+                ], R.certification.classes, R.certification.undecided,
+            )
             if pair == 0
                 ref[fast] = observed
             else
                 @assert isequal(observed, ref[fast])
             end
-            println(join((scaled ? "scaled" : "plain", splitext(file)[1], pair,
-                fast ? "boundary" : "base", elapsed, cpu_s, ndistinct_certified(R.certification),
-                is_complete(R)), '\t'))
+            println(
+                join(
+                    (
+                        scaled ? "scaled" : "plain", splitext(file)[1], pair,
+                        fast ? "boundary" : "base", elapsed, cpu_s, ndistinct_certified(R.certification),
+                        is_complete(R),
+                    ), '\t'
+                )
+            )
             flush(stdout)
         end
     end
+    return
 end
 
 println("scale\tscenario\tpair\tmode\tseconds\tcpu\tcertified\tcomplete")

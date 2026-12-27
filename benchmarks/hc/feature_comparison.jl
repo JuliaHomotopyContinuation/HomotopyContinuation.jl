@@ -19,12 +19,12 @@ function probe(f, label)
         (e isa InterruptException || e isa AssertionError) && rethrow()
         println(label, "  ", first(split(sprint(showerror, e), '\n')))
     end
-    flush(stdout)
+    return flush(stdout)
 end
 
 function real_value(z)
-    @assert isfinite(z) && abs(imag(z)) < 1e-8
-    round(real(z), digits = 8)
+    @assert isfinite(z) && abs(imag(z)) < 1.0e-8
+    return round(real(z), digits = 8)
 end
 roots1(R) = sort([real_value(only(v)) for v in solutions(R)])
 
@@ -39,9 +39,9 @@ const targets = [[4.0], [9.0]]
 
 # For nonzero delta, subtract the equations. They require x = 0 and x^2 = 2.
 for delta in (0.0, 2.0^-20, 2.0^-60, 2.0^-100)
-    B = System([x^2 - 2, x^2 - 2 + delta*x], [x])
+    B = System([x^2 - 2, x^2 - 2 + delta * x], [x])
     if !hc
-        a, b = exact_system(B)([big(1)//1])
+        a, b = exact_system(B)([big(1) // 1])
         @assert b - a == Rational{BigInt}(delta)
     end
     probe("certify, delta = $delta") do
@@ -51,18 +51,20 @@ for delta in (0.0, 2.0^-20, 2.0^-60, 2.0^-100)
     for mode in (:default, :full)
         probe("solve ($mode), delta = $delta") do
             R = mode === :default ? solve(B; seed = 17) : solve(B; certify = :full, seed = 17)
-            (roots = length(solutions(R)), certified = ncertified(R.certification),
-             excess = nexcess_solutions(R), complete = is_complete(R))
+            (
+                roots = length(solutions(R)), certified = ncertified(R.certification),
+                excess = nexcess_solutions(R), complete = is_complete(R),
+            )
         end
     end
     probe("path to an extra equation, delta = $delta") do
-        V = System([x^2 - p, x^2 - p + delta*(p - 1)*x], [x], [p])
+        V = System([x^2 - p, x^2 - p + delta * (p - 1) * x], [x], [p])
         certify_path(V, [1.0], [1.0], [2.0]).return_code
     end
 end
 if !hc
     probe("path with valid endpoints and no interior solution") do
-        V = System([x^2 - p, x^2 - p + (p - 1)*(p - 2)], [x], [p])
+        V = System([x^2 - p, x^2 - p + (p - 1) * (p - 2)], [x], [p])
         certify_path(V, [1.0], [1.0], [2.0]).return_code
     end
     probe("square path") do
@@ -80,11 +82,11 @@ probe("expression vector") do
 end
 probe("projective ratios x/y") do
     R = solve(System([x^2 - y^2], [x, y]); start_system = :total_degree, opts...)
-    sort([real_value(a/b) for (a, b) in solutions(R)])
+    sort([real_value(a / b) for (a, b) in solutions(R)])
 end
 probe("explicit chart y = 1") do
     R = solve(System([x^2 - y^2, y - 1], [x, y]); opts...)
-    sort([real_value(a/b) for (a, b) in solutions(R)])
+    sort([real_value(a / b) for (a, b) in solutions(R)])
 end
 probe("start and target systems") do
     roots1(solve(G, F, starts; opts...))
@@ -104,8 +106,10 @@ if !hc
     end
     probe("reusable parameter solver") do
         S = Solver(A; start_parameters = [1.0])
-        [(q, roots1(solve(S, starts; start_parameters = [1.0], target_parameters = q)))
-         for q in targets]
+        [
+            (q, roots1(solve(S, starts; start_parameters = [1.0], target_parameters = q)))
+                for q in targets
+        ]
     end
 end
 probe("lazy results") do
@@ -145,9 +149,9 @@ probe("certify solve result") do
     ndistinct_certified(certify(F, solve(F; opts...); certopts...))
 end
 for (name, args, params) in (
-    ("parameter", (A, starts), (start_parameters = [1.0], target_parameters = [4.0])),
-    ("coefficient", (G, F, starts), (;)),
-)
+        ("parameter", (A, starts), (start_parameters = [1.0], target_parameters = [4.0])),
+        ("coefficient", (G, F, starts), (;)),
+    )
     probe("$name iterator") do
         roots1(solve(args...; params..., opts..., iterator_only = true))
     end
@@ -161,8 +165,10 @@ for (name, args, params) in (
 end
 for qs in (targets, reverse(targets))
     probe("iterator targets $qs") do
-        its = solve(A, starts; start_parameters = [1.0], target_parameters = qs,
-            opts..., iterator_only = true)
+        its = solve(
+            A, starts; start_parameters = [1.0], target_parameters = qs,
+            opts..., iterator_only = true
+        )
         roots = roots1.(its)
         (roots = roots, correct = roots == [[-sqrt(q[1]), sqrt(q[1])] for q in qs])
     end
@@ -171,8 +177,8 @@ end
 # The first system has a circle and the isolated point (2,1).
 # The rational example is from the v2.24.1 documentation for nid.
 const c = x^2 + y^2 - 9
-const mixed = System([c*(x+y-3), c*(x-y-1)], [x, y])
-const rational = System([x^2 + y^2 - z, x/(y-1) + y + z - 1], [x, y, z])
+const mixed = System([c * (x + y - 3), c * (x - y - 1)], [x, y])
+const rational = System([x^2 + y^2 - z, x / (y - 1) + y + z - 1], [x, y, z])
 const points = [[3.0, 0.0], [2.0, 1.0]]
 probe("circle and point") do
     D = nid(mixed; seed = UInt32(17), show_progress = false, threading = false)
@@ -187,8 +193,10 @@ if !hc
         probe("circle and point ($mode)") do
             D = nid(mixed; method = mode, seed = 17, progress = false)
             W = only(components(D, 1))
-            ([(dim(w), degree(w), w.trace_status) for w in components(D)],
-             [membership(W, v) for v in points])
+            (
+                [(dim(w), degree(w), w.trace_status) for w in components(D)],
+                [membership(W, v) for v in points],
+            )
         end
     end
     probe("projective decomposition") do
