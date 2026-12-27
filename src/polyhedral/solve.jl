@@ -185,7 +185,9 @@ Base.@nospecializeinfer @noinline function _solve_toric_stage1_impl(
     dc = _ToricCellDupCache(H1)
     conflicts, unsure = _toric_gauged_duplicates!(records, H1, dc)
     retracked = Int[]
-    for (s_idx, opts_r) in enumerate(retrack)
+    s_idx = 0
+    for opts_r in retrack
+        s_idx += 1
         need_set = Set{Int}()
         for r in records
             is_nonsingular(r) || push!(need_set, r.start)

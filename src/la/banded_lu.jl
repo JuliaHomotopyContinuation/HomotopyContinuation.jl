@@ -4,6 +4,14 @@
 
 # Pure banded complex LU with partial pivoting in split real/imag storage (`P A Q = B`).
 # Partial pivoting inside the band is exact with fill bandwidth `ku_fill = kl + ku`.
+struct BandedSpec
+    kl::Int
+    ku::Int
+    rperm::Vector{Int}
+    cperm::Vector{Int}
+    cost::Float64
+end
+
 struct BandedLU
     n::Int
     kl::Int
@@ -121,7 +129,7 @@ function _detect_banded(row_vars::Vector{Vector{Int}}, col_rows::Vector{Vector{I
             cost = fac_cost + 4.0 * ldiv_cost
             if cost < best_cost
                 best_cost = cost
-                best = (; kl, ku, rperm, cperm, cost)
+                best = BandedSpec(kl, ku, rperm, cperm, cost)
             end
         end
     end
@@ -376,9 +384,9 @@ end
 
 @inline function _instantiate_lu_plan(plan::Tuple{Symbol, Any}, n_int::Int)
     kind, spec = plan
-    kind === :schur     && return SchurLU(spec)
-    kind === :dbbd      && return @cold BlockSchurLU(spec, n_int)
-    kind === :band      && return @cold BandedLU(spec, n_int)
+    kind === :schur     && return SchurLU(spec::Tuple{Vector{NTuple{5, Int}}, Vector{Int}})
+    kind === :dbbd      && return @cold BlockSchurLU(spec::BlockSchurSpec, n_int)
+    kind === :band      && return @cold BandedLU(spec::BandedSpec, n_int)
     kind === :const_row && return @cold ConstRowSchurLU(spec::ConstRowSpec)
     kind === :tri_schur && return @cold TriSchurLU(spec::TriSchurSpec)
     return SplitLU(n_int)
@@ -396,7 +404,7 @@ function block_schur_layout(F)
     plan = ModelKit.solver_cache!(sys, :lu_plan) do
         _compute_lu_plan(F, sys, n)
     end::Tuple{Symbol, Any}
-    return plan[1] === :dbbd ? plan[2] : nothing
+    return plan[1] === :dbbd ? plan[2]::BlockSchurSpec : nothing
 end
 
 function const_row_layout(F)
@@ -408,7 +416,7 @@ function const_row_layout(F)
     plan = ModelKit.solver_cache!(sys, :lu_plan) do
         _compute_lu_plan(F, sys, n)
     end::Tuple{Symbol, Any}
-    return plan[1] === :const_row ? plan[2] : nothing
+    return plan[1] === :const_row ? plan[2]::ConstRowSpec : nothing
 end
 
 function tri_schur_layout(F)
@@ -420,7 +428,7 @@ function tri_schur_layout(F)
     plan = ModelKit.solver_cache!(sys, :lu_plan) do
         _compute_lu_plan(F, sys, n)
     end::Tuple{Symbol, Any}
-    return plan[1] === :tri_schur ? plan[2] : nothing
+    return plan[1] === :tri_schur ? plan[2]::TriSchurSpec : nothing
 end
 
 function banded_layout(F)
@@ -432,7 +440,7 @@ function banded_layout(F)
     plan = ModelKit.solver_cache!(sys, :lu_plan) do
         _compute_lu_plan(F, sys, n)
     end::Tuple{Symbol, Any}
-    return plan[1] === :band ? plan[2] : nothing
+    return plan[1] === :band ? plan[2]::BandedSpec : nothing
 end
 
 function make_lu(F, n::Integer)

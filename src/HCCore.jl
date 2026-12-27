@@ -2,16 +2,18 @@ module HCCore
 
 using MultiFloats: Float64x2, Float64x4
 import Arblib
-using Arblib: Acb, AcbRefVector, AcbRefMatrix
+using Arblib: AcbRefVector
 import LinearAlgebra
 import Random
 
 import ..ModelKit: is_real, worker_system, certification_system
-using ..ModelKit
-using ..ModelKit: ModelKit, WASM_BUILD, USE_LAPACK,
-    @cold, @native_nospecializeinfer,
+using ..ModelKit: ModelKit, AbstractHomotopy, Expression, Homotopy,
+    InterpretedHomotopy, InterpretedSystem, Symbolic, System, Variable,
+    expressions, is_homogeneous, nparameters, nvariables, parameters,
+    subs, variable_groups, variables,
+    WASM_BUILD, USE_LAPACK, @cold, @native_nospecializeinfer,
     quick_evaluator, with_exact_program,
-    ComplexDF64, ComplexQD, up, down, CDisk, abs_up, abs_down, disk_dist_up
+    ComplexDF64, ComplexQD, up, CDisk, abs_up, abs_down, disk_dist_up
 
 import ..LA: symbolic_system, batch_eval_system, batch_scaling,
     solver_lu, factorize!, ldiv_adjoint!, extract_lane!
@@ -31,16 +33,16 @@ using ..LA: LA,
     batch_factorize!, batch_ldiv!, try_extract_lane!, with_single_blas_thread
 
 using ..Printing: Printing
-using ..Progress: Progress, TerminalProgress
-using ..Checkpoints: Checkpoints, DirectoryCheckpoints, checkpoint!, checkpoint_value
+using ..Progress: Progress
+using ..Checkpoints: Checkpoints, checkpoint!, checkpoint_value
 
 import ..Certification:
     SquaredSystem, certifiable, certify, excess_solution_check, is_excess_solution,
     is_positive, certificates, ncertified, ndistinct_certified,
     nreal_certified, ndistinct_real_certified, ncomplex_certified,
     ndistinct_complex_certified, distinctness_proven, duplicate_groups,
-    distinct_certificates, distinct_solutions, nfailed, nnotcertified,
-    show_straight_line_program, solutions, kd_store_coord
+    nfailed, nnotcertified,
+    show_straight_line_program, solutions
 using ..Certification: Certification,
     CertificationResult, CertificationSummary,
     DistinctCertifiedSolutions, SolutionCertificate,
@@ -49,7 +51,7 @@ using ..Certification: Certification,
     certify_cache, certify_endpoint!, dd_residual!, disjoint, distinct_classes,
     endpoint_weights, find_duplicates, inside,
     is_real_cert_system, is_real_system, jacobian_lu!, newton_estimate!, outer_ball,
-    sigma_reldiff, sigma_reldist, duplicates!, is_certified, is_complex
+    sigma_reldiff, sigma_reldist, duplicates!, is_certified
 
 # Homotopy protocol & path tracking
 include("core/homotopies/abstract_homotopy.jl")

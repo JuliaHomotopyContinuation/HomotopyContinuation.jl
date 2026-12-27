@@ -5,30 +5,30 @@ import LinearAlgebra
 import Random
 
 using ..ModelKit: ModelKit, AbstractHomotopy, System, InterpretedSystem,
-    Symbolic, InstructionSequence, DirectionalEvaluator,
+    Symbolic,
     ComplexDF64, CDisk, up, disk_dist_up,
-    variables, parameters, nvariables, nparameters, degrees, degree,
-    coefficients, is_real, certification_system, worker_system
+    parameters, nvariables, nparameters, degrees,
+    is_real, certification_system, worker_system
 
 using ..LA: LA, SolverDDLA, SplitDDQR, factorize!, with_single_blas_thread
 using ..Printing: Printing, @named_result
 using ..Progress: Progress
-using ..Checkpoints: Checkpoints, CheckpointStore, DirectoryCheckpoints,
+using ..Checkpoints: Checkpoints, CheckpointStore,
     checkpoint!, checkpoint_value
 using ..Certification: Certification, CERTIFY_MAX_PRECISION,
     CertificationResult, CertificationSummary, CertifyCache, DuplicateCache,
     NewtonEstimate, PackedKDTree, SolutionCertificate, WEYL_A,
     acb_mid_to_qd, arb_certify!, ball_krawczyk_matrix!,
-    certifiable, certificate_relation, certificates, certify_cache,
-    certify_endpoint!, dd_residual!, dd_scaled_residual, disjoint, distinct_classes,
-    distinctness_proven, is_certified, is_complex, is_converged,
+    certifiable, certificate_relation, certify_cache,
+    certify_endpoint!, dd_residual!, dd_scaled_residual, distinct_classes,
+    distinctness_proven, is_certified, is_converged,
     is_real_cert_system, jacobian_lu!, kd_collect_all!, kd_enc_coord,
     kd_find_first, kd_gather_cert!, kd_gather_scaled!, kd_insert_id!,
     kd_is_finite_enc, kd_vec_coord, ncertified, ndistinct_certified,
     newton_estimate!, refine!, refine_dd_batch, reindex_certificate,
-    row_scale_spec, square_up, stats, uf_find,
+    row_scale_spec, solutions, square_up, stats, uf_find,
     uf_union!, weighted_krawczyk_rows!, widen_krawczyk_matrix!, wnorm
-import ..Certification: certify, kd_store_coord, kd_store_rad, ncertified_distinct, solutions
+import ..Certification: certify, kd_store_coord, kd_store_rad, ncertified_distinct
 using ..StartSystems: checked_bezout_product
 
 using ..CertifiedPathTracking: CertifiedPathTracking,
@@ -39,8 +39,8 @@ import ..CertifiedPathTracking: certify_monodromy_group
 using ..HCCore: HCCore,
     AbstractBatchSink, AbstractSubspaceHomotopy, BATCH_CHUNK, BATCH_W,
     BatchWorkspace, ExtPoint,
-    ExtrinsicSubspaceHomotopy, GroupActions, LinearSubspace, MAX_LEVEL,
-    ParameterHomotopy, PathResult, Result,
+    ExtrinsicSubspaceHomotopy, LinearSubspace, MAX_LEVEL,
+    ParameterHomotopy, PathResult,
     SegmentState, SymmetryGroup, Tracker,
     TrackerOptions, TrackerResult, UniquePoints,
     BlockPermAction, STRICT_RULES, StartSystemInput, TornPlan,
@@ -54,19 +54,19 @@ using ..HCCore: HCCore,
     safety_only, solve_options, torn_plan, track_segment,
     unwrap_interpreted_system, unwrap_modelkit_system,
     worker_count,
-    accuracy, add!, affine, ambient_dim,
+    add!, ambient_dim,
     batch_track_chunk!, can_batch_track,
-    codim, compute_scale!, cond, default_retrack, dim,
-    distance, each_chunk,
-    each_path, endgame, extrinsic, failed, first_pass_options,
+    codim, compute_scale!, default_retrack, dim,
+    each_chunk,
+    each_path, extrinsic, first_pass_options,
     homotopy_eval_and_jac!, homotopy_lu, init_batch_homotopy!, intrinsic,
     is_linear, is_nonsingular,
     linear_subspace_homotopy, make_segment,
-    newton, nonsingular,
-    rand_subspace, residual, retarget_homotopy!, retarget_subspaces!,
-    search_in_radius, set_scale!, set_segment!, singular, slice, solution,
-    solver, start_coordinates, start_solution, statistics,
-    system, system_geometry, target_extrinsic, track,
+    nonsingular,
+    rand_subspace, retarget_homotopy!, retarget_subspaces!,
+    search_in_radius, set_scale!, set_segment!, solution,
+    start_coordinates,
+    system, system_geometry, target_extrinsic,
     unwrap_homotopy, unwrap_segment, with_options, worker_homotopy
 
 import ..HCCore:

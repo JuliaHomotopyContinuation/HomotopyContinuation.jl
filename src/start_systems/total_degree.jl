@@ -107,11 +107,15 @@ Base.show(io::IO, it::TotalDegreeStartSolutionsIterator) =
 Base.show(io::IO, ::MIME"text/plain", it::TotalDegreeStartSolutionsIterator) = show(io, it)
 
 function TotalDegreeStartSolutionsIterator(degrees::AbstractVector{<:Integer})
-    degs = Int[Int(d) for d in degrees]
+    degs = Vector{Int}(undef, length(degrees))
+    for (i, d) in zip(eachindex(degs), degrees)
+        degs[i] = Int(d)
+    end
     isempty(degs) && throw(ArgumentError("degrees cannot be empty"))
     prod128 = Int128(1)
     roots = Vector{Vector{ComplexF64}}(undef, length(degs))
-    for (i, d) in enumerate(degs)
+    for i in eachindex(degs)
+        d = degs[i]
         d >= 1 || throw(ArgumentError("Each equation degree must be ≥ 1, got d[$i] = $d"))
         prod128 = Base.checked_mul(prod128, Int128(d))
         prod128 > Int128(typemax(Int)) && throw(

@@ -57,7 +57,7 @@ function vjp!(
 end
 
 @inline _normalize_t_jet(t::Union{Number, ComplexVec}) = (t, one(t))
-@inline _normalize_t_jet(t::NTuple{N, T}) where {N, T} = t
+@inline _normalize_t_jet(t::Tuple{T, Vararg{T, N}}) where {N, T} = t
 @inline _normalize_t_jet(t::Tuple) = promote(t...)
 @inline _normalize_t_jet(t::TruncatedTaylorSeries) = t
 

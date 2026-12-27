@@ -538,12 +538,15 @@ function with_fields(
         certification = R.certification, permutations = R.permutations,
         trace_error = R.trace_error, statistics = R.statistics,
         workers = R.workers, seed = R.seed, tearing = R.tearing,
-        results = solutions === R.solutions ? R.results : _monodromy_records(solutions)
+        results = nothing
     )
+    res = isnothing(results) ?
+        (solutions === R.solutions ? R.results : _monodromy_records(solutions)) :
+        results
     return MonodromyResult(
         system, solutions, parameters, status, orbit_representatives, orbits,
         symmetry, expand_orbits, certification, permutations, trace_error, statistics,
-        workers, seed, tearing, results
+        workers, seed, tearing, res
     )
 end
 
@@ -563,7 +566,7 @@ function Base.getproperty(R::MonodromyResult, name::Symbol)
 end
 Base.propertynames(::MonodromyResult, private::Bool = false) =
     (fieldnames(MonodromyResult)..., :duplicate_check)
-solutions(R::MonodromyResult) = R.solutions
+Certification.solutions(R::MonodromyResult) = R.solutions
 nsolutions(R::MonodromyResult) = length(R.solutions)
 ModelKit.parameters(R::MonodromyResult) = R.parameters
 is_complete(R::MonodromyResult) = R.status === :complete

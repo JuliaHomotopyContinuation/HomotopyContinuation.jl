@@ -86,6 +86,21 @@ jobs:
             include(joinpath(pwd(), "test", "semialgebraic_sets.jl"))
           '
 
+  quality:
+    name: Julia 1 - ubuntu-latest - quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@latest
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+      - name: Run Aqua, ExplicitImports, and load-invalidation checks
+        run: |
+          julia --project=test/quality --color=yes -e 'using Pkg; Pkg.instantiate()'
+          julia --project=test/quality --color=yes test/quality/runtests.jl
+
   wasm_no_lapack:
     name: Julia 1 - ubuntu-latest - lapack_free
     runs-on: ubuntu-latest

@@ -49,6 +49,13 @@ struct _SchurBlock
     yi::Vector{Float64}    # length m
 end
 
+struct BlockSchurSpec
+    blocks::Vector{Tuple{Vector{Int}, Vector{Int}}}
+    globals::Vector{Int}
+    global_rows::Vector{Int}
+    cost::Float64
+end
+
 struct BlockSchurLU
     n::Int
     blocks::Vector{_SchurBlock}
@@ -128,7 +135,7 @@ function _detect_block_schur(row_vars::Vector{Vector{Int}}, col_rows::Vector{Vec
         cost = fac_cost + 4.0 * ldiv_cost
         if cost < best_cost
             best_cost = cost
-            best = (; blocks, globals, global_rows, cost)
+            best = BlockSchurSpec(blocks, globals, global_rows, cost)
         end
     end
     return best

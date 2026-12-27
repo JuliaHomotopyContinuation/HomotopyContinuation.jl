@@ -9,11 +9,11 @@ import Serialization
 
 using ..ModelKit: ModelKit, System, InterpretedSystem, WASM_BUILD, USE_LAPACK,
     @cold, @native_nospecializeinfer,
-    ComplexDF64, ComplexQD, BALL_U, up, l1,
+    ComplexDF64, ComplexQD, BALL_U, up,
     CDisk, DDDisk, abs_up, dd_abs_down, disk_dist_up, disk_dist_down,
     disk_mag, dddisk_mag,
-    degrees, exponents_coefficients, expressions, monomials,
-    nparameters, nvariables, parameters, variable_groups, variables,
+    degrees, exponents_coefficients, expressions,
+    nparameters, nvariables, parameters, variables,
     certification_system, quick_evaluator
 import ..ModelKit: is_real, worker_system
 

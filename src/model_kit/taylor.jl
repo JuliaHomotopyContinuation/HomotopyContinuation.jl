@@ -67,8 +67,7 @@ end
 
 Base.length(TV::TaylorVector) = size(TV.data, 2)
 Base.size(TV::TaylorVector) = (length(TV),)
-Base.eltype(::Type{TaylorVector{N, T}}) where {N, T} = TruncatedTaylorSeries{N, T}
-Base.IndexStyle(::TaylorVector) = Base.IndexLinear()
+Base.IndexStyle(::Type{<:TaylorVector}) = Base.IndexLinear()
 Base.fill!(v::TaylorVector, x) = fill!(v.data, x)
 
 """
@@ -452,14 +451,14 @@ end
 
 # Shared O(K^2) transcendental recurrence templates (out-of-line so 18+ callers share one
 # compiled ODE loop per (T, Val{K}) with 0 B heap allocations)
-@noinline function _taylor_sqrt_tuple(::Val{K}, u::NTuple{N, R}) where {K, N, R}
+@noinline function _taylor_sqrt_tuple(::Val{K}, u::Tuple{R, Vararg{R, N}}) where {K, N, R}
     v0 = op_sqrt(@inbounds u[1])
     R2 = typeof(v0)
     v = Base.setindex(_tzero(R2, Val(K + 1)), v0, 1)
     K == 0 && return v
     d = op_add(v0, v0)
     for k in 1:K
-        s = k < N ? convert(R2, @inbounds(u[k + 1])) : zero(R2)
+        s = k <= N ? convert(R2, @inbounds(u[k + 1])) : zero(R2)
         for j in 1:(k - 1)
             s = op_submul(@inbounds(v[j + 1]), @inbounds(v[k - j + 1]), s)
         end

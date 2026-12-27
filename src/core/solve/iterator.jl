@@ -347,7 +347,7 @@ for f in (
         :ndistinct_real_certified, :ncomplex_certified, :ndistinct_complex_certified,
         :distinctness_proven, :duplicate_groups, :distinct_certificates, :distinct_solutions,
     )
-    @eval $f(R::IteratorCertificationResult) = $f(R.result)
+    @eval Certification.$f(R::IteratorCertificationResult) = Certification.$f(R.result)
 end
 function certify(
         F::InterpretedSystem, it::ResultIterator, p = nothing;
