@@ -1,9 +1,10 @@
 # Self-contained first-use workload for the TTFX pull-request check. It runs
 # after `using HomotopyContinuation` and exercises typical default user calls
 # (no keyword overrides that bypass default threading, progress, or tearing):
-# Katsura-5 default auto/polyhedral and total-degree solves, parameter
-# continuation, solution certification, monodromy solving, and a positive-
-# dimensional witness set.
+# `@var` and `@polyvar` system construction, Katsura-5 default auto/polyhedral
+# and total-degree solves with result inspection, single-target and multi-target
+# parameter continuation, reusable `Solver`, solution certification, monodromy
+# solving, and a positive-dimensional witness set.
 using HomotopyContinuation
 
 function _ttfx_katsura(n::Int)
@@ -21,8 +22,14 @@ function _ttfx_katsura(n::Int)
 end
 
 let
+    @polyvar u v
+    System([u^2 + v - 1, u * v - 0.5])
+
     F = _ttfx_katsura(5)
     R = solve(F)
+    solutions(R)
+    real_solutions(R)
+    show(devnull, MIME"text/plain"(), R)
     solve(F; start_system = :total_degree)
 
     @var x y a b
@@ -32,6 +39,13 @@ let
         start_parameters = [1.0, 0.0],
         target_parameters = [2.0, 4.0],
     )
+    solve(
+        Fp, [[1.0, 1.0]];
+        start_parameters = [1.0, 0.0],
+        target_parameters = [[2.0, 4.0], [3.0, 1.0]],
+    )
+    S = Solver(Fp; start_parameters = [1.0, 0.0], target_parameters = [2.0, 4.0])
+    solve(S, [[1.0, 1.0]])
 
     certify(F, R)
 
