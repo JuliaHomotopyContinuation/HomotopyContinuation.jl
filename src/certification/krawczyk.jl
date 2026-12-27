@@ -17,6 +17,8 @@ const KRAWCZYK_NORM_BOUND = 0.7071 # < 1/√2
 const BALL_INFLATION = 4.0
 const CERTIFY_MAX_PRECISION = 256
 
+const _CertArbMat = WASM_BUILD ? Nothing : Union{Nothing, Arblib.AcbMatrix}
+
 """
     SolutionCertificate
 
@@ -29,8 +31,6 @@ holds comparison data. A narrow Arb box can contain no representable Float64 poi
 `solution` is the midpoint of `enclosure`. `precision` is 53 for the Float64 disk
 test or the working precision of the Arb test. `real` means the zero is proven real.
 """
-const _CertArbMat = WASM_BUILD ? Nothing : Union{Nothing, Arblib.AcbMatrix}
-
 struct SolutionCertificate
     index::Int
     certified::Bool

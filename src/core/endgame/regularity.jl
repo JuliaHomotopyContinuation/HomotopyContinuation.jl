@@ -295,8 +295,8 @@ mutable struct Endgame{H <: AbstractHomotopy, T <: Tracker, Sym}
     # the current verdict may hide a regular endpoint (see `endgame`)
     suspect::Bool
     # the system and task-private cache for certificates in `check_regular`
-    certsys::Union{Nothing, ModelKit.InterpretedSystem}
-    cert_cache::Union{Nothing, CertifyCache}
+    certsys::Any
+    cert_cache::Any
     real_system::Bool
     cert_level::Symbol
     last_cert::Union{Nothing, SolutionCertificate}
