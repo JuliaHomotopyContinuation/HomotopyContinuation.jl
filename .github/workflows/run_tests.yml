@@ -48,7 +48,23 @@ jobs:
       - uses: julia-actions/julia-buildpkg@latest
       - uses: julia-actions/julia-runtest@latest
         with:
-          coverage: false
+          coverage: ${{ github.event_name == 'push' }}
+      - uses: julia-actions/julia-processcoverage@v1
+        if: github.event_name == 'push'
+        with:
+          directories: src,ext
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push'
+        with:
+          name: coverage-lcov-${{ matrix.testset }}
+          path: lcov.info
+      - uses: codecov/codecov-action@v7
+        if: github.event_name == 'push'
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: lcov.info
+          name: codecov-${{ matrix.testset }}
+          fail_ci_if_error: false
 
   semialgebraic_sets_ext:
     name: Julia 1 - ubuntu-latest - semialgebraic_sets
