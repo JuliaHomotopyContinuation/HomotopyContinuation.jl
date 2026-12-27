@@ -43,7 +43,7 @@ See [`solutions`](@ref), [`real_solutions`](@ref) and [`results`](@ref) for the 
 # General options
 
 - `progress = :auto`: show progress on a live terminal. Use `true`, `false`,
-  an IO stream, a [`TerminalProgress`](@ref) panel or a function that receives
+  an IO stream, a [`TerminalProgress`](@ref HomotopyContinuation.Progress.TerminalProgress) panel or a function that receives
   progress events. The v2 keyword `show_progress` is also supported.
 - `threading = true`: use all Julia threads. `workers = n` sets a limit.
 - `seed`: an integer for the random choices. By default `solve(F)` draws a new seed.
@@ -59,7 +59,7 @@ See [`solutions`](@ref), [`real_solutions`](@ref) and [`results`](@ref) for the 
 - `tracker_options`, `endgame_options`: a named tuple, or a [`TrackerOptions`](@ref) and an
   [`EndgameOptions`](@ref).
 - `checkpoints`: save the finished paths in batches. Repeat the same call to continue. See
-  [`DirectoryCheckpoints`](@ref).
+  [`DirectoryCheckpoints`](@ref HomotopyContinuation.Checkpoints.DirectoryCheckpoints).
 
 # Start system
 
