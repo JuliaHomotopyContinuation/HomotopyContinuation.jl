@@ -74,10 +74,7 @@ const _STAGE_COUNTS = Dict(
     :parameters => (:paths, :results),
 )
 
-function _start_system_label(homotopy::AbstractString)
-    homotopy == "Toric Homotopy" && return "polyhedral"
-    lowercase(homotopy)
-end
+_start_system_label(homotopy::AbstractString) = lowercase(homotopy)
 
 function _update_solver_panel!(p, e, width)
     k = e.kind

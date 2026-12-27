@@ -98,8 +98,7 @@ export CertificationCache, CertificationResult, CertificationSummary,
     nnotcertified, nprocessed, nreal_certified, show_straight_line_program,
     solution_approximation, solution_candidate, square_up, stats
 
-# Layer 1d: Core — Homotopy protocol, tracking, endgames, solve pipeline,
-# and core start systems
+# Layer 1d: Core — Homotopy protocol, tracking, endgames, and solve pipeline
 
 # Homotopy protocol & path tracking
 include("core/homotopies/abstract_homotopy.jl")
@@ -139,7 +138,7 @@ include("core/endgame/chart_confirm.jl")
 include("core/endgame/power_series.jl")
 include("core/endgame/cauchy.jl")
 
-# High-level solve pipeline & core ab-initio start systems
+# High-level solve pipeline & Core homotopy primitives
 include("core/solve/interface.jl")
 include("core/solve/result.jl")
 include("core/solve/conflicts.jl")
@@ -150,13 +149,10 @@ include("core/solve/endgame_stage.jl")
 include("core/solve/tearing.jl")
 include("core/solve/pipeline.jl")
 
-include("core/start_systems/scaling.jl")
-include("core/start_systems/total_degree.jl")
-include("core/start_systems/mbezout.jl")
-include("core/start_systems/multihomogeneous.jl")
-include("core/start_systems/coefficient_homotopy.jl")
+include("core/solve/system_inputs.jl")
+include("core/homotopies/linear_blend.jl")
+include("core/homotopies/coefficient_homotopy.jl")
 include("core/homotopies/interpreted_homotopy.jl")
-include("core/start_systems/auto_solve.jl")
 
 include("core/solve/checkpoints.jl")
 include("core/solve/solver.jl")
@@ -173,30 +169,32 @@ include("core/tracking/endgame_tracker.jl")
 include("core/solve/system_constructors.jl")
 include("core/homotopies/composed.jl")
 include("core/solve/progress.jl")
+include("core/displays.jl")
 include("core/api.jl")
 
 export orbits
 function orbits end
 
-# Shared slice-system, projective chart, row-scaling, DD polish & parallel-trace module
+# Layer 2a: Shared slice-system, projective chart, row-scaling, DD polish & parallel-trace module
 include("slices.jl")
 using .Slices: Slices
 
-# Layer 2: Polyhedral start-system submodule (isolates MixedSubdivisions)
+# Layer 2b: Start systems (MixedSubdivisions-free: scaling, total-degree, multi-homogeneous, ab-initio solve)
+include("StartSystems.jl")
+using .StartSystems
+using .StartSystems:
+    TotalDegreeHomotopy, TotalDegreeStartSolutionsIterator,
+    MultiHomogeneousHomotopy, MultiHomogeneousStartSolutionsIterator,
+    LinearProductStartSystem, total_degree_start_system,
+    multihomogeneous_start_system, find_optimal_partition
+export bezout_number, multihomogeneous_bezout_number, paths_to_track,
+    total_degree, total_degree_start_solutions
+
+# Layer 2c: Polyhedral start-system submodule (isolates MixedSubdivisions)
 include("PolyhedralHomotopy.jl")
 using .PolyhedralHomotopy
 using .PolyhedralHomotopy: ToricHomotopy, ToricStartPoint, polyhedral_start_system
-include("core/start_systems/polyhedral_solve.jl")
 export PolyhedralStartSolutionsIterator, mixed_volume, polyhedral, PolyhedralTracker
-
-function _resolve_start_system(s::Symbol)::_StartSystemAlgorithm
-    s === :total_degree && return _TotalDegreeAlg()
-    s === :multihomogeneous && return _MultiHomogeneousAlg()
-    s === :polyhedral && return _PolyhedralAlg()
-    s === :auto && return _AutoPolyhedralAlg()
-    throw(ArgumentError(
-        "start_system must be :auto, :total_degree, :multihomogeneous, or :polyhedral, got :$s"))
-end
 
 # Layer 3: Certified polydisk path tracking, monodromy groups & honest trace verification
 include("CertifiedPathTracking.jl")
@@ -256,8 +254,7 @@ export AbstractProjectionMap, AuditFinding, AuditReport, CrossCheckResult,
     verify_pseudo_witness, witness_set, witness_sets, witness_superset,
     witness_supersets
 
-# Layer 6: Text displays & pkgimage precompilation workload
-include("core/displays.jl")
+# Pkgimage precompilation workload
 !WASM_BUILD && include("precompile.jl")
 
 end # module

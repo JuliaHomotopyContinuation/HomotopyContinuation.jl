@@ -281,7 +281,7 @@ Base.@nospecializeinfer function solve(@nospecialize(H::AbstractHomotopy), @nosp
         bitmask, stop_early_cb)
 end
 
-Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy_dict(@nospecialize(H::AbstractHomotopy),
+Base.@nospecializeinfer @noinline function dispatch_solve_homotopy(@nospecialize(H::AbstractHomotopy),
         @nospecialize(starts::AbstractVector), d::Dict{Symbol,Any})
     if H isa ParameterHomotopy
         _check_known_kwargs(_solve_homotopy, d, _SOLVE_HOMOTOPY_PARAM_KWS)
@@ -340,7 +340,7 @@ Base.@nospecializeinfer @noinline function _solve_homotopy_entry(@nospecialize(H
                 return Base.inferencebarrier(_stream_homotopy_dict)(H, starts, stop_early_cb, bitmask, d)
             end
             _with_checked_starts(H, starts) do valid
-                _dispatch_solve_homotopy_dict(H, valid, d)
+                dispatch_solve_homotopy(H, valid, d)
             end
         end
     end
@@ -809,8 +809,11 @@ Base.@nospecializeinfer @noinline function _checkpoint_first_pass_run!(@nospecia
     end
 end
 
+homotopy_progress_label(H::AbstractHomotopy) =
+    replace(string(nameof(typeof(H))), r"(?<=[a-z])(?=[A-Z])" => " ")
+
 Base.@nospecializeinfer @noinline function _report_solve_plan(@nospecialize(Hs), nstarts::Int)
-    homotopy = replace(string(nameof(typeof(unwrap_homotopy(first(Hs))))), r"(?<=[a-z])(?=[A-Z])" => " ")
+    homotopy = homotopy_progress_label(unwrap_homotopy(first(Hs)))
     Progress.emit(:plan; homotopy, paths = nstarts, workers = length(Hs))
 end
 

@@ -61,7 +61,8 @@ end
     @test parentmodule(HomotopyContinuation.PolyhedralStartSolutionsIterator) === PH
     @test HomotopyContinuation.PolyhedralTracker === HomotopyContinuation.Solver{HomotopyContinuation.ToricHomotopy}
     @test parentmodule(HomotopyContinuation.polyhedral_start_system) === PH
-    @test !isdefined(PH, :Solver)
+    @test parentmodule(HomotopyContinuation.polyhedral) === PH
+    @test !isdefined(HomotopyContinuation.StartSystems, :MixedSubdivisions)
     @var x y
     F = System([x^2 + y - 2, x + y^2 - 2], [x, y])
     H, _ = polyhedral_start_system(F; seed = 3)

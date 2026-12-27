@@ -1,11 +1,12 @@
 # Package-internal Core API (unexported).
 #
 # This file is the single, explicit contract between Core (`HomotopyContinuation`)
-# and its submodules (`Slices`, `PolyhedralHomotopy`, `CertifiedPathTracking`,
-# `Monodromy`, `NumericalAlgebraicGeometry`) plus `wasm/src/`. Submodules import ONLY non-underscore
-# bindings from Core (enforced by `test/submodule_boundaries_test.jl`).
+# and its submodules (`Slices`, `StartSystems`, `PolyhedralHomotopy`,
+# `CertifiedPathTracking`, `Monodromy`, `NumericalAlgebraicGeometry`) plus `wasm/src/`.
+# Submodules import ONLY non-underscore bindings from Core (enforced by
+# `test/submodule_boundaries_test.jl`).
 
-# 1. Homotopy, batch tracking & endgame hooks
+# 1. Homotopy, batch tracking, chart & endgame hooks
 const HomotopyBatch = _HomotopyBatch
 const init_batch_work! = _init_batch_work!
 const batch_work = _batch_work
@@ -32,29 +33,35 @@ const large_subspace_shift = _large_subspace_shift
 const intrinsic_target_system = _intrinsic_target_system
 const make_projective_frame = _make_projective_frame
 const build_extrinsic_target_system = _build_extrinsic_target_system
+const build_chart_system_with_degs = _build_chart_system_with_degs
+const box_excludes_zero = _box_excludes_zero
 @static if WASM_BUILD
     const ENDGAME_ROUTES = _ENDGAME_ROUTES
 end
 
-# 2. Start-system, scaling & power helpers
-const StartSystemBundle = _StartSystemBundle
+# 2. System-input & parameter helpers
 const StartSystemInput = _StartSystemInput
+const StartPaths = _StartPaths
 const check_polynomial_and_dims = _check_polynomial_and_dims
-const check_degree_zero = _check_degree_zero
 const unwrap_modelkit_system = _unwrap_modelkit_system
 const unwrap_interpreted_system = _unwrap_interpreted_system
 const specialize_parameters = _specialize_parameters
-const checked_bezout_product = _checked_bezout_product
-const ldexp_exact = _ldexp_exact
-const ldexp_complex = _ldexp_complex
-const ldexp_vec = _ldexp_vec
-const ldexp_vec! = _ldexp_vec!
-const td_pow = _td_pow
-const td_pow_jet = _td_pow_jet
+const resolve_variable_groups = _resolve_variable_groups
+const generic_base_parameters = _generic_base_parameters
+const throw_underdetermined = _throw_underdetermined
 
-# 3. Certification orchestration hooks
+# 3. Certification & result postprocessing hooks
 const projected_certificates = _projected_certificates
 const make_certify_caches = _make_certify_caches
+const recertify_on_original = _recertify_on_original
+const certify_records! = _certify_records!
+const reconcile_cert_conflicts! = _reconcile_cert_conflicts!
+const filter_excess_solutions! = _filter_excess_solutions!
+const fill_residuals! = _fill_residuals!
+const prune_dropped_records! = _prune_dropped_records!
+const map_records_and_clusters = _map_records_and_clusters
+const empty_solve_result = _empty_solve_result
+const stopped_result = _stopped
 
 # 4. Tearing protocol
 const TornPlan = _TornPlan
@@ -62,6 +69,7 @@ const torn_plan = _torn_plan
 const maybe_tear_system = _maybe_tear_system
 const lift_point_dd = _lift_point_dd
 const lift_certificates = _lift_certificates
+const lift_torn_records_and_clusters = _lift_torn_records_and_clusters
 
 # 5. Symmetry & projective chart-start helpers
 const BlockPermAction = _BlockPermAction
@@ -70,21 +78,31 @@ const point_distance = _point_distance
 const point_groups = _point_groups
 const chart_starts = _chart_starts
 const with_projective_groups = _with_projective_groups
+const with_run_info = _with_run_info
 const chart_scaling = _chart_scaling
 const projective_input = _projective_input
+const projective_input_with_fixed = _projective_input_with_fixed
 const projective_patch_info = _projective_patch_info
 const real_representative = _real_representative
 
-# 6. Solve options, pools & dispatch hooks
+# 6. Solve options, pools, streaming & dispatch hooks
+const SOLVE_ENTRY_KWS = _SOLVE_ENTRY_KWS
+const SOLVE_HOMOTOPY_GENERIC_KWS = _SOLVE_HOMOTOPY_GENERIC_KWS
 const default_workers = _default_workers
 const worker_count = _worker_count
 const no_more_keywords = _no_more_keywords
+const check_known_kwargs = _check_known_kwargs
 const check_start = _check_start
 const solve_options = _solve_options
+const solve_options_dict = _solve_options_dict
 const resolve_solve_options = _resolve_solve_options
 const solve_core = _solve_core
 const solve_seed = _solve_seed
 const build_solver_pool = _build_solver_pool
+const stream_requested = _stream_requested
+const stream_solve = _stream_solve
+const stream_pool = _stream_pool
+const with_interrupt_recovery = _with_interrupt_recovery
 const ambient_result = _ambient_result
 const is_unconfirmed_infinity = _is_unconfirmed_infinity
 const regular_tracking_options = _regular_tracking_options

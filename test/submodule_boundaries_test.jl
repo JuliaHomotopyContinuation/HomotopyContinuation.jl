@@ -19,10 +19,11 @@ const SUBMODULE_SPECS = [
     ("Certification", "Certification.jl", ["certification/", "Certification.jl"], 5),
     ("HomotopyContinuation", "HomotopyContinuation.jl", ["core/", "HomotopyContinuation.jl", "precompile.jl"], 6),
     ("Slices", "slices.jl", ["slices.jl"], 7),
-    ("PolyhedralHomotopy", "PolyhedralHomotopy.jl", ["polyhedral/", "PolyhedralHomotopy.jl"], 8),
-    ("CertifiedPathTracking", "CertifiedPathTracking.jl", ["certified_path_tracking/", "CertifiedPathTracking.jl"], 9),
-    ("Monodromy", "Monodromy.jl", ["monodromy/", "Monodromy.jl"], 10),
-    ("NumericalAlgebraicGeometry", "NumericalAlgebraicGeometry.jl", ["numerical_algebraic_geometry/", "NumericalAlgebraicGeometry.jl"], 11),
+    ("StartSystems", "StartSystems.jl", ["start_systems/", "StartSystems.jl"], 8),
+    ("PolyhedralHomotopy", "PolyhedralHomotopy.jl", ["polyhedral/", "PolyhedralHomotopy.jl"], 9),
+    ("CertifiedPathTracking", "CertifiedPathTracking.jl", ["certified_path_tracking/", "CertifiedPathTracking.jl"], 10),
+    ("Monodromy", "Monodromy.jl", ["monodromy/", "Monodromy.jl"], 11),
+    ("NumericalAlgebraicGeometry", "NumericalAlgebraicGeometry.jl", ["numerical_algebraic_geometry/", "NumericalAlgebraicGeometry.jl"], 12),
 ]
 
 function _active_submodules()
@@ -193,6 +194,41 @@ end
         end
         isempty(violations) || @error "Unused explicit submodule imports found" violations
         @test isempty(violations)
+    end
+
+    @testset "6. StartSystems & PolyhedralHomotopy ownership and MixedSubdivisions isolation" begin
+        SS = HomotopyContinuation.StartSystems
+        PH = HomotopyContinuation.PolyhedralHomotopy
+        for sym in (
+            :TotalDegreeHomotopy, :TotalDegreeStartSolutionsIterator,
+            :MultiHomogeneousHomotopy, :MultiHomogeneousStartSolutionsIterator,
+            :LinearProductStartSystem, :bezout_number, :multihomogeneous_bezout_number,
+            :paths_to_track, :total_degree, :total_degree_start_solutions,
+            :total_degree_start_system, :multihomogeneous_start_system,
+            :find_optimal_partition,
+        )
+            @test parentmodule(getfield(HomotopyContinuation, sym)) === SS
+        end
+        for sym in (
+            :ToricHomotopy, :ToricStartPoint, :PolyhedralStartSolutionsIterator,
+            :polyhedral, :polyhedral_start_system,
+        )
+            @test parentmodule(getfield(HomotopyContinuation, sym)) === PH
+        end
+        @test !isdir(joinpath(SRC_DIR, "core", "start_systems"))
+        # Zero MixedSubdivisions imports outside PolyhedralHomotopy
+        ms_violations = String[]
+        for f in _all_jl_files(SRC_DIR)
+            rel = replace(relpath(f, SRC_DIR), '\\' => '/')
+            _owner_module(rel, active) == "PolyhedralHomotopy" && continue
+            for (lineno, line) in enumerate(eachline(f))
+                code = first(split(line, '#'; limit = 2))
+                occursin(r"\bMixedSubdivisions\b", code) &&
+                    push!(ms_violations, "src/$rel:$lineno")
+            end
+        end
+        isempty(ms_violations) || @error "MixedSubdivisions referenced outside PolyhedralHomotopy" ms_violations
+        @test isempty(ms_violations)
     end
 end
 

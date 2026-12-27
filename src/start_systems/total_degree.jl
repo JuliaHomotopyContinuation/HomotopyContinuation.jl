@@ -1,7 +1,5 @@
-# WP-SS2: Total-Degree Homotopy, Direct O(n) Start Kernel, SIMD,
+# Total-Degree Homotopy, Direct O(n) Start Kernel, SIMD,
 # Unweighted ℙ^n Chart Compactification, and Memoryless Start Solutions Iterator.
-
-export bezout_number
 
 ##############################################################################
 # 1. Exact 1D Power & Closed-Form 3-Jet (Division-Free, z₀ = 0 Safe)
@@ -169,6 +167,12 @@ struct TotalDegreeHomotopy{S} <: AbstractLinearBlendHomotopy
     jac_subset_F::Bool
 end
 
+Base.show(io::IO, H::TotalDegreeHomotopy) =
+    print(io, "TotalDegreeHomotopy(degrees = ", Printing.short_list(H.degrees), ")")
+
+checkpoint_start_data(H::TotalDegreeHomotopy) =
+    (:total_degree, Checkpoints.content_hash(H.F.system), H.degrees, H.γ)
+
 function _td_jac_subset_F(F, chart_spec::Union{Nothing,ChartSpec})
     chart_spec === nothing || return false
     F isa ModelKit.InterpretedSystem || return false
@@ -196,7 +200,7 @@ function TotalDegreeHomotopy(
 end
 
 function worker_homotopy(H::TotalDegreeHomotopy)
-    TotalDegreeHomotopy(worker_system(H.F), H.degrees, H.γ, H.chart_spec, H.jac_subset_F)
+    TotalDegreeHomotopy(ModelKit.worker_system(H.F), H.degrees, H.γ, H.chart_spec, H.jac_subset_F)
 end
 
 make_homotopy_work(::Type{E}, H::TotalDegreeHomotopy) where {E} =
@@ -204,8 +208,8 @@ make_homotopy_work(::Type{E}, H::TotalDegreeHomotopy) where {E} =
 @inline homotopy_work_type(::Type{E}, ::Type{<:TotalDegreeHomotopy}) where {E} =
     ModelKit.TaylorVector{4,E}
 
-_is_chart_homotopy(H::TotalDegreeHomotopy) = H.chart_spec !== nothing
-@inline _blend_tf(::TotalDegreeHomotopy, work) = work
+is_chart_homotopy(H::TotalDegreeHomotopy) = H.chart_spec !== nothing
+@inline blend_taylor_buf(::TotalDegreeHomotopy, work) = work
 
 function homotopy_chart_spec(H::TotalDegreeHomotopy, x::AbstractVector{ComplexF64},
         σ::Vector{Float64}; v::Union{Nothing,Vector{Float64}} = nothing,
@@ -395,15 +399,15 @@ function _td_blend_taylor!(
     nothing
 end
 
-@inline _blend_eval_and_jac!(u, U, H::TotalDegreeHomotopy, x, c, omc, ::Any) =
+@inline blend_eval_and_jac!(u, U, H::TotalDegreeHomotopy, x, c, omc, ::Any) =
     _td_blend_eval_and_jac!(u, U, H, x, c, omc)
 
-@inline _blend_taylor!(u, ::Val{K}, H::TotalDegreeHomotopy, tf, tx, c0, omc0, c1, ::Any;
+@inline blend_taylor!(u, ::Val{K}, H::TotalDegreeHomotopy, tf, tx, c0, omc0, c1, ::Any;
         incremental::Bool = false) where {K} =
     _td_blend_taylor!(u, Val(K), H, tf, tx.data, c0, omc0, c1)
 
 ##############################################################################
-# 4. Exact Total Degrees, `bezout_number`, and `total_degree_start_system`
+# 4. Exact Total Degrees, `bezout_number`, `total_degree`, & Start Constructors
 ##############################################################################
 
 function _exact_total_degrees(sys::ModelKit.System;
@@ -456,10 +460,10 @@ end
 Return the total-degree Bézout bound `∏_i deg(f_i)` of polynomial system `F`.
 Returns `0` if `F` contains an inconsistent nonzero constant equation.
 """
-function bezout_number(F::_StartSystemInput;
+function bezout_number(F::StartSystemInput;
         target_parameters::Union{Nothing,AbstractVector} = nothing)
-    sys = _specialize_parameters(_unwrap_modelkit_system(F), target_parameters)
-    ana = _check_polynomial_and_dims(sys)
+    sys = specialize_parameters(unwrap_modelkit_system(F), target_parameters)
+    ana = check_polynomial_and_dims(sys)
     m, n = size(sys)
     if m > n
         S_sq = square_up(sys; mode = :matroid)
@@ -476,6 +480,26 @@ function bezout_number(F::_StartSystemInput;
 end
 
 """
+    total_degree(F; options...)
+
+A solver for the total degree start system and its start solutions. The same as
+`solver_startsolutions(F; start_system = :total_degree, options...)`.
+
+```julia
+S, starts = total_degree(F)
+results = track.(S, starts)
+```
+"""
+total_degree(F; kwargs...) = solver_startsolutions(F; start_system = :total_degree, kwargs...)
+
+"""
+    total_degree_start_solutions(degrees)
+
+An iterator over the solutions of `xᵢ^dᵢ = 1` for the given degrees `dᵢ`.
+"""
+total_degree_start_solutions(d) = TotalDegreeStartSolutionsIterator(d)
+
+"""
     total_degree_start_system(F; target_parameters = nothing, scaling = :none, seed = nothing)
         -> (TotalDegreeHomotopy, TotalDegreeStartSolutionsIterator)
 
@@ -483,13 +507,13 @@ Construct the total-degree homotopy `H(x, c) = (1 - c) F(x) + c γ ⊙ (x^d - 1)
 memoryless start solutions iterator for polynomial system `F`.
 Defaults to `scaling = :none` so `H(x, 0) = 0` is directly in `F`'s original coordinates.
 """
-function total_degree_start_system(F::_StartSystemInput;
+function total_degree_start_system(F::StartSystemInput;
         target_parameters::Union{Nothing,AbstractVector} = nothing,
         scaling::Symbol = :none,
         seed::Union{Nothing,Integer} = nothing)
     scaling in (:auto, :none) || throw(ArgumentError("scaling must be :auto or :none, got :$scaling"))
-    sys = _specialize_parameters(_unwrap_modelkit_system(F), target_parameters)
-    ana = _check_polynomial_and_dims(sys)
+    sys = specialize_parameters(unwrap_modelkit_system(F), target_parameters)
+    ana = check_polynomial_and_dims(sys)
     m, n = size(sys)
     m == n || throw(ArgumentError(
         "total_degree_start_system requires a square system (got $m × $n); use `solve` or `square_up` first."))

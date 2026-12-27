@@ -7,8 +7,9 @@ import Random
 
 using ..ModelKit: ModelKit, ComplexDF64, ComplexQD
 using ..LA: SolverLU, factorize!, schur_layout,
-    solver_lu, batch_eval_system
+    solver_lu, batch_eval_system, with_single_blas_thread
 using ..Printing: Printing
+using ..Checkpoints: Checkpoints
 using ..Certification: probe_phases, probe_phase, wnorm, NewtonEstimate,
     is_converged, uf_find, uf_union!, square_up
 
@@ -18,14 +19,15 @@ using ..HomotopyContinuation:
     init_batch_work!, batch_work, batch_lanes, BATCH_MAX_DENSE_N,
     HomotopySliceSystem, worker_system,
     Tracker, TrackerOptions, track_segment, try_local_bypass,
-    DetourOptions, PathResult, is_nonsingular, is_success,
-    StartSystemBundle, StartSystemInput, TorusScaling, identity_torus_scaling,
-    compute_torus_scaling, build_scaled_system, extract_polynomial_support,
-    check_polynomial_and_dims, check_degree_zero, unwrap_modelkit_system,
-    specialize_parameters,
-    ldexp_exact, ldexp_complex, ldexp_vec, ldexp_vec!,
-    CoefficientHomotopy, td_pow, td_pow_jet,
-    default_workers, worker_count
+    DeflationOptions, DetourOptions, EndgameOptions, PathResult, Result,
+    SingularCluster, Solver, is_nonsingular, is_success,
+    StartSystemInput, check_polynomial_and_dims, unwrap_modelkit_system,
+    specialize_parameters, CoefficientHomotopy,
+    SOLVE_HOMOTOPY_GENERIC_KWS, build_solver_pool, check_known_kwargs,
+    default_workers, each_path, empty_solve_result, first_pass,
+    recertify_on_original, resolve_solve_options, solve_core,
+    solver_homotopy, solver_startsolutions, stopped_result,
+    unwrap_homotopy, worker_count
 
 import ..HomotopyContinuation: compute_scale!,
     worker_homotopy, can_reverse, supports_complex_detours, homotopy_is_linear_t,
@@ -35,12 +37,27 @@ import ..HomotopyContinuation: compute_scale!,
     homotopy_prepare_taylor!, homotopy_taylor!, can_batch_track, batch_eval_target,
     batch_scaling, init_batch_homotopy!, set_batch_chord!, pack_batch_homotopy!,
     batch_eval_and_jac!, batch_taylor!, has_reuse_homotopy_eval,
-    supports_extended_precision
+    supports_extended_precision, dispatch_solve_homotopy, checkpoint_start_data,
+    homotopy_progress_label
+
+using ..StartSystems: StartSystems,
+    AbstractStartBundle, AbstractStartSystem, MultiHomogeneousAlg, TotalDegreeAlg,
+    TorusScaling, auto_core_short_circuit, build_scaled_system,
+    build_single_stage_start, check_degree_zero, checked_bezout_product,
+    compute_torus_scaling, extract_polynomial_support, group_degree_matrix,
+    identity_torus_scaling, ldexp_complex, ldexp_exact, ldexp_vec, ldexp_vec!,
+    mbezout_dp, multihomogeneous_bezout_number, td_pow, td_pow_jet,
+    unscale_records_and_clusters
+
+import ..StartSystems:
+    needs_unlimited_support, choose_start_strategy, count_strategy_paths,
+    build_start, bundle_name, build_bundle_pools, solve_bundle
 
 include("polyhedral/binomial_hnf.jl")
 include("polyhedral/toric_homotopy.jl")
 include("polyhedral/toric_stage1.jl")
 include("polyhedral/polyhedral.jl")
+include("polyhedral/solve.jl")
 
 function count_mixed_volume(supports; workers::Int = 1)
     use_threads = workers > 1 && Threads.nthreads(:default) > 1
@@ -54,15 +71,8 @@ Base.show(io::IO, H::ToricHomotopy) = print(io, "ToricHomotopy(",
     Printing.count_string(size(H, 2), "variable"), ", ",
     Printing.count_string(length(H.cell_of_path), "path"), ")")
 
-# Clean unexported module API (no `_` prefixes across module boundaries)
-const PolyhedralBundle = _PolyhedralBundle
-const STAGE2_EXTREME_GAUGE_BITS = _STAGE2_EXTREME_GAUGE_BITS
-const prepare_polyhedral_supports = _prepare_polyhedral_supports
-const build_polyhedral_components = _build_polyhedral_components
-const build_gauged_stage2_homotopy = _build_gauged_stage2_homotopy
-const ToricCellDupCache = _ToricCellDupCache
-const toric_gauged_duplicates! = _toric_gauged_duplicates!
-const retrack_toric_path! = _retrack_toric_path!
-const polish_and_unscale_toric_records! = _polish_and_unscale_toric_records!
+# Plug polyhedral start system into StartSystems's open registry (zero method overwrites).
+StartSystems.register_start_system!(:polyhedral, PolyhedralAlg())
+StartSystems.register_start_system!(:auto, AutoPolyhedralAlg())
 
 end # module PolyhedralHomotopy

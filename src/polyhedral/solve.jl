@@ -1,87 +1,93 @@
-# Core solve orchestration and start-system dispatch for `PolyhedralHomotopy`.
-# Keeps `MixedSubdivisions` and toric homotopy math isolated inside `PolyhedralHomotopy`
-# while keeping `solve`/`Solver` pipeline glue inside Core.
+# Polyhedral start-system strategy registration, 2-stage toric/coefficient solve driver,
+# direct `solve(H::ToricHomotopy, starts; ...)` hook, and public `polyhedral`/`PolyhedralTracker`.
 
-struct _PolyhedralAlg <: _StartSystemAlgorithm end
-struct _AutoPolyhedralAlg <: _StartSystemAlgorithm end
+##############################################################################
+# 1. StartSystems Protocol Integration (`PolyhedralAlg` & `AutoPolyhedralAlg`)
+##############################################################################
 
-_needs_unlimited_support(::_PolyhedralAlg) = true
+struct PolyhedralAlg <: AbstractStartSystem end
+struct AutoPolyhedralAlg <: AbstractStartSystem end
 
-function _choose_start_strategy(::_PolyhedralAlg, sys::ModelKit.System, n::Int,
+needs_unlimited_support(::PolyhedralAlg) = true
+
+function choose_start_strategy(::PolyhedralAlg, sys::ModelKit.System, n::Int,
         supports, coeffs, degs::Vector{Int}, explicit_groups, has_explicit_kw::Bool)
-    (; status = :ok, chosen = _PolyhedralAlg(), supports, coeffs, degs,
+    (; status = :ok, chosen = PolyhedralAlg(), supports, coeffs, degs,
         groups = Vector{Int}[], D_mh = zeros(Int, 0, 0), is_large_dag = false)
 end
 
-function _choose_start_strategy(::_AutoPolyhedralAlg, sys::ModelKit.System, n::Int,
+function choose_start_strategy(::AutoPolyhedralAlg, sys::ModelKit.System, n::Int,
         supports, coeffs, degs::Vector{Int}, explicit_groups, has_explicit_kw::Bool)
-    res, groups_mh = _auto_core_short_circuit(sys, n, supports, coeffs, degs,
+    res, groups_mh = auto_core_short_circuit(sys, n, supports, coeffs, degs,
         explicit_groups, has_explicit_kw)
     res === nothing || return res
-    (; status = :ok, chosen = _PolyhedralAlg(), supports, coeffs, degs,
+    (; status = :ok, chosen = PolyhedralAlg(), supports, coeffs, degs,
         groups = groups_mh, D_mh = group_degree_matrix(supports, groups_mh),
         is_large_dag = false)
 end
 
-function _count_strategy_paths(::_PolyhedralAlg, alg::_StartSystemAlgorithm, st;
+function count_strategy_paths(::PolyhedralAlg, alg::AbstractStartSystem, st;
         only_torus::Bool, workers::Int)
-    prep = PolyhedralHomotopy.prepare_polyhedral_supports(st.supports, st.coeffs; only_torus)
+    prep = _prepare_polyhedral_supports(st.supports, st.coeffs; only_torus)
     prep === nothing && return 0
-    mv = PolyhedralHomotopy.count_mixed_volume(prep[1]; workers)
-    if alg isa _AutoPolyhedralAlg
+    mv = count_mixed_volume(prep[1]; workers)
+    if alg isa AutoPolyhedralAlg
         d_mh = multihomogeneous_bezout_number(st.D_mh, Int[length(g) for g in st.groups])
         return min(mv, d_mh)
     end
     mv
 end
 
-function _build_start_for_chosen(::_PolyhedralAlg, alg::_StartSystemAlgorithm,
+function build_start(::PolyhedralAlg, alg::AbstractStartSystem,
         sys_work::ModelKit.System, st, sc::TorusScaling, scaled_coeffs;
         only_torus::Bool, balance::Bool, rng::Random.AbstractRNG, workers::Int)
-    is_auto = alg isa _AutoPolyhedralAlg
+    is_auto = alg isa AutoPolyhedralAlg
     # In `:auto` affine mode with a multi-homogeneous partition (k >= 2, D_mH < D_TD),
     # switch immediately to 1-stage `:multihomogeneous` whenever MV >= D_mH!
     abort_mv = if is_auto && !only_torus && length(st.groups) >= 2
         D_mH_chk = mbezout_dp(st.D_mh, Int[length(g) for g in st.groups])
-        D_TD_chk = _checked_bezout_product(st.degs)
+        D_TD_chk = checked_bezout_product(st.degs)
         (D_mH_chk < D_TD_chk && D_mH_chk <= Int128(typemax(Int))) ? Int(D_mH_chk) : typemax(Int)
     else
         typemax(Int)
     end
-    built, pstat = PolyhedralHomotopy.build_polyhedral_components(sys_work, st.supports, scaled_coeffs;
+    built, pstat = _build_polyhedral_components(sys_work, st.supports, scaled_coeffs;
         sc, raw_coeffs = st.coeffs, only_torus, abort_if_mv_ge = abort_mv, rng, workers, balance)
     if pstat === :zero_mv
         return (mode = :zero_mv, H = nothing, starts = Vector{ComplexF64}[],
             bundle = nothing, shifted_torus = false)
     elseif pstat === :ge_mh
-        return _build_single_stage_start(_MultiHomogeneousAlg(), sys_work, st, sc, scaled_coeffs, rng)
+        return build_single_stage_start(MultiHomogeneousAlg(), sys_work, st, sc, scaled_coeffs, rng)
     elseif pstat === :ok
         return (mode = :bundle, H = built.H_toric, starts = built.starts,
             bundle = built, shifted_torus = only_torus)
     elseif is_auto
-        D_TD = _checked_bezout_product(st.degs)
+        D_TD = checked_bezout_product(st.degs)
         D_mH = multihomogeneous_bezout_number(st.D_mh, Int[length(g) for g in st.groups])
-        fallback = D_mH < D_TD ? _MultiHomogeneousAlg() : _TotalDegreeAlg()
-        return _build_single_stage_start(fallback, sys_work, st, sc, scaled_coeffs, rng)
+        fallback = D_mH < D_TD ? MultiHomogeneousAlg() : TotalDegreeAlg()
+        return build_single_stage_start(fallback, sys_work, st, sc, scaled_coeffs, rng)
     else
         error("MixedSubdivisions.fine_mixed_cells failed to compute a mixed subdivision.")
     end
 end
 
-_bundle_start_system_name(::PolyhedralHomotopy.PolyhedralBundle) = :polyhedral
+bundle_name(::_PolyhedralBundle) = :polyhedral
 
-function _build_bundle_solver_pools(built::PolyhedralHomotopy.PolyhedralBundle, opts_eff, retrack_eff,
+function build_bundle_pools(built::_PolyhedralBundle, opts_eff, retrack_eff,
         verify::Symbol, inner_cert::Symbol, eg_eff, workers::Int)
-    pool1 = _build_solver_pool(built.H_toric, opts_eff, retrack_eff, :none, :none, nothing, workers)
+    pool1 = build_solver_pool(built.H_toric, opts_eff, retrack_eff, :none, :none, nothing, workers)
     H_stage2 = CoefficientHomotopy(built.F_target_scaled, built.F_generic)
-    pool2 = _build_solver_pool(H_stage2, opts_eff, retrack_eff, verify, inner_cert, eg_eff, workers)
+    pool2 = build_solver_pool(H_stage2, opts_eff, retrack_eff, verify, inner_cert, eg_eff, workers)
     (pool1, pool2)
 end
 
-_solve_bundle(bundle::PolyhedralHomotopy.PolyhedralBundle; kwargs...) =
+solve_bundle(bundle::_PolyhedralBundle; kwargs...) =
     _solve_polyhedral_core(bundle; kwargs...)
 
-# Stage-1 ToricHomotopy driver (multi-worker SIMD first pass + cell-local retrack & unscaling)
+##############################################################################
+# 2. Stage-1 ToricHomotopy Driver & Core Homotopy Hooks
+##############################################################################
+
 Base.@nospecializeinfer function _solve_toric_stage1(
     H1::ToricHomotopy,
     @nospecialize(starts::AbstractVector);
@@ -113,7 +119,7 @@ Base.@nospecializeinfer @noinline function _solve_toric_stage1_impl(
     @nospecialize(skip_unscale_cells),
 )
     if !H1.has_cell_gauge
-        return _solve_core(H1, starts; targets = :regular, profile, options, retrack,
+        return solve_core(H1, starts; targets = :regular, profile, options, retrack,
             verify = :none, certify = :none, endgame = nothing, detours,
             expected = length(starts), rtol, workers, pool, batches)
     end
@@ -146,8 +152,8 @@ Base.@nospecializeinfer @noinline function _solve_toric_stage1_impl(
     records = first_pass(Hs, starts, options, 0.0, seconds, false; scale, Ws_ref, Ts_pool = Ts_first, batches)
 
     t_ret0 = time()
-    dc = PolyhedralHomotopy.ToricCellDupCache(H1)
-    conflicts, unsure = PolyhedralHomotopy.toric_gauged_duplicates!(records, H1, dc)
+    dc = _ToricCellDupCache(H1)
+    conflicts, unsure = _toric_gauged_duplicates!(records, H1, dc)
     retracked = Int[]
     for (s_idx, opts_r) in enumerate(retrack)
         need_set = Set{Int}()
@@ -170,30 +176,15 @@ Base.@nospecializeinfer @noinline function _solve_toric_stage1_impl(
         end
         each_path(view(Ts_stage, 1:n_w_ret), length(need)) do Tw, k
             pid = need[k]
-            PolyhedralHomotopy.retrack_toric_path!(Tw, records[pid], starts[pid], s_idx + 1, detours, scale)
+            _retrack_toric_path!(Tw, records[pid], starts[pid], s_idx + 1, detours, scale)
         end
-        conflicts, unsure = PolyhedralHomotopy.toric_gauged_duplicates!(records, H1, dc)
+        conflicts, unsure = _toric_gauged_duplicates!(records, H1, dc)
     end
-    PolyhedralHomotopy.polish_and_unscale_toric_records!(records, H1, dc; skip_unscale_cells)
+    _polish_and_unscale_toric_records!(records, H1, dc; skip_unscale_cells)
     seconds[:retrack] += time() - t_ret0
 
     Result(records, conflicts, unsure, N, retracked, seconds,
         nothing, nothing, SingularCluster[], :none, :regular)
-end
-
-# Direct `solve(H::ToricHomotopy, starts; ...)` override
-Base.@nospecializeinfer function _solve_homotopy(H::ToricHomotopy, @nospecialize(starts::AbstractVector);
-        targets::Symbol = :regular, profile::Symbol = :default,
-        @nospecialize(options::Union{Nothing,TrackerOptions} = nothing),
-        @nospecialize(retrack = nothing),
-        verify::Symbol = :none, @nospecialize(certify::Union{Nothing,Symbol} = nothing),
-        @nospecialize(endgame::Union{Nothing,EndgameOptions,Symbol} = nothing),
-        @nospecialize(deflation::Union{Nothing,DeflationOptions} = nothing),
-        @nospecialize(detours::Union{Symbol,DetourOptions} = :default),
-        @nospecialize(expected::Union{Nothing,Int} = length(starts)),
-        rtol::Float64 = 1e-6, workers::Int = 1)
-    _solve_homotopy_toric_impl(H, starts, targets, profile, options, retrack, verify,
-        certify, endgame, deflation, detours, expected, rtol, workers)
 end
 
 Base.@nospecializeinfer @noinline function _solve_homotopy_toric_impl(H::ToricHomotopy,
@@ -202,22 +193,23 @@ Base.@nospecializeinfer @noinline function _solve_homotopy_toric_impl(H::ToricHo
         @nospecialize(certify), @nospecialize(endgame), @nospecialize(deflation),
         @nospecialize(detours), @nospecialize(expected), rtol::Float64, workers::Int)
     opts_eff, retrack_eff, cert_eff, eg_eff, def_eff, det_eff =
-        _resolve_solve_options(H, targets, profile, options, retrack, certify, endgame,
+        resolve_solve_options(H, targets, profile, options, retrack, certify, endgame,
             deflation, detours)
     if !H.has_cell_gauge
-        return _solve_core(H, starts; targets, profile, options = opts_eff, retrack = retrack_eff,
+        return solve_core(H, starts; targets, profile, options = opts_eff, retrack = retrack_eff,
             verify, certify = cert_eff, endgame = eg_eff, deflation = def_eff, detours = det_eff,
             expected, rtol, workers)
     end
     R = _solve_toric_stage1(H, starts; profile, options = opts_eff, retrack = retrack_eff,
         detours = det_eff, rtol, workers)
     cert_eff === :none && return R
-    _recertify_on_original(R, H.F_generic, nothing; certify = cert_eff, workers, rtol)
+    recertify_on_original(R, H.F_generic, nothing; certify = cert_eff, workers, rtol)
 end
 
-Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy_dict(H::ToricHomotopy,
+# Direct `solve(H::ToricHomotopy, starts; ...)` override
+Base.@nospecializeinfer @noinline function dispatch_solve_homotopy(H::ToricHomotopy,
         @nospecialize(starts::AbstractVector), d::Dict{Symbol,Any})
-    _check_known_kwargs(_solve_homotopy, d, _SOLVE_HOMOTOPY_GENERIC_KWS)
+    check_known_kwargs(nothing, d, SOLVE_HOMOTOPY_GENERIC_KWS)
     Base.inferencebarrier(_solve_homotopy_toric_impl)(H, starts,
         get(d, :targets, :regular)::Symbol,
         get(d, :profile, :default)::Symbol,
@@ -230,15 +222,20 @@ Base.@nospecializeinfer @noinline function _dispatch_solve_homotopy_dict(H::Tori
         get(d, :detours, :default),
         get(d, :expected, length(starts)),
         Float64(get(d, :rtol, 1e-6)),
-        Int(get(() -> _default_workers(H), d, :workers)))
+        Int(get(() -> default_workers(H), d, :workers)))
 end
 
-_start_data(H::ToricHomotopy) = (:toric, H.table, H.cell_c_hat, H.cell_m_hat,
+checkpoint_start_data(H::ToricHomotopy) = (:toric, H.table, H.cell_c_hat, H.cell_m_hat,
     H.cell_ρ, H.cell_e, H.has_cell_gauge, H.cell_of_path, Checkpoints.content_hash(H.F_generic.system))
 
-# Always-2-Stage Smart Amoeba-Matched Polyhedral Execution:
+homotopy_progress_label(::ToricHomotopy) = "polyhedral"
+
+##############################################################################
+# 3. 2-Stage Smart Amoeba-Matched Polyhedral Execution
+##############################################################################
+
 Base.@nospecializeinfer function _solve_polyhedral_core(
-    bundle::PolyhedralHomotopy.PolyhedralBundle;
+    bundle::_PolyhedralBundle;
     targets::Symbol,
     profile::Symbol,
     @nospecialize(options::TrackerOptions),
@@ -263,7 +260,7 @@ Base.@nospecializeinfer function _solve_polyhedral_core(
 end
 
 Base.@nospecializeinfer @noinline function _solve_polyhedral_core_impl(
-    bundle::PolyhedralHomotopy.PolyhedralBundle,
+    bundle::_PolyhedralBundle,
     targets::Symbol,
     profile::Symbol,
     @nospecialize(options::TrackerOptions),
@@ -286,7 +283,7 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_core_impl(
     n_sys = size(H1.cell_e, 1)
     n_cells = size(H1.cell_e, 2)
     extreme_cells = if H1.has_cell_gauge && n_cells > 0
-        BitVector(any(j -> abs(H1.cell_e[j, cid]) >= PolyhedralHomotopy.STAGE2_EXTREME_GAUGE_BITS, 1:n_sys)
+        BitVector(any(j -> abs(H1.cell_e[j, cid]) >= _STAGE2_EXTREME_GAUGE_BITS, 1:n_sys)
             for cid = 1:n_cells)
     else
         falses(0)
@@ -318,7 +315,7 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_core_impl(
             end
         end
     end
-    R1.stopped && return _stopped(_empty_solve_result(targets, certify, endgame; expected))
+    R1.stopped && return stopped_result(empty_solve_result(targets, certify, endgame; expected))
     t_toric = time() - t0
 
     idx1 = Int[r.start for r in R1.records if is_nonsingular(r)]
@@ -328,7 +325,7 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_core_impl(
             Vector{ComplexF64}[R1.records[i].x for i in idx1]
 
         H_stage2 = pool2 === nothing ? CoefficientHomotopy(bundle.F_target_scaled, bundle.F_generic) : pool2.Hs[1]
-        R2 = _solve_core(H_stage2, s1_starts; targets, profile, options, retrack,
+        R2 = solve_core(H_stage2, s1_starts; targets, profile, options, retrack,
             verify, certify, endgame, deflation, detours, expected, rtol, workers, pool = pool2, batches)
 
         records = Vector{PathResult}(undef, length(starts))
@@ -360,7 +357,7 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_core_impl(
 end
 
 Base.@nospecializeinfer @noinline function _solve_polyhedral_extreme(
-    bundle::PolyhedralHomotopy.PolyhedralBundle, H1::ToricHomotopy, R1::Result, idx1::Vector{Int},
+    bundle::_PolyhedralBundle, H1::ToricHomotopy, R1::Result, idx1::Vector{Int},
     path_cids::Vector{Int32}, extreme_cells::BitVector, n_sys::Int, t_toric::Float64,
     targets::Symbol, profile::Symbol, @nospecialize(options::TrackerOptions),
     @nospecialize(retrack), verify::Symbol, certify::Symbol, @nospecialize(endgame),
@@ -403,7 +400,7 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_extreme(
 
     function _absorb_group!(R_grp::Result, grp_idx::Vector{Int}, e_vec::Union{Nothing,Vector{Int}})
         recs, cls = e_vec === nothing ? (R_grp.records, R_grp.clusters) :
-            _unscale_records_and_clusters(R_grp, e_vec)
+            unscale_records_and_clusters(R_grp, e_vec)
         for r in recs
             r.start = grp_idx[r.start]
             r.cluster = 0
@@ -446,10 +443,10 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_extreme(
             Any[R1.records[i].x_ext !== nothing ? R1.records[i].x_ext : R1.records[i].x for i in normal_idx] :
             Vector{ComplexF64}[R1.records[i].x for i in normal_idx]
         H_norm = pool2 === nothing ? CoefficientHomotopy(bundle.F_target_scaled, bundle.F_generic) : pool2.Hs[1]
-        R_norm = _solve_core(H_norm, n_starts; targets, profile, options, retrack,
+        R_norm = solve_core(H_norm, n_starts; targets, profile, options, retrack,
             verify, certify = :none, endgame, deflation, detours, expected = nothing,
             rtol, workers, pool = pool2, batches)
-        R_norm.stopped && return _stopped(_empty_solve_result(targets, certify, endgame; expected))
+        R_norm.stopped && return stopped_result(empty_solve_result(targets, certify, endgame; expected))
         _absorb_group!(R_norm, normal_idx, nothing)
     end
     for e_vec in extreme_keys
@@ -457,11 +454,11 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_extreme(
         g_starts = any(i -> R1.records[i].x_ext !== nothing, grp_idx) ?
             Any[R1.records[i].x_ext !== nothing ? R1.records[i].x_ext : R1.records[i].x for i in grp_idx] :
             Vector{ComplexF64}[R1.records[i].x for i in grp_idx]
-        H_e = PolyhedralHomotopy.build_gauged_stage2_homotopy(bundle, e_vec, ref_cid)
-        R_e = _solve_core(H_e, g_starts; targets, profile, options, retrack,
+        H_e = _build_gauged_stage2_homotopy(bundle, e_vec, ref_cid)
+        R_e = solve_core(H_e, g_starts; targets, profile, options, retrack,
             verify, certify = :none, endgame, deflation, detours, expected = nothing,
             rtol, workers, pool = nothing, batches)
-        R_e.stopped && return _stopped(_empty_solve_result(targets, certify, endgame; expected))
+        R_e.stopped && return stopped_result(empty_solve_result(targets, certify, endgame; expected))
         _absorb_group!(R_e, grp_idx, e_vec)
     end
 
@@ -470,8 +467,14 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_extreme(
     R_merged = Result(records, merged_conflicts, merged_unsure, expected,
         merged_retracked, seconds, nothing, merged_eg, merged_clusters, :two_stage, merged_targets)
     certify === :none && return R_merged
-    _recertify_on_original(R_merged, bundle.F_target_scaled, nothing; certify, workers, rtol)
+    recertify_on_original(R_merged, bundle.F_target_scaled, nothing; certify, workers, rtol)
 end
+
+##############################################################################
+# 4. Public `PolyhedralTracker` & `polyhedral`
+##############################################################################
+
+export PolyhedralTracker, polyhedral
 
 """The reusable solver for a polyhedral start system. See [`polyhedral`](@ref)."""
 const PolyhedralTracker = Solver{ToricHomotopy}

@@ -69,8 +69,8 @@ end
         @var x y z
         # Exact power-of-2 torus scaling on badly scaled Lee-Lindberg-Rodriguez system
         sys_bad = System([-1 - 24000 * y + 1e-12 * x^3, -9 + 50 * x * y - 1e6 * y^2], [x, y])
-        supp, cfs = HomotopyContinuation.extract_polynomial_support(sys_bad)
-        sc, sc_cfs = HomotopyContinuation.compute_torus_scaling(supp, cfs)
+        supp, cfs = HomotopyContinuation.StartSystems.extract_polynomial_support(sys_bad)
+        sc, sc_cfs = HomotopyContinuation.StartSystems.compute_torus_scaling(supp, cfs)
         @test !sc.is_identity
         @test all(s -> isinteger(log2(s)), sc.d_scale)
         @test all(s -> isinteger(log2(s)), sc.c_scale)
@@ -80,11 +80,11 @@ end
         @test new_spread < 1e3
 
         # Overflow-safe two-step ldexp across Float64 / ComplexDF64 / ComplexQD
-        @test HomotopyContinuation._ldexp_exact(1.0e-300, 1100) == ldexp(ldexp(1.0e-300, 900), 200)
+        @test HomotopyContinuation.StartSystems.ldexp_exact(1.0e-300, 1100) == ldexp(ldexp(1.0e-300, 900), 200)
         z_dd = ComplexDF64(1.5, -0.25)
         z_qd = HomotopyContinuation.ComplexQD(1.5, -0.25)
-        @test HomotopyContinuation._ldexp_complex(z_dd, 10) == z_dd * 1024
-        @test HomotopyContinuation._ldexp_complex(z_qd, -10) == z_qd / 1024
+        @test HomotopyContinuation.StartSystems.ldexp_complex(z_dd, 10) == z_dd * 1024
+        @test HomotopyContinuation.StartSystems.ldexp_complex(z_qd, -10) == z_qd / 1024
 
         # Error handling: underdetermined, non-polynomial, identically zero, inconsistent, missing params
         @test_throws FiniteException(1) solve(System([x^2 + y^2 - 1], [x, y]))
@@ -132,7 +132,7 @@ end
             filter!(!isempty, groups)
             m = length.(groups)
             D = rand(rng, 0:3, n, length(groups))
-            @test HomotopyContinuation.mbezout_dp(D, m) == _ss_mbezout_ryser_ref(D, m)
+            @test HomotopyContinuation.StartSystems.mbezout_dp(D, m) == _ss_mbezout_ryser_ref(D, m)
             @test multihomogeneous_bezout_number(D, m) == Int(_ss_mbezout_ryser_ref(D, m))
         end
 
@@ -1032,7 +1032,7 @@ end
                 push!(eqs_w, wv[j] - 1)
             end
             sys_w = System(eqs_w, collect(wv))
-            t_est = @elapsed res_sup = HomotopyContinuation.extract_polynomial_support(sys_w; max_terms = 50_000)
+            t_est = @elapsed res_sup = HomotopyContinuation.StartSystems.extract_polynomial_support(sys_w; max_terms = 50_000)
             @test res_sup === nothing
             @test t_est < 0.2
             @test bezout_number(sys_w) == 15
@@ -1041,7 +1041,7 @@ end
         # 14.4 MixedSubdivisions v2 liftings and exact cell exponents
         let
             c5 = _ss_make_cyclic(5)
-            supp_raw, cfs_raw = HomotopyContinuation.extract_polynomial_support(c5)
+            supp_raw, cfs_raw = HomotopyContinuation.StartSystems.extract_polynomial_support(c5)
             supp_t, _ = HomotopyContinuation.PolyhedralHomotopy._prepare_polyhedral_supports(supp_raw, cfs_raw; only_torus = true)
             rng_l = Random.Xoshiro(144)
             mc_res, st_mc = HomotopyContinuation.PolyhedralHomotopy._compute_fine_mixed_cells(supp_t, rng_l; workers = 1)
@@ -1113,7 +1113,7 @@ end
                 2 * ks[1] * ks[2] + 2 * ks[2] * ks[3] + 2 * ks[3] * ks[4] - ks[2],
                 ks[2]^2 + 2 * ks[1] * ks[3] + 2 * ks[2] * ks[4] - ks[3],
             ], collect(ks))
-            supp_ks, cfs_ks = HomotopyContinuation.extract_polynomial_support(sys_ks)
+            supp_ks, cfs_ks = HomotopyContinuation.StartSystems.extract_polynomial_support(sys_ks)
             supp_p, t_cfs = HomotopyContinuation.PolyhedralHomotopy._prepare_polyhedral_supports(supp_ks, cfs_ks; only_torus = false)
             _, _, vlg_ks, st_ks = HomotopyContinuation.PolyhedralHomotopy._unified_archimedean_subdivision(
                 supp_p, t_cfs, Random.Xoshiro(11))

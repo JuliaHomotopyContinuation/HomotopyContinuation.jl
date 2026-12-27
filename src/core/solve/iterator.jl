@@ -159,11 +159,10 @@ _stream_pool(::Nothing) = nothing
 
 function _stream_auto(S, callback; bitmask, expected = nothing, rtol = S.rtol,
         target_parameters = nothing, path_range = nothing)
-    starts = S.ab_initio.starts
+    starts = ab_initio_starts(S.ab_initio)
     indices = isnothing(path_range) ? eachindex(starts) : path_range
     selected = isnothing(path_range) ? starts : view(starts, indices)
-    pools = S.options === DEFAULT_FIRST_PASS ?
-        (_stream_pool(S.pool), _stream_pool(S.ab_initio.pool_stage2)) : nothing
+    pools = ab_initio_stream_pools(S, S.ab_initio)
     _stream_paths(S, selected, callback; bitmask, expected, rtol, target_parameters) do i
         j = indices[i]
         _solve_reusing(S; path_range = j:j, rtol, stream_pools = pools)

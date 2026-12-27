@@ -1,17 +1,14 @@
 # Only save numerical work. A restored batch must still go through the global
 # duplicate, retrack, cycle and certification checks with all other batches.
-_start_data(H::TotalDegreeHomotopy) =
-    (:total_degree, Checkpoints.content_hash(H.F.system), H.degrees, H.γ)
-_start_data(H::MultiHomogeneousHomotopy) =
-    (:multihomogeneous, Checkpoints.content_hash(H.F.system), H.G)
-_start_data(H::CoefficientHomotopy) =
+function checkpoint_start_data end
+checkpoint_start_data(H::CoefficientHomotopy) =
     (:coefficient, Checkpoints.content_hash(H.F.system), Checkpoints.content_hash(H.G.system))
 @static if !WASM_BUILD
-    _start_data(H::OpaqueHomotopy) = _start_data(unwrap_homotopy(H))
+    checkpoint_start_data(H::OpaqueHomotopy) = checkpoint_start_data(unwrap_homotopy(H))
 end
 
 function _checkpoint_first_pass!(run!, batches, H, records, starts, options, scale, r_e, forcing)
-    signature = Checkpoints.content_hash((_start_data(H), options, scale, r_e, forcing))
+    signature = Checkpoints.content_hash((checkpoint_start_data(H), options, scale, r_e, forcing))
     n = size(H, 2)
     for ids in Iterators.partition(1:length(records), batches.size)
         inputs = (signature, ids, [starts[i] for i in ids])
@@ -31,7 +28,7 @@ function _checkpoint_first_pass!(run!, batches, H, records, starts, options, sca
 end
 
 function _checkpoint_endgames!(run!, batches, H, records, certs, indices, options, scale, eo, level)
-    signature = Checkpoints.content_hash((_start_data(H), options, scale, eo, level))
+    signature = Checkpoints.content_hash((checkpoint_start_data(H), options, scale, eo, level))
     n = size(H, 2)
     done = 0
     for chunk in Iterators.partition(indices, batches.size)
