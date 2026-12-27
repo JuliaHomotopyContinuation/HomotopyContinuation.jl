@@ -19,7 +19,7 @@ using ..LA: LA, SolverDDLA, SplitDDLU, SplitDDQR, factorize!, with_single_blas_t
 using ..Printing: Printing, @named_result
 using ..Progress: Progress, TerminalProgress
 using ..Checkpoints: Checkpoints, CheckpointRejected, MemoryCheckpoints
-using ..Certification: Certification, CertificationResult, CertifyCache,
+using ..Certification: CertificationResult, CertifyCache,
     SolutionCertificate, cball_to_acb!, certificates, certify, certify_cache,
     certify_endpoint!, disjoint, distinctness_proven, excess_solution_check,
     inside, is_certified, overlapping_pairs, projection_coefficients,
@@ -34,7 +34,7 @@ using ..CertifiedPathTracking: CertifiedPathTracking, CertifiedMonodromyGroup,
     checkpointed_certify_paths
 import ..CertifiedPathTracking: group_order
 
-using ..Monodromy: Monodromy, LinearSlices, PartitionTraces, SliceFamily,
+using ..Monodromy: Monodromy, LinearSlices, SliceFamily,
     family_decompose_impl!, is_linear_component, monodromy_decompose!,
     monodromy_decompose_dispatch!, monodromy_decompose_impl!, monodromy_solve,
     partition_trace_error, partition_traces, partition_translate, permutations,
@@ -71,25 +71,25 @@ import ..HomotopyContinuation:
     add!, ambient_dim, certification, codim, dim, linear_subspace,
     results, seed, slice_system, system
 
-include("geometry/progress.jl")
-include("geometry/witness.jl")
-include("geometry/verify.jl")
-include("geometry/regeneration.jl")
-include("geometry/decomposition.jl")
-include("geometry/component_groups.jl")
-include("geometry/operations.jl")
-include("geometry/local.jl")
-include("geometry/singular.jl")
-include("geometry/diagnostics.jl")
-include("geometry/audit.jl")
-include("geometry/repair.jl")
-include("geometry/verify_decomposition.jl")
-include("geometry/pseudo_witness.jl")
-include("geometry/pseudo_membership.jl")
-include("geometry/pseudo_operations.jl")
-include("geometry/multiproj_trace.jl")
-include("geometry/newton_polytope.jl")
-include("geometry/implicit_equations.jl")
-include("geometry/displays.jl")
+include("numerical_algebraic_geometry/progress.jl")
+include("numerical_algebraic_geometry/witness.jl")
+include("numerical_algebraic_geometry/verify.jl")
+include("numerical_algebraic_geometry/regeneration.jl")
+include("numerical_algebraic_geometry/decomposition.jl")
+include("numerical_algebraic_geometry/component_groups.jl")
+include("numerical_algebraic_geometry/operations.jl")
+include("numerical_algebraic_geometry/local.jl")
+include("numerical_algebraic_geometry/singular.jl")
+include("numerical_algebraic_geometry/diagnostics.jl")
+include("numerical_algebraic_geometry/audit.jl")
+include("numerical_algebraic_geometry/repair.jl")
+include("numerical_algebraic_geometry/verify_decomposition.jl")
+include("numerical_algebraic_geometry/pseudo_witness.jl")
+include("numerical_algebraic_geometry/pseudo_membership.jl")
+include("numerical_algebraic_geometry/pseudo_operations.jl")
+include("numerical_algebraic_geometry/multiproj_trace.jl")
+include("numerical_algebraic_geometry/newton_polytope.jl")
+include("numerical_algebraic_geometry/implicit_equations.jl")
+include("numerical_algebraic_geometry/displays.jl")
 
 end # module NumericalAlgebraicGeometry

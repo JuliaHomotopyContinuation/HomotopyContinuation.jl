@@ -16,23 +16,13 @@ const SUBMODULE_SPECS = [
     ("Printing", "printing.jl", ["printing.jl"], 2),
     ("Progress", "progress.jl", ["progress.jl"], 3),
     ("Checkpoints", "checkpoints.jl", ["checkpoints.jl"], 4),
-    ("Certification", "Certification.jl",
-        ["certification/point_sets.jl", "certification/krawczyk.jl",
-         "certification/row_relations.jl", "certification/square_up.jl",
-         "certification/duplicates.jl", "certification/root_index.jl",
-         "certification/incremental.jl", "certification/streaming.jl",
-         "certification/cache_api.jl", "Certification.jl"], 5),
-    ("HomotopyContinuation", "HomotopyContinuation.jl", String[], 6),
-    ("Slices", "Slices.jl", ["homotopies/slice_trace.jl", "Slices.jl"], 7),
-    ("PolyhedralHomotopy", "PolyhedralHomotopy.jl",
-        ["start_systems/binomial_hnf.jl", "start_systems/toric_homotopy.jl",
-         "start_systems/toric_stage1.jl", "start_systems/polyhedral.jl", "PolyhedralHomotopy.jl"], 8),
-    ("CertifiedPathTracking", "CertifiedPathTracking.jl",
-        ["certification/certified_tracker.jl", "certification/certified_monodromy.jl",
-         "certification/checkpointed_paths.jl", "certification/progress.jl",
-         "certification/displays.jl", "CertifiedPathTracking.jl"], 9),
+    ("Certification", "Certification.jl", ["certification/", "Certification.jl"], 5),
+    ("HomotopyContinuation", "HomotopyContinuation.jl", ["core/", "HomotopyContinuation.jl", "precompile.jl"], 6),
+    ("Slices", "slices.jl", ["slices.jl"], 7),
+    ("PolyhedralHomotopy", "PolyhedralHomotopy.jl", ["polyhedral/", "PolyhedralHomotopy.jl"], 8),
+    ("CertifiedPathTracking", "CertifiedPathTracking.jl", ["certified_path_tracking/", "CertifiedPathTracking.jl"], 9),
     ("Monodromy", "Monodromy.jl", ["monodromy/", "Monodromy.jl"], 10),
-    ("NumericalAlgebraicGeometry", "NumericalAlgebraicGeometry.jl", ["geometry/", "NumericalAlgebraicGeometry.jl"], 11),
+    ("NumericalAlgebraicGeometry", "NumericalAlgebraicGeometry.jl", ["numerical_algebraic_geometry/", "NumericalAlgebraicGeometry.jl"], 11),
 ]
 
 function _active_submodules()
@@ -40,13 +30,14 @@ function _active_submodules()
         if isfile(joinpath(SRC_DIR, file))]
 end
 
-function _parse_relative_imports(path::String)
+function _parse_relative_imports_with_lines(path::String)
     lines = readlines(path)
-    out = Tuple{String,String,Vector{String}}[]
+    out = Tuple{String,String,Vector{String},UnitRange{Int}}[]
     i = 1
     while i <= length(lines)
         m = match(r"^\s*(using|import)\s+(\.+[A-Za-z0-9_]+)\s*:\s*(.*)", lines[i])
         if m !== nothing
+            start_line = i
             kind = String(m.captures[1])
             target = lstrip(String(m.captures[2]), '.')
             body = first(split(String(m.captures[3]), '#'; limit = 2))
@@ -56,11 +47,15 @@ function _parse_relative_imports(path::String)
                 body *= " " * first(split(lines[i], '#'; limit = 2))
             end
             names = String[strip(n) for n in split(body, ',') if !isempty(strip(n))]
-            push!(out, (kind, target, names))
+            push!(out, (kind, target, names, start_line:i))
         end
         i += 1
     end
     out
+end
+
+function _parse_relative_imports(path::String)
+    [(kind, target, names) for (kind, target, names, _) in _parse_relative_imports_with_lines(path)]
 end
 
 function _owner_module(relpath_src::String, active)
@@ -71,7 +66,7 @@ function _owner_module(relpath_src::String, active)
             end
         end
     end
-    "HomotopyContinuation"
+    error("Unowned source file in src/: $relpath_src")
 end
 
 function _all_jl_files(dir::String)
@@ -158,6 +153,46 @@ end
             exps = filter(s -> s !== nameof(internal_mod), names(internal_mod))
             @test isempty(exps)
         end
+    end
+
+    @testset "5. Zero unused explicit cross-submodule imports" begin
+        all_src = _all_jl_files(SRC_DIR)
+        violations = String[]
+        for (name, file, _, _) in active
+            name == "HomotopyContinuation" && continue
+            entry_path = joinpath(SRC_DIR, file)
+            imps = _parse_relative_imports_with_lines(entry_path)
+            isempty(imps) && continue
+            imp_lines = BitSet()
+            for (_, _, _, rng) in imps
+                union!(imp_lines, rng)
+            end
+            io = IOBuffer()
+            for (lineno, line) in enumerate(eachline(entry_path))
+                lineno in imp_lines && continue
+                println(io, first(split(line, '#'; limit = 2)))
+            end
+            for f in all_src
+                f == entry_path && continue
+                rel = replace(relpath(f, SRC_DIR), '\\' => '/')
+                _owner_module(rel, active) == name || continue
+                for line in eachline(f)
+                    println(io, first(split(line, '#'; limit = 2)))
+                end
+            end
+            body = String(take!(io))
+            for (kind, target, syms, _) in imps
+                for sym in syms
+                    esc = replace(sym, r"([.+*?^$()\[\]{}|\\])" => s"\\\1")
+                    pat = Regex("(?<![A-Za-z0-9_])" * esc * "(?![A-Za-z0-9_!])")
+                    if !occursin(pat, body)
+                        push!(violations, "$file: unused $kind $target: $sym")
+                    end
+                end
+            end
+        end
+        isempty(violations) || @error "Unused explicit submodule imports found" violations
+        @test isempty(violations)
     end
 end
 

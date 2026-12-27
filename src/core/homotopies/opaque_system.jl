@@ -1,6 +1,6 @@
 # Native `@cfunction` vtable and type-erased system handle (`OpaqueSystem`).
 #
-# Mirrors `OpaqueHomotopy` (`src/homotopies/vtable.jl`) for algebraic systems:
+# Mirrors `OpaqueHomotopy` (`src/core/homotopies/vtable.jl`) for algebraic systems:
 # - Every concrete system compiles tiny stateless `@cfunction` trampolines lazily per
 #   element type `E ∈ {ComplexF64, ComplexDF64, ComplexQD, ComplexVec{2}, ComplexVec{4},
 #   ComplexVec{8}}`, while runtime composition wrappers (`ScaledSystem`, `FixedParamSystem`,

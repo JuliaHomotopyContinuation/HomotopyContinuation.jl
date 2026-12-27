@@ -241,7 +241,7 @@ dimension, nothing is lost. Otherwise the result is marked as `:partial`. You ha
 For example, V(F) for the cyclic 4-roots consists of two reduced curves of degree 2.
 The default finds none of them and reports `:partial`. Both options find them.
 
-See the [implementation](../src/geometry/regeneration.jl). The two equation-by-equation
+See the [implementation](../src/numerical_algebraic_geometry/regeneration.jl). The two equation-by-equation
 methods keep contained witnesses in their original dimension. This
 containment test uses numerical residuals at the supplied generic points.
 An exceptional slice can give a wrong decision. Repeat the test with a

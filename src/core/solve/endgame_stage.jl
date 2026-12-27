@@ -399,7 +399,7 @@ Base.@nospecializeinfer function _initial_endgames!(records::Vector{PathResult},
     nothing
 end
 
-# Refine isolated singular clusters via iterated LVZ deflation (`src/endgame/deflation.jl`),
+# Refine isolated singular clusters via iterated LVZ deflation (`src/core/endgame/deflation.jl`),
 # classify whether each cluster attained full column rank (`dim == 0` / `isolated = true` vs
 # `dim ≥ 1` / `isolated = false` vs undecided `nothing`), and merge pre-deflation split clusters.
 deflate_clusters!(sclusters::Vector{SingularCluster}, records, E::Endgame,
