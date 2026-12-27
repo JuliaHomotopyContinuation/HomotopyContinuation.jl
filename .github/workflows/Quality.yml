@@ -1,0 +1,66 @@
+name: Quality
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
+
+jobs:
+  jet-inference:
+    name: JET & Inference
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+          arch: x64
+      - uses: julia-actions/cache@v3
+      - name: Instantiate
+        run: julia --project=test/quality/jet -e 'using Pkg; Pkg.instantiate()'
+      - name: Inference contracts
+        run: julia --project=test/quality/jet test/quality/jet/inference.jl
+      - name: JET static analysis
+        run: julia --project=test/quality/jet test/quality/jet/jet.jl
+
+  allocations-budgets:
+    name: AllocCheck & Budgets
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+          arch: x64
+      - uses: julia-actions/cache@v3
+      - name: Instantiate
+        run: julia --project=test/quality/allocations -e 'using Pkg; Pkg.instantiate()'
+      - name: AllocCheck zero-allocation proofs
+        run: julia --project=test/quality/allocations test/quality/allocations/allocations.jl
+      - name: Runtime allocation budgets
+        run: julia --project=test/quality/allocations test/quality/allocations/budgets.jl
+
+  strict-mode:
+    name: StrictMode
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+          arch: x64
+      - uses: julia-actions/cache@v3
+      - name: Instantiate
+        run: julia --project=test/quality/strict_mode -e 'using Pkg; Pkg.instantiate()'
+      - name: StrictMode kernel proofs
+        run: julia --project=test/quality/strict_mode test/quality/strict_mode/strict_mode.jl
