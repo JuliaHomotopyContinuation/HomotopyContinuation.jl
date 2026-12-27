@@ -161,11 +161,33 @@ end
     return F
 end
 
+@noinline function _factorize_split_lapack!(F::SplitLU)
+    LA = F.lapack_A
+    n = size(LA, 1)
+    all_fin = true
+    @inbounds for j in 1:n, i in 1:n
+        all_fin &= isfinite(LA[i, j])
+    end
+    if !all_fin
+        F.nonsingular[] = false
+        return F
+    end
+    _, _, info = LinearAlgebra.LAPACK.getrf!(LA, F.lapack_ipiv)
+    ok = (info == 0)
+    if ok
+        @inbounds for k in 1:n
+            ok &= isfinite(LA[k, k])
+        end
+    end
+    F.nonsingular[] = ok
+    return F
+end
+
 function factorize!(F::SplitLU, A::AbstractMatrix{<:Complex})
     n = size(F.re, 1)
     size(A) == (n, n) || _la_dimension_error("expected a ", n, " × ", n, " matrix")
     n == 0 && (F.nonsingular[] = true; return F)
-    F.use_lapack && return _factorize_lapack!(F, A)
+    USE_LAPACK && F.use_lapack && return _factorize_lapack!(F, A)
     _unpack_split!(F, A)
     return _factorize_split_in_place!(F)
 end
@@ -174,7 +196,7 @@ end
 function _factorize_split_in_place!(F::SplitLU)
     n = size(F.re, 1)
     n == 0 && (F.nonsingular[] = true; return F)
-    F.use_lapack && return _factorize_lapack_from_split!(F)
+    USE_LAPACK && F.use_lapack && return _factorize_lapack_from_split!(F)
     if n ≤ UNROLLED_LU_MAX
         n == 1 && return _factorize_unrolled_inplace!(F, Val(1))
         n == 2 && return _factorize_unrolled_inplace!(F, Val(2))
@@ -395,7 +417,7 @@ function LinearAlgebra.ldiv!(
     n = size(F.re, 1)
     length(x) == length(b) == n || _la_dimension_error("expected vectors of length ", n)
     n == 0 && return x
-    F.use_lapack && return _ldiv_lapack!(x, F, b)
+    USE_LAPACK && F.use_lapack && return _ldiv_lapack!(x, F, b)
     xr, xi = F.xre, F.xim
     @inbounds for i in 1:n
         xr[i] = real(b[i])
@@ -412,7 +434,7 @@ end
 @eval function _ldiv_split_in_place!(F::SplitLU)
     n = size(F.re, 1)
     n == 0 && return F
-    F.use_lapack && return _ldiv_lapack_in_place!(F, 'N')
+    USE_LAPACK && F.use_lapack && return _ldiv_lapack_in_place!(F, 'N')
     $([:(n == $i && return _ldiv_unrolled_inplace!(F, Val($i))) for i in 1:UNROLLED_SOLVE_MAX]...)
     return _ldiv_loop_inplace!(F)
 end

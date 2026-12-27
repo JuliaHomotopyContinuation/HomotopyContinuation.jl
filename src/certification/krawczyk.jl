@@ -17,6 +17,8 @@ const KRAWCZYK_NORM_BOUND = 0.7071 # < 1/√2
 const BALL_INFLATION = 4.0
 const CERTIFY_MAX_PRECISION = 256
 
+const _CertArbMat = WASM_BUILD ? Nothing : Union{Nothing, Arblib.AcbMatrix}
+
 """
     SolutionCertificate
 
@@ -37,8 +39,8 @@ struct SolutionCertificate
     solution::Vector{ComplexF64}
     enclosure::Vector{CDisk}
     uniqueness::Vector{CDisk}
-    arb_enclosure::Union{Nothing, Arblib.AcbMatrix}
-    arb_uniqueness::Union{Nothing, Arblib.AcbMatrix}
+    arb_enclosure::_CertArbMat
+    arb_uniqueness::_CertArbMat
     candidate::Vector{ComplexF64}
 end
 SolutionCertificate(index, certified, real, precision, solution, enclosure, uniqueness, arb_enc, arb_uniq) =
@@ -320,6 +322,10 @@ end
 
 # Extra state allocated ONLY for overdetermined (m > n) CertifyCache instances.
 # Square systems keep `overdet === nothing` (zero memory/runtime overhead).
+const _CertArbDict = WASM_BUILD ? Nothing : Dict{Int, ArbWork}
+const _CertFactorInterps = WASM_BUILD ? Nothing : Dict{Int32, ModelKit.Interpreter{AcbRefVector}}
+const _CertJacBall = WASM_BUILD ? Union{Nothing, ModelKit.Interpreter{Vector{CDisk}}} : ModelKit.Interpreter{Vector{CDisk}}
+
 mutable struct _OverdetCertState
     m::Int
     n::Int
@@ -336,8 +342,8 @@ mutable struct _OverdetCertState
     eval_dd_full::ModelKit.Interpreter{Vector{DDDisk}}
     xdd_full::Vector{DDDisk}
     rdd_full::Vector{DDDisk}
-    arb_full::Dict{Int, ArbWork}
-    factor_interps::Dict{Int32, ModelKit.Interpreter{AcbRefVector}}
+    arb_full::_CertArbDict
+    factor_interps::_CertFactorInterps
     default_basis::Vector{Int}
     last_basis::Vector{Int}
     JT_buf::Matrix{ComplexF64}
@@ -367,8 +373,9 @@ mutable struct CertifyCache
     const pd::Vector{ComplexDF64}
     const ud::Vector{ComplexDF64}
     # Float64 disk Krawczyk
+    const tapes_ball::ModelKit.Tapes{Vector{CDisk}, CDisk}
     const eval_ball::ModelKit.Interpreter{Vector{CDisk}}
-    const jac_ball::ModelKit.Interpreter{Vector{CDisk}}
+    const jac_ball::_CertJacBall
     const xb::Vector{CDisk}
     const rb::Vector{CDisk}
     const Δb::Vector{CDisk}
@@ -388,7 +395,7 @@ mutable struct CertifyCache
     const eval_dd::ModelKit.Interpreter{Vector{DDDisk}}
     const xdd::Vector{DDDisk}
     const rdd::Vector{DDDisk}
-    const arb::Dict{Int, ArbWork}
+    const arb::_CertArbDict
     const overdet::Union{Nothing, _OverdetCertState}
 end
 
@@ -397,17 +404,19 @@ function CertifyCache(F::InterpretedSystem; lu = nothing)
     m >= n || throw(ArgumentError("underdetermined systems cannot be certified, got $m × $n"))
     np = length(ModelKit.parameters(F))
     P = certification_system(F)
+    tapes_ball = ModelKit.build_tapes(P.cache, Vector{CDisk})
     eval_dd = ModelKit.interpreter(Vector{DDDisk}, P.eval_ComplexF64)
     xdd = zeros(DDDisk, n)
     rdd = zeros(DDDisk, m)
-    arb = Dict{Int, ArbWork}()
+    arb = @static WASM_BUILD ? nothing : Dict{Int, ArbWork}()
+    factor_interps = @static WASM_BUILD ? nothing : Dict{Int32, ModelKit.Interpreter{AcbRefVector}}()
     od = m == n ? nothing : _OverdetCertState(
             m, n, P, SplitDDQR(m, n), SplitLU(n), zeros(ComplexF64, n, n),
             zeros(CDisk, m), zeros(CDisk, m, n),
             zeros(ComplexDF64, n), zeros(ComplexDF64, m, n),
             zeros(ComplexDF64, m), zeros(ComplexDF64, n),
             eval_dd, xdd, rdd, arb,
-            Dict{Int32, ModelKit.Interpreter{AcbRefVector}}(),
+            factor_interps,
             Int[], Int[],
             zeros(ComplexF64, n, m), zeros(Float64, m), collect(1:m),
             ones(Float64, m), falses(m),
@@ -418,8 +427,7 @@ function CertifyCache(F::InterpretedSystem; lu = nothing)
         F, zeros(ComplexF64, m), zeros(ComplexF64, m, n), lu_sol, block,
         zeros(ComplexF64, n, n), zeros(ComplexF64, n), zeros(ComplexF64, n),
         zeros(ComplexDF64, n), zeros(ComplexDF64, np), zeros(ComplexDF64, m),
-        ModelKit.interpreter(Vector{CDisk}, P.eval_ComplexF64),
-        ModelKit.interpreter(Vector{CDisk}, P.jac_ComplexF64),
+        tapes_ball, tapes_ball.eval, tapes_ball.jac,
         zeros(CDisk, n), zeros(CDisk, n), zeros(CDisk, n), zeros(CDisk, n),
         zeros(CDisk, n, n), zeros(ComplexF64, n, n), zeros(n, n), zeros(n, n), zeros(n, n),
         zeros(ComplexF64, n, n), zeros(n, n), zeros(n, n), zeros(n), zeros(n),
@@ -633,7 +641,7 @@ end
 
 function _cert_product!(C::Matrix{T}, A::Matrix{T}, B::Matrix{T}) where {T <: Union{Float64, ComplexF64}}
     n = size(C, 1)
-    n > 12 && return LinearAlgebra.mul!(C, A, B)
+    USE_LAPACK && n > 12 && return LinearAlgebra.mul!(C, A, B)
     fill!(C, zero(T))
     @inbounds for j in 1:2:(n - 1), k in 1:n
         b, d = B[k, j], B[k, j + 1]
@@ -802,10 +810,10 @@ function ball_krawczyk!(
             xb[i] = CDisk(x̃[i], ε[i])
         end
         if S === nothing
-            ModelKit.execute!(nothing, J, c.jac_ball, xb, p)
+            ModelKit.evaluate_and_jacobian!(nothing, J, c.tapes_ball, xb, p)
         else
             ods = od::_OverdetCertState
-            ModelKit.execute!(nothing, ods.Jb_full, c.jac_ball, xb, p)
+            ModelKit.evaluate_and_jacobian!(nothing, ods.Jb_full, c.tapes_ball, xb, p)
             _select_cert_rows!(J, ods.Jb_full, S)
         end
         ball_krawczyk_matrix!(c)
@@ -1070,7 +1078,7 @@ end
     v isa AbstractVector{ComplexQD} || v isa AbstractVector{Float64x4} ||
     (v isa AbstractVector && !isconcretetype(eltype(v)) && any(z -> z isa ComplexQD || z isa Float64x4, v))
 @inline _needs_exact_acb_params(p) =
-    p !== nothing && (
+    !WASM_BUILD && p !== nothing && (
     _is_ext_vec(p) ||
         !(
         p isa AbstractVector{Float64} || p isa AbstractVector{ComplexF64} ||
@@ -1106,12 +1114,13 @@ end
 
 # Unified Arb precision-escalation driver (handles both square `S === nothing` and
 # overdetermined `S::Vector{Int}` with excess-row + common-zero verification).
-Base.@nospecializeinfer @noinline function _arb_certify_loop!(
+@native_nospecializeinfer @noinline function _arb_certify_loop!(
         c::CertifyCache, @nospecialize(x̃), @nospecialize(p),
         real_system::Bool, max_precision::Int;
         has_f64_C::Bool = true, start_precision::Int = 128,
         S::Union{Nothing, Vector{Int}} = nothing
     )
+    WASM_BUILD && return (:failed, false, 0, CDisk[], CDisk[], nothing, nothing)
     n = length(x̃)
     od = S === nothing ? nothing : c.overdet::_OverdetCertState
     prev = nothing
@@ -1192,11 +1201,12 @@ Base.@nospecializeinfer @noinline function _arb_certify_loop!(
     (:failed, false, 0, CDisk[], CDisk[], nothing, nothing)
 end
 
-Base.@nospecializeinfer @noinline function arb_certify!(
+@native_nospecializeinfer @noinline function arb_certify!(
         c::CertifyCache, @nospecialize(x̃), @nospecialize(p),
         real_system::Bool, max_precision::Int;
         has_f64_C::Bool = true, start_precision::Int = 128
     )
+    WASM_BUILD && return (false, false, 0, CDisk[], CDisk[], nothing, nothing)
     st, real, prec, enc, uniq, arb_enc, arb_uniq = _arb_certify_loop!(
         c, x̃, p, real_system, max_precision; has_f64_C, start_precision
     )
@@ -1460,12 +1470,13 @@ function _overdet_dd_polish!(c::CertifyCache, od::_OverdetCertState, x_in::Abstr
     return ok
 end
 
-Base.@nospecializeinfer @noinline function _overdet_try_basis_arb!(
+@native_nospecializeinfer @noinline function _overdet_try_basis_arb!(
         c::CertifyCache,
         od::_OverdetCertState, S::Vector{Int}, @nospecialize(x_cand::AbstractVector),
         @nospecialize(x_orig::AbstractVector), @nospecialize(p), index::Int,
         max_precision::Int, real_system::Bool, has_C::Bool, x_is_ext::Bool, p_is_ext::Bool
     )
+    WASM_BUILD && return (:failed, SolutionCertificate(index, x_orig))
     is_qd = _is_qd_vec(x_cand) || _is_qd_vec(p)
     start_precision = is_qd ? 256 : 128
     max_prec = max(max_precision, is_qd ? 512 : 256)
@@ -1485,7 +1496,7 @@ Base.@nospecializeinfer @noinline function _overdet_try_basis_arb!(
     (st, SolutionCertificate(index, x_orig))
 end
 
-Base.@nospecializeinfer @noinline function _overdet_try_basis!(
+@native_nospecializeinfer @noinline function _overdet_try_basis!(
         c::CertifyCache, od::_OverdetCertState, S::Vector{Int},
         @nospecialize(x_cand::AbstractVector), x_f64::Vector{ComplexF64},
         @nospecialize(x_orig::AbstractVector), @nospecialize(p), index::Int,
@@ -1524,8 +1535,8 @@ Base.@nospecializeinfer @noinline function _overdet_try_basis!(
             end
         end
     end
-    level === :full || return (:failed, SolutionCertificate(index, x_orig))
-    Base.inferencebarrier(_overdet_try_basis_arb!)(
+    (WASM_BUILD || level !== :full) && return (:failed, SolutionCertificate(index, x_orig))
+    @cold _overdet_try_basis_arb!(
         c, od, S, x_cand, x_orig, p, index,
         max_precision, real_system, has_C, x_is_ext, p_is_ext
     )::Tuple{Symbol, SolutionCertificate}
@@ -1541,7 +1552,7 @@ function _max_scaled_residual(u::AbstractVector, row_scale::Vector{Float64})
     return r_eq
 end
 
-Base.@nospecializeinfer @noinline function _certify_overdetermined!(
+@native_nospecializeinfer @noinline function _certify_overdetermined!(
         c::CertifyCache, od::_OverdetCertState,
         @nospecialize(x::AbstractVector), @nospecialize(p), index::Int;
         level::Symbol, max_precision::Int, real_system::Bool, pre_refined::Bool
@@ -1577,7 +1588,7 @@ Base.@nospecializeinfer @noinline function _certify_overdetermined!(
         _fill_row_scale!(od.row_scale, c.U, x̃)
         dd_residual!(c, x̃, p)
         if _max_scaled_residual(c.u, od.row_scale) > 1.0e-2
-            if level === :full && Base.inferencebarrier(_overdet_dd_polish!)(c, od, x, p)::Bool
+            if level === :full && (@cold _overdet_dd_polish!(c, od, x, p)::Bool)
                 x̃ .= ComplexF64.(od.xd_work)
                 ModelKit.evaluate_and_jacobian!(c.u, c.U, c.F, x̃, p)
                 _fill_row_scale!(od.row_scale, c.U, x̃)
@@ -1659,7 +1670,7 @@ function _projected_certificate!(c::CertifyCache, x, p, R, i, real_system)
     return _with_candidate(_make_f64_cert(c, i, real, x), x)
 end
 
-Base.@nospecializeinfer @noinline function _certify_overdet_dispatch!(
+@native_nospecializeinfer @noinline function _certify_overdet_dispatch!(
         c::CertifyCache,
         od::_OverdetCertState, @nospecialize(x::AbstractVector), @nospecialize(p), index::Int,
         level::Symbol, max_precision::Int, real_system::Bool, pre_refined::Bool
@@ -1667,7 +1678,7 @@ Base.@nospecializeinfer @noinline function _certify_overdet_dispatch!(
     _certify_overdetermined!(c, od, x, p, index; level, max_precision, real_system, pre_refined)
 end
 
-Base.@nospecializeinfer @noinline function _certify_endpoint_ext!(
+@native_nospecializeinfer @noinline function _certify_endpoint_ext!(
         c::CertifyCache,
         @nospecialize(x::AbstractVector), x̃::Vector{ComplexF64}, @nospecialize(p), index::Int,
         level::Symbol, max_precision::Int, real_system::Bool
@@ -1679,7 +1690,7 @@ Base.@nospecializeinfer @noinline function _certify_endpoint_ext!(
         certified || ((certified, real) = ball_krawczyk!(c, x̃, p, real_system; residual = :double_double))
         certified && return _make_f64_cert(c, index, real, x̃)
     end
-    level === :full || return SolutionCertificate(index, x)
+    (WASM_BUILD || level !== :full) && return SolutionCertificate(index, x)
     is_qd = _is_qd_vec(x) || _is_qd_vec(p)
     start_prec = is_qd ? 256 : 128
     max_prec = max(max_precision, is_qd ? 512 : 256)
@@ -1695,11 +1706,12 @@ Base.@nospecializeinfer @noinline function _certify_endpoint_ext!(
     )
 end
 
-Base.@nospecializeinfer @noinline function _certify_endpoint_arb!(
+@native_nospecializeinfer @noinline function _certify_endpoint_arb!(
         c::CertifyCache,
         work::Vector{ComplexF64}, @nospecialize(x::AbstractVector), @nospecialize(p),
         index::Int, real_system::Bool, max_precision::Int, ok_ref::Bool
     )::SolutionCertificate
+    WASM_BUILD && return SolutionCertificate(index, x)
     certified, real, prec, enc, uniq, arb_enc, arb_uniq =
         arb_certify!(c, work, p, real_system, max_precision; has_f64_C = ok_ref)
     if !certified && ok_ref
@@ -1719,7 +1731,7 @@ end
 
 Certify one endpoint `x` of `cache.F(x; p) = 0`; see [`certify`](@ref).
 """
-Base.@nospecializeinfer function certify_endpoint!(
+@native_nospecializeinfer function certify_endpoint!(
         c::CertifyCache, @nospecialize(x::AbstractVector),
         @nospecialize(p), index::Int;
         level::Symbol = :full, max_precision::Int = CERTIFY_MAX_PRECISION,
@@ -1727,7 +1739,7 @@ Base.@nospecializeinfer function certify_endpoint!(
         pre_refined::Bool = false, refine_solution::Bool = true
     )
     if c.overdet !== nothing
-        return Base.inferencebarrier(_certify_overdet_dispatch!)(
+        return @cold _certify_overdet_dispatch!(
             c, c.overdet::_OverdetCertState,
             x, p, index, level, max_precision, real_system, pre_refined || !refine_solution
         )::SolutionCertificate
@@ -1735,7 +1747,7 @@ Base.@nospecializeinfer function certify_endpoint!(
     x̃ = pre_refined && x isa Vector{ComplexF64} ? x : Vector{ComplexF64}(x)
     all(isfinite, x̃) || return SolutionCertificate(index, x)
     if _is_ext_vec(x) || _needs_exact_acb_params(p)
-        return Base.inferencebarrier(_certify_endpoint_ext!)(
+        return @cold _certify_endpoint_ext!(
             c, x, x̃, p, index, level,
             max_precision, real_system
         )::SolutionCertificate
@@ -1765,8 +1777,8 @@ Base.@nospecializeinfer function certify_endpoint!(
     else
         copyto!(work, x)
     end
-    level === :full || return SolutionCertificate(index, x)
-    Base.inferencebarrier(_certify_endpoint_arb!)(
+    (WASM_BUILD || level !== :full) && return SolutionCertificate(index, x)
+    @cold _certify_endpoint_arb!(
         c, work, x, p, index, real_system,
         max_precision, ok_ref
     )::SolutionCertificate
@@ -1917,6 +1929,7 @@ end
         cc::CertifyCache, c::SolutionCertificate, @nospecialize(p),
         index::Int, prec::Int, real_system::Bool
     )
+    WASM_BUILD && return SolutionCertificate(index, c.solution)
     x = c.arb_enclosure === nothing ? c.solution : _acb_mid_to_qd(c.arb_enclosure)
     if cc.overdet !== nothing
         return certify_endpoint!(cc, x, p, index; level = :full, max_precision = prec, real_system)
@@ -1934,6 +1947,7 @@ end
         cc::CertifyCache, a::SolutionCertificate, b::SolutionCertificate,
         @nospecialize(p), real_system::Bool, max_precision::Int
     )
+    WASM_BUILD && return (:undecided, a, b)
     limit = max(512, max_precision)
     prec = max(128, max(a.precision, b.precision) + 64)
     a_best, b_best = a, b
@@ -1959,6 +1973,7 @@ end
         undecided::Vector{Tuple{Int, Int}}, cc::CertifyCache, @nospecialize(p),
         real_system::Bool, max_precision::Int
     )
+    WASM_BUILD && return distinct_classes(cs)
     limit = max(512, max_precision)
     classes = Int[]
     cur_undecided = undecided

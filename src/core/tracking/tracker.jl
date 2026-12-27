@@ -1,6 +1,6 @@
-# Core scalar path tracker (`Tracker{L, Tag}`) — compiled once against `_TrackerHomotopy`
-# and `_TrackerSeg` (type-erased `OpaqueHomotopy` on native Julia, direct
-# `ParameterHomotopy{InterpretedSystem}` on `WASM_BUILD`).
+# Core scalar path tracker (`Tracker{H, Seg, L, Tag}`) — compiled once on native Julia
+# against `(OpaqueHomotopy, OpaqueSegment)`, and directly specialized per concrete
+# homotopy/segment under `WASM_BUILD` (where WasmGC has no `@cfunction` vtables).
 
 """
     Tracker(H; options = TrackerOptions())
@@ -8,9 +8,9 @@
 A tracker for the paths of the homotopy `H`. Use [`track`](@ref) to follow a path. See also
 [`TrackerOptions`](@ref) and [`path_info`](@ref).
 """
-mutable struct Tracker{L, Tag}
-    const homotopy::_TrackerHomotopy
-    const seg::_TrackerSeg
+mutable struct Tracker{H <: AbstractHomotopy, Seg, L, Tag}
+    const homotopy::H
+    const seg::Seg
     const options::TrackerOptions{Tag}
     const boundary_forcing::Bool
     const u::Vector{ComplexF64}
@@ -53,18 +53,16 @@ function _can_batch_track(Ts)
 end
 
 function dd_res_buffer(T::Tracker)
-    EXTENDED_TRACKING || _extended_tracking_disabled()
     b = T.dd_res[]
     b !== nothing && return b
     return T.dd_res[] = DDResidualBuf(T.homotopy, length(T.u), length(T.x̂))
 end
 function dd_buffer(T::Tracker)
-    EXTENDED_TRACKING || _extended_tracking_disabled()
     b = T.dd_buf[]
     b !== nothing && return b
     return T.dd_buf[] = Extended{ComplexDF64}(T.homotopy, length(T.u), length(T.x̂))
 end
-@static if WASM_BUILD && EXTENDED_TRACKING
+@static if WASM_BUILD
     @noinline _alloc_qd_buffer(H::AbstractHomotopy, m::Int, n::Int)::_QDBuffer =
         Extended{ComplexQD}(H, m, n)
 else
@@ -72,19 +70,13 @@ else
         Extended{ComplexQD}(H, m, n)
 end
 function qd_buffer(T::Tracker)
-    EXTENDED_TRACKING || _extended_tracking_disabled()
     b = T.qd_buf[]
     b !== nothing && return b
-    return @static if WASM_BUILD && EXTENDED_TRACKING
-        T.qd_buf[] = _alloc_qd_buffer(T.homotopy, length(T.u), length(T.x̂))
-    else
-        T.qd_buf[] = Base.inferencebarrier(_alloc_qd_buffer)(T.homotopy, length(T.u), length(T.x̂))
-    end
+    return T.qd_buf[] = @cold _alloc_qd_buffer(T.homotopy, length(T.u), length(T.x̂))
 end
 @noinline _refresh_qd_log_ratios!(Q::Extended, H::AbstractHomotopy) =
     (_update_ext_log_ratios!(Q.L, H); nothing)
 function _refresh_tracker_log_ratios!(T::Tracker)
-    EXTENDED_TRACKING || return nothing
     H = T.homotopy
     homotopy_is_linear_t(H) && return nothing
     b_res = T.dd_res[]
@@ -92,7 +84,7 @@ function _refresh_tracker_log_ratios!(T::Tracker)
     b_dd = T.dd_buf[]
     b_dd !== nothing && _update_ext_log_ratios!(b_dd.L, H)
     b_qd = T.qd_buf[]
-    b_qd !== nothing && Base.inferencebarrier(_refresh_qd_log_ratios!)(b_qd, H)
+    b_qd !== nothing && @cold _refresh_qd_log_ratios!(b_qd, H)
     return nothing
 end
 
@@ -102,16 +94,16 @@ const MAX_LEVEL = (float64 = 0, double_double = 1, quad_double = 2)
 # the rung a path starts on
 initial_rung(o::TrackerOptions) = o.residual === :double_double ? F64_DD_RESIDUAL : F64
 
-Tracker(H::AbstractHomotopy; options = TrackerOptions()) =
-    Tracker(solver_homotopy(H), options isa NamedTuple ? _tracker_options(; options...) : options, false)
+function Tracker(H::AbstractHomotopy; options = TrackerOptions())
+    opts = options isa NamedTuple ? _tracker_options(; options...) : options
+    H_use = opts.factorization isa _DenseLUOnly ? H : solver_homotopy(H)
+    return Tracker(H_use, opts, false)
+end
 @static if !WASM_BUILD
     Tracker(H::AbstractHomotopy, options::TrackerOptions, boundary_forcing::Bool) =
         Tracker(solver_homotopy(H), options, boundary_forcing)
 end
 function Tracker(H::_TrackerHomotopy, options::TrackerOptions, boundary_forcing::Bool)
-    if !EXTENDED_TRACKING && (options.residual !== :float64 || options.max_precision !== :float64)
-        _extended_tracking_disabled()
-    end
     m, n = size(H)
     m ≥ n || _throw_underdetermined(m, n)
     options.trust_region && options.predictor_order != 3 &&
@@ -143,10 +135,10 @@ function Tracker(H::_TrackerHomotopy, options::TrackerOptions, boundary_forcing:
         zeros(n), zeros(n), zeros(n), ModelKit.TaylorVector{4}(ComplexF64, n),
         ModelKit.TaylorVector{1}(ComplexF64, n), ModelKit.TaylorVector{2}(ComplexF64, n),
         ModelKit.TaylorVector{3}(ComplexF64, n), Ref(Inf),
-        EXTENDED_TRACKING ? _ResidualStorage(nothing) : nothing,
-        EXTENDED_TRACKING ? _DDStorage(nothing) : nothing,
-        EXTENDED_TRACKING ? _QDStorage(nothing) : nothing,
-        EXTENDED_TRACKING ? Ref(initial_rung(options)) : _FixedFloat64(),
+        _ResidualStorage(nothing),
+        _DDStorage(nothing),
+        _QDStorage(nothing),
+        Ref(initial_rung(options)),
         TrackState(zeros(ComplexF64, n), 0.0), nothing
     )
 end

@@ -1,7 +1,7 @@
 # Evaluator symbolic-model hook (shared by structural LU and future analyses).
 # Unknown wrappers must not infer structural zeros from a numerical Jacobian.
 symbolic_system(F) = nothing
-symbolic_system(F::InterpretedSystem) = F.system
+symbolic_system(F::InterpretedSystem) = F.system isa ModelKit.System ? F.system : nothing
 
 # Coordinate scaling protocol for wrapped systems `G(y; p) = c .* F(d .* y; p)`.
 @inline batch_eval_system(F::ModelKit.InterpretedSystem) = F

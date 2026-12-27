@@ -277,7 +277,6 @@ function _adaptive_stride_high_winding(
         xs_dd::Vector{Vector{ComplexDF64}}, dxs_dd::Vector{Vector{ComplexDF64}},
         x::Vector{ComplexF64}, c::Float64, max_w::Int; tol::Float64 = E.options.tol
     )
-    EXTENDED_TRACKING || return nothing  # This refinement requires a 106-bit tracker.
     L = length(cs)
     (L ≥ 5 && max_w > WINDING_BASE) || return nothing
     σ = E.σ
@@ -483,11 +482,9 @@ function power_series_endgame(
         end
         x, x_dd, ẋ_dd = L
         # Use the derivative in remaining time, before projective scaling.
-        if !WASM_BUILD
-            isnothing(E.valuation) && (E.valuation = similar(x, Float64))
-            for j in eachindex(x)
-                E.valuation[j] = iszero(x_dd[j]) ? NaN : Float64(real(c * ẋ_dd[j] / x_dd[j]))
-            end
+        isnothing(E.valuation) && (E.valuation = similar(x, Float64))
+        for j in eachindex(x)
+            E.valuation[j] = iszero(x_dd[j]) ? NaN : Float64(real(c * ẋ_dd[j] / x_dd[j]))
         end
         # Scale-safe rational denominator collapse check on every radial sample (never gated
         # by |x_j| ≤ 1e4 σ_j): catches denominator poles in <15 steps without burning Cauchy.

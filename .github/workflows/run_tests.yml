@@ -122,3 +122,34 @@ jobs:
         with:
           name: v2-public-interface-comparison
           path: ${{ runner.temp }}/comparison
+
+  wasm:
+    name: WASM build and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@latest
+        with:
+          version: '1.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - uses: julia-actions/cache@v3
+      - uses: actions/cache@v4
+        with:
+          path: wasm/build/deps
+          key: wasm-deps-${{ hashFiles('wasm/setup.sh') }}
+      - name: Build WASM bundle
+        run: make -C wasm all
+      - name: Run WASM Julia tests
+        run: make -C wasm test-julia
+      - name: Run WASM Node.js tests
+        run: make -C wasm test-node
+      - name: Run WASM Wasmtime standalone tests
+        run: make -C wasm test-standalone
+      - name: Run native and LAPACK-free profile tests
+        run: make -C wasm test-native

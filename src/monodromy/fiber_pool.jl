@@ -277,12 +277,12 @@ function _widen_uniqueness!(cc::CertifyCache, p::Vector{ComplexF64}, cert::Solut
         end
         need_try || return cert
         if od !== nothing
-            ModelKit.execute!(nothing, od.Jb_full, cc.jac_ball, cc.xb, p)
+            ModelKit.evaluate_and_jacobian!(nothing, od.Jb_full, cc.tapes_ball, cc.xb, p)
             @inbounds for j in 1:n, k in 1:n
                 cc.J[k, j] = od.Jb_full[od.last_basis[k], j]
             end
         else
-            ModelKit.execute!(nothing, cc.J, cc.jac_ball, cc.xb, p)
+            ModelKit.evaluate_and_jacobian!(nothing, cc.J, cc.tapes_ball, cc.xb, p)
         end
         # For a square system the preceding 53-bit proof used the same
         # inverse. A row selection can change that invariant.

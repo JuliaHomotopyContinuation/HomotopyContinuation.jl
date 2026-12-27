@@ -188,7 +188,7 @@ end
     mask = _regular_condition_mask!(Ew, W, pending, lo, m)
     mask == 0 && return 0
     T = Ew.tracker
-    B = EXTENDED_TRACKING ? dd_res_buffer(T) : nothing
+    B = dd_res_buffer(T)
     if B !== nothing
         @inbounds for j in eachindex(B.p)
             B.p[j] = ComplexDF64(q_t[j])

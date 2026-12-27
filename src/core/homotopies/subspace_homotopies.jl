@@ -752,17 +752,24 @@ function worker_homotopy(H::ExtrinsicSubspaceHomotopy)
     )
 end
 
+@inline _ext_convert_mat(::Type{E}, A::Matrix{Float64}) where {E} = Matrix{E}(A)
+@inline _ext_convert_mat(::Type{E}, A::Matrix{ComplexF64}) where {E} = Matrix{E}(A)
+@inline _ext_convert_vec(::Type{E}, v::Vector{Float64}) where {E} = Vector{E}(v)
+@inline _ext_convert_vec(::Type{E}, v::Vector{ComplexF64}) where {E} = Vector{E}(v)
+
 function _sync_subspace_aux!(aux::_SubspaceExtAux{E}, H::ExtrinsicSubspaceHomotopy) where {E}
     aux.version == H.version[] && return aux
-    U_E = convert.(E, H.U_svd)
-    V_E = convert.(E, H.V_svd)
-    Ug_E = convert.(E, H.U_gamma)
+    U_E = Matrix{E}(H.U_svd)
+    V_E = Matrix{E}(H.V_svd)
+    Ug_E = Matrix{E}(H.U_gamma)
     # Compute P_cos = U_E' * W.A_E and b0 = U_E' * W.b_E in precision E so c = 0 is EXACT!
-    LinearAlgebra.mul!(aux.M_cos, U_E', convert.(E, H.W.A))
-    LinearAlgebra.mul!(aux.off0, U_E', convert.(E, H.W.b))
-    aux.M_sin .= convert.(E, H.P_sin)
-    aux.Θ .= convert.(E, H.Θ)
-    aux.off1 .= V_E' * (Ug_E' * convert.(E, H.V.b))
+    W_ext = H.W.extrinsic
+    V_ext = H.V.extrinsic
+    LinearAlgebra.mul!(aux.M_cos, U_E', _ext_convert_mat(E, W_ext.A))
+    LinearAlgebra.mul!(aux.off0, U_E', _ext_convert_vec(E, W_ext.b))
+    aux.M_sin .= E.(H.P_sin)
+    aux.Θ .= E.(H.Θ)
+    aux.off1 .= V_E' * (Ug_E' * _ext_convert_vec(E, V_ext.b))
     aux.version = H.version[]
     return aux
 end

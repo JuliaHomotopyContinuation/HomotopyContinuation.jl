@@ -194,14 +194,8 @@ end
     ok = extended_newton_update!(T, D, D.x, at, st)
     if ok
         a = weighted_norm(T.Δx, T.w)
-        # A well-conditioned Jacobian can hide cancellation in the DD residual.
-        # The numerical Wasm endgame has no certificate fallback. Keep QD if
-        # the DD probe moves any coordinate by more than half a Float64 ulp
-        # at its current scale.
-        if WASM_BUILD && opts.mode === :endgame_sampler
-            ok = all(i -> abs(T.Δx[i]) ≤ 0.5 * eps(T.w[i]), eachindex(T.w))
-        end
-        ok = ok && a ≤ opts.newton_tol && equilibrated_condest_dd(D, T.w) < DEESC_QD_COND &&
+        ok = a ≤ min(opts.newton_tol, DEESC_QD_TOL) &&
+            equilibrated_condest_dd(D, T.w) < DEESC_QD_COND &&
             extended_taylor_coefficients!(T, D, D.x, at, st)
         if ok && opts.trust_region
             new_τ = pole_distance(T)
@@ -217,7 +211,7 @@ function try_deescalate!(T::Tracker, at, st::TrackState)
     old_rung = T.rung[]
     old_τ = T.τ[]
     old_rung == QUAD_DOUBLE &&
-        return Base.inferencebarrier(_qd_try_deescalate!)(T, qd_buffer(T), at, st, old_τ)::Bool
+        return @cold _qd_try_deescalate!(T, qd_buffer(T), at, st, old_τ)::Bool
     old_rung == DOUBLE_DOUBLE || return false
     D = dd_buffer(T)
     T.rung[] = opts.residual === :float64 ? F64 : F64_DD_RESIDUAL
@@ -338,7 +332,7 @@ function refine_endpoint!(T::Tracker, x, st::TrackState)
     max_iters = opts.final_newton > 0 ? max(opts.final_newton, FINAL_TAIL_MAX) : 0
     rung == DOUBLE_DOUBLE && return _refine_endpoint_ext!(T, dd_buffer(T), x, st, 1.0e-28, max_iters)
     rung == QUAD_DOUBLE &&
-        return Base.inferencebarrier(_refine_endpoint_ext!)(T, qd_buffer(T), x, st, 1.0e-56, max_iters)::Tuple{Symbol, Float64}
+        return @cold _refine_endpoint_ext!(T, qd_buffer(T), x, st, 1.0e-56, max_iters)::Tuple{Symbol, Float64}
     return _refine_endpoint_core!(T, nothing, x, st, FINAL_TARGET, max_iters)
 end
 
@@ -401,7 +395,7 @@ end
     if precision_level(T) < 2 && max_level ≥ 2
         T.rung[] = QUAD_DOUBLE
         st.last_change = 0
-        Base.inferencebarrier(_init_escalate_ext!)(T, qd_buffer(T), st)::Bool && return true
+        (@cold _init_escalate_ext!(T, qd_buffer(T), st)::Bool) && return true
     end
     return false
 end
@@ -412,18 +406,18 @@ end
 @noinline function _init_ext_start!(T::Tracker, x₀::AbstractVector{ComplexDF64}, st::TrackState)
     max_level = MAX_LEVEL[T.options.max_precision]
     max_level ≥ 1 && _init_ext_rung!(T, dd_buffer(T), DOUBLE_DOUBLE, x₀, st) && return true
-    return max_level ≥ 2 && Base.inferencebarrier(_init_ext_start_qd!)(T, x₀, st)::Bool
+    return max_level ≥ 2 && (@cold _init_ext_start_qd!(T, x₀, st)::Bool)
 end
 
 @noinline _init_ext_start!(T::Tracker, x₀::AbstractVector{ComplexQD}, st::TrackState) =
-    Base.inferencebarrier(_init_ext_start_qd!)(T, x₀, st)::Bool
+    @cold _init_ext_start_qd!(T, x₀, st)::Bool
 
 @noinline _qd_tangent_j(Q::Extended, j::Int)::ComplexF64 = ComplexF64(Q.tx.data[2, j])
 
 @inline function _tracker_tangent_j(T::Tracker, j::Int)::ComplexF64
     rung = T.rung[]
     rung == DOUBLE_DOUBLE && return ComplexF64(dd_buffer(T).tx.data[2, j])
-    rung == QUAD_DOUBLE && return Base.inferencebarrier(_qd_tangent_j)(qd_buffer(T), j)::ComplexF64
+    rung == QUAD_DOUBLE && return @cold _qd_tangent_j(qd_buffer(T), j)::ComplexF64
     return T.tx.data[2, j]
 end
 

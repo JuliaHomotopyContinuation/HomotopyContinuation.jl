@@ -8,7 +8,8 @@ import Random
 
 import ..ModelKit: is_real, worker_system, certification_system
 using ..ModelKit
-using ..ModelKit: ModelKit, WASM_BUILD, EXTENDED_TRACKING, USE_LAPACK,
+using ..ModelKit: ModelKit, WASM_BUILD, USE_LAPACK,
+    @cold, @native_nospecializeinfer,
     quick_evaluator, with_exact_program,
     ComplexDF64, ComplexQD, up, down, CDisk, abs_up, abs_down, disk_dist_up
 

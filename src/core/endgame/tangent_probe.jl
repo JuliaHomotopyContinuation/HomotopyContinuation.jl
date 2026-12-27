@@ -22,51 +22,74 @@
 #        and d = n_free - rank_eq(J(x_p)) ≥ 1,
 #      returning `(true, d, x_p)`.
 
-# Build `(eval_dd!, eval_dd_ext!)` closures for any target evaluator `F_t`
+struct _DDProbeExtEval
+    ev_dd::ModelKit.Interpreter{Vector{ComplexDF64}}
+    p_dd::Union{Nothing, Vector{ComplexDF64}}
+    r_dd::Union{Nothing, Vector{Float64x2}}
+    d_dd::Union{Nothing, Vector{Float64x2}}
+    x_tmp::Vector{ComplexDF64}
+end
+function (f::_DDProbeExtEval)(u_out::Vector{ComplexDF64}, x_in::Vector{ComplexDF64})
+    if f.r_dd === nothing
+        ModelKit.execute!(u_out, f.ev_dd, x_in, f.p_dd)
+        return u_out
+    end
+    d_dd, r_dd, x_tmp = f.d_dd::Vector{Float64x2}, f.r_dd::Vector{Float64x2}, f.x_tmp
+    @inbounds for j in eachindex(x_in)
+        x_tmp[j] = d_dd[j] * x_in[j]
+    end
+    ModelKit.execute!(u_out, f.ev_dd, x_tmp, f.p_dd)
+    @inbounds for i in eachindex(u_out)
+        u_out[i] = r_dd[i] * u_out[i]
+    end
+    return u_out
+end
+
+struct _DDProbeEval
+    ext::_DDProbeExtEval
+    x_dd::Vector{ComplexDF64}
+    u_dd::Vector{ComplexDF64}
+end
+function (f::_DDProbeEval)(u_out::Vector{ComplexF64}, x::Vector{ComplexF64})
+    x_dd, u_dd = f.x_dd, f.u_dd
+    @inbounds for j in eachindex(x)
+        x_dd[j] = ComplexDF64(x[j])
+    end
+    f.ext(u_dd, x_dd)
+    @inbounds for i in eachindex(u_out)
+        u_out[i] = ComplexF64(u_dd[i])
+    end
+    return u_out
+end
+
+struct _OpaqueProbeEval{F, Q}
+    F_t::F
+    q_t::Q
+end
+function (f::_OpaqueProbeEval)(u_out::Vector{ComplexF64}, x::Vector{ComplexF64})
+    ModelKit.evaluate!(u_out, f.F_t, x, f.q_t)
+    return u_out
+end
+
+# Build `(eval_dd!, eval_dd_ext!)` callables for any target evaluator `F_t`
 # (`InterpretedSystem`, `Scaled` wrapper, or opaque fallback).
-Base.@nospecializeinfer @noinline function _make_dd_eval_pair(
+@native_nospecializeinfer @noinline function _make_dd_eval_pair(
         @nospecialize(F_t),
         @nospecialize(q_t::Union{Nothing, AbstractVector{ComplexF64}})
     )
     sc = batch_scaling(F_t)
     base_F = sc === nothing ? F_t : batch_eval_system(F_t)
     if !(base_F isa ModelKit.InterpretedSystem)
-        return (
-            (u_out::Vector{ComplexF64}, x::Vector{ComplexF64}) -> (ModelKit.evaluate!(u_out, F_t, x, q_t); u_out),
-            nothing,
-        )
+        return (_OpaqueProbeEval(F_t, q_t), nothing)
     end
     ev_dd = ModelKit.tapes(base_F.cache, Vector{ComplexDF64}).eval
     m, n = size(base_F)
     p_dd = q_t === nothing ? nothing : ComplexDF64.(q_t)
-    x_dd = Vector{ComplexDF64}(undef, n)
-    u_dd = Vector{ComplexDF64}(undef, m)
-    eval_dd_ext! = if sc === nothing
-        (u_out::Vector{ComplexDF64}, x_in::Vector{ComplexDF64}) -> (ModelKit.execute!(u_out, ev_dd, x_in, p_dd); u_out)
-    else
-        r_dd, d_dd = Float64x2.(sc[1]), Float64x2.(sc[2])
-        x_tmp = Vector{ComplexDF64}(undef, n)
-        (u_out::Vector{ComplexDF64}, x_in::Vector{ComplexDF64}) -> begin
-            @inbounds for j in 1:n
-                x_tmp[j] = d_dd[j] * x_in[j]
-            end
-            ModelKit.execute!(u_out, ev_dd, x_tmp, p_dd)
-            @inbounds for i in 1:m
-                u_out[i] = r_dd[i] * u_out[i]
-            end
-            u_out
-        end
-    end
-    eval_dd! = (u_out::Vector{ComplexF64}, x::Vector{ComplexF64}) -> begin
-        @inbounds for j in 1:n
-            x_dd[j] = ComplexDF64(x[j])
-        end
-        eval_dd_ext!(u_dd, x_dd)
-        @inbounds for i in 1:m
-            u_out[i] = ComplexF64(u_dd[i])
-        end
-        u_out
-    end
+    r_dd = sc === nothing ? nothing : Float64x2.(sc[1])
+    d_dd = sc === nothing ? nothing : Float64x2.(sc[2])
+    x_tmp = sc === nothing ? ComplexDF64[] : Vector{ComplexDF64}(undef, n)
+    eval_dd_ext! = _DDProbeExtEval(ev_dd, p_dd, r_dd, d_dd, x_tmp)
+    eval_dd! = _DDProbeEval(eval_dd_ext!, Vector{ComplexDF64}(undef, n), Vector{ComplexDF64}(undef, m))
     (eval_dd!, eval_dd_ext!)
 end
 _make_dd_eval_fn(F_t, q_t) = _make_dd_eval_pair(F_t, q_t)[1]
@@ -197,7 +220,7 @@ end
 # computed equilibrated SVD `Fsvd_p`. A true positive-dimensional transverse equation (e.g.
 # `hesse_cubic`) drops to `≤ 1e-25 * grad_sc` (~1e-32), whereas a 1-ULP perturbed curve (e.g.
 # `copositivity_hidden_circle_ex41` where Arb certifies regular roots) stays stuck at ~1e-17.
-Base.@nospecializeinfer @noinline function _probe_dd_transverse_ok!(
+@native_nospecializeinfer @noinline function _probe_dd_transverse_ok!(
         @nospecialize(eval_dd_ext!), x_p::Vector{ComplexF64},
         x_star::AbstractVector{ComplexF64}, J::Matrix{ComplexF64},
         σ::AbstractVector{Float64}, row_ref::AbstractVector{Float64},
@@ -279,7 +302,7 @@ end
 
 # SVD-form equilibrated Levenberg–Marquardt projection onto F = 0 restricted to `R` (with DD
 # residuals). Never squares κ(J_eq) and smoothly inverts O(ε²) emergent singular values.
-Base.@nospecializeinfer @noinline function _probe_lm_project!(
+@native_nospecializeinfer @noinline function _probe_lm_project!(
         x_cur::Vector{ComplexF64},
         @nospecialize(F_eval), @nospecialize(eval_dd_fn!),
         @nospecialize(q::Union{Nothing, AbstractVector{ComplexF64}}),
@@ -390,6 +413,35 @@ function _probe_rank_and_nullspace(J_eq::Matrix{ComplexF64}, corank_tol::Float64
     return (r, n_free - r, Fsvd)
 end
 
+function _probe_null_proj(V::AbstractMatrix{ComplexF64}, col0::Int, d::Int, dir::Vector{ComplexF64})
+    n_free = size(V, 1)
+    v = zeros(ComplexF64, n_free)
+    @inbounds for k in 1:d
+        col = col0 + k
+        c = zero(ComplexF64)
+        for i in 1:n_free
+            c += conj(V[i, col]) * dir[i]
+        end
+        for i in 1:n_free
+            v[i] += V[i, col] * c
+        end
+    end
+    return v
+end
+
+function _probe_null_comb(V::AbstractMatrix{ComplexF64}, col0::Int, d::Int, w::Vector{ComplexF64})
+    n_free = size(V, 1)
+    v = zeros(ComplexF64, n_free)
+    @inbounds for k in 1:d
+        col = col0 + k
+        wk = w[k]
+        for i in 1:n_free
+            v[i] += V[i, col] * wk
+        end
+    end
+    return v
+end
+
 # Project `dir_raw` (length `n_free`) onto the trailing `d` right singular vectors of `Fsvd`,
 # falling back to a deterministic generic unit vector in that nullspace if orthogonal.
 function _probe_aligned_tangent(Fsvd, d::Int, dir_raw::Vector{ComplexF64}, n_free::Int)
@@ -401,19 +453,19 @@ function _probe_aligned_tangent(Fsvd, d::Int, dir_raw::Vector{ComplexF64}, n_fre
         inv_sn = inv(sqrt(Float64(n_free)))
         return ComplexF64[cis(1.234567 * k + 0.713 * k * k) * inv_sn for k in 1:n_free]
     end
-    V_null = @view Fsvd.V[:, (n_free - d + 1):n_free]
-    v = V_null * (V_null' * dir_raw)
+    col0 = n_free - d
+    v = _probe_null_proj(Fsvd.V, col0, d, dir_raw)
     vn = LinearAlgebra.norm(v)
     if isfinite(vn) && vn > 1.0e-12
         return v ./ vn
     end
     w = ComplexF64[cis(1.234567 * k + 0.713 * k * k) for k in 1:d]
-    v2 = V_null * w
+    v2 = _probe_null_comb(Fsvd.V, col0, d, w)
     v2n = LinearAlgebra.norm(v2)
     return (isfinite(v2n) && v2n > 0.0) ? (v2 ./ v2n) : nothing
 end
 
-Base.@nospecializeinfer @noinline function _probe_verify_point!(
+@native_nospecializeinfer @noinline function _probe_verify_point!(
         x_p::Vector{ComplexF64},
         @nospecialize(x_star::AbstractVector{ComplexF64}),
         @nospecialize(F_eval), @nospecialize(eval_dd_fn!), @nospecialize(eval_dd_ext!),
@@ -445,7 +497,7 @@ Base.@nospecializeinfer @noinline function _probe_verify_point!(
     (true, d_p, has_tiny_grad, Fsvd_p)
 end
 
-Base.@nospecializeinfer function probe_positive_dim_branch!(
+@native_nospecializeinfer function probe_positive_dim_branch!(
         @nospecialize(F_eval), @nospecialize(eval_dd_fn!),
         @nospecialize(x_star::AbstractVector{ComplexF64}),
         @nospecialize(q::Union{Nothing, AbstractVector{ComplexF64}}),
@@ -461,7 +513,7 @@ Base.@nospecializeinfer function probe_positive_dim_branch!(
     )
 end
 
-Base.@nospecializeinfer @noinline function _probe_positive_dim_branch_impl!(
+@native_nospecializeinfer @noinline function _probe_positive_dim_branch_impl!(
         @nospecialize(F_eval),
         @nospecialize(eval_dd_fn!), @nospecialize(x_star::AbstractVector{ComplexF64}),
         @nospecialize(q), @nospecialize(σ::AbstractVector{Float64}),
@@ -584,10 +636,9 @@ Base.@nospecializeinfer @noinline function _probe_positive_dim_branch_impl!(
         push!(probes, v)
         push!(probes, im .* v)
     else
-        V_null0 = @view Fsvd0.V[:, (r0 + 1):n_free]
         for (pa, pb) in ((1.234567, 0.713), (2.718281, -0.517), (-0.913, 1.414))
             w = ComplexF64[cis(pa * k + pb * k * k) for k in 1:d0]
-            v = V_null0 * w
+            v = _probe_null_comb(Fsvd0.V, r0, d0, w)
             vn = LinearAlgebra.norm(v)
             (isfinite(vn) && vn > 0.0) && push!(probes, v ./ vn)
         end
@@ -683,7 +734,7 @@ Base.@nospecializeinfer @noinline function _probe_positive_dim_branch_impl!(
 end
 
 # Convenience wrapper for `Endgame` (uses precomputed `E.row_ref` and target system).
-Base.@nospecializeinfer @noinline function _probe_endgame_posdim(
+@native_nospecializeinfer @noinline function _probe_endgame_posdim(
         @nospecialize(E::Endgame),
         @nospecialize(y::AbstractVector{ComplexF64});
         corank_tol::Float64 = 1.0e-6

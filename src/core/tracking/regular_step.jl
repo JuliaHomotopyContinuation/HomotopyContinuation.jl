@@ -298,7 +298,7 @@ _regular_predict!(x, X, h, q::ComplexF64) = _regular_predict!(x, X, h, q, true)
 # Cancellation in the residual can hide the separation of two roots.
 # A smaller step alone cannot recover the missing digits.
 function _guarded_residual(τ, opts, X, w)
-    EXTENDED_TRACKING && opts.residual === :adaptive && _small_radius(τ, opts.newton_tol) ||
+    opts.residual === :adaptive && _small_radius(τ, opts.newton_tol) ||
         return false
     @inbounds for i in eachindex(w)
         τ * abs(X[2, i]) <= (128 * opts.newton_tol) * w[i] || return false

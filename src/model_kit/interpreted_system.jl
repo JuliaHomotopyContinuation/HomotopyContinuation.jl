@@ -335,6 +335,10 @@ end
 function certification_system(F::InterpretedSystem)
     cached = F.certification_system
     isnothing(cached) || return cached
+    @static if WASM_BUILD
+        # Wasm builds store concrete ComplexF64 constants without BigInt/Rational{BigInt}.
+        return (F.certification_system = F)
+    end
     exact_sys = exact_system(F.system)
     P = exact_sys == F.system ? F : InterpretedSystem(exact_sys)
     exact_atom(x) = x isa Union{Integer, Rational, AbstractIrrational} ||

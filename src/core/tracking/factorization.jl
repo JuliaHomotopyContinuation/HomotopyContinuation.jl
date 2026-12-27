@@ -33,7 +33,11 @@ for this matrix. See `docs/factorizations.md` for the solve interface.
 """
 factorize_jacobian!(w::FactorizationWorkspace, J) = factorize!(w.factors, J)
 
+struct _DenseLUOnly end
+
 _tracker_factorization(H, m, n, ::Nothing) = homotopy_lu(H, m, n)
+_tracker_factorization(H, m, n, ::_DenseLUOnly) =
+    m > n ? SolverLU(SplitQR(m, n)) : SolverLU(SplitLU(n))
 
 function _tracker_factorization(H, m, n, tag)
     default = homotopy_lu(H, m, n)
@@ -42,7 +46,7 @@ function _tracker_factorization(H, m, n, tag)
     # Some precompiled solve methods see only an abstract TrackerOptions.
     # Keep them independent of the set of extension methods. This lookup runs
     # once at construction. The tracker stores the concrete workspace type.
-    w = Base.inferencebarrier(factorization_workspace)(tag, H, default)
+    w = @cold factorization_workspace(tag, H, default)
     w === nothing && return default
     return w::FactorizationWorkspace{typeof(tag)}
 end

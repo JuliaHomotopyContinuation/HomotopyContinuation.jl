@@ -16,7 +16,7 @@ isdefined(Main, :CubicSystems) || include("../src/systems.jl")
             @test w.wasm_solve(send(text), mode, Int32(0), Int32(17)) == count
             F = w.active[].proof.F
             @test F isa w.InterpretedSystem
-            @test F.cache.f64.eval.sequence.constants isa Vector{Float64}
+            @test F.cache.f64.eval.sequence.constants isa Vector{ComplexF64}
             @test F.cache.f64.jac === nothing
             @test eltype(w.active[].q) == ComplexF64
             @test w.answer[].certified
@@ -33,8 +33,7 @@ isdefined(Main, :CubicSystems) || include("../src/systems.jl")
     @test F.cache.qd === nothing
     @test sys.proof.tapes.eval.sequence === F.cache.f64.eval.sequence
     @test sys.proof.tapes.jac === nothing
-    types = w.HomotopyContinuation.EXTENDED_TRACKING ? (ComplexF64, w.HomotopyContinuation.ComplexDF64, w.HomotopyContinuation.ComplexQD) :
-        (ComplexF64,)
+    types = (ComplexF64, w.HomotopyContinuation.ComplexDF64, w.HomotopyContinuation.ComplexQD)
     for (x, y) in ((0.0im, 1.0 + im), (2.0 - im, -0.5im))
         values = [x^5 + (2 + im) * x * y^4 - 3, y - x - 2]
         jac = [5x^4 + (2 + im) * y^4 4(2 + im) * x * y^3; -1 1]

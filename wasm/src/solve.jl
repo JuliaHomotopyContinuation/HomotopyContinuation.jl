@@ -46,13 +46,13 @@ function polynomial(n, normalize = true)
         # A separate scale per endpoint would change the parameter path.
         if !normalize
             scale = 1.0
-        elseif HomotopyContinuation.EXTENDED_TRACKING
+        else
             scale = ldexp(1.0, exponent(scale))
         end
         for k in slots(support, i)
             z = c[k]
             v = z / scale
-            if HomotopyContinuation.EXTENDED_TRACKING && v * scale != z
+            if v * scale != z
                 return nothing
             end
             target[k] = v
@@ -164,15 +164,11 @@ function residual(c, x)
 end
 
 function components(n)
-    return @static if HomotopyContinuation.EXTENDED_TRACKING
-        a = zeros(2n, Int(endpoint_limbs()))
-        for j in axes(a, 2), i in axes(a, 1)
-            a[i, j] = coordinate_limb(Int32(i - 1), Int32(j - 1))
-        end
-        a
-    else
-        zeros(0, 0)
+    a = zeros(2n, Int(endpoint_limbs()))
+    for j in axes(a, 2), i in axes(a, 1)
+        a[i, j] = coordinate_limb(Int32(i - 1), Int32(j - 1))
     end
+    return a
 end
 
 function _parts_close(parts_a::Matrix{Float64}, parts_b::Matrix{Float64})
@@ -249,11 +245,7 @@ function path!(roots, stats, f, method, start, legs, index)
         return -5
     end
     box = if kind[] == 1
-        @static if HomotopyContinuation.EXTENDED_TRACKING
-            check_box!(s.proof, f.coefficients, x, extended[])
-        else
-            check_box!(s.proof, f.coefficients, x)
-        end
+        check_box!(s.proof, f.coefficients, x, extended[])
     else
         ProofBox(x, 0.0, Int32(-1))
     end

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 
-export const adaptive = process.env.HC_ADAPTIVE === '1'
-export const dir = adaptive ? 'build/adaptive/' : 'build/float64/'
+export const adaptive = true
+export const dir = 'build/wasm/'
 export const read = (file) => readFileSync(new URL('../' + dir + file, import.meta.url))
 
 // Playwright serializes the function and its input. Run the same assertions

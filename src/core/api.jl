@@ -25,6 +25,7 @@ const emit_done! = _emit_done!
 const endpoint_copy! = _endpoint_copy!
 const STRICT_RULES = _STRICT_RULES
 const safety_only = _safety_only
+const DenseLUOnly = _DenseLUOnly
 const refresh_tracker_log_ratios! = _refresh_tracker_log_ratios!
 const refresh_endgame_worker! = _refresh_endgame_worker!
 const replace_noise_scales! = _replace_noise_scales!

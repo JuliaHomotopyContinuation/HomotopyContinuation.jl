@@ -34,8 +34,8 @@ end
 
 # With a supplied workspace, the result borrows workspace.x until the next
 # call. Public track() keeps its usual independent result for each path.
-Base.@nospecializeinfer function track_line(
-        T::Tracker{L, Tag},
+@native_nospecializeinfer function track_line(
+        T::Tracker{H, Seg, L, Tag},
         @nospecialize(x₀::AbstractVector),
         limit::Int = T.options.max_steps,
         pause::Bool = false,
@@ -44,11 +44,11 @@ Base.@nospecializeinfer function track_line(
         dd_limit::Int = T.options.max_dd_steps,
         @nospecialize(extension::Union{Nothing, RetryExtension{Tag}} = nothing);
         @nospecialize(workspace::Union{Nothing, TrackState} = nothing), check_start::Bool = false
-    ) where {L, Tag}
+    ) where {H, Seg, L, Tag}
     _track_line_impl(T, x₀, limit, pause, blowup_σ, blowup_thresh, dd_limit, extension, workspace, check_start)
 end
 
-Base.@nospecializeinfer @noinline function _track_line_impl(
+@native_nospecializeinfer @noinline function _track_line_impl(
         T::Tracker,
         @nospecialize(x₀::AbstractVector), limit::Int, pause::Bool,
         @nospecialize(blowup_σ), blowup_thresh::Float64, dd_limit::Int,
@@ -72,16 +72,12 @@ Base.@nospecializeinfer @noinline function _track_line_impl(
     # derivative at the current point; recomputed only after accepted steps
     update_weights!(T, st.x)
     init_ok = if x₀ isa AbstractVector{ComplexDF64}
-        @static WASM_BUILD ? _init_ext_start!(T, x₀, st) :
-            Base.inferencebarrier(_init_ext_start!)(T, x₀, st)::Bool
+        @cold _init_ext_start!(T, x₀, st)::Bool
     elseif x₀ isa AbstractVector{ComplexQD}
-        Base.inferencebarrier(_init_ext_start_qd!)(T, x₀, st)::Bool
+        @cold _init_ext_start_qd!(T, x₀, st)::Bool
     else
         ok = newton_update!(T, st.x, st.r, st) && taylor_coefficients!(T, st.x, st.r, st)
-        ok || (
-            @static WASM_BUILD ? _init_escalate!(T, st) :
-                Base.inferencebarrier(_init_escalate!)(T, st)::Bool
-        )
+        ok || (@cold _init_escalate!(T, st)::Bool)
     end
     if check_start
         # The Taylor solves leave the initial Newton correction in T.Δx.
@@ -89,8 +85,7 @@ Base.@nospecializeinfer @noinline function _track_line_impl(
         valid = init_ok && _valid_start_correction(st.x, T.Δx)
         if init_ok && !valid && precision_level(T) == 0 && supports_extended_precision(T.homotopy) &&
                 T.options.max_precision !== :float64
-            init_ok = @static WASM_BUILD ? _init_escalate!(T, st) :
-                Base.inferencebarrier(_init_escalate!)(T, st)::Bool
+            init_ok = @cold _init_escalate!(T, st)::Bool
             valid = init_ok && _valid_start_correction(st.x, T.Δx)
         end
         if !valid || !_consistent_start(T, st.x)
@@ -110,7 +105,7 @@ Base.@nospecializeinfer @noinline function _track_line_impl(
     end
     drive_line(T, st, limit, pause, blowup_σ, blowup_thresh, dd_limit, extension)
 end
-Base.@nospecializeinfer @inline track_line(
+@native_nospecializeinfer @inline track_line(
     T::Tracker, @nospecialize(x₀::AbstractVector),
     limit::Int, ::Val{P}, args...; kw...
 ) where {P} =
@@ -210,7 +205,7 @@ end
             # Probe QD if DD Taylor is itself cancelling on an extreme cluster.
             T.rung[] = QUAD_DOUBLE
             st.mixed_predictor = false
-            if Base.inferencebarrier(_qd_probe_refresh!)(T, D, at, st)::Bool && T.τ[] ≥ 4.0 * τ_before
+            if (@cold _qd_probe_refresh!(T, D, at, st)::Bool) && T.τ[] ≥ 4.0 * τ_before
                 st.last_change = st.accepted
                 st.clean_steps = 0
                 st.tau_refresh_backoff = 8
@@ -228,7 +223,7 @@ end
         return accepted_ok
     end
     st.mixed_predictor = false
-    accepted_ok = Base.inferencebarrier(_qd_refresh_taylor!)(T, qd_buffer(T), at, st)::Bool
+    accepted_ok = @cold _qd_refresh_taylor!(T, qd_buffer(T), at, st)::Bool
     if accepted_ok && T.τ[] ≥ 1.5 * τ_before
         st.tau_refresh_backoff = 8
         st.tau_refresh_skip = 0
@@ -264,7 +259,7 @@ end
 
 # The caller owns the tracker until resumption: its SegmentState, Taylor coefficients,
 # precision, weights and trust region stay on T alongside the TrackState checkpoint `st`.
-Base.@nospecializeinfer function drive_line(
+@native_nospecializeinfer function drive_line(
         T::Tracker, st::TrackState, limit::Int, pause::Bool = false,
         @nospecialize(blowup_σ::Union{Nothing, Vector{Float64}} = nothing),
         blowup_thresh::Float64 = Inf,
@@ -285,17 +280,10 @@ Base.@nospecializeinfer function drive_line(
     end
     steps_entry = st.accepted + st.rejected
     if st.start_clock
-        @static if WASM_BUILD
-            return _drive_line_start_clock!(
-                T, st, opts, limit, pause, blowup_σ,
-                blowup_thresh, dd_limit, extension, steps_entry
-            )
-        else
-            return Base.inferencebarrier(_drive_line_start_clock!)(
-                T, st, opts, limit, pause,
-                blowup_σ, blowup_thresh, dd_limit, extension, steps_entry
-            )
-        end
+        return @cold _drive_line_start_clock!(
+            T, st, opts, limit, pause, blowup_σ,
+            blowup_thresh, dd_limit, extension, steps_entry
+        )
     end
     _drive_line_core!(
         T, st, opts, limit, pause, blowup_σ, blowup_thresh, dd_limit,
@@ -303,7 +291,7 @@ Base.@nospecializeinfer function drive_line(
     )
 end
 
-Base.@nospecializeinfer @noinline function _drive_line_core!(
+@native_nospecializeinfer @noinline function _drive_line_core!(
         T::Tracker, st::TrackState, opts::TrackerOptions,
         limit::Int, pause::Bool, @nospecialize(blowup_σ::Union{Nothing, Vector{Float64}}),
         blowup_thresh::Float64, dd_limit::Int, @nospecialize(extension::Union{Nothing, RetryExtension}),
@@ -369,17 +357,10 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(
             st.t = 1 - st.r
             st.start_clock = true
             if !SC
-                @static if WASM_BUILD
-                    return _drive_line_start_clock!(
-                        T, st, opts, limit, pause, blowup_σ,
-                        blowup_thresh, dd_limit, extension, steps_entry
-                    )
-                else
-                    return Base.inferencebarrier(_drive_line_start_clock!)(
-                        T, st, opts, limit, pause,
-                        blowup_σ, blowup_thresh, dd_limit, extension, steps_entry
-                    )
-                end
+                return @cold _drive_line_start_clock!(
+                    T, st, opts, limit, pause, blowup_σ,
+                    blowup_thresh, dd_limit, extension, steps_entry
+                )
             end
         end
         if rung_now == DOUBLE_DOUBLE
@@ -438,7 +419,7 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(
             st.clean_steps = 0
             st.rejected += 1
             here = SC ? (st.start_clock ? StartTime(st.t) : st.r) : st.r
-            if !Base.inferencebarrier(_qd_retry_mixed!)(T, qd_buffer(T), here, st)::Bool
+            if !(@cold _qd_retry_mixed!(T, qd_buffer(T), here, st)::Bool)
                 status = :terminated_nonfinite
                 break
             end
@@ -453,13 +434,9 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(
                 polish_extended!(T, dd_buffer(T), at, nrm, κ̂, Θ, st)
             elseif rung == QUAD_DOUBLE
                 κ̂ = cond_lower_bound(T, nrm)
-                Base.inferencebarrier(polish_extended!)(T, qd_buffer(T), at, nrm, κ̂, Θ, st)
+                @cold polish_extended!(T, qd_buffer(T), at, nrm, κ̂, Θ, st)
             elseif opts.polish_cond < Inf
-                @static if WASM_BUILD
-                    polish!(T, at, nrm, st)
-                else
-                    Base.inferencebarrier(polish!)(T, at, nrm, st)
-                end
+                @cold polish!(T, at, nrm, st)
             end
         end
         # Taylor coefficients at the accepted point with the last Newton factorization,
@@ -478,7 +455,7 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(
                 # Only the Taylor RHS uses DD; Jacobian, solves and verification stay QD, and
                 # Q.tx keeps the full 212-bit base point Q.x̂. Bypassed once κ̂ >= 1e12 because
                 # x_3 loses up to 4*log10(κ) digits against ε_DD ≈ 5e-32.
-                Base.inferencebarrier(_qd_mixed_taylor!)(T, qd_buffer(T), at, h, r′, st)
+                @cold _qd_mixed_taylor!(T, qd_buffer(T), at, h, r′, st)
             end
         end
         τ_prev = T.τ[]
@@ -488,7 +465,7 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(
             elseif T.rung[] == DOUBLE_DOUBLE
                 taylor_coefficients!(T, dd_buffer(T).x̂, at, st; reuse_at = true)
             elseif T.rung[] == QUAD_DOUBLE
-                Base.inferencebarrier(_qd_full_taylor!)(T, qd_buffer(T), at, st)::Bool
+                @cold _qd_full_taylor!(T, qd_buffer(T), at, st)::Bool
             else
                 taylor_coefficients!(T, T.x̂, at, st; reuse_at = true)
             end
@@ -505,9 +482,7 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(
             rung_t = T.rung[]
             scale_t, t_end_min = _tau_scales(st, r′, use_sc ? t′ : 1.0 - r′)
             if _needs_tau_refresh(rung_t, max_level, T.τ[], τ_prev, scale_t, t_end_min)
-                accepted_ok = @static WASM_BUILD ?
-                    _refresh_tau_cold!(T, st, at, r′, scale_t, t_end_min, max_level) :
-                    Base.inferencebarrier(_refresh_tau_cold!)(T, st, at, r′, scale_t, t_end_min, max_level)::Bool
+                accepted_ok = @cold _refresh_tau_cold!(T, st, at, r′, scale_t, t_end_min, max_level)::Bool
             end
         end
         if accepted_ok
@@ -519,7 +494,7 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(
                     x[i] = ComplexF64(D.x[i])
                 end
             elseif rung == QUAD_DOUBLE
-                Base.inferencebarrier(_qd_accept_x!)(x, qd_buffer(T))
+                @cold _qd_accept_x!(x, qd_buffer(T))
             else
                 x .= T.x̂
             end
@@ -540,7 +515,7 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(
                     elseif rung == DOUBLE_DOUBLE
                         _qr_maybe_reanchor!(st, dd_buffer(T).LU, 1)
                     else
-                        Base.inferencebarrier(_qr_maybe_reanchor!)(st, qd_buffer(T).LU, 1)
+                        @cold _qr_maybe_reanchor!(st, qd_buffer(T).LU, 1)
                     end
                 end
             end
@@ -558,11 +533,7 @@ Base.@nospecializeinfer @noinline function _drive_line_core!(
                     st.clean_steps += 1
                     if st.clean_steps ≥ st.deesc_threshold
                         at_now = SC ? (st.start_clock ? StartTime(st.t) : st.r) : st.r
-                        @static if WASM_BUILD
-                            try_deescalate!(T, at_now, st)
-                        else
-                            Base.inferencebarrier(try_deescalate!)(T, at_now, st)
-                        end
+                        @cold try_deescalate!(T, at_now, st)
                     end
                 else
                     st.clean_steps = 0
@@ -592,8 +563,7 @@ end
 end
 
 # Only inspect the factorization if the cheaper stall tests cannot decide.
-@inline _ill_conditioned(T) = @static WASM_BUILD ? _rule_a_violated(T) :
-    Base.inferencebarrier(_rule_a_violated)(T)::Bool
+@inline _ill_conditioned(T) = @cold _rule_a_violated(T)::Bool
 
 function _retry_rung(T, st, opts, max_level)
     rung = T.rung[]
@@ -642,10 +612,9 @@ end
         st.deesc_threshold = min(st.deesc_threshold * 2, DEESC_MAX)
     end
     ok = if next == DOUBLE_DOUBLE
-        @static WASM_BUILD ? _dd_escalate!(T, st.x, here, st) :
-            Base.inferencebarrier(_dd_escalate!)(T, st.x, here, st)::Bool
+        @cold _dd_escalate!(T, st.x, here, st)::Bool
     else
-        Base.inferencebarrier(_qd_escalate!)(T, qd_buffer(T), old, st.x, here, st)::Bool
+        @cold _qd_escalate!(T, qd_buffer(T), old, st.x, here, st)::Bool
     end
     return ok ? :retry : :terminated_nonfinite
 end
@@ -720,10 +689,10 @@ end
 
 # A new segment can overwrite the active buffer during initialization.
 function _copy_extended_point(T::Tracker)
-    return if EXTENDED_TRACKING && T.rung[] == DOUBLE_DOUBLE
+    return if T.rung[] == DOUBLE_DOUBLE
         copy(dd_buffer(T).x)
-    elseif EXTENDED_TRACKING && T.rung[] == QUAD_DOUBLE
-        Base.inferencebarrier(_qd_copy_x)(qd_buffer(T))::ExtPoint
+    elseif T.rung[] == QUAD_DOUBLE
+        @cold _qd_copy_x(qd_buffer(T))::ExtPoint
     else
         nothing
     end

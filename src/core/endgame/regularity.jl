@@ -160,7 +160,7 @@ Base.@kwdef struct EndgameOptions
     max_dd_steps::Int = 600
     max_qd_steps::Int = 100
     max_cost_units::Int = 25_000
-    max_precision::Symbol = EXTENDED_TRACKING ? :double_double : :float64
+    max_precision::Symbol = :double_double
     polish_cond::Float64 = 1.0e5
     # Concrete policy & budget fields populated by `EndgameOptions(targets, profile; overrides...)`
     run_puiseux::Bool = true
@@ -279,8 +279,8 @@ EndgameResult(kind, x, winding, accuracy, cond, radius, steps, confirmation) =
 Endgame state for the homotopy `H` (trackers for the endgame segments and the finish
 attempt, the projective patch). `starts` sets the problem scale (see [`set_scale!`](@ref)).
 """
-mutable struct Endgame{T <: Tracker}
-    homotopy::_TrackerHomotopy
+mutable struct Endgame{H <: AbstractHomotopy, T <: Tracker, Sym}
+    homotopy::H
     options::EndgameOptions
     tracker::T # to the boundary
     finish::T  # finish attempt, max_steps = finish_budget
@@ -346,38 +346,44 @@ macro endgame_route(E, name)
     return :($(esc(E)).routes |= $bit)
 end
 
-# These decisions must be static for a prepared numerical endgame. In particular,
-# certify_level = :none on its own still allows certification to resolve ambiguity.
-_polynomial_target(E::Endgame) = WASM_BUILD || E.poly_sys !== nothing
-_has_charts(E::Endgame) = !WASM_BUILD && E.chart_sys !== nothing
-_can_extend(E::Endgame) = EXTENDED_TRACKING && MAX_LEVEL[E.options.max_precision] ≥ 1
+# Static dispatch on `Sym` keeps non-symbolic compiled targets (e.g. `systems.wasm`)
+# free of symbolic/Arena/lock paths while preserving full features for `Sym == true`.
+_is_symbolic_endgame(::Endgame{H, T, Sym}) where {H, T, Sym} = Sym
+_polynomial_target(::Endgame{H, T, false}) where {H, T} = true
+_polynomial_target(E::Endgame) = E.poly_sys !== nothing
+_has_charts(::Endgame{H, T, false}) where {H, T} = false
+_has_charts(E::Endgame) = E.chart_sys !== nothing
+_has_certsys(::Endgame{H, T, false}) where {H, T} = false
+_has_certsys(E::Endgame) = E.certsys !== nothing
+_can_extend(E::Endgame) = MAX_LEVEL[E.options.max_precision] ≥ 1
 
 # a copy of the options `o` with the fields in `kw` replaced
 with_options(o::EndgameOptions; kw...) =
     EndgameOptions(; (f => getfield(o, f) for f in fieldnames(EndgameOptions))..., kw...)
 
-Base.@nospecializeinfer function Endgame(
+@native_nospecializeinfer function Endgame(
         @nospecialize(H::AbstractHomotopy), @nospecialize(starts);
         @nospecialize(options::TrackerOptions = TrackerOptions()),
         endgame::EndgameOptions = EndgameOptions(), certify_level::Symbol = :none,
         scale::Union{Nothing, Vector{Float64}} = nothing,
-        chart_templates::Union{Nothing, ChartTemplateDict} = nothing
+        chart_templates::Union{Nothing, ChartTemplateDict} = nothing,
+        symbolic::Val{Sym} = Val(true)
+    ) where {Sym}
+    H_use = (!Sym || options.factorization isa _DenseLUOnly) ? H : solver_homotopy(H)
+    _make_endgame_impl(
+        H_use, starts, options, endgame, certify_level, scale,
+        chart_templates, symbolic
     )
-    _make_endgame_impl(solver_homotopy(H), starts, options, endgame, certify_level, scale, chart_templates)
 end
 
-Base.@nospecializeinfer @noinline function _make_endgame_impl(
+@native_nospecializeinfer @noinline function _make_endgame_impl(
         H::AbstractHomotopy,
         @nospecialize(starts), @nospecialize(options::TrackerOptions),
         endgame::EndgameOptions, certify_level::Symbol,
         @nospecialize(scale::Union{Nothing, Vector{Float64}}),
-        @nospecialize(chart_templates::Union{Nothing, ChartTemplateDict})
-    )
-    if WASM_BUILD
-        certify_level === :none || throw(ArgumentError("The Wasm endgame does not certify endpoints"))
-        !endgame.drop_positive_dim || throw(ArgumentError("The Wasm endgame cannot filter positive-dimensional components"))
-        chart_templates === nothing || throw(ArgumentError("The Wasm endgame does not use chart templates"))
-    end
+        @nospecialize(chart_templates::Union{Nothing, ChartTemplateDict}),
+        ::Val{Sym}
+    ) where {Sym}
     endgame.rational_recovery_budget ≥ 0 ||
         throw(ArgumentError("rational_recovery_budget must be nonnegative"))
     endgame.method in (:auto, :power_series, :cauchy) ||
@@ -431,26 +437,18 @@ Base.@nospecializeinfer @noinline function _make_endgame_impl(
     σ = [T.s[k] > 0 ? T.s[k] : 1.0 for k in 1:n]
     a = [cis(2π * k / (n + 1) + 0.7) * (1 + k / (2n)) / n / σ[k] for k in 1:n]
     F_t, q_t = target_system_and_params(H)
-    # The browser parser supplies polynomial instructions without a symbolic system.
-    if WASM_BUILD
-        F_t isa ModelKit.InterpretedSystem && F_t.system isa ModelKit.InstructionSequence ||
-            throw(ArgumentError("The Wasm endgame requires a parsed polynomial target"))
-    end
-    csys = WASM_BUILD ? nothing : certifiable(F_t)
-    cc = certify_level !== :none && csys !== nothing ? certify_cache(csys) : nothing
-    real_sys = cc !== nothing && is_real_cert_system(csys, q_t)
+    csys = Sym ? certifiable(F_t) : nothing
+    cc = Sym && certify_level !== :none && csys !== nothing ? certify_cache(csys) : nothing
+    real_sys = Sym && cc !== nothing && is_real_cert_system(csys, q_t)
     sc = batch_scaling(H)
     coord_scale = sc === nothing ? nothing : Float64[Float64(dj) for dj in sc[2]]
-    base_csys = sc === nothing ? csys : certifiable(batch_eval_target(H))
-    geom = base_csys isa ModelKit.InterpretedSystem ? system_geometry(base_csys.system) : nothing
-    poly_sys = (geom !== nothing && geom.is_polynomial) ? base_csys.system : nothing
-    chart_sys = WASM_BUILD ? nothing : chart_source_system(H)
+    base_csys = Sym ? (sc === nothing ? csys : certifiable(batch_eval_target(H))) : nothing
+    geom = Sym && base_csys isa ModelKit.InterpretedSystem ? system_geometry(base_csys.system) : nothing
+    poly_sys = (Sym && geom !== nothing && geom.is_polynomial) ? base_csys.system : nothing
+    chart_sys = Sym ? chart_source_system(H) : nothing
     phase = [cis(2π * i / 7) for i in 1:n]
-    denom_state = (geom !== nothing && !geom.is_polynomial && geom.n_denoms > 0) ?
-        (
-            @static WASM_BUILD ? DenomEvalState(geom, σ, q_t, coord_scale, phase) :
-            Base.inferencebarrier(DenomEvalState)(geom, σ, q_t, coord_scale, phase)::DenomEvalState
-        ) : nothing
+    denom_state = (Sym && geom !== nothing && !geom.is_polynomial && geom.n_denoms > 0) ?
+        (@cold DenomEvalState(geom, σ, q_t, coord_scale, phase)::DenomEvalState) : nothing
     m_eq = length(T.u)
     ybuf = zeros(ComplexF64, n)
     ubuf = zeros(ComplexF64, m_eq)
@@ -458,18 +456,20 @@ Base.@nospecializeinfer @noinline function _make_endgame_impl(
     row_ref = compute_row_ref!(zeros(Float64, m_eq), F_t, q_t, σ, T.u, Jbuf, ybuf)
     charts = Dict{ChartKey, Union{Nothing, ChartBundle}}()
     trace = WASM_BUILD ? (Int32(0),) : ()
-    Endgame(
+    cond_lu = m_eq == n ? (Sym ? homotopy_lu(H, m_eq, n) : SolverLU(SplitLU(n))) :
+        SolverLU(SplitQR(m_eq, n; equilibrate = false))
+    Endgame{typeof(H), typeof(T), Sym}(
         H, endgame, T, Tf, Tc, Ts, a, σ, 0, 0, false,
         csys, cc, real_sys, certify_level,
         nothing, ybuf, zeros(ComplexF64, n), ubuf, zeros(Float64, n), phase,
-        Jbuf, m_eq == n ? homotopy_lu(H, m_eq, n) : SolverLU(SplitQR(m_eq, n; equilibrate = false)),
+        Jbuf, cond_lu,
         zeros(ComplexF64, n),
         zeros(ComplexF64, n), zeros(ComplexF64, m_eq), TrackState(T.x̂, 0.0), poly_sys,
         chart_sys, coord_scale, geom, denom_state, row_ref, charts, chart_templates, nothing, trace...
     )
 end
 
-Base.@nospecializeinfer @noinline function _refresh_endgame_charts!(Ew::Endgame, H, q_t)
+@native_nospecializeinfer @noinline function _refresh_endgame_charts!(Ew::Endgame, H, q_t)
     q_is_real = isnothing(q_t) || all(isreal, q_t)
     to_drop = ChartKey[]
     d_sc = Ew.coord_scale
@@ -514,7 +514,7 @@ end
 
 # Refresh a pooled `Endgame` worker in place for a new start-set scale and retargeted
 # homotopy `Ew.homotopy` (keeping LU plans, CertifyCache, DenomEvalState, and chart caches).
-Base.@nospecializeinfer function _refresh_endgame_worker!(Ew::Endgame, scale::Vector{Float64}, @nospecialize(q_t))
+@native_nospecializeinfer function _refresh_endgame_worker!(Ew::Endgame, scale::Vector{Float64}, @nospecialize(q_t))
     H = Ew.homotopy
     copyto!(Ew.tracker.s, scale)
     copyto!(Ew.finish.s, scale)
@@ -534,23 +534,15 @@ Base.@nospecializeinfer function _refresh_endgame_worker!(Ew::Endgame, scale::Ve
     Ew.cost_units = 0
     Ew.suspect = false
     Ew.last_cert = nothing
-    Ew.real_system = Ew.cert_cache !== nothing && Ew.certsys !== nothing &&
+    Ew.real_system = _has_certsys(Ew) && Ew.cert_cache !== nothing &&
         is_real_cert_system(Ew.certsys, q_t)
-    if Ew.denom_state !== nothing
-        @static if WASM_BUILD
-            update_denom_sigma_ref!(Ew.denom_state, Ew.σ, q_t, Ew.coord_scale, Ew.phase)
-        else
-            Base.inferencebarrier(update_denom_sigma_ref!)(Ew.denom_state, Ew.σ, q_t, Ew.coord_scale, Ew.phase)
-        end
+    if _is_symbolic_endgame(Ew) && Ew.denom_state !== nothing
+        @cold update_denom_sigma_ref!(Ew.denom_state, Ew.σ, q_t, Ew.coord_scale, Ew.phase)
     end
     F_t, _ = target_system_and_params(H)
     compute_row_ref!(Ew.row_ref, F_t, q_t, Ew.σ, Ew.tracker.u, Ew.Jbuf, Ew.ybuf)
-    if !isempty(Ew.charts)
-        @static if WASM_BUILD
-            _refresh_endgame_charts!(Ew, H, q_t)
-        else
-            Base.inferencebarrier(_refresh_endgame_charts!)(Ew, H, q_t)
-        end
+    if _has_charts(Ew) && !isempty(Ew.charts)
+        @cold _refresh_endgame_charts!(Ew, H, q_t)
     end
     Ew
 end
@@ -580,16 +572,9 @@ end
 # all three vector types first can leave the static compiler with just Vector.
 @inline _with_path_point(f::F, r::TrackerResult) where {F} = _with_path_point(f, r.x, r.x_ext)
 @inline function _with_path_point(f::F, base, x) where {F}
-    return @static if WASM_BUILD && EXTENDED_TRACKING
-        x isa Vector{ComplexQD} && return f(x)
-        x isa Vector{ComplexDF64} && return f(x)
-        f(base)
-    else
-        if EXTENDED_TRACKING && x isa Vector{ComplexQD}
-            return Base.inferencebarrier(f)(x)
-        end
-        f(EXTENDED_TRACKING && x isa Vector{ComplexDF64} ? x : base)
-    end
+    x isa Vector{ComplexQD} && return @cold f(x)
+    x isa Vector{ComplexDF64} && return f(x)
+    return f(base)
 end
 
 function seg!(E::Endgame, T, @nospecialize(x), ca::Number, cb::Number, x_ext)
@@ -634,13 +619,14 @@ end
 # ≈ 1 - 1/μ). When `E.cert_level !== :none` and a certificate cache is available, a
 # weighted Krawczyk certificate proves regularity directly (nonsingular C and J(X), unique
 # simple root) and is saved in `E.last_cert` for reuse by `solve`.
-Base.@nospecializeinfer function _verify_cert_denoms!(
+@native_nospecializeinfer function _verify_cert_denoms!(
         E::Endgame, cert::SolutionCertificate, cc, @nospecialize(y), @nospecialize(q_t), rs::Bool,
         max_cert_precision::Int
     )
     ds = E.denom_state
     ds === nothing && return cert
     denom_enclosure_nonzero(ds, cert.enclosure, q_t, E.coord_scale) && return cert
+    WASM_BUILD && return nothing
     # 53-bit enclosure overlapped a denominator hypersurface: tighten via Arb before rejecting
     cert2 = certify_endpoint!(
         cc, y, q_t, 0; level = :full,
@@ -653,28 +639,25 @@ Base.@nospecializeinfer function _verify_cert_denoms!(
 end
 
 @inline function _endgame_cert_cache_and_real(E::Endgame, q_t)
-    cc = E.cert_cache !== nothing ? E.cert_cache :
-        (E.certsys !== nothing ? certify_cache(E.certsys) : nothing)
-    rs = E.cert_cache !== nothing ? E.real_system :
-        (E.certsys !== nothing ? is_real_cert_system(E.certsys, q_t) : false)
+    _has_certsys(E) || return (nothing, false)
+    cc = E.cert_cache !== nothing ? E.cert_cache : certify_cache(E.certsys)
+    rs = E.cert_cache !== nothing ? E.real_system : is_real_cert_system(E.certsys, q_t)
     return (cc, rs)
 end
 
 # Run Krawczyk certification + rational denominator check at `y`, storing `E.last_cert` on
 # success. Returns `:certified`, `:denom_fail`, or `:unproven`.
-Base.@nospecializeinfer function _try_certify_regular!(
+@native_nospecializeinfer function _try_certify_regular!(
         E::Endgame, @nospecialize(y), @nospecialize(q_t);
         level::Symbol, max_precision::Int, pre_refined::Bool = false, use_cache_only::Bool = false
     )
+    _has_certsys(E) || return :unproven
     cc, rs = use_cache_only ? (E.cert_cache, E.real_system) : _endgame_cert_cache_and_real(E, q_t)
     cc === nothing && return :unproven
     cert = certify_endpoint!(cc, y, q_t, 0; level, max_precision, real_system = rs, pre_refined)
     is_certified(cert) || return :unproven
     cert_ok = E.denom_state === nothing ? cert :
-        (
-            @static WASM_BUILD ? _verify_cert_denoms!(E, cert, cc, y, q_t, rs, max_precision) :
-            Base.inferencebarrier(_verify_cert_denoms!)(E, cert, cc, y, q_t, rs, max_precision)::Union{Nothing, SolutionCertificate}
-        )
+        (@cold _verify_cert_denoms!(E, cert, cc, y, q_t, rs, max_precision)::Union{Nothing, SolutionCertificate})
     if cert_ok !== nothing
         E.last_cert = cert_ok
         return :certified
@@ -683,7 +666,7 @@ Base.@nospecializeinfer function _try_certify_regular!(
 end
 
 # Scalar and SIMD verification use the same perturbation and contraction test.
-@inline _perturbation_limit(E) = E.certsys === nothing ? E.options.sing_cond :
+@inline _perturbation_limit(E) = (!_has_certsys(E) || WASM_BUILD) ? E.options.sing_cond :
     min(E.options.sing_cond, 1.0e12)
 @inline _rescale_threshold(E) = min(0.01 * E.options.sing_cond, 1.0e8)
 
@@ -780,7 +763,7 @@ end
     return (false, Inf)
 end
 
-Base.@nospecializeinfer @noinline function _check_regular_xext!(
+@native_nospecializeinfer @noinline function _check_regular_xext!(
         E::Endgame,
         @nospecialize(x_ext), y::Vector{ComplexF64}, @nospecialize(q_t), acc::Float64,
         pre_refined::Bool, max_cert_precision::Int
@@ -799,14 +782,14 @@ Base.@nospecializeinfer @noinline function _check_regular_xext!(
     (:continue, y, acc, Inf)
 end
 
-Base.@nospecializeinfer @noinline function _check_regular_quad_cert!(
+@native_nospecializeinfer @noinline function _check_regular_quad_cert!(
         E::Endgame,
         y::Vector{ComplexF64}, @nospecialize(q_t), max_cert_precision::Int
     )::Bool
     denom_zero = !_polynomial_target(E) && E.last_cert === nothing &&
         is_rational_denom_collapse(E, y; thresh = 1.0e-6)
     if (denom_zero || (E.cert_level !== :none && E.last_cert === nothing)) &&
-            E.certsys !== nothing
+            _has_certsys(E)
         _try_certify_regular!(
             E, y, q_t; level = :full,
             max_precision = min(max_cert_precision, 256)
@@ -815,20 +798,20 @@ Base.@nospecializeinfer @noinline function _check_regular_quad_cert!(
     !(denom_zero && E.last_cert === nothing)
 end
 
-Base.@nospecializeinfer @noinline function _check_regular_fallback!(
+@native_nospecializeinfer @noinline function _check_regular_fallback!(
         E::Endgame,
         y::Vector{ComplexF64}, @nospecialize(q_t), sc::Vector{Float64},
         J::Matrix{ComplexF64}, J_ref::Matrix{ComplexF64}, ref_ok::Bool,
         acc::Float64, κ::Float64, pert_cond_limit::Float64, max_cert_precision::Int,
         allow_arb::Bool, saw_posdim_drift::Bool, flat_linear::Bool
     )
-    skip_arb = E.certsys === nothing || !allow_arb || saw_posdim_drift || flat_linear ||
+    skip_arb = !_has_certsys(E) || !allow_arb || saw_posdim_drift || flat_linear ||
         (κ > 1.0e14 && _is_positive_dim_tangent(E, y, sc, J, J_ref, ref_ok)) ||
         (
         κ ≥ pert_cond_limit && _can_extend(E) &&
             _dd_linear_singular_check!(E, y)
     )
-    if !skip_arb && E.certsys !== nothing
+    if !skip_arb && _has_certsys(E)
         st_c = _try_certify_regular!(E, y, q_t; level = :full, max_precision = max_cert_precision)
         st_c === :certified && return (true, copy(y), acc, κ)
         st_c === :denom_fail && return (false, copy(y), acc, Inf)
@@ -836,7 +819,7 @@ Base.@nospecializeinfer @noinline function _check_regular_fallback!(
     (false, copy(y), acc, κ)
 end
 
-Base.@nospecializeinfer @noinline function _check_regular_numerical!(
+@native_nospecializeinfer @noinline function _check_regular_numerical!(
         E::Endgame, y::Vector{ComplexF64}, @nospecialize(F_t),
         @nospecialize(q_t), acc::Float64, extended_check::Bool, pre_refined::Bool,
         check_rung::Int, max_cert_precision::Int, @nospecialize(x_ext::ExtPoint),
@@ -899,10 +882,8 @@ Base.@nospecializeinfer @noinline function _check_regular_numerical!(
             target_newton_update!(T, y2, E.reg_state; init_segment = false) || continue
             verdict, Θ = _perturbation_test(y2, T.Δx, sc, y, n1, δ, acc, Θprev)
             if verdict === :regular
-                if (!_polynomial_target(E) || E.cert_level !== :none) && E.last_cert === nothing
-                    ok_qc = @static WASM_BUILD ?
-                        _check_regular_quad_cert!(E, y, q_t, max_cert_precision) :
-                        Base.inferencebarrier(_check_regular_quad_cert!)(E, y, q_t, max_cert_precision)::Bool
+                if (!_polynomial_target(E) || (_has_certsys(E) && E.cert_level !== :none)) && E.last_cert === nothing
+                    ok_qc = @cold _check_regular_quad_cert!(E, y, q_t, max_cert_precision)::Bool
                     ok_qc || return (false, copy(y), acc, Inf)
                 end
                 return (true, copy(y), acc, κ)
@@ -916,21 +897,14 @@ Base.@nospecializeinfer @noinline function _check_regular_numerical!(
             Θprev = Θ
         end
     end
-    @static if WASM_BUILD
-        return _check_regular_fallback!(
-            E, y, q_t, sc, J, J_ref, ref_ok, acc, κ,
-            pert_cond_limit, max_cert_precision, allow_arb, saw_posdim_drift, flat_linear
-        )
-    else
-        return Base.inferencebarrier(_check_regular_fallback!)(
-            E, y, q_t, sc, J, J_ref, ref_ok,
-            acc, κ, pert_cond_limit, max_cert_precision, allow_arb, saw_posdim_drift,
-            flat_linear
-        )::Tuple{Bool, Vector{ComplexF64}, Float64, Float64}
-    end
+    return @cold _check_regular_fallback!(
+        E, y, q_t, sc, J, J_ref, ref_ok, acc, κ,
+        pert_cond_limit, max_cert_precision, allow_arb, saw_posdim_drift,
+        flat_linear
+    )::Tuple{Bool, Vector{ComplexF64}, Float64, Float64}
 end
 
-Base.@nospecializeinfer @noinline function _check_regular_impl(
+@native_nospecializeinfer @noinline function _check_regular_impl(
         E::Endgame,
         @nospecialize(x::AbstractVector), pre_refined::Bool, pre_acc::Float64,
         max_cert_precision::Int, @nospecialize(x_ext::ExtPoint), allow_arb::Bool
@@ -942,19 +916,16 @@ Base.@nospecializeinfer @noinline function _check_regular_impl(
     copyto!(y, x)
     all(isfinite, y) || return (false, x, Inf, Inf)
     acc = pre_acc
-    # In a numerical square endgame there is no certificate fallback. Keep
-    # the path precision for the target Jacobian and Newton solves. Rounding
-    # before evaluation can erase a derivative such as 3(y-x)^2 at large x.
-    extended_check = EXTENDED_TRACKING && WASM_BUILD && length(T.u) == length(y)
+    # Without Arb certification, keep the path precision for the target Jacobian
+    # and Newton solves: rounding before evaluation can erase 3(y-x)^2 at large x.
+    extended_check = WASM_BUILD && length(T.u) == length(y)
     check_rung = extended_check && x_ext isa Vector{ComplexQD} ? QUAD_DOUBLE :
         extended_check && x_ext isa Vector{ComplexDF64} ? DOUBLE_DOUBLE : _ENDGAME_RESIDUAL
-    if x_ext !== nothing && E.certsys !== nothing
-        st_x, y_x, acc_x, κ_x = @static WASM_BUILD ?
-            _check_regular_xext!(E, x_ext, y, q_t, acc, pre_refined, max_cert_precision) :
-            Base.inferencebarrier(_check_regular_xext!)(
-                E, x_ext, y, q_t, acc, pre_refined,
-                max_cert_precision
-            )::Tuple{Symbol, Vector{ComplexF64}, Float64, Float64}
+    if x_ext !== nothing && _has_certsys(E)
+        st_x, y_x, acc_x, κ_x = @cold _check_regular_xext!(
+            E, x_ext, y, q_t, acc, pre_refined,
+            max_cert_precision
+        )::Tuple{Symbol, Vector{ComplexF64}, Float64, Float64}
         st_x === :certified && return (true, y_x, acc_x, κ_x)
         st_x === :reject && return (false, y_x, acc_x, κ_x)
     end
@@ -990,7 +961,7 @@ Base.@nospecializeinfer @noinline function _check_regular_impl(
             T.rung[] = prev_rung
         end
     end
-    if E.cert_level !== :none && E.cert_cache !== nothing
+    if _has_certsys(E) && E.cert_level !== :none && E.cert_cache !== nothing
         st_c = _try_certify_regular!(
             E, y, q_t; level = :mild,
             max_precision = max_cert_precision, pre_refined, use_cache_only = true
@@ -998,21 +969,14 @@ Base.@nospecializeinfer @noinline function _check_regular_impl(
         st_c === :certified && return (true, copy(y), acc, NaN)
         st_c === :denom_fail && return (false, copy(y), acc, Inf)
     end
-    @static if WASM_BUILD
-        return _check_regular_numerical!(
-            E, y, F_t, q_t, acc, extended_check, pre_refined,
-            check_rung, max_cert_precision, x_ext, allow_arb
-        )
-    else
-        return Base.inferencebarrier(_check_regular_numerical!)(
-            E, y, F_t, q_t, acc, extended_check,
-            pre_refined, check_rung, max_cert_precision, x_ext,
-            allow_arb
-        )::Tuple{Bool, Vector{ComplexF64}, Float64, Float64}
-    end
+    return @cold _check_regular_numerical!(
+        E, y, F_t, q_t, acc, extended_check,
+        pre_refined, check_rung, max_cert_precision, x_ext,
+        allow_arb
+    )::Tuple{Bool, Vector{ComplexF64}, Float64, Float64}
 end
 
-Base.@nospecializeinfer function check_regular(
+@native_nospecializeinfer function check_regular(
         E::Endgame, @nospecialize(x::AbstractVector);
         pre_refined::Bool = false, pre_acc::Float64 = Inf,
         max_cert_precision::Int = CERTIFY_MAX_PRECISION,
@@ -1084,10 +1048,7 @@ function classify(E::Endgame, Ẑ, m, acc, c, xlast)
     # 1e15 and 1e18 wind as a 2-cycle at |x| ≈ 1 (ratio 100–270 × acc)
     if not_a_zero(E, x, acc)
         if !_polynomial_target(E) && all(isfinite, x) &&
-                (
-                @static WASM_BUILD ? is_rational_denom_collapse(E, x; thresh = 1.0e-7) :
-                    Base.inferencebarrier(_is_rational_denom_collapse_thresh)(E, x, 1.0e-7)::Bool
-            )
+                (@cold _is_rational_denom_collapse_thresh(E, x, 1.0e-7)::Bool)
             return EndgameResult(:at_infinity, x, m, acc, NaN, c, E.steps, :rational_pole)
         end
         E.suspect = true
@@ -1107,7 +1068,7 @@ junk(E::Endgame, Ẑ, acc) =
 # re-evaluate F(x) in double-double and floor vanishing Jacobian rows against a generic
 # perturbation reference so vanishing-gradient singular rows (∇Fᵢ(x*) = 0) are not
 # misclassified as non-zeros due to Float64 cancellation noise.
-Base.@nospecializeinfer function residual_ratio(E::Endgame, @nospecialize(x))
+@native_nospecializeinfer function residual_ratio(E::Endgame, @nospecialize(x))
     H, T = E.homotopy, E.tracker
     F_t, q_t = target_system_and_params(H)
     u, J = T.u, E.Jbuf
@@ -1139,10 +1100,7 @@ Base.@nospecializeinfer function residual_ratio(E::Endgame, @nospecialize(x))
     # On rational systems, a denominator pole D(x) → 0 has |F| ~ 1/D and |J| ~ 1/D²,
     # so |F|/(|J|‖x‖) ~ D → 0 mimics a zero; reject immediately on denominator collapse.
     if !_polynomial_target(E) && all(isfinite, xv) &&
-            (
-            @static WASM_BUILD ? is_rational_denom_collapse(E, xv; thresh = 1.0e-7) :
-                Base.inferencebarrier(_is_rational_denom_collapse_thresh)(E, xv, 1.0e-7)::Bool
-        )
+            (@cold _is_rational_denom_collapse_thresh(E, xv, 1.0e-7)::Bool)
         return Inf
     end
     rmax ≤ RESIDUAL_FLOOR && return rmax
@@ -1179,7 +1137,7 @@ Base.@nospecializeinfer function residual_ratio(E::Endgame, @nospecialize(x))
             has_vanishing = true
         end
     end
-    (has_vanishing && EXTENDED_TRACKING) || return rmax
+    has_vanishing || return rmax
     B = dd_res_buffer(T)
     if x isa Vector{ComplexDF64} || x isa Vector{ComplexQD}
         copyto!(B.x, x)

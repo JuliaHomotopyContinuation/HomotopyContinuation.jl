@@ -33,7 +33,7 @@ struct ConstRowSpec
 end
 
 function _detect_const_row_schur(F, n::Int)
-    (WASM_BUILD || n < 16) && return nothing
+    n < 16 && return nothing
     F isa ModelKit.InterpretedSystem || return nothing
     jac = F.cache.f64.jac
     jac === nothing && return nothing
@@ -252,7 +252,7 @@ function factorize!(F::ConstRowSchurLU, A::AbstractMatrix{<:Complex})
     sr, si = F.row_sr, F.row_si
     K_tr, K_ti = spec.K_tr, spec.K_ti
     S = F.lu
-    if S.use_lapack
+    if USE_LAPACK && S.use_lapack
         L = S.lapack_A
         @inbounds for r in 1:m
             rr = nl_rows[r]
@@ -340,7 +340,7 @@ function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::ConstRowSchurLU, b
         S = F.lu
         r11, c11 = spec.j11_row_ptr, spec.j11_col_idx
         vr, vi = F.j11_vr, F.j11_vi
-        if S.use_lapack
+        if USE_LAPACK && S.use_lapack
             rhs = F.rhs_buf
             for r in 1:m
                 sr, si = reim(ComplexF64(b[nl_rows[r]]))

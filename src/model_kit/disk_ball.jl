@@ -122,6 +122,12 @@ function exact_binary_rational(x::BigFloat)
     return (m // d) * (big(2) // 1)^k
 end
 
+@inline dd_split(x::Int32) = (Float64(x), 0.0, 0.0)
+@inline function dd_split(x::Int64)
+    fx = Float64x2(x)
+    return (fx._limbs[1], fx._limbs[2], 0.0)
+end
+
 # A real constant as h + l, with an upper bound of |x - (h + l)|
 function dd_split(x::Real)
     h = Float64(x)
@@ -333,6 +339,7 @@ end
 @inline function dd_abs_up(b::DDDisk)
     return abs_up(ComplexF64(b.rh + b.rl, b.ih + b.il)) * (1.0 + 0x1p-51)
 end
+@inline dd_l1(b::DDDisk) = ddup(abs(b.rh + b.rl) + abs(b.ih + b.il))
 @inline function dd_abs_down(b::DDDisk)
     mr = b.rh + b.rl
     mi = b.ih + b.il
@@ -345,6 +352,8 @@ end
 
 DDDisk(x::Float64) = DDDisk(x, 0.0, 0.0, 0.0, 0.0)
 DDDisk(z::ComplexF64) = DDDisk(real(z), 0.0, imag(z), 0.0, 0.0)
+@inline DDDisk(x::Int32) = DDDisk(Float64(x), 0.0, 0.0, 0.0, 0.0)
+@inline DDDisk(x::Int64) = DDDisk(Float64x2(x))
 @inline DDDisk(x::Float64x2) = DDDisk(x._limbs[1], x._limbs[2], 0.0, 0.0, 0.0)
 @inline DDDisk(z::ComplexDF64) =
     DDDisk(real(z)._limbs[1], real(z)._limbs[2], imag(z)._limbs[1], imag(z)._limbs[2], 0.0)

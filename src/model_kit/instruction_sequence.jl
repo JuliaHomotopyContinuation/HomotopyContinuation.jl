@@ -41,7 +41,7 @@ end
 struct InstructionSequence
     instructions::Vector{Instruction}
     @static if WASM_BUILD
-        constants::Vector{Float64}
+        constants::Vector{ComplexF64}
     else
         constants::Vector{Number}
     end
