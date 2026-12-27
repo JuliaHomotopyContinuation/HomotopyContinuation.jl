@@ -17,7 +17,25 @@ struct IRStatement
         new(op, target, args)
 end
 
-const _IRVN = Dict{Tuple{OpType, IRStatementArg, IRStatementArg, IRStatementArg, IRStatementArg}, IRStatementRef}
+struct _IRVNKey
+    op::OpType
+    a1::IRStatementArg
+    a2::IRStatementArg
+    a3::IRStatementArg
+    a4::IRStatementArg
+    Base.@nospecializeinfer _IRVNKey(
+        op::OpType, @nospecialize(a1::IRStatementArg),
+        @nospecialize(a2::IRStatementArg), @nospecialize(a3::IRStatementArg),
+        @nospecialize(a4::IRStatementArg)
+    ) = new(op, a1, a2, a3, a4)
+end
+Base.hash(k::_IRVNKey, h::UInt) =
+    hash(k.a4, hash(k.a3, hash(k.a2, hash(k.a1, hash(k.op, h)))))
+Base.isequal(x::_IRVNKey, y::_IRVNKey) =
+    x.op === y.op && isequal(x.a1, y.a1) && isequal(x.a2, y.a2) &&
+    isequal(x.a3, y.a3) && isequal(x.a4, y.a4)
+
+const _IRVN = Dict{_IRVNKey, IRStatementRef}
 
 struct IntermediateRepresentation
     statements::Vector{IRStatement}
@@ -109,7 +127,7 @@ Base.@nospecializeinfer @noinline function add_op!(
                 k1, k2, k3, k4 = k3, k4, k1, k2
             end
         end
-        key = (op, k1, k2, k3, k4)
+        key = _IRVNKey(op, k1, k2, k3, k4)
         existing = get(vn, key, nothing)
         existing !== nothing && return existing
         ref = IRStatementRef(length(ir) + 1)

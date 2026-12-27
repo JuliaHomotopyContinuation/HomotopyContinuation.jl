@@ -64,11 +64,10 @@ count(is_success, paths)
 ## Tracking several paths
 
 For compatible homotopies, [`solve`](@ref) can evaluate several paths in one
-SIMD instruction sequence. The tracker selects a width for each group of
-eligible starts. A single start uses scalar tracking. Groups of two or three
-use two lanes, groups of four through seven use four lanes, and larger groups
-use eight lanes. A lane can take a new path when the previous path finishes.
-Each result keeps its original start index.
+SIMD instruction sequence. A single start uses scalar tracking; groups of
+multiple eligible starts use an eight-lane SIMD workspace (masking unused
+lanes for smaller groups). A lane can take a new path when the previous path
+finishes. Each result keeps its original start index.
 
 The SIMD width and the number of Julia threads are independent. One thread
 can use all eight lanes. The `batch_size` option in regeneration limits the

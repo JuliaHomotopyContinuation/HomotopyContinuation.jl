@@ -106,7 +106,7 @@ end
             (bt == BLU_TRI_SCHUR && stg == LU_TRI_SCHUR) ||
             (bt == BLU_BANDED && stg == LU_BANDED)
     ) && return nothing
-    return _det_sync_handoff_slow!(p, lu8, lu)
+    return Base.inferencebarrier(_det_sync_handoff_slow!)(p, lu8, lu)
 end
 
 @noinline function _det_sync_handoff_slow!(p::_RegularHistory, lu8::BatchSolverLU{W}, lu::SolverLU) where {W}
@@ -395,6 +395,23 @@ end
     return (hard_mask, early_mask)
 end
 
+@noinline function _batch_det_newton_cold!(
+        slots, batch_ids::Vector{Int}, lu8::BatchSolverLU{W},
+        ok_vec::Vector{Bool}, m::Int, rules::RegularPathOptions
+    )::Tuple{UInt8, UInt8} where {W}
+    t = lu8.tag
+    if t == BLU_BLOCK_SCHUR
+        return _batch_det_newton_typed!(slots, batch_ids, lu8.block_schur::BatchBlockSchurLU{W}, ok_vec, m, rules)
+    elseif t == BLU_CONST_ROW
+        return _batch_det_newton_typed!(slots, batch_ids, lu8.const_row::BatchConstRowSchurLU{W}, ok_vec, m, rules)
+    elseif t == BLU_TRI_SCHUR
+        return _batch_det_newton_typed!(slots, batch_ids, lu8.tri_schur::BatchTriSchurLU{W}, ok_vec, m, rules)
+    elseif t == BLU_BANDED
+        return _batch_det_newton_typed!(slots, batch_ids, lu8.banded::BatchBandedLU{W}, ok_vec, m, rules)
+    end
+    return (UInt8(0), UInt8(0xff))
+end
+
 @noinline function _batch_det_newton!(
         slots, batch_ids::Vector{Int}, A, lu8::BatchSolverLU{W},
         m::Int, rules::RegularPathOptions, reused::UInt8 = UInt8(0)
@@ -405,14 +422,6 @@ end
         return _batch_det_newton_typed!(slots, batch_ids, lu8.split::BatchSplitLU{W}, ok_vec, m, rules)
     elseif t == BLU_SCHUR
         return _batch_det_newton_typed!(slots, batch_ids, lu8.schur::BatchSchurLU{W}, ok_vec, m, rules)
-    elseif t == BLU_BLOCK_SCHUR
-        return _batch_det_newton_typed!(slots, batch_ids, lu8.block_schur::BatchBlockSchurLU{W}, ok_vec, m, rules)
-    elseif t == BLU_CONST_ROW
-        return _batch_det_newton_typed!(slots, batch_ids, lu8.const_row::BatchConstRowSchurLU{W}, ok_vec, m, rules)
-    elseif t == BLU_TRI_SCHUR
-        return _batch_det_newton_typed!(slots, batch_ids, lu8.tri_schur::BatchTriSchurLU{W}, ok_vec, m, rules)
-    elseif t == BLU_BANDED
-        return _batch_det_newton_typed!(slots, batch_ids, lu8.banded::BatchBandedLU{W}, ok_vec, m, rules)
     elseif t == BLU_QR
         return A === nothing ? (UInt8(0), UInt8(0xff)) :
             _batch_det_newton_qr!(slots, batch_ids, A, ok_vec, m, rules)
@@ -432,8 +441,11 @@ end
             early && (early_mask |= bit)
         end
         return (hard_mask, early_mask)
+    else
+        return Base.inferencebarrier(_batch_det_newton_cold!)(
+            slots, batch_ids, lu8, ok_vec, m, rules
+        )::Tuple{UInt8, UInt8}
     end
-    return (UInt8(0), UInt8(0xff))
 end
 
 @noinline function _batch_det_newton!(
@@ -466,14 +478,12 @@ end
     return nothing
 end
 
-@noinline function _batch_det_init!(slots, batch_ids::Vector{Int}, lu8::BatchSolverLU{W}, m::Int) where {W}
+@noinline function _batch_det_init_cold!(
+        slots, batch_ids::Vector{Int}, lu8::BatchSolverLU{W},
+        ok_vec::Vector{Bool}, m::Int
+    ) where {W}
     t = lu8.tag
-    ok_vec = lu8.nonsingular
-    if t == BLU_SPLIT
-        _batch_det_init_typed!(slots, batch_ids, lu8.split::BatchSplitLU{W}, ok_vec, m)
-    elseif t == BLU_SCHUR
-        _batch_det_init_typed!(slots, batch_ids, lu8.schur::BatchSchurLU{W}, ok_vec, m)
-    elseif t == BLU_BLOCK_SCHUR
+    if t == BLU_BLOCK_SCHUR
         _batch_det_init_typed!(slots, batch_ids, lu8.block_schur::BatchBlockSchurLU{W}, ok_vec, m)
     elseif t == BLU_CONST_ROW
         _batch_det_init_typed!(slots, batch_ids, lu8.const_row::BatchConstRowSchurLU{W}, ok_vec, m)
@@ -481,6 +491,17 @@ end
         _batch_det_init_typed!(slots, batch_ids, lu8.tri_schur::BatchTriSchurLU{W}, ok_vec, m)
     elseif t == BLU_BANDED
         _batch_det_init_typed!(slots, batch_ids, lu8.banded::BatchBandedLU{W}, ok_vec, m)
+    end
+    return nothing
+end
+
+@noinline function _batch_det_init!(slots, batch_ids::Vector{Int}, lu8::BatchSolverLU{W}, m::Int) where {W}
+    t = lu8.tag
+    ok_vec = lu8.nonsingular
+    if t == BLU_SPLIT
+        _batch_det_init_typed!(slots, batch_ids, lu8.split::BatchSplitLU{W}, ok_vec, m)
+    elseif t == BLU_SCHUR
+        _batch_det_init_typed!(slots, batch_ids, lu8.schur::BatchSchurLU{W}, ok_vec, m)
     elseif t == BLU_QR
         _batch_qr_anchor_all!(slots, batch_ids, lu8.qr::BatchQR{W}, ok_vec, m)
     elseif t == BLU_SLOT
@@ -489,6 +510,8 @@ end
             slot = slots[batch_ids[w]]
             _det_init!(slot.st, slot.lu, 1)
         end
+    else
+        Base.inferencebarrier(_batch_det_init_cold!)(slots, batch_ids, lu8, ok_vec, m)
     end
     return nothing
 end

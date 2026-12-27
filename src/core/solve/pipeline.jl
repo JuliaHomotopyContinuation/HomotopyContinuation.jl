@@ -363,6 +363,44 @@ Base.@nospecializeinfer @noinline _stream_homotopy_dict(
 ) =
     _stream_homotopy(H, starts, stop_early_cb; bitmask, pairs(d)...)
 
+struct _DispatchHomotopyChecked <: Function
+    H::Any
+    d::Dict{Symbol, Any}
+end
+(f::_DispatchHomotopyChecked)(@nospecialize(valid)) = dispatch_solve_homotopy(f.H, valid, f.d)
+
+struct _HomotopySolveTask <: Function
+    H::Any
+    starts::Any
+    d::Dict{Symbol, Any}
+    stream::Bool
+    bitmask::Any
+    stop_early_cb::Any
+end
+function (t::_HomotopySolveTask)()
+    if t.stream
+        return Base.inferencebarrier(_stream_homotopy_dict)(t.H, t.starts, t.stop_early_cb, t.bitmask, t.d)
+    end
+    return _with_checked_starts(_DispatchHomotopyChecked(t.H, t.d), t.H, t.starts)
+end
+
+struct _InterruptTask <: Function
+    task::Any
+    catch_interrupt::Bool
+    targets::Any
+    expected::Any
+end
+(t::_InterruptTask)() = _with_interrupt_recovery(t.task, t.catch_interrupt, t.targets, t.expected)
+
+Base.@nospecializeinfer @noinline function _solve_homotopy_from_dict(
+        @nospecialize(H::AbstractHomotopy),
+        @nospecialize(starts::AbstractVector), d::Dict{Symbol, Any}, iterator_only::Bool,
+        @nospecialize(bitmask), @nospecialize(stop_early_cb)
+    )
+    stream = _stream_requested(iterator_only, bitmask, stop_early_cb, false)
+    return _HomotopySolveTask(H, starts, d, stream, bitmask, stop_early_cb)()
+end
+
 Base.@nospecializeinfer @noinline function _solve_homotopy_entry(
         @nospecialize(H::AbstractHomotopy),
         @nospecialize(starts_in::AbstractVector), d::Dict{Symbol, Any},
@@ -373,16 +411,11 @@ Base.@nospecializeinfer @noinline function _solve_homotopy_entry(
     stream = _stream_requested(iterator_only, bitmask, stop_early_cb, catch_interrupt)
     targets = get(d, :targets, :isolated)
     expected = get(d, :expected, nothing)
-    Progress.with(iterator_only ? false : progress, :solve, H, nothing; mode = :solve) do
-        _with_interrupt_recovery(catch_interrupt, targets, expected) do
-            if stream
-                return Base.inferencebarrier(_stream_homotopy_dict)(H, starts, stop_early_cb, bitmask, d)
-            end
-            _with_checked_starts(H, starts) do valid
-                dispatch_solve_homotopy(H, valid, d)
-            end
-        end
-    end
+    task = _HomotopySolveTask(H, starts, d, stream, bitmask, stop_early_cb)
+    Progress.with(
+        _InterruptTask(task, catch_interrupt, targets, expected),
+        iterator_only ? false : progress, :solve, H, nothing; mode = :solve
+    )
 end
 
 Base.@nospecializeinfer @noinline function _solve_torn_dispatch(
@@ -534,6 +567,13 @@ Base.@nospecializeinfer function solve(
     )
 end
 
+struct _StartsSolveTask <: Function
+    F::Any
+    starts::Any
+    d::Dict{Symbol, Any}
+end
+(t::_StartsSolveTask)() = _solve_from_starts_dict(t.F, t.starts, t.d)
+
 Base.@nospecializeinfer @noinline function _solve_from_starts_entry(
         @nospecialize(F::Union{ModelKit.System, ModelKit.InterpretedSystem}),
         @nospecialize(starts_in::AbstractVector), d::Dict{Symbol, Any},
@@ -544,11 +584,11 @@ Base.@nospecializeinfer @noinline function _solve_from_starts_entry(
     targets = get(d, :targets, :isolated)
     expected = get(d, :expected, nothing)
     starts = _starts(starts_in)
-    Progress.with(iterator ? false : progress, :solve, F, nothing; mode = :solve) do
-        _with_interrupt_recovery(catch_interrupt, targets, expected) do
-            _solve_from_starts(F, starts; pairs(d)...)
-        end
-    end
+    task = _StartsSolveTask(F, starts, d)
+    Progress.with(
+        _InterruptTask(task, catch_interrupt, targets, expected),
+        iterator ? false : progress, :solve, F, nothing; mode = :solve
+    )
 end
 
 function _solve_subspace(
