@@ -173,7 +173,7 @@ Progress.register_mode!(:certified_tracking, _ProofProgress())
 Progress.register_mode!(:certified_monodromy, _ProofProgress())
 
 function Progress.start_event(::_ProofProgress, mode::Symbol, method::Symbol, F, seed)
-    m, n = size(Slices.extract_modelkit_system(F))
+    m, n = size(HCCore.extract_modelkit_system(F))
     Progress.emit(:start; mode, method, equations = m, variables = n, seed)
 end
 Progress.finish(::_ProofProgress, ::Symbol, D) = _finish_proof_progress(D)

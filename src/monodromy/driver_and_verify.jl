@@ -733,8 +733,8 @@ Base.@nospecializeinfer function monodromy_solve(
     F_in, opts = _monodromy_input(F, slice ? :slice : :unseeded; kwargs...)
     groups = nothing
     if slice
-        F_in = Slices.projective_system(F_in, projective, opts.seed)
-        if Slices.is_charted(F_in)
+        F_in = HCCore.projective_system(F_in, projective, opts.seed)
+        if HCCore.is_charted(F_in)
             groups = [collect(1:nvariables(F_in))]
             isnothing(codim) || (codim += 1)
         end
@@ -810,8 +810,8 @@ function solve(R::MonodromyResult, target_subspace::LinearSubspace;
             intrinsic, projective, workers,
             rng = Random.Xoshiro(R.seed), kwargs...)
     end
-    H = ParameterHomotopy(R.system, Slices.subspace_to_params(L_start),
-        Slices.subspace_to_params(target_subspace))
+    H = ParameterHomotopy(R.system, HCCore.subspace_to_params(L_start),
+        HCCore.subspace_to_params(target_subspace))
     solve(H, starts; workers, tearing = :none, kwargs...)
 end
 
@@ -830,7 +830,7 @@ function Solver(R::MonodromyResult;
         targets::Symbol = :isolated, profile::Symbol = :default,
         workers = nothing, threading = nothing, tearing::Symbol = R.tearing, kwargs...)
     workers = worker_count(workers, threading, R.workers)
-    p = R.parameters isa LinearSubspace ? Slices.subspace_to_params(R.parameters) :
+    p = R.parameters isa LinearSubspace ? HCCore.subspace_to_params(R.parameters) :
         Vector{ComplexF64}(R.parameters)
     tear_eff = R.parameters isa LinearSubspace ? :none : tearing
     Solver(R.system; start_parameters = p, target_parameters = p,
@@ -839,7 +839,7 @@ end
 
 function solve(S::Solver, R::MonodromyResult, target_parameters::AbstractVector;
         expand_orbits::Bool = true, kwargs...)
-    p = R.parameters isa LinearSubspace ? Slices.subspace_to_params(R.parameters) :
+    p = R.parameters isa LinearSubspace ? HCCore.subspace_to_params(R.parameters) :
         Vector{ComplexF64}(R.parameters)
     starts = _result_starts_for_solve(R, expand_orbits)
     solve(S, starts; start_parameters = p, target_parameters, kwargs...)
@@ -847,10 +847,10 @@ end
 
 function solve(S::Solver, R::MonodromyResult, target_subspace::LinearSubspace;
         expand_orbits::Bool = true, kwargs...)
-    p = Slices.subspace_to_params(R.parameters::LinearSubspace)
+    p = HCCore.subspace_to_params(R.parameters::LinearSubspace)
     starts = _result_starts_for_solve(R, expand_orbits)
     solve(S, starts; start_parameters = p,
-        target_parameters = Slices.subspace_to_params(target_subspace), kwargs...)
+        target_parameters = HCCore.subspace_to_params(target_subspace), kwargs...)
 end
 
 function certify(R::MonodromyResult;
@@ -863,7 +863,7 @@ function certify(R::MonodromyResult;
         "certify requires an InterpretedSystem, got $(typeof(R.system))"))
     sols = R.solutions
     N = length(sols)
-    p = R.parameters isa LinearSubspace ? Slices.subspace_to_params(R.parameters) : R.parameters
+    p = R.parameters isa LinearSubspace ? HCCore.subspace_to_params(R.parameters) : R.parameters
     C = R.certification
     # A failed start can leave the parameter vector empty. There are no
     # endpoints to evaluate in that case. Forward custom certification
@@ -1093,9 +1093,9 @@ Base.@nospecializeinfer @noinline function _numerical_completeness(@nospecialize
         F_slice === nothing && return nothing
         c = codim(L0)
         n = ambient_dim(L0)
-        p0 = Slices.subspace_to_params(L0)
+        p0 = HCCore.subspace_to_params(L0)
         b_indices = (c * n + 1):(c * (n + 1))
-        err = Slices.parallel_trace_error(F_slice, sols, p0, b_indices, rng;
+        err = _parallel_trace_error(F_slice, sols, p0, b_indices, rng;
             workers = eff_workers, polish = true)
         isfinite(err) || return nothing
         return err < trace_tol
@@ -1144,9 +1144,9 @@ Base.@nospecializeinfer @noinline function _numerical_completeness(@nospecialize
     γ_dd = ComplexDF64(γ_used)
     p1_dd = copy(p0_dd); p1_dd[end] = ComplexDF64(0.5) * γ_dd
     p2_dd = copy(p0_dd); p2_dd[end] = γ_dd
-    X0_dd = Slices.refine_dd_batch(G_bilin, S_all, p0_dd, eff_workers)
-    X1_dd = Slices.refine_dd_batch(G_bilin, X1_f64, p1_dd, eff_workers)
-    X2_dd = Slices.refine_dd_batch(G_bilin, X2_f64, p2_dd, eff_workers)
+    X0_dd = refine_dd_batch(G_bilin, S_all, p0_dd, eff_workers)
+    X1_dd = refine_dd_batch(G_bilin, X1_f64, p1_dd, eff_workers)
+    X2_dd = refine_dd_batch(G_bilin, X2_f64, p2_dd, eff_workers)
 
     T0 = zeros(ComplexDF64, n + 1)
     T1 = zeros(ComplexDF64, n + 1)
@@ -1189,7 +1189,7 @@ Base.@nospecializeinfer @noinline function _verify_completeness_certified(R::Mon
         F_slice === nothing && return CertifiedTraceResult(:inconclusive, CDisk[], nothing, 0.0, Inf, 0, 0, nothing)
         c = codim(L0)
         n = ambient_dim(L0)
-        p0 = Slices.subspace_to_params(L0)
+        p0 = HCCore.subspace_to_params(L0)
         b_indices = (c * n + 1):(c * (n + 1))
         b_norm = max(1.0, LinearAlgebra.norm(L0.b))
         full_dir = zeros(ComplexF64, length(p0))
@@ -1206,7 +1206,7 @@ Base.@nospecializeinfer @noinline function _verify_completeness_certified(R::Mon
     k = length(p0)
 
     # Fast deterministic Bézout saturation check (ONLY valid proof of `:certified_complete`!)
-    F_raw = Slices.extract_modelkit_system(F_sys)
+    F_raw = HCCore.extract_modelkit_system(F_sys)
     bez = CertifiedPathTracking.bezout_bound(F_raw)
     if bez !== nothing && BigInt(length(sols)) == bez
         prob0 = CertifiedPathTracking.prepare_certified_problem(F_sys; projective = false)
@@ -1391,15 +1391,15 @@ function certify_monodromy_group(
     rng = Random.Xoshiro(UInt64(seed) ⊻ 0x243f6a8885a308d3)
     if R.parameters isa LinearSubspace
         L0 = R.parameters::LinearSubspace
-        F_slice = Slices.build_slice_system(R.system, codim(L0), rng)
-        p0 = Slices.subspace_to_params(L0)
+        F_slice = HCCore.build_slice_system(R.system, codim(L0), rng)
+        p0 = HCCore.subspace_to_params(L0)
         n = ambient_dim(L0)
         c = codim(L0)
         b_scale = max(1.0, LinearAlgebra.norm(L0.b), maximum(LinearAlgebra.norm, fiber))
         loops = [
             Any[p0,
-                Slices.subspace_to_params(Slices.sample_scaled_subspace(n, c, b_scale, rng)),
-                Slices.subspace_to_params(Slices.sample_scaled_subspace(n, c, b_scale, rng)),
+                HCCore.subspace_to_params(HCCore.sample_scaled_subspace(n, c, b_scale, rng)),
+                HCCore.subspace_to_params(HCCore.sample_scaled_subspace(n, c, b_scale, rng)),
                 p0]
             for _ = 1:nloops
         ]

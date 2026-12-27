@@ -695,7 +695,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_entry(@nospecialize(
         throw(ArgumentError("intrinsic requires a target subspace"))
     F = F_in
     if !isnothing(target_subspace)
-        F = Base.inferencebarrier(Slices.sliced_system)(unwrap_modelkit_system(F), target_subspace)
+        F = Base.inferencebarrier(sliced_system)(unwrap_modelkit_system(F), target_subspace)
     end
     F, n_fixed, proj_groups = projective_patch_info(F, get(d, :variable_groups, nothing),
         seed, projective)

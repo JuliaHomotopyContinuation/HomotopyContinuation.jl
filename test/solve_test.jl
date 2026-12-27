@@ -371,8 +371,8 @@ end
         c::Vector{Float64}
         d::Vector{Float64}
     end
-    HomotopyContinuation.batch_eval_system(G::TestScaledBatch) = HomotopyContinuation.batch_eval_system(G.F)
-    HomotopyContinuation.batch_scaling(G::TestScaledBatch) = (G.c, G.d)
+    HomotopyContinuation.LA.batch_eval_system(G::TestScaledBatch) = HomotopyContinuation.LA.batch_eval_system(G.F)
+    HomotopyContinuation.LA.batch_scaling(G::TestScaledBatch) = (G.c, G.d)
     HomotopyContinuation.worker_system(G::TestScaledBatch) = TestScaledBatch(HomotopyContinuation.worker_system(G.F), G.c, G.d)
     Base.size(G::TestScaledBatch) = size(G.F)
     ModelKit.parameters(G::TestScaledBatch) = ModelKit.parameters(G.F)
@@ -453,10 +453,10 @@ end
     ]
     d_cl = [1e-3, 1e3]
     pts_sc = [p ./ d_cl for p in pts_plain]
-    σ_plain = HomotopyContinuation._median_scale(pts_plain)
-    σ_sc = HomotopyContinuation._median_scale(pts_sc)
-    @test HomotopyContinuation.clusters(pts_plain, collect(1:4); rtol = 1e-5, σ = σ_plain) == [[1, 4]]
-    @test HomotopyContinuation.clusters(pts_sc, collect(1:4); rtol = 1e-5, σ = σ_sc) == [[1, 4]]
+    σ_plain = HomotopyContinuation.HCCore._median_scale(pts_plain)
+    σ_sc = HomotopyContinuation.HCCore._median_scale(pts_sc)
+    @test HomotopyContinuation.HCCore.clusters(pts_plain, collect(1:4); rtol = 1e-5, σ = σ_plain) == [[1, 4]]
+    @test HomotopyContinuation.HCCore.clusters(pts_sc, collect(1:4); rtol = 1e-5, σ = σ_sc) == [[1, 4]]
 
     # Post-deflation cluster merge: two pre-deflation split clusters near triple root (0,0)
     Ego = Endgame(Hgo, Sgo)
@@ -466,7 +466,7 @@ end
         SingularCluster([1, 2], ComplexF64[2e-4, 1e-5], 2, [3, 3], false, nothing),
         SingularCluster([3], ComplexF64[-2e-4, -1e-5], 1, [3], false, nothing),
     ]
-    merged_cl = HomotopyContinuation.deflate_clusters!(split_cl, recs_go, Ego, 1e-4)
+    merged_cl = HomotopyContinuation.HCCore.deflate_clusters!(split_cl, recs_go, Ego, 1e-4)
     @test length(merged_cl) == 1
     @test merged_cl[1].members == [1, 2, 3] && merged_cl[1].consistent && merged_cl[1].isolated === true
     @test norm(merged_cl[1].point) < 1e-13
@@ -482,7 +482,7 @@ end
     recs_semi = [PathResult(1, :singular, ComplexF64[0.6 + 1e-3, 0.8 - 1e-3], 0, TrackerResult[],
         :none, :singular, 2, 1, nothing)]
     cl_semi = [SingularCluster([1], ComplexF64[0.6 + 1e-3, 0.8 - 1e-3], 1, [2], false, nothing)]
-    out_semi = HomotopyContinuation.deflate_clusters!(cl_semi, recs_semi, E_semi, 1e-4)
+    out_semi = HomotopyContinuation.HCCore.deflate_clusters!(cl_semi, recs_semi, E_semi, 1e-4)
     @test length(out_semi) == 1 && out_semi[1].isolated === false
     @test abs(out_semi[1].point[1]^2 + out_semi[1].point[2]^2 - 1) < 1e-14
 
@@ -608,10 +608,10 @@ end
 
     # Batch 8 Issue #1: SingleFlightCache guarantees exactly one concurrent builder per key
     # and never deadlocks waiters if a builder throws.
-    sf = HomotopyContinuation.SingleFlightCache{Int,Int}()
+    sf = HomotopyContinuation.HCCore.SingleFlightCache{Int,Int}()
     builds = Threads.Atomic{Int}(0)
     gate = Base.Event()
-    tasks = [Threads.@spawn HomotopyContinuation._singleflight_get!(sf, 42) do
+    tasks = [Threads.@spawn HomotopyContinuation.HCCore._singleflight_get!(sf, 42) do
         Threads.atomic_add!(builds, 1)
         wait(gate)
         1337
@@ -622,10 +622,10 @@ end
     @test builds[] == 1
     @test all(==(1337), vals)
     # Builder failure cleans up inflight entry so a subsequent call succeeds.
-    @test_throws ErrorException HomotopyContinuation._singleflight_get!(sf, 99) do
+    @test_throws ErrorException HomotopyContinuation.HCCore._singleflight_get!(sf, 99) do
         error("transient failure")
     end
-    @test HomotopyContinuation._singleflight_get!(() -> 77, sf, 99) == 77
+    @test HomotopyContinuation.HCCore._singleflight_get!(() -> 77, sf, 99) == 77
 
     # Multi-worker determinism on an excess-component system (smooth 1D circle + isolated root).
     @var ex ey ep
@@ -663,7 +663,7 @@ end
         (bl_x2 - bl_x3)^2 - bl_e2 * (bl_x1 + bl_x2 + 1),
         bl_x2 - (2 + bl_x1 * bl_x3 - bl_x3^3),
     ], [bl_x1, bl_x2, bl_x3], [bl_e1, bl_e2])
-    @test HomotopyContinuation._maybe_tear_system(S_bl) === nothing
+    @test HomotopyContinuation.HCCore._maybe_tear_system(S_bl) === nothing
     F_bl = InterpretedSystem(S_bl)
     p0_bl = ComplexF64[1e-4, 1e-4]
     p1_bl = ComplexF64[1e-6, 1e-6]
@@ -778,11 +778,11 @@ end
     system(eq1, eq2, term = z * c) = System([
         eq1, eq2, term + a^2 - p, z*d + b^2 - p, w*a + c^2 - p, w*b + d^2 - p,
     ], [a, b, c, d, z, w], [p])
-    param_tear(F) = HomotopyContinuation._maybe_tear_system(F; parameter_homotopy = true)
+    param_tear(F) = HomotopyContinuation.HCCore._maybe_tear_system(F; parameter_homotopy = true)
     F = system(z - a*b, w - c*d)
     # Degree 2 -> 3, six variables -> four. Generating new starts would
     # increase the total-degree path count from 2^6 to 3^4.
-    @test HomotopyContinuation._maybe_tear_system(F) === nothing
+    @test HomotopyContinuation.HCCore._maybe_tear_system(F) === nothing
     @test paths_to_track(F; start_system = :total_degree, target_parameters = [2.5]) == 64
     @test param_tear(F).core_var_indices == [1, 2, 3, 4]
     @test param_tear(system(a*b - z, w + c*d)) !== nothing
@@ -827,13 +827,13 @@ end
         v[3]^2 + v[5] - 2,
         v[4]^2 + v[5]^2 + v[6]^2 - 3,
     ], v, [q])
-    @test HomotopyContinuation._maybe_tear_system(S_deg_up; mode = :safe) === nothing
-    @test HomotopyContinuation._maybe_tear_system(S_deg_up; mode = :aggressive) !== nothing
+    @test HomotopyContinuation.HCCore._maybe_tear_system(S_deg_up; mode = :safe) === nothing
+    @test HomotopyContinuation.HCCore._maybe_tear_system(S_deg_up; mode = :aggressive) !== nothing
 
     # 2. Safe tearing accepts pure affine-linear tearing even for n = 3 eliminating 1 var.
     @var a1 a2 a3 qa
     S_aff = System([a3 - (2a1 - a2), a1^2 + a2 * a1 + a3 - qa, a2^2 + a1^2 - 5], [a1, a2, a3], [qa])
-    @test HomotopyContinuation._maybe_tear_system(S_aff; mode = :safe) !== nothing
+    @test HomotopyContinuation.HCCore._maybe_tear_system(S_aff; mode = :safe) !== nothing
 
     # 3. Safe tearing rejects nonlinear same-degree tearing eliminating fewer than max(2, n ÷ 5) vars.
     @var b[1:6] qb
@@ -845,8 +845,8 @@ end
         b[4]^2 + b[5]^2 - 4,
         b[5]^2 + b[6]^2 - 5,
     ], b, [qb])
-    @test HomotopyContinuation._maybe_tear_system(S_small_elim; mode = :safe) === nothing
-    @test HomotopyContinuation._maybe_tear_system(S_small_elim; mode = :aggressive) !== nothing
+    @test HomotopyContinuation.HCCore._maybe_tear_system(S_small_elim; mode = :safe) === nothing
+    @test HomotopyContinuation.HCCore._maybe_tear_system(S_small_elim; mode = :aggressive) !== nothing
 
     # 4. Per-path untorn fallback merges a partial conflict/unsure subset cleanly without
     # dropping the untouched torn paths (test duplicate start creating a 2-path conflict).
@@ -1161,10 +1161,10 @@ end
         (u - v^2) + 3 * (v - w^2)^2,
     ], [u, v, w])
     F_nr1d = InterpretedSystem(S_nr1d)
-    cache_nr = HomotopyContinuation.DeflationCache(S_nr1d, F_nr1d, ComplexF64[]; σ = ones(Float64, 3))
+    cache_nr = HomotopyContinuation.HCCore.DeflationCache(S_nr1d, F_nr1d, ComplexF64[]; σ = ones(Float64, 3))
     t_pt = 1.2 + 0.3im
     x_on_curve = ComplexF64[t_pt^4, t_pt^2, t_pt] .+ ComplexF64[1e-7, -1e-7, 1e-7]
-    dres_nr = HomotopyContinuation.deflate_singular!(cache_nr, x_on_curve;
+    dres_nr = HomotopyContinuation.HCCore.deflate_singular!(cache_nr, x_on_curve;
         options = DeflationOptions(:all, :default))
     @test dres_nr.converged
     @test dres_nr.isolated === false
@@ -1202,9 +1202,9 @@ end
     x_tt = ComplexF64[sqrt(2.0), 1.0, 0.0]
     σ_t = ones(Float64, 3)
     rr_t = Float64[10.0, 10.0, 10.0]
-    ok_tt, d_tt, _ = HomotopyContinuation.probe_positive_dim_branch!(F_trans_true,
-        HomotopyContinuation._make_dd_eval_fn(F_trans_true, nothing), x_tt, nothing, σ_t, rr_t;
-        eval_dd_ext! = HomotopyContinuation._make_dd_eval_ext_fn(F_trans_true, nothing))
+    ok_tt, d_tt, _ = HomotopyContinuation.HCCore.probe_positive_dim_branch!(F_trans_true,
+        HomotopyContinuation.HCCore._make_dd_eval_fn(F_trans_true, nothing), x_tt, nothing, σ_t, rr_t;
+        eval_dd_ext! = HomotopyContinuation.HCCore._make_dd_eval_ext_fn(F_trans_true, nothing))
     @test ok_tt && d_tt == 1
 
     # Perturb the squared circle by 1e-15 * ty so (sqrt(2), 1, 0) is an isolated regular zero
@@ -1214,9 +1214,9 @@ end
         tm^2 - 2,
     ], [tm, tx, ty])
     F_trans_fake = InterpretedSystem(S_trans_fake)
-    ok_tf, _, _ = HomotopyContinuation.probe_positive_dim_branch!(F_trans_fake,
-        HomotopyContinuation._make_dd_eval_fn(F_trans_fake, nothing), x_tt, nothing, σ_t, rr_t;
-        eval_dd_ext! = HomotopyContinuation._make_dd_eval_ext_fn(F_trans_fake, nothing))
+    ok_tf, _, _ = HomotopyContinuation.HCCore.probe_positive_dim_branch!(F_trans_fake,
+        HomotopyContinuation.HCCore._make_dd_eval_fn(F_trans_fake, nothing), x_tt, nothing, σ_t, rr_t;
+        eval_dd_ext! = HomotopyContinuation.HCCore._make_dd_eval_ext_fn(F_trans_fake, nothing))
     @test !ok_tf
 end
 
@@ -1278,18 +1278,18 @@ end
     # 3. Fused DD parameter interpolation, reuse_at, and slope cache invalidation on retarget!
     q_jf = ComplexF64[0.2 + 0.7im, 1.3 - 0.5im]
     H_jf = ParameterHomotopy(F_jf, p_jf, q_jf)
-    S_seg = HomotopyContinuation.make_segment(H_jf)
-    B_dd = HomotopyContinuation.Extended{CF}(H_jf, 3)
+    S_seg = HomotopyContinuation.HCCore.make_segment(H_jf)
+    B_dd = HomotopyContinuation.HCCore.Extended{CF}(H_jf, 3)
     HomotopyContinuation.set_segment!(S_seg, H_jf, 0.25, 0.0)
-    HomotopyContinuation.extended_parameters_at!(B_dd.p, S_seg, H_jf, 0.4, B_dd.L)
-    HomotopyContinuation.extended_taylor_params!(B_dd, S_seg, H_jf, 0.4; reuse_at = true)
+    HomotopyContinuation.HCCore.extended_parameters_at!(B_dd.p, S_seg, H_jf, 0.4, B_dd.L)
+    HomotopyContinuation.HCCore.extended_taylor_params!(B_dd, S_seg, H_jf, 0.4; reuse_at = true)
     dp_exp1 = CF[CF(-0.25) * (CF(p_jf[i]) - CF(q_jf[i])) for i = 1:2]
     @test Float64(norm(B_dd.tp_lin.data[2, :] - dp_exp1)) < 1e-30
     # Retargeting must bump H.version and invalidate cached slope
     q_new = ComplexF64[-1.1 + 0.2im, 0.4 + 0.9im]
     HomotopyContinuation.retarget_homotopy!(H_jf, p_jf, q_new)
-    HomotopyContinuation.extended_parameters_at!(B_dd.p, S_seg, H_jf, 0.4, B_dd.L)
-    HomotopyContinuation.extended_taylor_params!(B_dd, S_seg, H_jf, 0.4; reuse_at = true)
+    HomotopyContinuation.HCCore.extended_parameters_at!(B_dd.p, S_seg, H_jf, 0.4, B_dd.L)
+    HomotopyContinuation.HCCore.extended_taylor_params!(B_dd, S_seg, H_jf, 0.4; reuse_at = true)
     dp_exp2 = CF[CF(-0.25) * (CF(p_jf[i]) - CF(q_new[i])) for i = 1:2]
     @test Float64(norm(B_dd.tp_lin.data[2, :] - dp_exp2)) < 1e-30
 
@@ -1301,19 +1301,19 @@ end
     F_c2 = InterpretedSystem(S_c2)
     E_c2 = HomotopyContinuation.Endgame(ParameterHomotopy(F_c2, ComplexF64[1.0], ComplexF64[0.0]),
         [ComplexF64[2.0, 2.0]]; endgame = EndgameOptions(:regular, :default))
-    @test HomotopyContinuation._dd_linear_singular_check!(E_c2, ComplexF64[1.0, 1.0])
+    @test HomotopyContinuation.HCCore._dd_linear_singular_check!(E_c2, ComplexF64[1.0, 1.0])
 
     # Tightly-conditioned regular zero (Δ = 1e-6) must NEVER be misclassified as singular
     S_reg_tight = System([(u1 - 1)^2 - 1e-12 - tp, (u2 - 1) - tp], [u1, u2], [tp])
     F_rt = InterpretedSystem(S_reg_tight)
     E_rt = HomotopyContinuation.Endgame(ParameterHomotopy(F_rt, ComplexF64[1.0], ComplexF64[0.0]),
         [ComplexF64[2.0, 2.0]]; endgame = EndgameOptions(:regular, :default))
-    @test !HomotopyContinuation._dd_linear_singular_check!(E_rt, ComplexF64[1.0 + 1e-6, 1.0])
+    @test !HomotopyContinuation.HCCore._dd_linear_singular_check!(E_rt, ComplexF64[1.0 + 1e-6, 1.0])
 
     # 5. `_dd_polish_target!` must never clobber `E.confirm.seg` (resumed after DD pause)
     HomotopyContinuation.set_segment!(E_rt.confirm.seg, E_rt.homotopy, 0.1, 0.0)
     seg_before = E_rt.confirm.seg.seg
-    xd_pol = HomotopyContinuation._dd_polish_target!(E_rt, ComplexF64[1.0 + 1e-6 + 1e-8, 1.0 + 1e-8])
+    xd_pol = HomotopyContinuation.HCCore._dd_polish_target!(E_rt, ComplexF64[1.0 + 1e-6 + 1e-8, 1.0 + 1e-8])
     @test xd_pol !== nothing
     @test E_rt.confirm.seg.seg == seg_before
 end
@@ -1321,14 +1321,14 @@ end
 @testset "Independent paths in large SIMD batches" begin
     hc = HomotopyContinuation
     for n in (0, 1, 47, 48, 49, 1600, 4608, 4895, 4896, 8652, 11904, 33280)
-        chunks = hc._first_pass_chunks(n)
-        ranges = [hc._first_pass_range(chunks, c) for c in 1:chunks.count]
+        chunks = hc.HCCore._first_pass_chunks(n)
+        ranges = [hc.HCCore._first_pass_range(chunks, c) for c in 1:chunks.count]
         @test collect(Iterators.flatten(ranges)) == 1:n
-        @test all(r -> !isempty(r) && (last(r) == n || length(r) % hc.BATCH_W == 0), ranges)
+        @test all(r -> !isempty(r) && (last(r) == n || length(r) % hc.HCCore.BATCH_W == 0), ranges)
     end
-    chunks = hc._first_pass_chunks(10000)
-    @test length(hc._first_pass_range(chunks, 1)) == 6 * hc.BATCH_CHUNK
-    @test length(hc._first_pass_range(chunks, chunks.count - 1)) == 2 * hc.BATCH_CHUNK
+    chunks = hc.HCCore._first_pass_chunks(10000)
+    @test length(hc.HCCore._first_pass_range(chunks, 1)) == 6 * hc.HCCore.BATCH_CHUNK
+    @test length(hc.HCCore._first_pass_range(chunks, chunks.count - 1)) == 2 * hc.HCCore.BATCH_CHUNK
     @var x y p
     F = System([x^40 - p, y^40 - p], [x, y], [p])
     H = ParameterHomotopy(InterpretedSystem(F), [1.0], [1.1])
@@ -1387,7 +1387,7 @@ ModelKit.taylor!(u, v::Val, G::BufferedSystem, x::ModelKit.TaylorVector, p; kw..
     copied = HomotopyContinuation.worker_system(G)
     @test copied.y !== G.y && copied.F.jac_ComplexF64 !== G.F.jac_ComplexF64
     H = ParameterHomotopy(G, p, q)
-    @test HomotopyContinuation._default_workers(H) == Threads.nthreads(:default)
+    @test HomotopyContinuation.HCCore._default_workers(H) == Threads.nthreads(:default)
     R = solve(H, starts; certify = :none, threading = false, show_progress = false)
     @test nsolutions(R) == 32 && all(x -> norm(F(x, q)) < 1e-10, solutions(R))
     for kw in ((;), (; threading = true), (; workers = 4))

@@ -221,7 +221,7 @@ Base.@nospecializeinfer @noinline function _resolve_slice_enhanced_impl(sys::Sys
         higher::Vector{WitnessSet}, seed::UInt64, workers::Int, @nospecialize(checkpoints),
         checkpoint_revision::Int, max_forward_degree::Int, use_lvz::Bool, dd_ldt::Bool)
     L = report.slice
-    full = Slices.sliced_system(support, L)
+    full = HCCore.sliced_system(support, L)
     statuses = copy(report.statuses)
     decisions = NamedTuple[d for d in get(report, :decisions, NamedTuple[])]
     lvz_deflations = NamedTuple[]
@@ -421,8 +421,8 @@ Base.@nospecializeinfer @noinline function _resolve_singular_impl(D::NumericalIr
                         stage_changed = true
                         continue
                     end
-                    if use_lvz && !isnothing(L_dim) && _on_system(Slices.sliced_system(support, L_dim), x_amb; tol = 1e-8)
-                        full = Slices.sliced_system(support, L_dim)
+                    if use_lvz && !isnothing(L_dim) && _on_system(HCCore.sliced_system(support, L_dim), x_amb; tol = 1e-8)
+                        full = HCCore.sliced_system(support, L_dim)
                         mult = _local_multiplicity(full, x_amb, c.multiplicity;
                             precision = dd_ldt ? :dd : :f64)
                         if !isnothing(mult) && mult > 0
@@ -714,7 +714,7 @@ Base.@nospecializeinfer @noinline function _retry_stage_impl(D::NumericalIrreduc
         L_ref = !isnothing(W_idx) ? sets[W_idx].slice :
             (!isnothing(merge_r) ? reports[merge_r].slice : nothing)
         if !isnothing(L_ref) && !isempty(pts)
-            spec = Slices.row_scale_spec(support, L_ref)
+            spec = Certification.row_scale_spec(support, L_ref)
             ref = _refine_dd_system(spec, pts; workers)
             u_dd = Vector{ComplexDF64}(undef, size(spec.sys, 1))
             hits_new = _Point[]
@@ -727,7 +727,7 @@ Base.@nospecializeinfer @noinline function _retry_stage_impl(D::NumericalIrreduc
                 same_pt = ref.converged[k] &&
                     all(z -> isfinite(Float64(real(z))) && isfinite(Float64(imag(z))), x_dd) &&
                     LinearAlgebra.norm(ComplexF64.(x_dd) - x, Inf) <= 1e-10 * scale
-                res_dd = Slices.dd_scaled_residual(spec, same_pt ? x_dd : ComplexDF64.(x), u_dd)
+                res_dd = Certification.dd_scaled_residual(spec, same_pt ? x_dd : ComplexDF64.(x), u_dd)
                 if res_dd <= 1e-20
                     push!(hits_new, x)
                     push!(verdicts_new, :on_dd)

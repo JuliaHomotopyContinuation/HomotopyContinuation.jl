@@ -205,11 +205,11 @@ _slice_system(F) = _unwrap_modelkit_system(F)
 
 Return the system with the equations of `F` and the linear equations of `L`.
 """
-Base.intersect(F::Union{System,InterpretedSystem}, L::LinearSubspace) = Slices.sliced_system(_slice_system(F), L)
+Base.intersect(F::Union{System,InterpretedSystem}, L::LinearSubspace) = _sliced_system(_slice_system(F), L)
 Base.intersect(L::LinearSubspace, F::Union{System,InterpretedSystem}) = F ∩ L
 is_real(S::Slice) = is_real(_slice_system(S.system)) && isreal(S.subspace.A) && isreal(S.subspace.b)
 certify(S::Slice, points; kwargs...) =
-    certify(Slices.sliced_system(_slice_system(S.system), S.subspace), points; kwargs...)
+    certify(_sliced_system(_slice_system(S.system), S.subspace), points; kwargs...)
 
 (S::Solver)(starts; kwargs...) = solve(S, starts; kwargs...)
 solve(S::Solver, R::Result; kwargs...) = solve(S, solutions(R); kwargs...)

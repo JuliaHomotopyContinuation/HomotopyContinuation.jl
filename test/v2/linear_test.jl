@@ -102,25 +102,25 @@
             H,
             options = (automatic_differentiation = 3,),
         )
-        graff_result = track.(graff_tracker, [HC.start_coordinates(H, w) for w in W])
+        graff_result = track.(graff_tracker, [HC.HCCore.start_coordinates(H, w) for w in W])
         @test all(is_success, graff_result)
         # The v3 low-level tracker operates in the coordinates of the current basis.
-        W_B = [HC.target_extrinsic(H, solution(r)) for r in graff_result]
+        W_B = [HC.HCCore.target_extrinsic(H, solution(r)) for r in graff_result]
         C, copy_A = rand_subspace(4; codim = 2, rng), copy(A)
         set_subspaces!(H, B, C)
         @test A == copy_A
-        @test all(is_success, track.(graff_tracker, [HC.start_coordinates(H, w) for w in W_B]))
+        @test all(is_success, track.(graff_tracker, [HC.HCCore.start_coordinates(H, w) for w in W_B]))
 
-        HC.retarget_subspaces!(H, B, C)
+        HC.HCCore.retarget_subspaces!(H, B, C)
         @test A == copy_A
-        @test all(is_success, track.(graff_tracker, [HC.start_coordinates(H, w) for w in W_B]))
+        @test all(is_success, track.(graff_tracker, [HC.HCCore.start_coordinates(H, w) for w in W_B]))
 
         H_AB = IntrinsicSubspaceHomotopy(F, A, B)
-        graff_path_result = track.(EndgameTracker(H_AB), [HC.start_coordinates(H_AB, w) for w in W])
+        graff_path_result = track.(EndgameTracker(H_AB), [HC.HCCore.start_coordinates(H_AB, w) for w in W])
         @test all(is_success, graff_path_result)
 
         @test all(
-            isapprox.([HC.target_extrinsic(H_AB, solution(r)) for r in graff_path_result], W_B, rtol = 1e-12),
+            isapprox.([HC.HCCore.target_extrinsic(H_AB, solution(r)) for r in graff_path_result], W_B, rtol = 1e-12),
         )
     end
 
@@ -150,8 +150,8 @@
         T3 = EndgameTracker(H3)
 
         res1 = track(T1, start)
-        res2 = track(T2, HC.start_coordinates(H2, start))
-        res3 = track(T3, HC.start_coordinates(H3, start))
+        res2 = track(T2, HC.HCCore.start_coordinates(H2, start))
+        res3 = track(T3, HC.HCCore.start_coordinates(H3, start))
 
         @test is_success(res1)
         @test is_success(res2)

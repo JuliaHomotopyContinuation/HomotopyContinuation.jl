@@ -21,13 +21,12 @@ using ..Checkpoints: Checkpoints, Checkpoint, CheckpointRejected,
 using ..Certification: certificates, disjoint, inside, outer_ball,
     overlapping_pairs, uf_find, uf_union!,
     SparseRow, proves_row_rank, syzygy_row_basis
-using ..Slices: Slices
 
-using ..HomotopyContinuation:
+using ..HCCore: HCCore,
     LinearSubspace, ambient_dim, codim, dim,
     Result, each_path, default_workers, certify
 
-import ..HomotopyContinuation: orbits
+import ..HCCore: orbits
 
 include("certified_path_tracking/certified_tracker.jl")
 include("certified_path_tracking/certified_monodromy.jl")

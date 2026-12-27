@@ -19,14 +19,13 @@ using ..LA: LA, SolverDDLA, SplitDDLU, SplitDDQR, factorize!, with_single_blas_t
 using ..Printing: Printing, @named_result
 using ..Progress: Progress, TerminalProgress
 using ..Checkpoints: Checkpoints, CheckpointRejected, MemoryCheckpoints
-using ..Certification: CertificationResult, CertifyCache,
+using ..Certification: Certification, CertificationResult, CertifyCache,
     SolutionCertificate, cball_to_acb!, certificates, certify, certify_cache,
     certify_endpoint!, disjoint, distinctness_proven, excess_solution_check,
     inside, is_certified, overlapping_pairs, projection_coefficients,
     projection_interval, reindex_certificate, syzygy_row_basis, uf_find,
     uf_union!
-import ..Certification: ncertified, ndistinct_certified, solutions
-using ..Slices: Slices
+import ..Certification: ncertified, ndistinct_certified, row_scale_spec, solutions
 using ..StartSystems: checked_bezout_product, paths_to_track, total_degree
 
 using ..CertifiedPathTracking: CertifiedPathTracking, CertifiedMonodromyGroup,
@@ -43,7 +42,7 @@ using ..Monodromy: Monodromy, LinearSlices, SliceFamily,
 import ..Monodromy: call_param_sampler, slice_is_linear, slice_key,
     slice_loop_template, slice_sample, slice_trace_indices, slice_trace_point
 
-using ..HomotopyContinuation: HomotopyContinuation,
+using ..HCCore: HCCore,
     BATCH_W, Endgame,
     EndgameOptions, ExtrinsicSubspaceHomotopy, IntrinsicSubspaceHomotopy,
     LinearSubspace, ParameterHomotopy, PathResult, Result,
@@ -68,7 +67,7 @@ using ..HomotopyContinuation: HomotopyContinuation,
     solution, solve, solver, start_coordinates, steps, target_extrinsic,
     target_system_and_params, trace, track_endgame,
     unwrap_homotopy, with_fields, worker_homotopy
-import ..HomotopyContinuation:
+import ..HCCore:
     add!, ambient_dim, certification, codim, dim, linear_subspace,
     results, seed, slice_system, system
 

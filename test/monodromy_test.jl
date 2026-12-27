@@ -138,7 +138,7 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
 
         # Tier 3: direct offset-homotopy fallback verification
         sp_t3 = HomotopyContinuation.Monodromy._start_pair_tier3(F_nl, ones(2), Random.Xoshiro(29),
-            HomotopyContinuation.certify_cache(F_nl), 10)
+            HomotopyContinuation.Certification.certify_cache(F_nl), 10)
         @test sp_t3 !== nothing
         @test norm(F_nl(sp_t3[1], sp_t3[2])) < 1e-12
     end
@@ -345,9 +345,9 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         # uniqueness boxes still identify the two roots.
         original = certification(R)
         wide = [HomotopyContinuation.SolutionCertificate(c.index, true, c.real, c.precision, c.solution,
-            [HomotopyContinuation.CDisk(x, 2.0) for x in c.solution], c.uniqueness)
+            [HomotopyContinuation.ModelKit.CDisk(x, 2.0) for x in c.solution], c.uniqueness)
             for c in certificates(original)]
-        overlap = HomotopyContinuation.CertificationResult(wide, HomotopyContinuation.distinct_classes(wide)...)
+        overlap = HomotopyContinuation.CertificationResult(wide, HomotopyContinuation.Certification.distinct_classes(wide)...)
         @test !distinctness_proven(overlap)
         stats = MonodromyStatistics()
         refined = HomotopyContinuation.Monodromy._tighten_monodromy_pairs(overlap, R.system, parameters(R), stats)

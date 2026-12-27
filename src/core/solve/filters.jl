@@ -311,8 +311,8 @@ seed(S::Solver) = S.construction_seed
 """
     trace(R)
 
-The sum of all finite solutions of `R`. For a [`MonodromyResult`](@ref) this is the error of the
-trace test, see [`trace_error`](@ref).
+The sum of all finite solutions of `R`. For a [`MonodromyResult`](@ref HomotopyContinuation.Monodromy.MonodromyResult) this is the error of the
+trace test, see [`trace_error`](@ref HomotopyContinuation.Monodromy.trace_error).
 """
 trace(rs::_PathVector) = sum(solution, Iterators.filter(is_finite, rs))
 function trace(it::ResultIterator)

@@ -82,7 +82,7 @@ function multiprojective_witness_collection(F, m::Int;
     m >= 0 || throw(ArgumentError("expected non-negative dimension"))
     sys = _geometry_system(F)
     support = reduced_support(sys)
-    chart = Slices.homogeneous_chart(support, groups, seed)
+    chart = HCCore.homogeneous_chart(support, groups, seed)
     blocks = chart.blocks
     k = length(blocks)
     k >= 2 || throw(ArgumentError("multiprojective_witness_collection requires at least 2 projective factors"))
@@ -154,7 +154,7 @@ function _affine_curve_dd_trace(S_curve::System, g_aff::Expression,
     F_param = InterpretedSystem(S_param)
     p0 = ComplexF64[0.0]
 
-    x0_dd = Slices.refine_dd_batch(F_param, pts, ComplexDF64.(p0), workers)
+    x0_dd = Certification.refine_dd_batch(F_param, pts, ComplexDF64.(p0), workers)
     S0 = zeros(ComplexDF64, n)
     for x in x0_dd; S0 .+= x; end
 
@@ -167,15 +167,15 @@ function _affine_curve_dd_trace(S_curve::System, g_aff::Expression,
             d_step = sc * cis(2π * rand(rng))
             p1 = ComplexDF64[ComplexDF64(d_step)]
             p2 = ComplexDF64[ComplexDF64(ρ) * ComplexDF64(d_step)]
-            r1 = Slices.trace_translate(F_param, pts, p0, p1, workers, :default)
+            r1 = Monodromy.trace_translate(F_param, pts, p0, p1, workers, :default)
             tracked += length(pts)
             all(is_nonsingular, r1) || continue
-            r2 = Slices.trace_translate(F_param, pts, p0, p2, workers, :default)
+            r2 = Monodromy.trace_translate(F_param, pts, p0, p2, workers, :default)
             tracked += length(pts)
             all(is_nonsingular, r2) || continue
 
-            x1_dd = Slices.refine_dd_batch(F_param, _Point[r.x for r in r1], p1, workers)
-            x2_dd = Slices.refine_dd_batch(F_param, _Point[r.x for r in r2], p2, workers)
+            x1_dd = Certification.refine_dd_batch(F_param, _Point[r.x for r in r1], p1, workers)
+            x2_dd = Certification.refine_dd_batch(F_param, _Point[r.x for r in r2], p2, workers)
             S1 = zeros(ComplexDF64, n)
             S2 = zeros(ComplexDF64, n)
             disp_sum = 0.0

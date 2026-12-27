@@ -7,12 +7,12 @@ const MK = HC.ModelKit
 function compare_lanes(H, W, ::Val{N}) where {N}
     m, n = size(H)
     V = MK.ComplexVec{N}
-    @test HC._width(W) == N
+    @test HC.HCCore._width(W) == N
     @test eltype(W.x8) === eltype(W.U8) === eltype(W.tx3.data) === V
     if H isa ParameterHomotopy
         for (t, p) in ((0.0, H.q), (1.0, H.p))
             fill!(W.r_buf, t)
-            HC.pack_batch_homotopy!(W, H, 1.0, 0.0, false, true)
+            HC.HCCore.pack_batch_homotopy!(W, H, 1.0, 0.0, false, true)
             @test all(w -> MK.lane.(W.p8, w) == p, 1:N)
         end
     end
@@ -27,35 +27,35 @@ function compare_lanes(H, W, ::Val{N}) where {N}
         tx.data[i, j] = V(ntuple(w -> real(X[i,j,w]), N), ntuple(w -> imag(X[i,j,w]), N))
     end
     W.x8 .= W.tx1.data[1, :]
-    HC.set_batch_chord!(W, W.homotopy, a, b, true)
-    HC.pack_batch_homotopy!(W, W.homotopy, a, b, true, false)
+    HC.HCCore.set_batch_chord!(W, W.homotopy, a, b, true)
+    HC.HCCore.pack_batch_homotopy!(W, W.homotopy, a, b, true, false)
     if H isa ParameterHomotopy && H.path === :linear
         # A fused Jacobian can store its parameters inside a larger tape.
         sentinel = V(17.0 + 2.0im)
         dest = fill(sentinel, W.np + 2)
-        HC._pack_batch_params_into!(dest, 1, W, a, b, true)
+        HC.HCCore._pack_batch_params_into!(dest, 1, W, a, b, true)
         @test dest == [sentinel; W.p8; sentinel]
     end
-    HC.batch_eval_and_jac!(W, W.homotopy)
+    HC.HCCore.batch_eval_and_jac!(W, W.homotopy)
     y = copy(W.u8)
-    HC.pack_batch_homotopy!(W, W.homotopy, a, b, true, true)
+    HC.HCCore.pack_batch_homotopy!(W, W.homotopy, a, b, true, true)
     coeffs = map(1:3, (W.tx1, W.tx2, W.tx3)) do k, tx
-        HC.batch_taylor!(W, W.homotopy, Val(k), tx; incremental = k > 1)
+        HC.HCCore.batch_taylor!(W, W.homotopy, Val(k), tx; incremental = k > 1)
         copy(W.u8)
     end
-    seg = HC.make_segment(H)
+    seg = HC.HCCore.make_segment(H)
     HC.set_segment!(seg, H, a, b)
     u, J = zeros(ComplexF64, m), zeros(ComplexF64, m, n)
     for w in 1:N
-        HC.set_active_path!(H, W.slots[w].path_idx)
+        HC.HCCore.set_active_path!(H, W.slots[w].path_idx)
         r = W.r_buf[w]
-        HC.homotopy_eval_and_jac!(u, J, H, seg, X[1,:,w], r, nothing)
+        HC.HCCore.homotopy_eval_and_jac!(u, J, H, seg, X[1,:,w], r, nothing)
         @test MK.lane.(y, w) ≈ u rtol = 1e-12 atol = 1e-13
         @test MK.lane.(W.U8, w) ≈ J rtol = 1e-12 atol = 1e-13
-        HC.homotopy_prepare_taylor!(H, seg, r, nothing)
+        HC.HCCore.homotopy_prepare_taylor!(H, seg, r, nothing)
         for k in 1:3
             tx = MK.TaylorVector{k}(X[1:k,:,w])
-            HC.homotopy_taylor!(u, Val(k), H, seg, tx, r, nothing; incremental = k > 1)
+            HC.HCCore.homotopy_taylor!(u, Val(k), H, seg, tx, r, nothing; incremental = k > 1)
             @test MK.lane.(coeffs[k], w) ≈ u rtol = 1e-12 atol = 1e-13
         end
     end
@@ -81,7 +81,7 @@ end
         HC.IntrinsicSubspaceProjectiveHomotopy(curve, V, L; p = [4], rng = Xoshiro(7)),
     )
         # All three workspaces must stay valid on the same worker.
-        workspaces = map(n -> HC.BatchWorkspace(H, Val(n)), (2, 4, 8))
+        workspaces = map(n -> HC.HCCore.BatchWorkspace(H, Val(n)), (2, 4, 8))
         for (W, n) in zip(workspaces, (2, 4, 8))
             compare_lanes(H, W, Val(n))
         end

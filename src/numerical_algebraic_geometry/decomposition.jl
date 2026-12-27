@@ -58,7 +58,7 @@ Base.@nospecializeinfer function _move_slice(W::WitnessSet, L::LinearSubspace, r
     @nospecialize(checkpoints = nothing), checkpoint_revision::Int = 1,
     certify_overdetermined::Bool = isnothing(W.square),
     @nospecialize(progress = nothing), @nospecialize(show_progress = nothing))
-    W.projective && !is_linear(L) && Slices.affine_slice_error()
+    W.projective && !is_linear(L) && HCCore.affine_slice_error()
     option = Progress.option(progress, show_progress, false)
     Progress.with(option, :move_slice, W.system, seed) do
         _with_slice_blas(checkpoints) do
@@ -174,7 +174,7 @@ function _membership_proof(W::WitnessSet, seed::UInt64)
         W.system == W.support || return nothing
     F = W.support
     degree(W) == checked_bezout_product(degrees(F)) || return nothing
-    G, p = Slices.slice_equations(F, W.slice)
+    G, p = HCCore.slice_equations(F, W.slice)
     cache = certify_cache(G)
     # Recheck the current points and slice. Both contain mutable arrays.
     C = certify(G, W.points, p; cache, level = :mild, refine_solution = false,
@@ -182,7 +182,7 @@ function _membership_proof(W::WitnessSet, seed::UInt64)
     ndistinct_certified(C) == degree(W) && distinctness_proven(C) || return nothing
     L = rand_subspace(zeros(ComplexF64, ambient_dim(W)); codim = dim(W), real = false,
         rng = Random.Xoshiro(seed))
-    _MembershipProof(cache, L.A, Slices.subspace_to_params(L))
+    _MembershipProof(cache, L.A, HCCore.subspace_to_params(L))
 end
 
 function _membership_proof!(batch::_MembershipBatch, W, seed)
@@ -360,7 +360,7 @@ Base.@nospecializeinfer function _membership_status(W::WitnessSet, @nospecialize
     tol_f = Float64(tol)
     isfinite(tol_f) && tol_f > 0 && all(isfinite, x) ||
         throw(ArgumentError("expected finite point and positive finite tolerance"))
-    x = Slices.on_chart(W, x)
+    x = HCCore.on_chart(W, x)
     isnothing(x) && return :inconclusive
     tolerance = something(comparison, tol_f)
     with_single_blas_thread() do
@@ -393,7 +393,7 @@ Base.@nospecializeinfer @noinline function _membership_impl(W::WitnessSet, y::Ve
         end
         all(isfinite, ModelKit.exact_system(W.system)(Y_ball)) || return :nonmember
     end
-    terms = isnothing(cache) ? nothing : Slices.row_terms(W.support)
+    terms = isnothing(cache) ? nothing : Certification.row_terms(W.support)
     _on_system(W.support, y; tol, terms) || return :nonmember
     near(p) = all(i -> abs(p[i] - y[i]) <= radius, eachindex(p, y))
     any(near, W.points) && return :member
@@ -437,7 +437,7 @@ Base.@nospecializeinfer @noinline function _membership_impl(W::WitnessSet, y::Ve
     if !ok || !(assume_complete || W.coverage === :degree_bound || _membership_trace(W, seed, workers, cache))
         return _isolated_query(W, y) ? :nonmember : :inconclusive
     end
-    F, p = Slices.slice_equations(W.support, L)
+    F, p = HCCore.slice_equations(W.support, L)
     C = certify(F, points, p; workers)
     ndistinct_certified(C) == degree(W) && distinctness_proven(C) ? :nonmember : :inconclusive
 end
@@ -453,9 +453,9 @@ function _passes_trace_test(W::WitnessSet, seed, workers::Int)
         err = _two_orientation_trace_error(W.support, W.points, W.slice; seed, workers)
         err < 1e-6 || return false
         if degree(W) == 1 && err > 1e-18
-            F_slice = Slices.build_slice_system(W.support, codim(W.slice), Random.Xoshiro(seed))
-            return is_linear_component(Slices.evaluator(W.support), F_slice,
-                Slices.subspace_to_params(W.slice), only(W.points), codim(W.slice); seed = UInt64(seed))
+            F_slice = HCCore.build_slice_system(W.support, codim(W.slice), Random.Xoshiro(seed))
+            return is_linear_component(HCCore.evaluator(W.support), F_slice,
+                HCCore.subspace_to_params(W.slice), only(W.points), codim(W.slice); seed = UInt64(seed))
         end
         return true
     end
@@ -558,7 +558,7 @@ function _locate(D::NumericalIrreducibleDecomposition, x, caches = nothing;
         first_only && return :member, hits, undecided
     end
     isempty(hits) || return :member, hits, undecided
-    y = Slices.on_chart(D.system, x)
+    y = HCCore.on_chart(D.system, x)
     missed = ModelKit.is_polynomial(D.system) && (isnothing(y) || _on_system(D.system, y; tol))
     undecided > 0 || missed ? :inconclusive : :nonmember, hits, undecided
 end
@@ -627,7 +627,7 @@ Base.@nospecializeinfer @noinline function _retry_partition_impl(W::WitnessSet,
     if square
         fixed = _square_rows(W.support, dim(W.slice), Random.Xoshiro(seed))
         system = System(fixed, variables(W.support))
-        F, p = Slices.slice_equations(system, W.slice)
+        F, p = HCCore.slice_equations(system, W.slice)
         C = certify(F, W.points, p; workers)
         ndistinct_certified(C) == degree(W) && distinctness_proven(C) || return first
         retry_seed = seed
@@ -647,7 +647,7 @@ Base.@nospecializeinfer function _run_partition(W::WitnessSet, @nospecialize(dis
         system::System = W.support, @nospecialize(square = W.square),
         check_whole::Bool = W.coverage in (:supplied, :partial))
 
-    monodromy_decompose_dispatch!(Slices.evaluator(system), copy.(W.points), W.slice,
+    monodromy_decompose_dispatch!(HCCore.evaluator(system), copy.(W.points), W.slice,
         square, discoveries, conjugation, trace_tol, limit, workers, checkpoints,
         checkpoint_revision, seed, :auto, certified_tracking, :certified, combinatorial, check_whole;
         projective = W.projective)
@@ -715,7 +715,7 @@ end
 function _recovered_witness(W, points; workers, equations = W.system)
     n = degree(W)
     isempty(points) && return nothing
-    full = Slices.sliced_system(W.support, W.slice)
+    full = HCCore.sliced_system(W.support, W.slice)
     original = _numerator_system(equations)
     cands = _Point[x for x in points if _on_system(full, x) && _on_system(original, x)]
     isempty(cands) && return nothing
@@ -1051,8 +1051,8 @@ Base.@nospecializeinfer function numerical_irreducible_decomposition(F;
         max_loops_no_progress = monodromy_options.max_loops_no_progress
     end
     hasproperty(monodromy_options, :trace_tol) && (trace_tol = monodromy_options.trace_tol)
-    F_sys = Slices.projective_system(F, projective, seed, target_parameters)
-    max_codim, fixed_rows = Slices.chart_options(F_sys, max_codim, fixed_rows)
+    F_sys = HCCore.projective_system(F, projective, seed, target_parameters)
+    max_codim, fixed_rows = HCCore.chart_options(F_sys, max_codim, fixed_rows)
     mlnp = isnothing(max_loops_no_progress) ? -1 : max_loops_no_progress
     _nid_entry(F_sys, progress_opt, method, UInt64(seed), nw, checkpoints,
         checkpoint_revision, certified_tracking, certify_overdetermined, Float64(trace_tol),

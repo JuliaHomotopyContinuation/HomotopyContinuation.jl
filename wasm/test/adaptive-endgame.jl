@@ -9,9 +9,9 @@ include("../src/systems.jl")
     @test E.certsys === nothing
     @test E.options.max_precision === :quad_double
     @test s.T.qd_buf[] === nothing
-    retry = HomotopyContinuation._qd_segment!(E, nothing)
+    retry = HomotopyContinuation.HCCore._qd_segment!(E, nothing)
     @test retry.homotopy === E.homotopy
-    @test HomotopyContinuation._qd_segment!(E, retry) === retry
+    @test HomotopyContinuation.HCCore._qd_segment!(E, retry) === retry
 
     # Start at (1,2). Track x = d, (y-x)^3 = 2 with the same expanded
     # coefficient layout that the browser uses. At d = 10^8 the Float64

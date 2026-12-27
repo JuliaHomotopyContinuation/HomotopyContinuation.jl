@@ -110,8 +110,8 @@ end
 """
     Homotopy(expressions, variables, t; parameters = Variable[])
 
-The homotopy `H(x, t)` given by `expressions` in `variables` and `t`. [`solve`](@ref HomotopyContinuation.solve) and
-[`track`](@ref HomotopyContinuation.track) follow the solutions from `t = 1` to `t = 0`.
+The homotopy `H(x, t)` given by `expressions` in `variables` and `t`. [`solve`](@ref HomotopyContinuation.HCCore.solve) and
+[`track`](@ref HomotopyContinuation.HCCore.track) follow the solutions from `t = 1` to `t = 0`.
 
 ```julia-repl
 julia> @var x t;

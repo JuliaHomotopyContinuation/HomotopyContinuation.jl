@@ -61,7 +61,7 @@ function _real_solutions(F, R, solver)
             HomotopyContinuation.is_excess_solution(r) || continue
             isnothing(r.endgame) || r.endgame.kind === :regular || continue
             x = HomotopyContinuation.solution(r)
-            HomotopyContinuation._real_point(x, solver.real_tol, solver.real_rtol) || continue
+            HomotopyContinuation.HCCore.real_point(x, solver.real_tol, solver.real_rtol) || continue
             maximum(abs, F(x)) <= tol || continue
             point = real.(x)
             maximum(abs, F(point)) <= tol || continue

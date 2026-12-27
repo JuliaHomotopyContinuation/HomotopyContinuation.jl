@@ -263,7 +263,7 @@ function _explain_singular_endpoints!(reports, range, superseded, sys, support, 
             j = findfirst(dims) do e
                 _ends_at(trackers, support, slices[e], candidates[e], x, rng, opts.workers)
             end
-            if isnothing(j) && opts.retry && Slices.is_charted(sys)
+            if isnothing(j) && opts.retry && HCCore.is_charted(sys)
                 j = findfirst(dims) do e
                     _ends_at_on_new_chart(sys, support, slices[e], candidates[e], x, copy(rng), opts.workers)
                 end
@@ -290,13 +290,13 @@ function _ends_at_on_new_chart(sys, support, L, points, x, rng, workers)
     length(rows) + 1 == length(support) || return false
     F = System(rows, variables(support))
     is_homogeneous(F) || return false
-    G = Slices.charted_system(F, LinearAlgebra.normalize(conj(x)))
-    y = Slices.on_chart(G, x)
+    G = HCCore.charted_system(F, LinearAlgebra.normalize(conj(x)))
+    y = HCCore.on_chart(G, x)
     isnothing(y) && return false
     _on_system(G, y) || return false
     # On cᵀx = 1, Ax = b is the homogeneous slice (A - bcᵀ)x = 0.
     V = try
-        LinearSubspace(L.A - L.b * transpose(Slices.chart(sys).coefficients))
+        LinearSubspace(L.A - L.b * transpose(HCCore.chart(sys).coefficients))
     catch err
         err isa ArgumentError || rethrow()
         return false
@@ -304,7 +304,7 @@ function _ends_at_on_new_chart(sys, support, L, points, x, rng, workers)
     check = _OnSystemChecker(G, V)
     starts = _Point[]
     for p in points
-        q = Slices.on_chart(G, p)
+        q = HCCore.on_chart(G, p)
         (isnothing(q) || !_on_system(check, q)) && return false
         push!(starts, q)
     end
@@ -315,7 +315,7 @@ function _ends_at(trackers, support, L::LinearSubspace, points, x, rng, workers;
     V = rand_subspace(x; codim = codim(L), real = false, rng)
     seed = rand(rng, UInt64)
     T = get!(trackers, codim(L)) do
-        _LegTracker(_leg_geodesic(Slices.evaluator(support), L, V, seed), workers)
+        _LegTracker(_leg_geodesic(HCCore.evaluator(support), L, V, seed), workers)
     end
     _set_leg_target!(H -> retarget_subspaces!(H, L, V; rng = Random.Xoshiro(seed)), T)
     starts = _Point[start_coordinates(_leg_homotopy(T), p) for p in points]
@@ -326,7 +326,7 @@ function _ends_at(trackers, support, L::LinearSubspace, points, x, rng, workers;
         r = _track_leg_path(E, starts[k], k, target_extrinsic)
         r.kind in (:regular, :singular) || return
         # Compare in the original coordinates with the original tolerance.
-        p, target = isnothing(original) ? (r.x, x) : (Slices.on_chart(original[1], r.x), original[2])
+        p, target = isnothing(original) ? (r.x, x) : (HCCore.on_chart(original[1], r.x), original[2])
         isnothing(p) && return
         LinearAlgebra.norm(p - target, Inf) <= 1e-6 * max(1, LinearAlgebra.norm(target, Inf)) && (found[] = true)
     end
@@ -402,7 +402,7 @@ function intersect_with_hypersurface!(reports, S::_StepSystems, L::LinearSubspac
             V, W = start, use_u ? t.K :
                 LinearSubspace([A[keep, :]; transpose(t.ℓ[1:n, j])], [b[keep]; t.ℓ[n+1, j]])
             if isnothing(hom1)
-                F, p = use_u ? (E, s_start(t)) : (Slices.evaluator(S.f), nothing)
+                F, p = use_u ? (E, s_start(t)) : (HCCore.evaluator(S.f), nothing)
                 hom1 = _LegTracker(_leg_geodesic(F, V, W, t.seeds[1]; p), opts.workers)
             else
                 _set_leg_target!(H -> retarget_subspaces!(H, V, W; rng = Random.Xoshiro(t.seeds[1])), hom1)
@@ -422,7 +422,7 @@ function intersect_with_hypersurface!(reports, S::_StepSystems, L::LinearSubspac
         points_out = _Point[]
         if !isempty(x1) && (complete || !fail_fast)
             info = (; stage = S.method, dimension, leg = use_u ? 2 : 1,
-                system = System([expressions(E.system); Slices.slice_rows(t.K, x)], x, E.system.parameters),
+                system = System([expressions(E.system); HCCore.slice_rows(t.K, x)], x, E.system.parameters),
                 p = s_start(t), q = s_target(t), subspaces = nothing)
             x2, ok = track_leg!(reports, hom2, x1, opts; info, key, to_start = to_K(t), to_ambient = from_K(t))
             complete &= ok
@@ -458,7 +458,7 @@ end
 # Track one path of a leg again. Used by `retrack`.
 function _retrack_leg(r, x)
     V, W, seed = r.subspaces
-    H = _leg_geodesic(Slices.evaluator(r.system), V, W, seed; p = isempty(r.p) ? nothing : r.p)
+    H = _leg_geodesic(HCCore.evaluator(r.system), V, W, seed; p = isempty(r.p) ? nothing : r.p)
     R = solve(H, [start_coordinates(H, x)]; profile = :thorough, targets = :all, certify = :none)
     only(ambient_result(R, H, W, :none, :thorough).records)
 end
@@ -468,7 +468,7 @@ function _certified_intersection!(reports, W, points, h, method, rng, opts)
     vars = variables(W.support)
     e, d = degree(h, vars), dim(W) - 1
     fixed = _square_rows(W.support, dim(W.slice), rng)
-    slices = Slices.slice_rows(W.slice, vars)
+    slices = HCCore.slice_rows(W.slice, vars)
     fixed, old = [fixed; slices[1:end-1]], last(slices)
     t = _aux(:cut_t, vars)
     γ = cispi(2rand(rng))
@@ -720,8 +720,8 @@ Base.@nospecializeinfer function regenerate(@nospecialize(F); method::Symbol = :
     max_trials_u_homotopy::Int = MAX_TRIALS_U_HOMOTOPY, warning::Bool = true,
     @nospecialize(projective::Union{Bool,Symbol} = :auto))
     mlnp = isnothing(max_loops_no_progress) ? -1 : max_loops_no_progress
-    F = Slices.projective_system(F, projective, seed, target_parameters)
-    max_codim, fixed_rows = Slices.chart_options(F, max_codim, fixed_rows)
+    F = HCCore.projective_system(F, projective, seed, target_parameters)
+    max_codim, fixed_rows = HCCore.chart_options(F, max_codim, fixed_rows)
     progress = Progress.option(progress, show_progress)
     _regenerate_entry(F, progress, method, UInt64(seed), workers, checkpoints,
         checkpoint_revision, Int(max_paths), certified_tracking, retry, batch_size, order,
@@ -915,7 +915,7 @@ Base.@nospecializeinfer @noinline function _intersect_hypersurface_impl(W::Witne
     vars = variables(W.system)
     W.projective && !is_homogeneous(h, vars) &&
         throw(ArgumentError("the variety is projective. Use a homogeneous equation"))
-    sys = Slices.replace_equations(W.system, [Slices.equation_rows(W.system); h])
+    sys = HCCore.replace_equations(W.system, [HCCore.equation_rows(W.system); h])
     polynomial = _numerator_system(sys)
     rational = polynomial !== sys
     reports = NamedTuple[]

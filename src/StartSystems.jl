@@ -12,9 +12,8 @@ using ..Progress: Progress
 using ..Checkpoints: Checkpoints
 using ..Certification: CertificationResult, SolutionCertificate, SquaredSystem,
     certifiable, is_certified, square_up
-using ..Slices: Slices
 
-using ..HomotopyContinuation:
+using ..HCCore:
     AbstractAbInitioPlan, AbstractLinearBlendHomotopy,
     ChartSpec, CHART_VALUATION_MIN, DEFAULT_FIRST_PASS,
     DeflationOptions, DetourOptions, EndgameOptions, EndgameResult,
@@ -30,13 +29,13 @@ using ..HomotopyContinuation:
     projective_input_with_fixed, projective_patch_info,
     prune_dropped_records!, recertify_on_original,
     reconcile_cert_conflicts!, resolve_solve_options,
-    resolve_variable_groups, solutions, solve_core, solve_options,
+    resolve_variable_groups, sliced_system, solutions, solve_core, solve_options,
     solve_options_dict, solve_seed, specialize_parameters,
     stream_pool, stream_requested, stream_solve, throw_underdetermined,
     torn_plan, unwrap_interpreted_system, unwrap_modelkit_system,
     with_fields, with_interrupt_recovery, with_run_info
 
-import ..HomotopyContinuation:
+import ..HCCore:
     ab_initio_starts, ab_initio_stream_pools, ab_initio_system,
     blend_eval_and_jac!, blend_taylor!, blend_taylor_buf,
     bootstrap_generic_fiber, build_ab_initio_solver,

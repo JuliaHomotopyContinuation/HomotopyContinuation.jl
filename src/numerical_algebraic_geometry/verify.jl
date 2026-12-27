@@ -5,8 +5,20 @@
 # - Exact DD affine-plane check for degree-1 linear components
 # - Cached parallel trace helper for intermediate subset checks
 
+# The rows of `support` followed by those of the slice `L`.
+function row_scale_spec(support::System, L::LinearSubspace)
+    F, p = HCCore.slice_equations(support, L)
+    terms = Certification.row_terms(support)
+    if !isnothing(terms)
+        n = ambient_dim(L)
+        E = [Matrix{Int}(LinearAlgebra.I, n, n) zeros(Int, n)]
+        terms = [terms; [(E, [abs.(ComplexF64.(L.A[i, :])); abs(ComplexF64(L.b[i]))]) for i in 1:codim(L)]]
+    end
+    Certification.RowScaleSpec(F.system, F, p, terms)
+end
+
 # Polish sliced points in ComplexDF64 using LU (square) or QR (overdetermined).
-_refine_dd_system(spec::Slices.RowScaleSpec, xs::Vector{_Point}; kwargs...) =
+_refine_dd_system(spec::Certification.RowScaleSpec, xs::Vector{_Point}; kwargs...) =
     _refine_dd_system(spec.interp, xs; spec.p, kwargs...)
 function _refine_dd_system(F_interp::InterpretedSystem, xs::Vector{_Point}; p = nothing,
         workers::Int = 1, max_iters::Int = 6, max_drift::Float64 = 1e-4)
@@ -170,10 +182,10 @@ function _classify_on_equations(support::System, L::LinearSubspace, H::System,
     end
     isempty(check_ids) && return (; on, off, verdicts, residuals, grey_zone, resampled)
 
-    H_spec = Slices.row_scale_spec(H)
+    H_spec = Certification.row_scale_spec(H)
     u_dd = Vector{ComplexDF64}(undef, size(H, 1))
     refined = if length(support) >= dim(L)
-        F, p = Slices.slice_equations(support, L)
+        F, p = HCCore.slice_equations(support, L)
         _refine_dd_system(F, points[check_ids]; p, workers)
     else
         (; points = [ComplexDF64.(points[j]) for j in check_ids],
@@ -182,7 +194,7 @@ function _classify_on_equations(support::System, L::LinearSubspace, H::System,
 
     grey = Int[]
     for (pos, j) in enumerate(check_ids)
-        r_dd = Slices.dd_scaled_residual(H_spec, refined.points[pos], u_dd)
+        r_dd = Certification.dd_scaled_residual(H_spec, refined.points[pos], u_dd)
         residuals[j] = r_dd
         if refined.converged[pos]
             on_thresh = max(Float64(dd_on_tol), 1e3 * refined.step_rels[pos])
@@ -224,7 +236,7 @@ function _classify_on_equations(support::System, L::LinearSubspace, H::System,
             nothing
         end
         if !isnothing(R_p)
-            S_p, q = Slices.slice_equations(support, L_p)
+            S_p, q = HCCore.slice_equations(support, L_p)
             moved_pos = Int[]
             moved_pts = _Point[]
             for (k, r) in enumerate(R_p.records)
@@ -237,7 +249,7 @@ function _classify_on_equations(support::System, L::LinearSubspace, H::System,
                 ref_p = _refine_dd_system(S_p, moved_pts; p = q, workers)
                 for (m_idx, k) in enumerate(moved_pos)
                     j = grey[k]
-                    r_p = Slices.dd_scaled_residual(H_spec, ref_p.points[m_idx], u_dd)
+                    r_p = Certification.dd_scaled_residual(H_spec, ref_p.points[m_idx], u_dd)
                     if ref_p.converged[m_idx] && r_p <= 1e-20
                         verdicts[j] = :on_resampled
                         residuals[j] = r_p
@@ -275,7 +287,7 @@ function _classify_on_equations(support::System, L::LinearSubspace, H::System,
 end
 
 # Confirm overdetermined witnesses without symbolic syzygies by:
-# 1. Polishing on ALL rows of `Slices.sliced_system(support, L)` via DD QR (`SplitDDQR`)
+# 1. Polishing on ALL rows of `HCCore.sliced_system(support, L)` via DD QR (`SplitDDQR`)
 # 2. Checking invariance under a second independent random squaring `S₂` via DD LU step `Δ₂`
 # Returns per-point verdicts in (:confirmed_dd, :excess_dd, :undecided_dd).
 function _confirm_overdetermined_roots(support::System, L::LinearSubspace,
@@ -298,7 +310,7 @@ function _confirm_overdetermined_roots(support::System, L::LinearSubspace,
         return (; verdicts, residuals, steps, refined)
     end
 
-    full_spec = Slices.row_scale_spec(support, L)
+    full_spec = Certification.row_scale_spec(support, L)
     ref = _refine_dd_system(full_spec, points; workers)
     refined .= ref.points
 
@@ -315,9 +327,9 @@ function _confirm_overdetermined_roots(support::System, L::LinearSubspace,
 
     for j in 1:D
         x_pre = ComplexDF64.(points[j])
-        r_pre = Slices.dd_scaled_residual(full_spec, x_pre, u_full)
+        r_pre = Certification.dd_scaled_residual(full_spec, x_pre, u_full)
         x_dd = ref.points[j]
-        r_full = Slices.dd_scaled_residual(full_spec, x_dd, u_full)
+        r_full = Certification.dd_scaled_residual(full_spec, x_dd, u_full)
         residuals[j] = r_full
         ModelKit.evaluate_and_jacobian!(u_full, U_full, full_spec.interp, x_dd, full_spec.p)
         u2 .= [R2 * u_full[1:m]; u_full[m+1:end]]
@@ -360,10 +372,10 @@ function _parallel_trace_cache(support::System, points::Vector{_Point}, L::Linea
     isempty(points) && return nothing
     (0 < c < n) || return nothing
     rng = Random.Xoshiro(UInt64(seed))
-    F_slice = Slices.build_slice_system(support, c, rng)
-    p0 = Slices.subspace_to_params(L)
+    F_slice = HCCore.build_slice_system(support, c, rng)
+    p0 = HCCore.subspace_to_params(L)
     b_indices = (c * n + 1):(c * (n + 1))
-    base, p1, p2, ρ = Slices.trace_parameters(p0, b_indices, rng, 0.2)
+    base, p1, p2, ρ = Monodromy.trace_parameters(p0, b_indices, rng, 0.2)
     r1 = partition_translate(F_slice, points, p0, p1, workers)
     r2 = partition_translate(F_slice, points, p0, p2, workers)
     partition_traces(F_slice, points, base, p1, p2, ρ, r1, r2, workers)
@@ -376,10 +388,10 @@ function _two_orientation_trace_error(support::System, points::Vector{_Point}, L
     c, n = codim(L), ambient_dim(L)
     (isempty(points) || c == 0 || c == n) && return NaN
     rng = Random.Xoshiro(UInt64(seed))
-    F_slice = Slices.build_slice_system(support, c, rng)
-    p0 = Slices.subspace_to_params(L)
+    F_slice = HCCore.build_slice_system(support, c, rng)
+    p0 = HCCore.subspace_to_params(L)
     b_indices = (c * n + 1):(c * (n + 1))
-    base, p1, p2, ρ = Slices.trace_parameters(p0, b_indices, rng, 0.2)
+    base, p1, p2, ρ = Monodromy.trace_parameters(p0, b_indices, rng, 0.2)
     r1 = partition_translate(F_slice, points, p0, p1, workers)
     r2 = partition_translate(F_slice, points, p0, p2, workers)
     primary = partition_traces(F_slice, points, base, p1, p2, ρ, r1, r2, workers)
@@ -395,7 +407,7 @@ end
 # Compare per-row scaled residuals at two approximations `x1` and `x2`.
 # Excess roots stagnate with min(r1, r2) >= zero_tol and min/max > max_ratio (0.99),
 # whereas slow-converging singular common roots decay (min/max << 0.99).
-function _two_approx_excess_check(spec::Slices.RowScaleSpec, x1::AbstractVector{ComplexDF64},
+function _two_approx_excess_check(spec::Certification.RowScaleSpec, x1::AbstractVector{ComplexDF64},
         x2::AbstractVector{ComplexDF64}; zero_tol::Float64 = 1e-15, max_ratio::Float64 = 0.99)
     m = size(spec.sys, 1)
     m == 0 && return (; is_excess = false, worst_ratio = 0.0, min_res = 0.0, max_res = 0.0)
@@ -403,8 +415,8 @@ function _two_approx_excess_check(spec::Slices.RowScaleSpec, x1::AbstractVector{
     u2 = Vector{ComplexDF64}(undef, m)
     ModelKit.evaluate!(u1, spec.interp, x1, spec.p)
     ModelKit.evaluate!(u2, spec.interp, x2, spec.p)
-    s1 = Slices.row_scales_at(spec, x1)
-    s2 = Slices.row_scales_at(spec, x2)
+    s1 = Certification.row_scales_at(spec, x1)
+    s2 = Certification.row_scales_at(spec, x2)
     is_excess = false
     worst_ratio = 0.0
     worst_min = 0.0

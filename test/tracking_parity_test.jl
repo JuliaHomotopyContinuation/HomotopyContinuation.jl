@@ -4,10 +4,10 @@ include(joinpath(@__DIR__, "..", "benchmarks", "robustness", "phase_folds.jl"))
 
 @testset "Matching scalar and batch decisions" begin
     hc = HomotopyContinuation
-    opts = TrackerOptions(; β_τ = 0.8, regular = hc._REGULAR_DEFAULT)
+    opts = TrackerOptions(; β_τ = 0.8, regular = hc.HCCore._REGULAR_DEFAULT)
     @testset "Determinant limits also apply to boundary forcing" begin
-        for rules in (opts.regular, hc._safety_only(opts.regular))
-            stop(hard, early) = first(hc._newton_decision(opts, rules, true, true, 2,
+        for rules in (opts.regular, hc.HCCore._safety_only(opts.regular))
+            stop(hard, early) = first(hc.HCCore._newton_decision(opts, rules, true, true, 2,
                 5e-5, 1e-2, hard, early))
             @test stop(false, true) === :accept
             @test stop(false, false) === :continue
@@ -20,9 +20,9 @@ include(joinpath(@__DIR__, "..", "benchmarks", "robustness", "phase_folds.jl"))
             T = Tracker(H, opts, forcing)
             st = hc.TrackState(ComplexF64[1, 0], 0.05, 0.8)
             hc.set_segment!(T.seg, T.homotopy, 1.0, 0.1)
-            hc.update_weights!(T, st.x)
+            hc.HCCore.update_weights!(T, st.x)
             T.x̂ .= (1.01, 0.0)
-            ok, _, _, iters = hc.correct!(T, 0.5, st, opts.regular)
+            ok, _, _, iters = hc.HCCore.correct!(T, 0.5, st, opts.regular)
             @test ok && iters == 3
         end
     end
@@ -32,21 +32,21 @@ include(joinpath(@__DIR__, "..", "benchmarks", "robustness", "phase_folds.jl"))
         # The two square roots sqrt(1 ± s/d) have opposite projections.
         X = ComplexF64[1 1; -1/(2d) 1/(2d); -1/(8d^2) -1/(8d^2); -1/(16d^3) 1/(16d^3)]
         st = hc.TrackState(ones(ComplexF64, 2), 0.05, 0.8)
-        step = first(hc._step_plan(X, ones(2), st, 2d, opts, opts.regular, true, hc.F64))
+        step = first(hc.HCCore._step_plan(X, ones(2), st, 2d, opts, opts.regular, true, hc.HCCore.F64))
         @test 0 < step <= d
-        @test hc._singular_target(complex(1/d), d, true)
-        @test !hc._singular_target(complex(1/d), d, false)
-        @test !hc._singular_target(1im/d, d, true)
-        @test !hc._singular_target(complex(-1/d), d, true)
+        @test hc.HCCore._singular_target(complex(1/d), d, true)
+        @test !hc.HCCore._singular_target(complex(1/d), d, false)
+        @test !hc.HCCore._singular_target(1im/d, d, true)
+        @test !hc.HCCore._singular_target(complex(-1/d), d, true)
     end
 
     @testset "Trust radius before step growth" begin
         st = hc.TrackState(ComplexF64[1], 0.05, 0.8)
-        scale, edge = hc._tau_scales(st, 0.99, 0.01)
+        scale, edge = hc.HCCore._tau_scales(st, 0.99, 0.01)
         @test (scale, edge) == (0.05, 0.01)
-        @test !hc._needs_tau_refresh(hc.F64, 1, 7.5e-8, 1.0, scale, edge)
-        @test hc._needs_tau_refresh(hc.F64, 1, 4e-8, 1.0, scale, edge)
-        @test !hc._needs_tau_refresh(hc.F64, 0, 4e-8, 1.0, scale, edge)
+        @test !hc.HCCore._needs_tau_refresh(hc.HCCore.F64, 1, 7.5e-8, 1.0, scale, edge)
+        @test hc.HCCore._needs_tau_refresh(hc.HCCore.F64, 1, 4e-8, 1.0, scale, edge)
+        @test !hc.HCCore._needs_tau_refresh(hc.HCCore.F64, 0, 4e-8, 1.0, scale, edge)
     end
 
     @testset "Full, partial and repeated batches" begin
@@ -54,18 +54,18 @@ include(joinpath(@__DIR__, "..", "benchmarks", "robustness", "phase_folds.jl"))
         F = InterpretedSystem(System([z^2 - p for z in u], u, [p]))
         starts = [ComplexF64[isodd(i >> j) ? -1 : 1 for j = 0:7] for i = 0:16]
         cases = ((:linear, opts), (:arc, opts), (:geometric, opts),
-            (:linear, hc.with_options(opts; regular = hc._safety_only(opts.regular))),
-            (:linear, hc.with_options(opts; max_steps = 2)),
-            (:linear, hc.with_options(opts; max_cost_units = 2)),
-            (:linear, hc.with_options(opts; predictor = :taylor)))
+            (:linear, hc.HCCore.with_options(opts; regular = hc.HCCore._safety_only(opts.regular))),
+            (:linear, hc.HCCore.with_options(opts; max_steps = 2)),
+            (:linear, hc.HCCore.with_options(opts; max_cost_units = 2)),
+            (:linear, hc.HCCore.with_options(opts; predictor = :taylor)))
         for (path, o) in cases, (b, forcing) in ((0.0, false), (0.1, true))
             H = ParameterHomotopy(F, [1.0], [4.0]; path, bend = path === :arc ? 0.15 : 0.0)
             T = Tracker(H, o, forcing)
-            @test hc.can_batch_track(T)
+            @test hc.HCCore.can_batch_track(T)
             set_scale!(T, starts)
             ref = [track(T, x; to = b) for x in starts]
             for n in (1, 2, 3, 4, 6, 7, 8, 9, 17)
-                rec = hc.first_pass([H], starts[1:n], o, b, Dict(:first => 0.0), forcing)
+                rec = hc.HCCore.first_pass([H], starts[1:n], o, b, Dict(:first => 0.0), forcing)
                 for i = 1:n
                     a, r = ref[i], only(rec[i].attempts)
                     @test (r.status, r.reason, r.accepted_steps, r.rejected_steps, r.cost_units) ==
@@ -79,17 +79,17 @@ end
 
 @testset "Rotating folds with a cancelling remainder" begin
     hc = HomotopyContinuation
-    opts = hc._regular_tracking_options(hc.first_pass_options(:default))
+    opts = hc.HCCore._regular_tracking_options(hc.HCCore.first_pass_options(:default))
     for (; system, start, goal, p₀, p₁) in direction_cases(), width in (2, 4, 8)
         H = ParameterHomotopy(InterpretedSystem(system), p₀, p₁; path = :linear)
         T = Tracker(H; options = opts)
-        @test hc.can_batch_track(T)
+        @test hc.HCCore.can_batch_track(T)
         starts = [copy(start) for _ in 1:width]
         set_scale!(T, starts)
         scalar = track(T, start)
         @test is_success(scalar) && norm(scalar.x - goal, Inf) < 1e-8
         # Check the first attempt before any retry can hide a branch change.
-        batch = hc.first_pass([H], starts, opts, 0.0, Dict(:first => 0.0), false)
+        batch = hc.HCCore.first_pass([H], starts, opts, 0.0, Dict(:first => 0.0), false)
         for rec in batch
             r = only(rec.attempts)
             @test is_success(r) && norm(r.x - goal, Inf) < 1e-8
@@ -132,7 +132,7 @@ end
     end
 
     hc = HomotopyContinuation
-    opts = hc._regular_tracking_options(hc.first_pass_options(:default))
+    opts = hc.HCCore._regular_tracking_options(hc.HCCore.first_pass_options(:default))
     h = 0.04967359808426127
     for (k, a, b, g, steps) in ((3, -112., 16., 0.25, (0.0495, h, nextfloat(h))),
             (5, -180., 20., 0.01, (0.05,)), (3, -180., 20., 0.01, (0.05,)))
@@ -146,7 +146,7 @@ end
             coords(z) = n == 2 ? z[1:1] : z
             for step in steps
                 check(H, coords.(start), coords.(target), n;
-                    options = hc.with_options(opts; initial_step = step))
+                    options = hc.HCCore.with_options(opts; initial_step = step))
             end
         end
     end
@@ -177,22 +177,22 @@ end
     # A zero endpoint forces linear interpolation in one geometric coordinate.
     a, b = ComplexF64[2, 0, 1 + im], ComplexF64[1, 3, 2 - im]
     H = ParameterHomotopy(F, a, b; path = :geometric)
-    W = hc.BatchWorkspace(H)
-    S = hc.make_segment(H)
+    W = hc.HCCore.BatchWorkspace(H)
+    S = hc.HCCore.make_segment(H)
     for (ca, cb) in ((1.0, 0.0), (0.25, 0.75))
         chord = (ca, cb) != (1.0, 0.0)
         hc.set_segment!(S, H, ca, cb)
-        for clocks in (fill(0.25, hc.BATCH_W), range(0.0, 1.0; length = hc.BATCH_W))
+        for clocks in (fill(0.25, hc.HCCore.BATCH_W), range(0.0, 1.0; length = hc.HCCore.BATCH_W))
             W.r_buf .= clocks
-            hc.pack_batch_homotopy!(W, H, ca, cb, chord, true)
+            hc.HCCore.pack_batch_homotopy!(W, H, ca, cb, chord, true)
             coefficients = copy(W.tp_arc.data)
             for (lane, r) in enumerate(clocks)
-                hc.set_remaining!(S, H, r)
+                hc.HCCore.set_remaining!(S, H, r)
                 @test map(v -> ModelKit.lane(v, lane), coefficients) ≈ S.tp.data
             end
             fill!(W.tp_arc.data, zero(eltype(W.p8)))
-            hc.pack_batch_homotopy!(W, H, ca, cb, chord, false)
-            hc._pack_geo_taylor_from_p8!(W, H, ca, cb)
+            hc.HCCore.pack_batch_homotopy!(W, H, ca, cb, chord, false)
+            hc.HCCore._pack_geo_taylor_from_p8!(W, H, ca, cb)
             for lane in eachindex(clocks)
                 unpack(v) = ModelKit.lane(v, lane)
                 @test map(unpack, W.tp_arc.data) ≈ map(unpack, coefficients)
@@ -222,12 +222,12 @@ end
     H = ParameterHomotopy(InterpretedSystem(System([x - p], [x], [p])), [1.0], [2.0])
     opts = TrackerOptions(; residual = :adaptive, max_precision = :float64, accuracy_stalls = 2)
     T = Tracker(H; options = opts)
-    T.rung[] = hc.F64
+    T.rung[] = hc.HCCore.F64
     st = hc.TrackState(ComplexF64[1], 0.1)
     st.failures = 2
-    retry() = hc._retry_step!(T, st, opts, st.Δt, st.r, opts.newton_tol, 1.0, false, 0)
+    retry() = hc.HCCore._retry_step!(T, st, opts, st.Δt, st.r, opts.newton_tol, 1.0, false, 0)
     @test retry() === :retry
-    @test T.rung[] == hc.F64_DD_RESIDUAL
+    @test T.rung[] == hc.HCCore.F64_DD_RESIDUAL
     @test (st.Δt, st.rejected, st.failures, st.stalls) == (0.1, 1, 0, 0)
     @test retry() === :retry
     @test (st.Δt, st.rejected, st.failures, st.stalls) == (0.05, 2, 1, 1)
@@ -239,19 +239,19 @@ end
     hc = HomotopyContinuation
     @var x p
     F = InterpretedSystem(System([x^2 * (x - p)], [x], [p]))
-    H = hc.solver_homotopy(ParameterHomotopy(F, [2.0], [1.0]))
+    H = hc.HCCore.solver_homotopy(ParameterHomotopy(F, [2.0], [1.0]))
     E = Endgame(H, [ComplexF64[2]])
-    W = hc.BatchWorkspace(H)
-    @test hc._can_batch_regular(E, W)
+    W = hc.HCCore.BatchWorkspace(H)
+    @test hc.HCCore._can_batch_regular(E, W)
     # The first lane is singular. The active lanes have holes and the last group is short.
     xs = [ComplexF64[v] for v in (1, 0, 1, 0, 1, 0, 0, 1, 1)]
     pending = [(i, hc.TrackerResult(:success, y, 1.0, 0.0, 2, 1, 4, 5), 0.0)
                for (i, y) in enumerate(xs)]
     for (lo, m) in ((2, 8), (2, 6), (4, 3), (6, 2))
-        mask = hc._batch_regular_mask!(E, W, pending, lo, m)
+        mask = hc.HCCore._batch_regular_mask!(E, W, pending, lo, m)
         for w in 1:m
             y = xs[lo + w - 1]
-            regular = first(hc.check_regular(E, y; pre_refined = true, pre_acc = 0.0))
+            regular = first(hc.HCCore.check_regular(E, y; pre_refined = true, pre_acc = 0.0))
             @test isodd(mask >> (w - 1)) == regular == (only(y) == 1)
         end
     end
@@ -269,7 +269,7 @@ end
     st = hc.track_line(E.confirm, x₀, 1, true)
     @test st isa hc.TrackState
     E.steps = 7 + st.accepted + st.rejected
-    r = hc._confirm_segment!(E, st, 1.0, false, nothing, Inf, E.confirm.options.max_dd_steps)
+    r = hc.HCCore._confirm_segment!(E, st, 1.0, false, nothing, Inf, E.confirm.options.max_dd_steps)
     @test is_success(r) && r.x ≈ ComplexF64[2]
     @test E.steps == 7 + r.accepted_steps + r.rejected_steps
 end
@@ -279,9 +279,9 @@ end
     @var x p
     # The exact branch x = 1/p diverges. The sine term prevents a polynomial chart.
     F = InterpretedSystem(System([x - 1/p + sin(x*p - 1)], [x], [p]))
-    H = hc.solver_homotopy(ParameterHomotopy(F, [1.0], [0.0]))
+    H = hc.HCCore.solver_homotopy(ParameterHomotopy(F, [1.0], [0.0]))
     E = Endgame(H, [ComplexF64[1]])
-    @test !hc._has_charts(E) && hc.can_batch_track(E.confirm)
+    @test !hc.HCCore._has_charts(E) && hc.HCCore.can_batch_track(E.confirm)
     r = 1e-11
     xb = ComplexF64[1/r]
     ref = hc.endgame(E, xb, r)
@@ -291,7 +291,7 @@ end
         records = [hc.PathResult(i, :success, copy(xb), 0, hc.TrackerResult[],
             :none, :none, 0, 0, nothing, nothing) for i in 1:n]
         scratch = Ref{Union{Nothing,Vector{Any}}}(nothing)
-        hc._initial_endgames!(records, [H], [E], starts, Vector{hc.ExtPoint}(nothing, n),
+        hc.HCCore._initial_endgames!(records, [H], [E], starts, Vector{hc.ExtPoint}(nothing, n),
             collect(1:n), r, E.options, nothing, nothing, scratch)
         for rec in records
             result = rec.endgame
@@ -306,7 +306,7 @@ end
     opts = TrackerOptions()
     tol = opts.newton_tol
     decide(k, prev; hard = false, interior = true) =
-        hc._newton_decision(opts, opts.regular, false, interior, k, tol, prev, hard)
+        hc.HCCore._newton_decision(opts, opts.regular, false, interior, k, tol, prev, hard)
     @test decide(2, 100tol) == (:accept, tol / (100tol))
     @test isequal(decide(2, 100tol; hard = true), (:reject, NaN))
     @test decide(2, 100tol; interior = false) == decide(2, 100tol)
@@ -318,11 +318,11 @@ end
     # Absolute convergence and contraction-based convergence are different
     # reasons to accept a step. Only the latter supplies a growth estimate.
     st = hc.TrackState(ComplexF64[1], 0.05)
-    @test isnan(hc._record_contraction!(st, tol, 0.01, opts))
+    @test isnan(hc.HCCore._record_contraction!(st, tol, 0.01, opts))
     @test st.last_contraction == 0.01
-    @test hc.copy_track_state(st).last_contraction == 0.01
-    @test hc._record_contraction!(st, 2tol, 0.01, opts) == 0.01
-    hc.reset_track_state!(st, ComplexF64[1], opts)
+    @test hc.HCCore.copy_track_state(st).last_contraction == 0.01
+    @test hc.HCCore._record_contraction!(st, 2tol, 0.01, opts) == 0.01
+    hc.HCCore.reset_track_state!(st, ComplexF64[1], opts)
     @test isnan(st.last_contraction)
 
     # A coupled system with a known branch. The first Padé prediction is
@@ -363,7 +363,7 @@ end
     set_scale!(T, starts)
     ref = [track(T, x₀) for x₀ in starts]
     for width in (2, 3, 4, 7, 8)
-        batch = hc.first_pass([H], starts[1:width], opts, 0.0, Dict(:first => 0.0), false)
+        batch = hc.HCCore.first_pass([H], starts[1:width], opts, 0.0, Dict(:first => 0.0), false)
         for (i, rec) in enumerate(batch)
             a, b = ref[i], only(rec.attempts)
             u, v = starts[i]

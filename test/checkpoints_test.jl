@@ -43,9 +43,9 @@ end
         @test (@allocated HomotopyContinuation.Checkpoints._read_rolling(log.store, key)) < 2 * length(v)
         # Check compatibility with the earlier checksum and payload format.
         bytes = HomotopyContinuation.Checkpoints._checkpoint_bytes((; generation = 1, value = v))
-        @test HomotopyContinuation.read_checkpoint(log.store, key) == vcat(HomotopyContinuation.Checkpoints._checkpoint_digest(key, bytes), bytes)
+        @test HomotopyContinuation.Checkpoints.read_checkpoint(log.store, key) == vcat(HomotopyContinuation.Checkpoints._checkpoint_digest(key, bytes), bytes)
         older = HomotopyContinuation.Checkpoints._checkpoint_bytes((; generation = 3, value = UInt8[7]))
-        HomotopyContinuation.write_checkpoint!(log.store, key, vcat(HomotopyContinuation.Checkpoints._checkpoint_digest(key, older), older))
+        HomotopyContinuation.Checkpoints.write_checkpoint!(log.store, key, vcat(HomotopyContinuation.Checkpoints._checkpoint_digest(key, older), older))
         resumed, value = HomotopyContinuation.Checkpoints.open_rolling(path, :test_stream, 1, valid)
         @test resumed.generation == 3 && value == UInt8[7]
         # Never pass corrupted bytes to Julia's deserializer.
@@ -98,7 +98,7 @@ end
             @test checkpoint_value(new) == -1
 
             # A valid record stored under the wrong key must fail the checksum.
-            HomotopyContinuation.write_checkpoint!(store, root.key, HomotopyContinuation.read_checkpoint(store, old.key))
+            HomotopyContinuation.Checkpoints.write_checkpoint!(store, root.key, HomotopyContinuation.Checkpoints.read_checkpoint(store, old.key))
             fixed = checkpoint!(sqrt, store, :root, 4; validate = (x, y) -> x^2 == y)
             @test fixed.source == :repaired && fixed.id == root.id
             again.payload[1] ⊻= 0x01
@@ -123,7 +123,7 @@ end
         @test all(h -> h.source == :reused, run.history[1:4])
         @test all(h -> h.source == :computed, run.history[5:6])
         @test sort([real(b.center[1]) for b in run.boxes]) ≈ [-2, 2]
-        @test HomotopyContinuation.boxes_disjoint(run.boxes...)
+        @test HomotopyContinuation.CertifiedPathTracking.boxes_disjoint(run.boxes...)
         @test all(h -> h.source == :reused, track(path).history)
 
         # Lose one batch of the middle leg. Only its descendants must run again.
@@ -169,11 +169,11 @@ end
     # A well-formed record with a valid digest can still be mathematically wrong.
     # Swap the order of the certified paths. Their starts no longer match the anchors.
     key = last(retry.history).key
-    data = HomotopyContinuation.read_checkpoint(store, key)
+    data = HomotopyContinuation.Checkpoints.read_checkpoint(store, key)
     batch = HomotopyContinuation.Checkpoints.Serialization.deserialize(IOBuffer(data[33:end]))
     reverse!(batch.results)
     bytes = HomotopyContinuation.Checkpoints._checkpoint_bytes(batch)
-    HomotopyContinuation.write_checkpoint!(store, key, vcat(HomotopyContinuation.Checkpoints._checkpoint_digest(key, bytes), bytes))
+    HomotopyContinuation.Checkpoints.write_checkpoint!(store, key, vcat(HomotopyContinuation.Checkpoints._checkpoint_digest(key, bytes), bytes))
     fixed = track_roots([1, 4, 9])
     @test [h.source for h in fixed.history] == [:reused, :repaired]
     @test [real(b.center[1]) for b in fixed.boxes] ≈ [3, -3]

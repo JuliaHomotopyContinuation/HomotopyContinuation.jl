@@ -967,7 +967,7 @@ function _certify_monodromy_group(F, fiber, loops; checkpoints, checkpoint_revis
     settings = (; complete_proper_fiber, preconditioner, max_steps, max_precision,
         min_step, initial_step, save_tubes)
     problem_id = isnothing(checkpoints) ? nothing :
-        Checkpoints.content_hash((Checkpoints.content_hash(Slices.extract_modelkit_system(F)), fiber, projective, settings))
+        Checkpoints.content_hash((Checkpoints.content_hash(HCCore.extract_modelkit_system(F)), fiber, projective, settings))
     ws = isnothing(checkpoints) ? nothing : CertifiedTrackerWorkspace(prob)
     for (li, segs) in enumerate(all_segs)
         run = _ -> _certify_monodromy_loop_compiled(prob, fiber, base_boxes, segs;
@@ -1545,11 +1545,11 @@ end
 function _certified_tilted_traces(prob, points, boxes, p, b_indices, scale, δ1, δ2, seed, workers)
     # Sampling another orientation must not change the sequence of monodromy loops.
     rng = Random.Xoshiro(UInt64(seed) ⊻ 0x8db43fa23ce913b7)
-    L = Slices.sample_scaled_subspace(prob.n, length(b_indices), scale, rng)
+    L = HCCore.sample_scaled_subspace(prob.n, length(b_indices), scale, rng)
     # Move a quarter of the way to a random slice. Both row frames are
     # orthonormal, so σ_min((1-t)A + tB) ≥ 1 - 2t ≥ 1/2 along the move.
     # This changes the orientation without a long trip to a distant fiber.
-    target = Slices.subspace_to_params(L)
+    target = HCCore.subspace_to_params(L)
     q = Any[(3 * p[j] + _to_exact_complex_rat(target[j])) / 4 for j in eachindex(p)]
     moved = _certify_paths_compiled(prob, points, [_make_exact_segment(p, q)];
         workers, start_boxes = boxes)
@@ -1710,8 +1710,8 @@ function certify_parallel_trace(
 )
     c = codim(L0)
     n = ambient_dim(L0)
-    F_slice = Slices.build_slice_system(F_orig, c)
-    p0 = Slices.subspace_to_params(L0)
+    F_slice = HCCore.build_slice_system(F_orig, c)
+    p0 = HCCore.subspace_to_params(L0)
     b_scale = max(1.0, LinearAlgebra.norm(L0.b))
     dir_b = if direction === nothing
         # Deterministic complex generic direction in b-space (never purely real/axis-aligned)

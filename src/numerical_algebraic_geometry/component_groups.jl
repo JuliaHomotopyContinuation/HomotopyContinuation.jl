@@ -72,7 +72,7 @@ function Base.show(io::IO, ::MIME"text/plain", r::ComponentGroupReport)
     end
 end
 
-# Preserve the [vec(A); b] layout used by Slices.subspace_to_params. Use stable
+# Preserve the [vec(A); b] layout used by HCCore.subspace_to_params. Use stable
 # parameter names so a different ModelKit allocation order can reuse a proof.
 function _component_slice_system(W)
     vars = variables(W.support)
@@ -86,7 +86,7 @@ end
 # Construct independent closed loops in the coefficients of the slice.
 function _component_loops(W, loops, nloops, seed; recorded_routes = nothing)
     n, c = ambient_dim(W), dim(W)
-    p = Slices.subspace_to_params(W.slice)
+    p = HCCore.subspace_to_params(W.slice)
     if isnothing(loops)
         nloops > 0 || throw(ArgumentError("expected at least one proof loop"))
         routes = Vector{Vector{_Point}}()
@@ -126,7 +126,7 @@ function _component_loops(W, loops, nloops, seed; recorded_routes = nothing)
         length(loop) >= 2 || throw(ArgumentError("a loop needs at least two slices"))
         all(L -> L isa LinearSubspace && ambient_dim(L) == n && codim(L) == c, loop) ||
             throw(ArgumentError("incompatible slice in proof loop"))
-        route = Slices.subspace_to_params.(loop)
+        route = HCCore.subspace_to_params.(loop)
         first(route) == p == last(route) || throw(ArgumentError("loop must start and end at the witness slice"))
         route
     end

@@ -510,6 +510,72 @@ function refine!(c::CertifyCache, x::AbstractVector{ComplexF64}, p)
     all(isfinite, c.C)
 end
 
+# Refine a batch of approximate zeros of `F_sys(x; p_dd) = 0` in `ComplexDF64` (~32 decimal
+# digits) using `SplitDDLU` (m == n) or `SplitDDQR` (m > n), parallelized across `workers` threads.
+function refine_dd_batch(
+    F_sys::ModelKit.InterpretedSystem,
+    xs::Vector{Vector{ComplexF64}},
+    p_dd::Vector{ComplexDF64},
+    workers::Int,
+)
+    D = length(xs)
+    m, n = size(F_sys)
+    out = Vector{Vector{ComplexDF64}}(undef, D)
+    D == 0 && return out
+    nw = max(1, min(workers, Threads.nthreads(:default), D))
+
+    function refine_range!(F_w, lo::Int, hi::Int)
+        la = m > n ? SolverDDLA(SplitDDQR(m, n)) : SolverDDLA(SplitDDLU(n))
+        u_dd = Vector{ComplexDF64}(undef, m)
+        U_dd = Matrix{ComplexDF64}(undef, m, n)
+        Δ_dd = Vector{ComplexDF64}(undef, n)
+        for k = lo:hi
+            x_dd = ComplexDF64.(xs[k])
+            for _ = 1:4
+                ModelKit.evaluate_and_jacobian!(u_dd, U_dd, F_w, x_dd, p_dd)
+                factorize!(la, U_dd)
+                LinearAlgebra.issuccess(la) || break
+                LinearAlgebra.ldiv!(Δ_dd, la, u_dd)
+                max_rel = 0.0
+                ok = true
+                @inbounds for i = 1:n
+                    d = Δ_dd[i]
+                    if !isfinite(d)
+                        ok = false
+                        break
+                    end
+                    x_dd[i] -= d
+                    s = max(1.0, Float64(abs(x_dd[i])))
+                    r = Float64(abs(d)) / s
+                    r > max_rel && (max_rel = r)
+                end
+                ok || break
+                max_rel <= 1e-30 && break
+            end
+            out[k] = x_dd
+        end
+        nothing
+    end
+
+    if nw == 1
+        refine_range!(F_sys, 1, D)
+    else
+        # Pre-instantiate worker-private evaluators on main thread for zero contention
+        F_ws = [worker_system(F_sys) for _ = 1:nw]
+        chunk = cld(D, nw)
+        with_single_blas_thread() do
+            @sync for w = 1:nw
+                lo = (w - 1) * chunk + 1
+                hi = min(D, w * chunk)
+                lo > hi && continue
+                Fw = F_ws[w]
+                Threads.@spawn :default refine_range!(Fw, lo, hi)
+            end
+        end
+    end
+    out
+end
+
 # y = A b for a point matrix A and Euclidean disk matrix B (column j):
 # By Cauchy–Schwarz, |Re(a_k) Re(b_k)| + |Im(a_k) Im(b_k)| ≤ |a_k| |b_k| (same for Im),
 # so each part's rounding error is ≤ γ_{2n} Σ_k |a_k| |b_k.m|, giving Euclidean error

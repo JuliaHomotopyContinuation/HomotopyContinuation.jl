@@ -108,7 +108,7 @@ julia> [1 0 3; 2 1 3] * x ≈ [5, -2]
 true
 ```
 
-Use [`×`](@ref HomotopyContinuation.LinearAlgebra.cross) for the product of two subspaces and [`intersect`](@ref) for their
+Use [`×`](@ref LinearAlgebra.cross) for the product of two subspaces and [`intersect`](@ref) for their
 intersection.
 """
 struct LinearSubspace{T<:Union{Float64,ComplexF64}}
@@ -426,6 +426,29 @@ function rand_subspace(
     Q_full = Fqr.Q * Matrix{T}(LinearAlgebra.I, n, n)
     A = Matrix{T}(Q_full[:, (n - c + 1):n]')
     LinearSubspace(A, zeros(T, c))
+end
+
+# Sample an orthonormal `LinearSubspace` of codimension `c` in `ℂⁿ` whose offset vector `b`
+# has scale `b_scale` (so slices sweep through varieties far from the origin).
+function _sample_scaled_subspace(
+    n::Int,
+    c::Int,
+    b_scale::Float64,
+    rng::Random.AbstractRNG,
+)
+    A_raw = randn(rng, ComplexF64, c, n)
+    Fqr = LA.dense_qr(Matrix(A_raw'))
+    Q_full = Fqr.Q * Matrix{ComplexF64}(LinearAlgebra.I, n, n)
+    Q1 = Q_full[:, 1:c]
+    Y = Q_full[:, (c + 1):n]
+    A_orth = Matrix{ComplexF64}(Q1')
+    b_orth = b_scale .* randn(rng, ComplexF64, c)
+    u0 = Q1 * b_orth
+    LinearSubspace{ComplexF64}(
+        ExtrinsicDescription{ComplexF64}(A_orth, b_orth),
+        IntrinsicDescription{ComplexF64}(Y, u0),
+        _make_projective_frame(Y, u0),
+    )
 end
 
 """

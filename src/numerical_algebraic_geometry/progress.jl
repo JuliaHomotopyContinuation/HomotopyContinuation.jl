@@ -197,7 +197,7 @@ Progress.register_mode!(:membership, _IntersectProgress())
 
 Progress.initial_delay(::_GeometryProgress, ::Bool) = 0.0
 function Progress.start_event(::_GeometryProgress, mode::Symbol, method::Symbol, F, seed)
-    m, n = size(Slices.extract_modelkit_system(F))
+    m, n = size(HCCore.extract_modelkit_system(F))
     Progress.emit(:start; mode, method, equations = m, variables = n, seed)
 end
 function Progress.finish(::_GeometryProgress, method::Symbol, D)

@@ -16,7 +16,7 @@ function _is_linear_component(F_orig::InterpretedSystem, F_slice::InterpretedSys
     (1 <= deg_max <= 64) || return false
 
     p0_dd = ComplexDF64.(p0)
-    x0_dd = only(Slices.refine_dd_batch(F_slice, [x0], p0_dd, 1))
+    x0_dd = only(refine_dd_batch(F_slice, [x0], p0_dd, 1))
     all(z -> isfinite(Float64(real(z))) && isfinite(Float64(imag(z))), x0_dd) || return false
 
     u_dd = Vector{ComplexDF64}(undef, m)
@@ -74,7 +74,7 @@ function _is_linear_component(F_orig::InterpretedSystem, F_slice::InterpretedSys
         T_dd[:, q] .= v
     end
 
-    spec = Slices.row_scale_spec(F_orig.system)
+    spec = row_scale_spec(F_orig.system)
     rng = Random.Xoshiro(xor(seed, 0x3b7a19e42d85c601))
     n_lines = d == 1 ? 1 : min(d + 1, 3)
     n_pts = deg_max + 1
@@ -96,7 +96,7 @@ function _is_linear_component(F_orig::InterpretedSystem, F_slice::InterpretedSys
             @inbounds for i in 1:n
                 probe[i] = x0_dd[i] + ω * dir[i]
             end
-            Slices.dd_scaled_residual(spec, probe, u_dd) <= 1e-22 || return false
+            dd_scaled_residual(spec, probe, u_dd) <= 1e-22 || return false
         end
     end
     true
@@ -115,7 +115,7 @@ struct _SliceSampler
 end
 function _call_param_sampler(s::_SliceSampler, rng::Random.AbstractRNG, ::AbstractVector;
         scale_mult::Float64 = 1.0, wide::Bool = false)
-    Slices.subspace_to_params(Slices.sample_scaled_subspace(s.n, s.codim, s.scale * scale_mult, rng))
+    HCCore.subspace_to_params(HCCore.sample_scaled_subspace(s.n, s.codim, s.scale * scale_mult, rng))
 end
 
 @inline _monodromy_pool_config(opts::MonodromyOptions, has_csys::Bool) = (
@@ -130,12 +130,12 @@ Base.@nospecializeinfer function _monodromy_solve_projective_subspace(@nospecial
         @nospecialize(starts), L0::LinearSubspace, @nospecialize(opts::MonodromyOptions),
         @nospecialize(intrinsic))
     rng = Random.Xoshiro(opts.seed ⊻ 0x5be0cd19137e2179)
-    b = randn(rng, ComplexF64, codim(L0)) ./ LinearAlgebra.norm(Slices.chart(sys).coefficients)
-    L = LinearSubspace(L0.A + b * transpose(Slices.chart(sys).coefficients), b)
+    b = randn(rng, ComplexF64, codim(L0)) ./ LinearAlgebra.norm(HCCore.chart(sys).coefficients)
+    L = LinearSubspace(L0.A + b * transpose(HCCore.chart(sys).coefficients), b)
     R = _monodromy_solve_subspace(sys, starts, L; opts, intrinsic, projective = false)
     with_fields(R; parameters = L0)
 end
-_is_projective_slice(F, L::LinearSubspace) = F isa System && Slices.is_charted(F) && is_linear(L)
+_is_projective_slice(F, L::LinearSubspace) = F isa System && HCCore.is_charted(F) && is_linear(L)
 
 Base.@nospecializeinfer @noinline function _monodromy_solve_subspace(
     @nospecialize(F_in),
@@ -155,8 +155,8 @@ Base.@nospecializeinfer @noinline function _monodromy_solve_subspace(
     ambient_dim(L0) == n || throw(DimensionMismatch(
         "LinearSubspace ambient dimension $(ambient_dim(L0)) != system variables $n"))
     rng = Random.Xoshiro(opts.seed)
-    F_slice = Slices.build_slice_system(F_orig, c, rng)
-    p0_vec = Slices.subspace_to_params(L0)
+    F_slice = HCCore.build_slice_system(F_orig, c, rng)
+    p0_vec = HCCore.subspace_to_params(L0)
     b_indices = (c * n + 1):(c * (n + 1))
 
     eff_workers = min(opts.workers, Threads.nthreads(:default))
@@ -211,7 +211,7 @@ Base.@nospecializeinfer @noinline function _monodromy_solve_subspace(
         (graph, nid) -> begin
             pl = graph.nodes[nid].pool
             xs_cur = copy(pl.points)
-            Slices.parallel_trace_error(F_slice, xs_cur, pl.p, b_indices, trace_rng;
+            _parallel_trace_error(F_slice, xs_cur, pl.p, b_indices, trace_rng;
                 workers = eff_workers, polish = true)
         end
     else
@@ -273,12 +273,12 @@ Base.@nospecializeinfer @noinline function _monodromy_solve_subspace_unseeded(
     rng = Random.Xoshiro(opts.seed)
     x0 = _find_smooth_variety_point(F_orig, expected_rank, rng)
     if x0 === nothing
-        F_slice = Slices.build_slice_system(F_orig, c_slice, rng)
+        F_slice = HCCore.build_slice_system(F_orig, c_slice, rng)
         L0 = rand_subspace(n; codim = c_slice, rng)
         return _empty_monodromy_result(F_slice, L0, :invalid_start, opts,
             MonodromyStatistics(), min(opts.workers, Threads.nthreads(:default)); tearing = :none)
     end
-    L0 = rand_subspace(x0; codim = c_slice, affine = !(F_in isa System && Slices.is_charted(F_in)), rng)
+    L0 = rand_subspace(x0; codim = c_slice, affine = !(F_in isa System && HCCore.is_charted(F_in)), rng)
     _is_projective_slice(F_in, L0) &&
         return _monodromy_solve_projective_subspace(F_in, Vector{ComplexF64}[x0], L0, opts, intrinsic)
     _monodromy_solve_subspace(F_orig, Vector{ComplexF64}[x0], L0;
@@ -312,9 +312,9 @@ Base.@nospecializeinfer function monodromy_solve(@nospecialize(F),
         @nospecialize(progress = :auto), @nospecialize(show_progress = nothing), kwargs...)
     progress_opt = Progress.option(progress, show_progress)
     F_in, opts = _monodromy_input(F, :slice; kwargs...)
-    F_in = Slices.projective_slice_system(F_in, L₀, projective, opts.seed, nothing)
-    if Slices.is_charted(F_in)
-        starts = [Slices.check_on_chart(F_in, x) for x in starts]
+    F_in = HCCore.projective_slice_system(F_in, L₀, projective, opts.seed, nothing)
+    if HCCore.is_charted(F_in)
+        starts = [HCCore.check_on_chart(F_in, x) for x in starts]
         projective = false
     end
     _monodromy_solve_subspace_entry(F_in, starts, L₀, opts, progress_opt, intrinsic, projective)
@@ -684,7 +684,7 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_impl!(
     ambient_dim(L0) == n || throw(DimensionMismatch(
         "LinearSubspace ambient dimension $(ambient_dim(L0)) != system variables $n"))
     _family_decompose_impl!(_LinearSlices(n, codim(L0), L0), F_orig, witness_points,
-        Slices.subspace_to_params(L0), base_square, discoveries, conjugation, trace_tol,
+        HCCore.subspace_to_params(L0), base_square, discoveries, conjugation, trace_tol,
         max_loops_no_progress, workers, checkpoints, checkpoint_revision, seed, certify,
         verify_merges, combinatorial_trace, check_whole, projective)
 end
@@ -711,7 +711,7 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
 
     # Only the base fiber uses the square proof. Loop tracking and trace
     # translations must still use all equations on every moving slice.
-    base_system = isnothing(base_square) ? F_slice : Slices.evaluator(base_square.system)
+    base_system = isnothing(base_square) ? F_slice : HCCore.evaluator(base_square.system)
     base_params = isnothing(base_square) ? p0 : ComplexF64[]
     cc = certify_cache(base_system)
     dc = DuplicateCache(base_system)
@@ -753,7 +753,7 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
     # Two segments from a real slice to an intermediate slice and back
     # would retrace the same path. Use triangles there.
     anchor = eligible && !real_slice && D > 1 ? Int[] : nothing
-    base, p1, p2, ρ = isnothing(partners) ? Slices.trace_parameters(p0, b_indices, rng, 0.2) :
+    base, p1, p2, ρ = isnothing(partners) ? _trace_parameters(p0, b_indices, rng, 0.2) :
         _conjugate_trace_parameters(p0, b_indices, rng)
     strategy = !isnothing(anchor) ? :conjugate_loops :
         !isnothing(partners) ? :conjugate_trace : :independent_trace
@@ -1091,8 +1091,8 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_certified_impl!(
     ambient_dim(L0) == n || throw(DimensionMismatch(
         "LinearSubspace ambient dimension $(ambient_dim(L0)) != system variables $n"))
     rng = Random.Xoshiro(seed)
-    F_slice = Slices.build_slice_system(F_orig, c, rng)
-    p0 = Slices.subspace_to_params(L0)
+    F_slice = HCCore.build_slice_system(F_orig, c, rng)
+    p0 = HCCore.subspace_to_params(L0)
     b_indices = (c * n + 1):(c * (n + 1))
     eff_workers = max(1, min(workers, Threads.nthreads(:default)))
 
@@ -1173,8 +1173,8 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_certified_impl!(
         isempty(active) && break
         loops += 1
         sc = stagnant == 0 ? b_scale : b_scale * _STAGNANT_SCALES[mod1(stagnant, length(_STAGNANT_SCALES))]
-        pa = Slices.subspace_to_params(Slices.sample_scaled_subspace(n, c, sc, rng))
-        pb = Slices.subspace_to_params(Slices.sample_scaled_subspace(n, c, sc, rng))
+        pa = HCCore.subspace_to_params(HCCore.sample_scaled_subspace(n, c, sc, rng))
+        pb = HCCore.subspace_to_params(HCCore.sample_scaled_subspace(n, c, sc, rng))
         loop_segs = CertifiedPathTracking.ExactSegment[
             CertifiedPathTracking.make_exact_segment(p0_ex, pa),
             CertifiedPathTracking.make_exact_segment(pa, pb),

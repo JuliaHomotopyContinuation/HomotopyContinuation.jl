@@ -131,7 +131,7 @@ function newton_polytope_oracle(PW::PseudoWitnessSet; seed::Integer = 0,
     else
         _square_rows(PW.support, codim_X, rng)
     end
-    eq_fib = codim(PW.fiber_slice) == 0 ? Expression[] : Slices.slice_rows(PW.fiber_slice, vars)
+    eq_fib = codim(PW.fiber_slice) == 0 ? Expression[] : HCCore.slice_rows(PW.fiber_slice, vars)
 
     # Move from PW.image_slice line {u0 + s * d0} to {-b + s * a}
     u0 = ComplexF64.(PW.image_slice.u0)
@@ -191,7 +191,7 @@ function newton_polytope_oracle(PW::PseudoWitnessSet; seed::Integer = 0,
     F_toric = InterpretedSystem(S_toric)
 
     # DD polish base states on λ = ones(k)
-    ref = Slices.refine_dd_batch(F_toric, base_states, ones(ComplexDF64, k), workers)
+    ref = Certification.refine_dd_batch(F_toric, base_states, ones(ComplexDF64, k), workers)
     base_polished = _Point[ComplexF64.(z) for z in ref]
 
     NewtonPolytopeOracle(PW, k, n, deg, a, b, targets, S_toric, F_toric, base_polished)

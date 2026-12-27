@@ -18,36 +18,36 @@
 
     function box(i, z, radius = 1e-14, uniqueness = radius)
         mid = ComplexF64(z)
-        enc = [HomotopyContinuation.CDisk(mid, radius)]
-        uniq = [HomotopyContinuation.CDisk(mid, uniqueness)]
+        enc = [HomotopyContinuation.ModelKit.CDisk(mid, radius)]
+        uniq = [HomotopyContinuation.ModelKit.CDisk(mid, uniqueness)]
         SolutionCertificate(i, true, true, 53, [mid], enc, uniq)
     end
     failed = SolutionCertificate(1, [0.0])
     blank = fill(failed, 1024)
-    @test HomotopyContinuation.distinct_classes(blank) == (zeros(Int, 1024), Tuple{Int,Int}[])
+    @test HomotopyContinuation.Certification.distinct_classes(blank) == (zeros(Int, 1024), Tuple{Int,Int}[])
     # Check closely straddling boxes across split thresholds.
     z = 0.5
     edges = [box(1, 0); box(2, z - 1e-13, 1e-12, 4e-12);
         box(3, z + 1e-13, 1e-12, 4e-12); blank]
     @test HomotopyContinuation.Certification._indexed_classes(edges) == HomotopyContinuation.Certification._distinct_classes_sweep(edges)
-    @test HomotopyContinuation.distinct_classes(edges) == HomotopyContinuation.Certification._distinct_classes_sweep(edges)
-    @test first(HomotopyContinuation.distinct_classes(edges))[3] == 2
+    @test HomotopyContinuation.Certification.distinct_classes(edges) == HomotopyContinuation.Certification._distinct_classes_sweep(edges)
+    @test first(HomotopyContinuation.Certification.distinct_classes(edges))[3] == 2
     # Wide boxes are handled directly by box-aware PackedKDTree (via max_over).
     wide = [box(1, 0, 0.1, 0.25); box(2, 0.05); blank]
     @test HomotopyContinuation.Certification._indexed_classes(wide) == HomotopyContinuation.Certification._distinct_classes_sweep(wide)
-    @test HomotopyContinuation.distinct_classes(wide) == HomotopyContinuation.Certification._distinct_classes_sweep(wide)
+    @test HomotopyContinuation.Certification.distinct_classes(wide) == HomotopyContinuation.Certification._distinct_classes_sweep(wide)
     # Preserve undecided overlaps, including the original pair order.
     pair = [box(1, 1, 1e-12); box(2, 1 + 1.5e-12, 1e-12); blank]
     @test HomotopyContinuation.Certification._indexed_classes(pair) == HomotopyContinuation.Certification._distinct_classes_sweep(pair)
-    @test HomotopyContinuation.distinct_classes(pair) == HomotopyContinuation.Certification._distinct_classes_sweep(pair)
-    @test length(last(HomotopyContinuation.distinct_classes(pair))) == 1
+    @test HomotopyContinuation.Certification.distinct_classes(pair) == HomotopyContinuation.Certification._distinct_classes_sweep(pair)
+    @test length(last(HomotopyContinuation.Certification.distinct_classes(pair))) == 1
     # Tightly clustered boxes are split cleanly via gap-aware PackedKDTree.
     crowded = [box(k, 1 + k*1e-10) for k in 1:1024]
     @test HomotopyContinuation.Certification._indexed_classes(crowded) == (collect(1:1024), Tuple{Int,Int}[])
-    @test HomotopyContinuation.distinct_classes(crowded) == (collect(1:1024), Tuple{Int,Int}[])
+    @test HomotopyContinuation.Certification.distinct_classes(crowded) == (collect(1:1024), Tuple{Int,Int}[])
 
     # Regression: >32 bit-identical centers spilling to wide_ids keep ancestor subsize exact
-    T_id = HomotopyContinuation.PackedKDTree(1; is_complex = true, has_radii = true)
+    T_id = HomotopyContinuation.Certification.PackedKDTree(1; is_complex = true, has_radii = true)
     id_certs = [k <= 100 ? box(k, 1.5 - 2.5im, k * 1e-6) : box(k, k * 0.1, 1e-6) for k in 1:200]
     cand_id = Int[]
     for k in 1:200
@@ -78,8 +78,8 @@
     @test 1 in cand_id
     pool_c = HomotopyContinuation.FiberPool(1, ComplexF64[]; mode = :certified)
     c_ov = SolutionCertificate(1, true, false, 53, ComplexF64[1e308],
-        [HomotopyContinuation.CDisk(ComplexF64(1e308, 0.0), 1e290)],
-        [HomotopyContinuation.CDisk(ComplexF64(-1e308, 0.0), 1e307)])
+        [HomotopyContinuation.ModelKit.CDisk(ComplexF64(1e308, 0.0), 1e290)],
+        [HomotopyContinuation.ModelKit.CDisk(ComplexF64(-1e308, 0.0), 1e307)])
     HomotopyContinuation.Monodromy._insert_pool_point!(pool_c, ComplexF64[1e308], c_ov,
         HomotopyContinuation.NewtonEstimate(0.0, 0.0, 0.0, Inf), 0, 0)
     @test 1 in pool_c.index.wide_ids
