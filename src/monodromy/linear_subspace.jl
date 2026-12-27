@@ -16,7 +16,7 @@ function _is_linear_component(F_orig::InterpretedSystem, F_slice::InterpretedSys
     (1 <= deg_max <= 64) || return false
 
     p0_dd = ComplexDF64.(p0)
-    x0_dd = only(HCCore.refine_dd_batch(F_slice, [x0], p0_dd, 1))
+    x0_dd = only(refine_dd_batch(F_slice, [x0], p0_dd, 1))
     all(z -> isfinite(Float64(real(z))) && isfinite(Float64(imag(z))), x0_dd) || return false
 
     u_dd = Vector{ComplexDF64}(undef, m)
@@ -74,7 +74,7 @@ function _is_linear_component(F_orig::InterpretedSystem, F_slice::InterpretedSys
         T_dd[:, q] .= v
     end
 
-    spec = HCCore.row_scale_spec(F_orig.system)
+    spec = row_scale_spec(F_orig.system)
     rng = Random.Xoshiro(xor(seed, 0x3b7a19e42d85c601))
     n_lines = d == 1 ? 1 : min(d + 1, 3)
     n_pts = deg_max + 1
@@ -96,7 +96,7 @@ function _is_linear_component(F_orig::InterpretedSystem, F_slice::InterpretedSys
             @inbounds for i in 1:n
                 probe[i] = x0_dd[i] + ω * dir[i]
             end
-            HCCore.dd_scaled_residual(spec, probe, u_dd) <= 1e-22 || return false
+            dd_scaled_residual(spec, probe, u_dd) <= 1e-22 || return false
         end
     end
     true
@@ -211,7 +211,7 @@ Base.@nospecializeinfer @noinline function _monodromy_solve_subspace(
         (graph, nid) -> begin
             pl = graph.nodes[nid].pool
             xs_cur = copy(pl.points)
-            HCCore.parallel_trace_error(F_slice, xs_cur, pl.p, b_indices, trace_rng;
+            _parallel_trace_error(F_slice, xs_cur, pl.p, b_indices, trace_rng;
                 workers = eff_workers, polish = true)
         end
     else
@@ -753,7 +753,7 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
     # Two segments from a real slice to an intermediate slice and back
     # would retrace the same path. Use triangles there.
     anchor = eligible && !real_slice && D > 1 ? Int[] : nothing
-    base, p1, p2, ρ = isnothing(partners) ? HCCore.trace_parameters(p0, b_indices, rng, 0.2) :
+    base, p1, p2, ρ = isnothing(partners) ? _trace_parameters(p0, b_indices, rng, 0.2) :
         _conjugate_trace_parameters(p0, b_indices, rng)
     strategy = !isnothing(anchor) ? :conjugate_loops :
         !isnothing(partners) ? :conjugate_trace : :independent_trace

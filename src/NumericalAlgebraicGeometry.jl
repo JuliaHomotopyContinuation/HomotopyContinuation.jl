@@ -19,13 +19,13 @@ using ..LA: LA, SolverDDLA, SplitDDLU, SplitDDQR, factorize!, with_single_blas_t
 using ..Printing: Printing, @named_result
 using ..Progress: Progress, TerminalProgress
 using ..Checkpoints: Checkpoints, CheckpointRejected, MemoryCheckpoints
-using ..Certification: CertificationResult, CertifyCache,
+using ..Certification: Certification, CertificationResult, CertifyCache,
     SolutionCertificate, cball_to_acb!, certificates, certify, certify_cache,
     certify_endpoint!, disjoint, distinctness_proven, excess_solution_check,
     inside, is_certified, overlapping_pairs, projection_coefficients,
     projection_interval, reindex_certificate, syzygy_row_basis, uf_find,
     uf_union!
-import ..Certification: ncertified, ndistinct_certified, solutions
+import ..Certification: ncertified, ndistinct_certified, row_scale_spec, solutions
 using ..StartSystems: checked_bezout_product, paths_to_track, total_degree
 
 using ..CertifiedPathTracking: CertifiedPathTracking, CertifiedMonodromyGroup,

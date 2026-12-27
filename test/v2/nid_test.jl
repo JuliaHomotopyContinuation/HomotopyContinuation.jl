@@ -301,7 +301,7 @@
         S = HC.NumericalAlgebraicGeometry._slice_data(W, Random.Xoshiro(opts.seed))
         b = HC.Monodromy.slice_trace_indices(S.family)
         # v3 uses this polished trace before it runs a loop.
-        precheck(Q) = HC.HCCore.parallel_trace_error(S.F, Q, S.p0, b,
+        precheck(Q) = HC.Monodromy.parallel_trace_error(S.F, Q, S.p0, b,
             Random.Xoshiro(opts.seed ⊻ 0x243f6a8885a308d3); workers = 1, polish = true)
         full = HC.Monodromy._monodromy_solve_subspace(system(W), P, L; opts)
         @test precheck(P) < opts.trace_tol && is_success(full) && full.statistics.tracked_paths == 0

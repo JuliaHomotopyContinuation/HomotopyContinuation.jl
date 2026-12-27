@@ -1,3 +1,81 @@
+# Parallel-slice trace test primitives.
+# Use one complex line of parallel slices b + t*d. Symmetric samples at
+# t = ±1 cancel identically on any odd branch through the base point.
+# Choose a common phase away from ±1 and compare slopes at t = 1 and t = ρ.
+function _trace_parameters(p0, b_indices, rng, step_scale)
+    step = step_scale * max(1.0, LinearAlgebra.norm(view(p0, b_indices)))
+    ρ = cispi(0.35 + 0.3 * rand(rng))
+    base = ComplexDF64.(p0)
+    p1, p2 = copy(base), copy(base)
+    for i in b_indices
+        d = ComplexDF64(step * cis(2π * rand(rng)))
+        p1[i] += d
+        p2[i] += ComplexDF64(ρ) * d
+    end
+    base, p1, p2, ρ
+end
+
+# Multiply the slope difference by ρ to avoid division. |ρ| = 1.
+@inline _trace_defect(x0, x1, x2, ρ) = (x2 - x0) - ρ * (x1 - x0)
+
+function _trace_translate(F, xs, p0, p, workers, profile; options = nothing, retrack = nothing)
+    H = ParameterHomotopy(F, p0, ComplexF64.(p))
+    # A trace check can run on a graph worker. It must not open another panel.
+    opts = (; targets = :regular, certify = :none, verify = :none, endgame = nothing,
+        workers, tearing = :none, normalize = Inf, progress = nothing)
+    R = solve(H, xs; profile, options, retrack, opts...)
+    if profile === :fast && !all(is_success, R.records)
+        R = solve(H, xs; profile = :default, opts...)
+    end
+    R.records
+end
+
+# Return the trace defect relative to the displacement, or Inf on tracking failure.
+function _parallel_trace_error(
+    F_slice::ModelKit.InterpretedSystem,
+    xs::Vector{Vector{ComplexF64}},
+    p0::Vector{ComplexF64},
+    b_indices::AbstractVector{Int},
+    rng::Random.AbstractRNG;
+    workers::Int = 1,
+    step_scale::Float64 = 0.2,
+    polish::Bool = false,
+    trace_point = identity,
+)
+    isempty(xs) && return Inf
+    base, p1, p2, ρ = _trace_parameters(p0, b_indices, rng, step_scale)
+    profile = polish ? :fast : :default
+    r1 = _trace_translate(F_slice, xs, p0, p1, workers, profile)
+    all(is_success, r1) || return Inf
+    r2 = _trace_translate(F_slice, xs, p0, p2, workers, profile)
+    all(is_success, r2) || return Inf
+    xs1 = [r.x for r in r1]
+    xs2 = [r.x for r in r2]
+    if polish
+        return _relative_trace_error(
+            trace_point.(refine_dd_batch(F_slice, xs, base, workers)),
+            trace_point.(refine_dd_batch(F_slice, xs1, p1, workers)),
+            trace_point.(refine_dd_batch(F_slice, xs2, p2, workers)),
+            ComplexDF64(ρ), 1e-12)
+    end
+    _relative_trace_error(trace_point.(xs), trace_point.(xs1), trace_point.(xs2), ρ, 1e-3)
+end
+
+function _relative_trace_error(xs, xs1, xs2, ρ, scale_floor)
+    defect = zeros(typeof(ρ), length(first(xs)))
+    max_disp = 0.0
+    max_x = 1.0
+    for k in eachindex(xs)
+        x0, x1, x2 = xs[k], xs1[k], xs2[k]
+        for i in eachindex(x0)
+            defect[i] += _trace_defect(x0[i], x1[i], x2[i], ρ)
+            max_disp = max(max_disp, Float64(abs(x1[i] - x0[i])), Float64(abs(x2[i] - x0[i])))
+            max_x = max(max_x, Float64(abs(x0[i])))
+        end
+    end
+    maximum(z -> Float64(abs(z)), defect) / max(max_disp, scale_floor * max_x)
+end
+
 # Even a complete permutation can contain a path swap. Use a smaller
 # trust region for numerical partition loops and their trace samples.
 # The first retry increases the work budget without relaxing the cap.
@@ -7,7 +85,7 @@ const _PARTITION_RETRACK = map(default_retrack(:thorough)) do o
     with_options(o; β_τ = min(o.β_τ, _PARTITION_OPTIONS.β_τ))
 end
 
-_partition_translate(F, points, p, q, workers) = HCCore.trace_translate(
+_partition_translate(F, points, p, q, workers) = _trace_translate(
     F, points, p, q, workers, :thorough; options = _PARTITION_OPTIONS, retrack = _PARTITION_RETRACK)
 
 # A loop permutes all active labels. One path jump can displace an entire
@@ -50,12 +128,12 @@ function _partition_traces(F_slice, W0, base, p1, p2, ρ, r1, r2, eff_workers;
         @assert all(i -> partners[partners[i]] == i, eachindex(partners))
     end
     ok_idx = Int[j for j in eachindex(W0) if is_success(r1[j]) && (mirrored || is_success(r2[j]))]
-    W0_dd = HCCore.refine_dd_batch(F_slice, W0[ok_idx], base, eff_workers)
-    x1_dd = HCCore.refine_dd_batch(F_slice, [r1[j].x for j in ok_idx], p1, eff_workers)
+    W0_dd = refine_dd_batch(F_slice, W0[ok_idx], base, eff_workers)
+    x1_dd = refine_dd_batch(F_slice, [r1[j].x for j in ok_idx], p1, eff_workers)
     # For a complete real slice, endpoint j at the second translation is
     # the conjugate of endpoint partners[j] at the first translation.
     x2_dd = mirrored ? nothing :
-        HCCore.refine_dd_batch(F_slice, [r2[j].x for j in ok_idx], p2, eff_workers)
+        refine_dd_batch(F_slice, [r2[j].x for j in ok_idx], p2, eff_workers)
 
     δ_vecs = fill(ComplexDF64[], D)
     pt_disp = zeros(Float64, D)
@@ -71,7 +149,7 @@ function _partition_traces(F_slice, W0, base, p1, p2, ρ, r1, r2, eff_workers;
         md = 0.0
         @inbounds for i = 1:n
             y = x2[i]
-            dj[i] = HCCore.trace_defect(x0[i], x1[i], y, ComplexDF64(ρ))
+            dj[i] = _trace_defect(x0[i], x1[i], y, ComplexDF64(ρ))
             dp = Float64(abs(x1[i] - x0[i]))
             dm = Float64(abs(y - x0[i]))
             dp > md && (md = dp)
@@ -119,7 +197,7 @@ function _tilted_traces(F, points, p0, b_indices, seed, workers; salt::UInt64 = 
         if (swapped || length(indices) < D) && attempt == 1
             continue
         end
-        base, q1, q2, ρ = HCCore.trace_parameters(q, b_indices, rng, 0.2)
+        base, q1, q2, ρ = _trace_parameters(q, b_indices, rng, 0.2)
         r1 = isempty(xs) ? PathResult[] : _partition_translate(F, xs, q, q1, workers)
         r2 = isempty(xs) ? PathResult[] : _partition_translate(F, xs, q, q2, workers)
         return _partition_traces(F, xs, base, q1, q2, ρ, r1, r2, workers;

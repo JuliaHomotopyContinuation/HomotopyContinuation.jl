@@ -74,7 +74,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @var x y z
         # 1. Two-approx residual ratio test: stagnating excess vs decaying singular root
         F_exc = System([x^2 - 1, y^2 - 1, y - (1 + 1e-5)], [x, y])
-        spec_exc = HomotopyContinuation.HCCore.row_scale_spec(F_exc)
+        spec_exc = HomotopyContinuation.Certification.row_scale_spec(F_exc)
         # Excess root at (1, 1): two nearby iterates both have |f_3| ≈ 1e-5 -> ratio ≈ 1.0
         chk_exc = HomotopyContinuation.NumericalAlgebraicGeometry._two_approx_excess_check(spec_exc,
             ComplexDF64[1.0 + 1e-12, 1.0 - 1e-12],
@@ -85,7 +85,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
 
         # Genuine singular common root at (0, 0) for [x^2, x*y, y^2]: residuals decay by 100x
         F_sing = System([x^2, x * y, y^2], [x, y])
-        spec_sing = HomotopyContinuation.HCCore.row_scale_spec(F_sing)
+        spec_sing = HomotopyContinuation.Certification.row_scale_spec(F_sing)
         chk_sing = HomotopyContinuation.NumericalAlgebraicGeometry._two_approx_excess_check(spec_sing,
             ComplexDF64[1e-6, 1e-6],
             ComplexDF64[1e-5, 1e-5];

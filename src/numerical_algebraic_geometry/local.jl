@@ -135,8 +135,8 @@ function _local_algebra(F, point::AbstractVector; max_order::Int = 6,
     # tighten to `1e-18` only if the point is exact/DD-accurate (`r_pt <= 1e-55`, safely
     # below even 4th-order vanishing of a Float64 ~1e-12 endgame approximation).
     eff_rtol = if use_dd && isnothing(rtol)
-        spec_chk = HCCore.row_scale_spec(sys)
-        r_pt = HCCore.dd_scaled_residual(spec_chk, ComplexDF64.(point),
+        spec_chk = Certification.row_scale_spec(sys)
+        r_pt = Certification.dd_scaled_residual(spec_chk, ComplexDF64.(point),
             Vector{ComplexDF64}(undef, size(sys, 1)))
         r_pt <= 1e-55 ? 1e-18 : 1e-10
     else

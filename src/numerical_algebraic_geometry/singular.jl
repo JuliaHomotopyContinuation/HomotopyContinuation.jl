@@ -40,7 +40,7 @@ function deflate_lvz(F, L::LinearSubspace, point::AbstractVector;
         push!(ranks, rk_full)
         if rk_full == n_cur
             # Polish in DD on the full lifted sliced system, then certify!
-            spec = HCCore.row_scale_spec(S_sliced)
+            spec = Certification.row_scale_spec(S_sliced)
             ref = _refine_dd_system(spec.interp, [cur_x]; workers)
             x_pol = ref.converged[1] ? ComplexF64.(ref.points[1]) : cur_x
             cert = nothing

@@ -393,7 +393,7 @@ Base.@nospecializeinfer @noinline function _membership_impl(W::WitnessSet, y::Ve
         end
         all(isfinite, ModelKit.exact_system(W.system)(Y_ball)) || return :nonmember
     end
-    terms = isnothing(cache) ? nothing : HCCore.row_terms(W.support)
+    terms = isnothing(cache) ? nothing : Certification.row_terms(W.support)
     _on_system(W.support, y; tol, terms) || return :nonmember
     near(p) = all(i -> abs(p[i] - y[i]) <= radius, eachindex(p, y))
     any(near, W.points) && return :member

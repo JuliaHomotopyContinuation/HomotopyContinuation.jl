@@ -154,7 +154,7 @@ function _sample_image_points(PW::PseudoWitnessSet, count::Int, rng::Random.Abst
             workers, progress = nothing)
         moved = _Point[r.x for r in R.records if is_nonsingular(r)]
         isempty(moved) && continue
-        ref = HCCore.refine_dd_batch(F_param, moved, ComplexDF64.(p_new), workers)
+        ref = Certification.refine_dd_batch(F_param, moved, ComplexDF64.(p_new), workers)
         for x_dd in ref
             _off_map_poles(PW.map, x_dd; tol = 1e-12) || continue
             y = ComplexF64.(PW.map(x_dd))

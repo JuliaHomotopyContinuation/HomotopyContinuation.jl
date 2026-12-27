@@ -329,7 +329,7 @@ end
 
 function _worst_dd_residual_on_witness(W::WitnessSet)
     isempty(W.points) && return 0.0
-    spec = HCCore.row_scale_spec(W.support, W.slice)
+    spec = Certification.row_scale_spec(W.support, W.slice)
     ref = _refine_dd_system(spec, W.points; workers = 1)
     u = Vector{ComplexDF64}(undef, size(spec.sys, 1))
     worst = 0.0
@@ -339,7 +339,7 @@ function _worst_dd_residual_on_witness(W::WitnessSet)
         same_pt = ref.converged[j] &&
             all(z -> isfinite(Float64(real(z))) && isfinite(Float64(imag(z))), x_dd) &&
             LinearAlgebra.norm(ComplexF64.(x_dd) - x, Inf) <= 1e-10 * scale
-        r = HCCore.dd_scaled_residual(spec, same_pt ? x_dd : ComplexDF64.(x), u)
+        r = Certification.dd_scaled_residual(spec, same_pt ? x_dd : ComplexDF64.(x), u)
         r > worst && (worst = r)
     end
     worst

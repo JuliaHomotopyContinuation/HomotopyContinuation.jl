@@ -552,11 +552,11 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         F1, F2 = HC.HCCore.build_slice_system(S, 2), HC.HCCore.build_slice_system(S, 2)
         @test F1.system === F2.system && F1.cache !== F2.cache
         p = HC.HCCore.subspace_to_params(L)
-        spec = HC.HCCore.row_scale_spec(S, L)
+        spec = HC.Certification.row_scale_spec(S, L)
         literal = HC.HCCore.sliced_system(S, L)
         q = first(pts)
         @test F1(q, p) ≈ literal(q) atol = 1e-12
-        @test HC.HCCore.row_scales_at(spec, q) ≈ HC.HCCore.row_scales_at(HC.HCCore.row_scale_spec(literal), q)
+        @test HC.Certification.row_scales_at(spec, q) ≈ HC.Certification.row_scales_at(HC.Certification.row_scale_spec(literal), q)
     end
 
     @testset "Composed slice, projection and regeneration programs" begin

@@ -7,7 +7,7 @@ const HC = HomotopyContinuation
     @var x y z
     F = System([(x-1)*(x+1), (y-1)*(y+1), (x-1)*(x+1)*(y-1)], [x, y, z])
     L = LinearSubspace([0 0 1], [1])
-    spec = HC.HCCore.row_scale_spec(F, L)
+    spec = HC.Certification.row_scale_spec(F, L)
     Q, projection = HC.NumericalAlgebraicGeometry._witness_projection(F, L, false)
     @test !isnothing(projection)
     xs = [ComplexF64[a, b, 1] for (a, b) in ((1,1), (1,-1), (-1,1), (-1,-1), (1,1))]
@@ -40,7 +40,7 @@ const HC = HomotopyContinuation
         residual = :double_double, S = projection.R))
 
     # The interval check must use the original rows only, even on a different slice.
-    shifted = HC.HCCore.row_scale_spec(F, LinearSubspace([0 0 1], [2]))
+    shifted = HC.Certification.row_scale_spec(F, LinearSubspace([0 0 1], [2]))
     @test HC.NumericalAlgebraicGeometry._interval_excludes_zero(F, certificates(ref); slice = shifted) ==
           HC.NumericalAlgebraicGeometry._interval_excludes_zero(F, certificates(ref)) == falses(5)
 
@@ -62,7 +62,7 @@ const HC = HomotopyContinuation
     K = LinearSubspace([0 0 1], [1e-9])
     _, P = HC.NumericalAlgebraicGeometry._witness_projection(G, K, false)
     q = ComplexF64[-P.R[1,3], -P.R[2,3], 1] .* 1e-9
-    s = HC.HCCore.row_scale_spec(G, K)
+    s = HC.Certification.row_scale_spec(G, K)
     excess = HC.HCCore._projected_certificates(s.interp, s.p, P.R, [q], 1)
     @test ncertified(excess) == 1
     @test HC.NumericalAlgebraicGeometry._interval_excludes_zero(G, certificates(excess); slice = s) ==

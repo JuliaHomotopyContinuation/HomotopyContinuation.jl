@@ -300,20 +300,20 @@ end
 
 # Residual check with the scale of each row for many points.
 struct _OnSystemChecker
-    spec::HCCore.RowScaleSpec
+    spec::Certification.RowScaleSpec
     u::Vector{ComplexF64}
 end
-_OnSystemChecker(spec::HCCore.RowScaleSpec) = _OnSystemChecker(spec, Vector{ComplexF64}(undef, size(spec.sys, 1)))
-_OnSystemChecker(F::System) = _OnSystemChecker(HCCore.row_scale_spec(F))
-_OnSystemChecker(support::System, L::LinearSubspace) = _OnSystemChecker(HCCore.row_scale_spec(support, L))
-_worker_on_system_checker(chk::_OnSystemChecker) = _OnSystemChecker(HCCore.RowScaleSpec(chk.spec.sys,
+_OnSystemChecker(spec::Certification.RowScaleSpec) = _OnSystemChecker(spec, Vector{ComplexF64}(undef, size(spec.sys, 1)))
+_OnSystemChecker(F::System) = _OnSystemChecker(Certification.row_scale_spec(F))
+_OnSystemChecker(support::System, L::LinearSubspace) = _OnSystemChecker(Certification.row_scale_spec(support, L))
+_worker_on_system_checker(chk::_OnSystemChecker) = _OnSystemChecker(Certification.RowScaleSpec(chk.spec.sys,
     worker_system(chk.spec.interp), chk.spec.p, chk.spec.terms))
 
 function _on_system(chk::_OnSystemChecker, x; tol = 1e-8)
     all(isfinite, x) || return false
     ModelKit.evaluate!(chk.u, chk.spec.interp, x, chk.spec.p)
     all(iszero, chk.u) && return true
-    scales = HCCore.row_scales_at(chk.spec, x)
+    scales = Certification.row_scales_at(chk.spec, x)
     all(i -> iszero(chk.u[i]) || (isfinite(scales[i]) && abs(chk.u[i]) <= tol * scales[i]), eachindex(chk.u))
 end
 
@@ -393,7 +393,7 @@ function _prepare_witness_square!(square, projection)
 end
 
 # Certify on the square system if there is one, and on all equations otherwise.
-function _certify_witnesses(spec::HCCore.RowScaleSpec, square, points; workers, projection = nothing)
+function _certify_witnesses(spec::Certification.RowScaleSpec, square, points; workers, projection = nothing)
     isnothing(square) && return certify(spec.interp, points, spec.p; workers)
     if !isnothing(projection)
         C = projected_certificates(spec.interp, spec.p, projection.R, points, workers)
@@ -1223,7 +1223,7 @@ function trace_test(W, points = nothing; seed = 0,
     rng = Random.Xoshiro(seed)
     S = _slice_data(W, rng)
     _with_slice_blas() do
-        HCCore.parallel_trace_error(S.F, something(points, S.points), S.p0, slice_trace_indices(S.family), rng;
+        Monodromy.parallel_trace_error(S.F, something(points, S.points), S.p0, slice_trace_indices(S.family), rng;
             workers, polish, trace_point = x -> slice_trace_point(S.family, x))
     end
 end
@@ -1252,7 +1252,7 @@ function sample_points(W, N::Integer; seed::Integer = 0,
             for i in slice_trace_indices(S.family)
                 p[i] += scale * randn(rng, ComplexF64)
             end
-            for r in HCCore.trace_translate(S.F, S.points, S.p0, p, workers, :default)
+            for r in Monodromy.trace_translate(S.F, S.points, S.p0, p, workers, :default)
                 is_nonsingular(r) && push!(out, slice_trace_point(S.family, r.x))
                 length(out) == N && return out
             end

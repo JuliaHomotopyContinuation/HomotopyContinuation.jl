@@ -11,12 +11,13 @@ using ..ModelKit: ModelKit, System, InterpretedSystem, WASM_BUILD,
     ComplexDF64, ComplexQD, BALL_U, up, l1,
     CDisk, DDDisk, abs_up, dd_abs_down, disk_dist_up, disk_dist_down,
     disk_mag, dddisk_mag,
-    degrees, monomials, nparameters, nvariables, parameters, variable_groups,
-    certification_system
+    degrees, exponents_coefficients, expressions, monomials,
+    nparameters, nvariables, parameters, variable_groups, variables,
+    certification_system, quick_evaluator
 import ..ModelKit: is_real, worker_system
 
-using ..LA: LA, SplitLU, SplitDDQR, SolverLU, LU_SPLIT,
-    factorize!, inv_matrix!
+using ..LA: LA, SplitLU, SplitDDLU, SplitDDQR, SolverLU, SolverDDLA, LU_SPLIT,
+    factorize!, inv_matrix!, with_single_blas_thread
 import ..LA: symbolic_system, batch_eval_system, batch_scaling, solver_lu
 
 using ..Printing: Printing
@@ -25,6 +26,7 @@ include("certification/point_sets.jl")
 include("certification/krawczyk.jl")
 include("certification/row_relations.jl")
 include("certification/square_up.jl")
+include("certification/residual_scaling.jl")
 include("certification/duplicates.jl")
 include("certification/root_index.jl")
 include("certification/incremental.jl")

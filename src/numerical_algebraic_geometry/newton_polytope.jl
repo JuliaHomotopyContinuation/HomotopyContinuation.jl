@@ -191,7 +191,7 @@ function newton_polytope_oracle(PW::PseudoWitnessSet; seed::Integer = 0,
     F_toric = InterpretedSystem(S_toric)
 
     # DD polish base states on λ = ones(k)
-    ref = HCCore.refine_dd_batch(F_toric, base_states, ones(ComplexDF64, k), workers)
+    ref = Certification.refine_dd_batch(F_toric, base_states, ones(ComplexDF64, k), workers)
     base_polished = _Point[ComplexF64.(z) for z in ref]
 
     NewtonPolytopeOracle(PW, k, n, deg, a, b, targets, S_toric, F_toric, base_polished)

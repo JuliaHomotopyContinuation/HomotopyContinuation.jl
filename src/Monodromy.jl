@@ -20,12 +20,13 @@ using ..Certification: Certification, CERTIFY_MAX_PRECISION,
     NewtonEstimate, PackedKDTree, SolutionCertificate, WEYL_A,
     acb_mid_to_qd, arb_certify!, ball_krawczyk_matrix!,
     certifiable, certificate_relation, certificates, certify_cache,
-    certify_endpoint!, dd_residual!, disjoint, distinct_classes,
+    certify_endpoint!, dd_residual!, dd_scaled_residual, disjoint, distinct_classes,
     distinctness_proven, is_certified, is_complex, is_converged,
     is_real_cert_system, jacobian_lu!, kd_collect_all!, kd_enc_coord,
     kd_find_first, kd_gather_cert!, kd_gather_scaled!, kd_insert_id!,
     kd_is_finite_enc, kd_vec_coord, ncertified, ndistinct_certified,
-    newton_estimate!, refine!, reindex_certificate, square_up, stats, uf_find,
+    newton_estimate!, refine!, refine_dd_batch, reindex_certificate,
+    row_scale_spec, square_up, stats, uf_find,
     uf_union!, weighted_krawczyk_rows!, widen_krawczyk_matrix!, wnorm
 import ..Certification: certify, kd_store_coord, kd_store_rad, ncertified_distinct, solutions
 using ..StartSystems: checked_bezout_product
@@ -112,6 +113,11 @@ const partition_trace_error = _partition_trace_error
 const partition_traces = _partition_traces
 const partition_translate = _partition_translate
 const tilted_traces = _tilted_traces
+const trace_parameters = _trace_parameters
+const trace_defect = _trace_defect
+const trace_translate = _trace_translate
+const parallel_trace_error = _parallel_trace_error
+const relative_trace_error = _relative_trace_error
 # Used by wasm/src/
 const prepare_candidate = _prepare_candidate
 const commit_numerical_candidate! = _commit_numerical_candidate!

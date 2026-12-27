@@ -469,14 +469,14 @@ function _advanced_constructible_membership(PW::PseudoWitnessSet, y::Vector{Comp
 
             S_next = HCCore.sliced_system(W0.support, L_next)
             F_next = InterpretedSystem(S_next)
-            next_spec = HCCore.row_scale_spec(S_next)
+            next_spec = Certification.row_scale_spec(S_next)
             next_pts = _Point[]
             for r in R.records
                 if is_nonsingular(r) && all(isfinite, r.x)
                     ref_r = _refine_dd_system(F_next, [r.x]; workers = 1)
                     x_dd = ref_r.points[1]
                     x_f = ComplexF64.(x_dd)
-                    r_dd = HCCore.dd_scaled_residual(next_spec, x_dd)
+                    r_dd = Certification.dd_scaled_residual(next_spec, x_dd)
                     if all(isfinite, x_f) && LinearAlgebra.norm(x_f, Inf) <= lift_norm_cap &&
                             isfinite(r_dd) && r_dd <= max(1e-8, 100.0 * Float64(tol))
                         q = PW.map(x_f)
@@ -647,7 +647,7 @@ Base.@nospecializeinfer @noinline function _pseudo_membership_impl(PW::PseudoWit
         workers, progress = nothing)
 
     S_target_full = _build_upstairs_sliced_system(PW.support, PW.map, L_y, PW.fiber_slice)
-    full_spec = HCCore.row_scale_spec(S_target_full)
+    full_spec = Certification.row_scale_spec(S_target_full)
     p_y_dd = ComplexDF64.(p_y)
 
     finite_lifts = _Point[]
@@ -663,9 +663,9 @@ Base.@nospecializeinfer @noinline function _pseudo_membership_impl(PW::PseudoWit
     lift_norm_cap = 1e7 * max(1.0, y_scale, maximum(x -> LinearAlgebra.norm(x, Inf), reps))
     for (i, r) in enumerate(R.records)
         if is_nonsingular(r) && r.reverse ∉ (:mismatch, :failed)
-            x_dd = only(HCCore.refine_dd_batch(F_param, [r.x], p_y_dd, 1))
+            x_dd = only(Certification.refine_dd_batch(F_param, [r.x], p_y_dd, 1))
             x_f = ComplexF64.(x_dd)
-            r_dd = HCCore.dd_scaled_residual(full_spec, x_dd)
+            r_dd = Certification.dd_scaled_residual(full_spec, x_dd)
             if all(isfinite, x_f) && LinearAlgebra.norm(x_f, Inf) <= lift_norm_cap &&
                     isfinite(r_dd) && r_dd <= max(1e-8, 100.0 * Float64(tol)) &&
                     _off_map_poles(PW.map, x_dd; tol = 1e-12)
@@ -1208,7 +1208,7 @@ Base.@nospecializeinfer @noinline function _intersect_pseudo_witness_sets_impl(
         L_fib_prod = LinearSubspace(A_fib_prod, b_fib_prod)
 
         S_target_full = _build_upstairs_sliced_system(S_prod_supp, π_prod, L_common, L_fib_prod)
-        full_spec = HCCore.row_scale_spec(S_target_full)
+        full_spec = Certification.row_scale_spec(S_target_full)
 
         # Extract (x1, x2) coordinates from graph endpoints [x1; u1; x2; u2]
         raw_pts = _Point[]
@@ -1233,7 +1233,7 @@ Base.@nospecializeinfer @noinline function _intersect_pseudo_witness_sets_impl(
         kept_conv = Bool[]
         for k in eachindex(raw_pts)
             x_dd = ref.points[k]
-            r_dd = HCCore.dd_scaled_residual(full_spec, x_dd)
+            r_dd = Certification.dd_scaled_residual(full_spec, x_dd)
             if isfinite(r_dd) && r_dd <= max(1e-8, 100.0 * Float64(tol)) &&
                     _off_map_poles(PW1.map, x_dd[1:n1]) && _off_map_poles(π2_v2, x_dd[(n1+1):end])
                 y1 = PW1.map(x_dd[1:n1])

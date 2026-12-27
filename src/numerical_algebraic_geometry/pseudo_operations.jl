@@ -61,11 +61,11 @@ function move_slice(PW::PseudoWitnessSet, M::LinearSubspace, fiber_slice::Linear
     p0 = _product_params(PW.image_slice, PW.fiber_slice)
     p1 = _product_params(M, fiber_slice)
     starts = _all_lifts_flat(PW)
-    records = HCCore.trace_translate(F, starts, p0, p1, workers, :default)
+    records = Monodromy.trace_translate(F, starts, p0, p1, workers, :default)
     ok = count(is_nonsingular, records)
     ok == length(starts) || throw(ArgumentError("incomplete slice move ($ok/$(length(starts)))"))
     pts = _Point[r.x for r in records]
-    dd = HCCore.refine_dd_batch(F, pts, ComplexDF64.(p1), workers)
+    dd = Certification.refine_dd_batch(F, pts, ComplexDF64.(p1), workers)
     C = certify(F, pts, p1; workers)
     imgs, glifts, _, boxes, _, ambiguous, _ =
         _group_projected_points(PW.map, pts, dd, trues(length(pts)), certificates(C); tol, workers)

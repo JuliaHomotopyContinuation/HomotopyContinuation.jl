@@ -1193,7 +1193,7 @@ function _projected_trace_on_param_system(F_param::InterpretedSystem, π::Abstra
     tracked = 0
     N = length(reps)
     m = target_dim(π)
-    x0_dd = polish_dd ? HCCore.refine_dd_batch(F_param, reps, ComplexDF64.(p0), workers) :
+    x0_dd = polish_dd ? Certification.refine_dd_batch(F_param, reps, ComplexDF64.(p0), workers) :
         [ComplexDF64.(x) for x in reps]
     y0_dd = [π(x) for x in x0_dd]
     S0 = zeros(ComplexDF64, m)
@@ -1203,19 +1203,19 @@ function _projected_trace_on_param_system(F_param::InterpretedSystem, π::Abstra
         # Try primary step_scale, falling back to smaller step if a track fails
         err_orient = Inf
         for sc in (step_scale, 0.25 * step_scale, 0.05 * step_scale)
-            base, p1, p2, ρ = HCCore.trace_parameters(p0, b_indices, rng, sc)
-            r1 = HCCore.trace_translate(F_param, reps, p0, p1, workers, :default)
+            base, p1, p2, ρ = Monodromy.trace_parameters(p0, b_indices, rng, sc)
+            r1 = Monodromy.trace_translate(F_param, reps, p0, p1, workers, :default)
             tracked += N
             all(is_nonsingular, r1) || continue
-            r2 = HCCore.trace_translate(F_param, reps, p0, p2, workers, :default)
+            r2 = Monodromy.trace_translate(F_param, reps, p0, p2, workers, :default)
             tracked += N
             all(is_nonsingular, r2) || continue
 
             x1_raw = _Point[r.x for r in r1]
             x2_raw = _Point[r.x for r in r2]
-            x1_dd = polish_dd ? HCCore.refine_dd_batch(F_param, x1_raw, p1, workers) :
+            x1_dd = polish_dd ? Certification.refine_dd_batch(F_param, x1_raw, p1, workers) :
                 [ComplexDF64.(x) for x in x1_raw]
-            x2_dd = polish_dd ? HCCore.refine_dd_batch(F_param, x2_raw, p2, workers) :
+            x2_dd = polish_dd ? Certification.refine_dd_batch(F_param, x2_raw, p2, workers) :
                 [ComplexDF64.(x) for x in x2_raw]
 
             y1_dd = [π(x) for x in x1_dd]
@@ -1319,7 +1319,7 @@ function _fiber_trace_test_impl(PW::PseudoWitnessSet;
     for k in 1:n_test
         pts = PW.lifts[k]
         isempty(pts) && (push!(fiber_errors, Inf); continue)
-        x0_dd = polish_dd ? HCCore.refine_dd_batch(F_param, pts, ComplexDF64.(p0), workers) :
+        x0_dd = polish_dd ? Certification.refine_dd_batch(F_param, pts, ComplexDF64.(p0), workers) :
             [ComplexDF64.(x) for x in pts]
         S0 = zeros(ComplexDF64, n)
         for x in x0_dd; S0 .+= x; end
@@ -1327,16 +1327,16 @@ function _fiber_trace_test_impl(PW::PseudoWitnessSet;
         for _ in 1:orientations
             err_o = Inf
             for sc in (step_scale, 0.25 * step_scale)
-                _, p1, p2, ρ = HCCore.trace_parameters(p0, b_indices, rng, sc)
-                r1 = HCCore.trace_translate(F_param, pts, p0, p1, workers, :default)
+                _, p1, p2, ρ = Monodromy.trace_parameters(p0, b_indices, rng, sc)
+                r1 = Monodromy.trace_translate(F_param, pts, p0, p1, workers, :default)
                 tracked += length(pts)
                 all(is_nonsingular, r1) || continue
-                r2 = HCCore.trace_translate(F_param, pts, p0, p2, workers, :default)
+                r2 = Monodromy.trace_translate(F_param, pts, p0, p2, workers, :default)
                 tracked += length(pts)
                 all(is_nonsingular, r2) || continue
-                x1_dd = polish_dd ? HCCore.refine_dd_batch(F_param, _Point[r.x for r in r1], p1, workers) :
+                x1_dd = polish_dd ? Certification.refine_dd_batch(F_param, _Point[r.x for r in r1], p1, workers) :
                     [ComplexDF64.(r.x) for r in r1]
-                x2_dd = polish_dd ? HCCore.refine_dd_batch(F_param, _Point[r.x for r in r2], p2, workers) :
+                x2_dd = polish_dd ? Certification.refine_dd_batch(F_param, _Point[r.x for r in r2], p2, workers) :
                     [ComplexDF64.(r.x) for r in r2]
                 S1 = zeros(ComplexDF64, n)
                 S2 = zeros(ComplexDF64, n)
@@ -1486,7 +1486,7 @@ Base.@nospecializeinfer @noinline function _specialize_linear_projection_impl(W:
         S_full = _build_upstairs_sliced_system(W.support, π, L_im, L_fib)
         S_track = track_support === W.support ? S_full : _build_upstairs_sliced_system(track_support, π, L_im, L_fib)
         S_sq, was_overdet = _build_upstairs_square_system(track_support, π, ℓ, L_im, L_fib, rng_a)
-        full_spec = HCCore.row_scale_spec(S_full)
+        full_spec = Certification.row_scale_spec(S_full)
 
         # Classify every path rigorously for PathAccounting
         n_starts = length(W.points)
@@ -1543,7 +1543,7 @@ Base.@nospecializeinfer @noinline function _specialize_linear_projection_impl(W:
         kept_conv = Bool[]
         kept_idx = Int[]
         for (j, x_raw) in enumerate(raw_pts)
-            r_dd = HCCore.dd_scaled_residual(full_spec, ref.points[j])
+            r_dd = Certification.dd_scaled_residual(full_spec, ref.points[j])
             if isfinite(r_dd) && r_dd <= max(1e-10, 10.0 * Float64(tol))
                 push!(kept_pts, ComplexF64.(ref.points[j]))
                 push!(kept_dd, ref.points[j])
@@ -1754,7 +1754,7 @@ Base.@nospecializeinfer @noinline function _monodromy_pseudo_witness_impl(sys::S
     f = info.fiber_dim
     codim_X = n - src_dim
     was_overdet = length(expressions(support)) > codim_X
-    supp_spec = !isempty(expressions(support)) ? HCCore.row_scale_spec(support) : nothing
+    supp_spec = !isempty(expressions(support)) ? Certification.row_scale_spec(support) : nothing
     reports = NamedTuple[]
 
     # 0-dimensional image (constant map on component)
@@ -1828,11 +1828,11 @@ Base.@nospecializeinfer @noinline function _monodromy_pseudo_witness_impl(sys::S
 
         # Polish current reps in DD and index in O(1) spatial bucket B0
         p0_dd = ComplexDF64.(p0)
-        ref0 = HCCore.refine_dd_batch(F_param, cur_reps, p0_dd, workers)
+        ref0 = Certification.refine_dd_batch(F_param, cur_reps, p0_dd, workers)
         S0 = _Point[]
         B0 = _projected_bucket(m; seed = xor(attempt_seed, 0x1111222233334444))
         for x_dd in ref0
-            if !isnothing(supp_spec) && HCCore.dd_scaled_residual(supp_spec, x_dd) > 1e-10
+            if !isnothing(supp_spec) && Certification.dd_scaled_residual(supp_spec, x_dd) > 1e-10
                 continue
             end
             _off_map_poles(π, x_dd; tol = 1e-12) || continue
@@ -1933,10 +1933,10 @@ Base.@nospecializeinfer @noinline function _monodromy_pseudo_witness_impl(sys::S
             # DD-polish and verify ONLY genuinely new candidate endpoints!
             added = 0
             if !isempty(new_raw)
-                ref_new = HCCore.refine_dd_batch(F_param, new_raw, p_dst_dd, workers)
+                ref_new = Certification.refine_dd_batch(F_param, new_raw, p_dst_dd, workers)
                 for (k, x_dd) in enumerate(ref_new)
                     s_idx = new_src_idx[k]
-                    if !isnothing(supp_spec) && HCCore.dd_scaled_residual(supp_spec, x_dd) > 1e-10
+                    if !isnothing(supp_spec) && Certification.dd_scaled_residual(supp_spec, x_dd) > 1e-10
                         rejected_overdet += 1
                         fwd_tab[s_idx] == 0 && (fwd_tab[s_idx] = -1)
                         continue
@@ -2101,7 +2101,7 @@ Base.@nospecializeinfer @noinline function _monodromy_pseudo_witness_impl(sys::S
         keep_ids, unres_ids, dup_ids = _dedup_certified_indices(C_up)
 
         final_reps = reps[keep_ids]
-        final_dd = HCCore.refine_dd_batch(F_param, final_reps, p0_dd, workers)
+        final_dd = Certification.refine_dd_batch(F_param, final_reps, p0_dd, workers)
         final_conv = trues(length(final_reps))
         final_certs = [reindex_certificate(C_up.certificates[j], k) for (k, j) in enumerate(keep_ids)]
         C_clean = CertificationResult(final_certs, collect(1:length(final_certs)), Tuple{Int,Int}[])
@@ -2441,11 +2441,11 @@ function audit(PW::PseudoWitnessSet;
     worst_dd = 0.0
     eq_status = :certified
     if !isempty(expressions(PW.system)) && !isempty(all_lifts)
-        sys_spec = HCCore.row_scale_spec(PW.system)
+        sys_spec = Certification.row_scale_spec(PW.system)
         S_full = _build_upstairs_sliced_system(PW.support, PW.map, PW.image_slice, PW.fiber_slice)
         ref = _refine_dd_system(InterpretedSystem(S_full), all_lifts; workers)
         for k in eachindex(all_lifts)
-            r = HCCore.dd_scaled_residual(sys_spec, ref.points[k])
+            r = Certification.dd_scaled_residual(sys_spec, ref.points[k])
             worst_dd = max(worst_dd, r)
         end
         if !isfinite(worst_dd) || worst_dd > dd_tol
@@ -2614,7 +2614,7 @@ Base.@nospecializeinfer @noinline function _cross_check_pw_impl(PW::PseudoWitnes
                 C_new = isempty(moved) ? CertificationResult(SolutionCertificate[], Int[], Tuple{Int,Int}[]) :
                     certify(S_new, moved; workers)
                 keep_ids, _, _ = _dedup_certified_indices(C_new)
-                ref_new = HCCore.refine_dd_batch(F_param, moved[keep_ids], ComplexDF64.(p1), workers)
+                ref_new = Certification.refine_dd_batch(F_param, moved[keep_ids], ComplexDF64.(p1), workers)
                 new_certs = [C_new.certificates[j] for j in keep_ids]
                 imgs_new, _, _, _, boxes_ok, ambig, _ =
                     _group_projected_points(PW.map, moved[keep_ids], ref_new, trues(length(keep_ids)), new_certs; tol)
@@ -2632,10 +2632,10 @@ Base.@nospecializeinfer @noinline function _cross_check_pw_impl(PW::PseudoWitnes
                 push!(results, CrossCheckResult(kind, PW.image_dim, true, :skipped,
                     "no source equations to check", (;), 0))
             else
-                sys_spec = HCCore.row_scale_spec(PW.system)
+                sys_spec = Certification.row_scale_spec(PW.system)
                 S_full = _build_upstairs_sliced_system(PW.support, PW.map, PW.image_slice, PW.fiber_slice)
                 ref = _refine_dd_system(InterpretedSystem(S_full), all_lifts; workers)
-                worst = maximum(k -> HCCore.dd_scaled_residual(sys_spec, ref.points[k]), eachindex(all_lifts))
+                worst = maximum(k -> Certification.dd_scaled_residual(sys_spec, ref.points[k]), eachindex(all_lifts))
                 ok = isfinite(worst) && worst <= 1e-12
                 push!(results, CrossCheckResult(kind, PW.image_dim, ok,
                     ok ? :ok : :contradiction,

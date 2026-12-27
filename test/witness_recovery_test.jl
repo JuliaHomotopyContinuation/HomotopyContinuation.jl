@@ -4,7 +4,7 @@
     L = LinearSubspace([1 0], [0])
     # Put the pole at the first trace sample. Only one of the two points
     # on the initial slice is supplied.
-    _, translated, _, _ = HC.HCCore.trace_parameters(HC.HCCore.subspace_to_params(L), 3:3,
+    _, translated, _, _ = HC.Monodromy.trace_parameters(HC.HCCore.subspace_to_params(L), 3:3,
         Random.Xoshiro(0), 0.2)
     c = ComplexF64(translated[3])
     F = System([(x - c)*y^2 - 1], [x, y])

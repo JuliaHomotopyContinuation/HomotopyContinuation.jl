@@ -1095,7 +1095,7 @@ Base.@nospecializeinfer @noinline function _numerical_completeness(@nospecialize
         n = ambient_dim(L0)
         p0 = HCCore.subspace_to_params(L0)
         b_indices = (c * n + 1):(c * (n + 1))
-        err = HCCore.parallel_trace_error(F_slice, sols, p0, b_indices, rng;
+        err = _parallel_trace_error(F_slice, sols, p0, b_indices, rng;
             workers = eff_workers, polish = true)
         isfinite(err) || return nothing
         return err < trace_tol
@@ -1144,9 +1144,9 @@ Base.@nospecializeinfer @noinline function _numerical_completeness(@nospecialize
     γ_dd = ComplexDF64(γ_used)
     p1_dd = copy(p0_dd); p1_dd[end] = ComplexDF64(0.5) * γ_dd
     p2_dd = copy(p0_dd); p2_dd[end] = γ_dd
-    X0_dd = HCCore.refine_dd_batch(G_bilin, S_all, p0_dd, eff_workers)
-    X1_dd = HCCore.refine_dd_batch(G_bilin, X1_f64, p1_dd, eff_workers)
-    X2_dd = HCCore.refine_dd_batch(G_bilin, X2_f64, p2_dd, eff_workers)
+    X0_dd = refine_dd_batch(G_bilin, S_all, p0_dd, eff_workers)
+    X1_dd = refine_dd_batch(G_bilin, X1_f64, p1_dd, eff_workers)
+    X2_dd = refine_dd_batch(G_bilin, X2_f64, p2_dd, eff_workers)
 
     T0 = zeros(ComplexDF64, n + 1)
     T1 = zeros(ComplexDF64, n + 1)
