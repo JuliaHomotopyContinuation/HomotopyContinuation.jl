@@ -375,7 +375,7 @@ function _lower_dag_node!(
     val::IRStatementArg = if nd.kind === NK_NUM
         nd.num
     elseif nd.kind === NK_CONST
-        MATH_CONST_VALS[nd.sym]
+        _math_const_val(nd.sym)
     elseif nd.kind === NK_VAR
         nd.sym
     elseif nd.kind === NK_UNARY

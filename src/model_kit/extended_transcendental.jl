@@ -34,13 +34,35 @@ _xsinh_terms(::Type{Float64x4}) = 23 # 0.6^46 / 47! < 2^-220
 # Fixed tables keep arbitrary-precision arithmetic out of module initialization.
 include("extended_constants.jl")
 const _XCONSTS_DD = _make_xconsts(Float64x2)
-const _XCONSTS_QD = _make_xconsts(Float64x4)
 const _XINVFACT_DD = Float64x2[_XCONSTS_DD.invfact...]
-const _XINVFACT_QD = Float64x4[_XCONSTS_QD.invfact...]
+const _XCONSTS_QD_LOCK = ReentrantLock()
+const _XCONSTS_QD_READY = Threads.Atomic{Bool}(false)
+const _XCONSTS_QD_REF = Ref{_XConsts{Float64x4}}()
+const _XINVFACT_QD_REF = Ref{Vector{Float64x4}}()
 _xc(::Type{Float64x2}) = _XCONSTS_DD
-_xc(::Type{Float64x4}) = _XCONSTS_QD
+@noinline function _init_xconsts_qd!()::_XConsts{Float64x4}
+    lock(_XCONSTS_QD_LOCK)
+    try
+        if !_XCONSTS_QD_READY[]
+            c = _make_xconsts(Float64x4)
+            _XCONSTS_QD_REF[] = c
+            _XINVFACT_QD_REF[] = Float64x4[c.invfact...]
+            _XCONSTS_QD_READY[] = true
+        end
+        return _XCONSTS_QD_REF[]
+    finally
+        unlock(_XCONSTS_QD_LOCK)
+    end
+end
+@inline function _xc(::Type{Float64x4})::_XConsts{Float64x4}
+    _XCONSTS_QD_READY[] && return _XCONSTS_QD_REF[]
+    return _init_xconsts_qd!()
+end
 _xinvfact(::Type{Float64x2}) = _XINVFACT_DD
-_xinvfact(::Type{Float64x4}) = _XINVFACT_QD
+@inline function _xinvfact(::Type{Float64x4})::Vector{Float64x4}
+    _XCONSTS_QD_READY[] || _init_xconsts_qd!()
+    return _XINVFACT_QD_REF[]
+end
 
 _hi(x::XFloat) = Float64(x)
 

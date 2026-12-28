@@ -1157,16 +1157,27 @@ function _update_summary(U::DecompositionUpdate)
     return ""
 end
 
-const _UPDATE_LABELS = Dict(
-    :stage_id => "stage", :retracked => "retracked paths", :recovered => "recovered paths",
-    :still_unresolved => "still unresolved paths", :new_points => "new witness points",
-    :resolved_stages => "resolved stages", :higher_dimensional => "endpoints on larger components",
-    :deflated => "deflated endpoints", :lvz_deflations => "LVZ deflations",
-    :remaining_singular => "remaining singular endpoints", :refined_sets => "refined witness sets",
-    :upgraded_components => "upgraded components", :recovered_witnesses => "recovered witnesses",
-    :action => "action", :improved => "improved", :passed => "passed",
-    :results => "checks", :extra_paths => "extra paths"
-)
+function _update_label(k::Symbol)::String
+    k === :stage_id && return "stage"
+    k === :retracked && return "retracked paths"
+    k === :recovered && return "recovered paths"
+    k === :still_unresolved && return "still unresolved paths"
+    k === :new_points && return "new witness points"
+    k === :resolved_stages && return "resolved stages"
+    k === :higher_dimensional && return "endpoints on larger components"
+    k === :deflated && return "deflated endpoints"
+    k === :lvz_deflations && return "LVZ deflations"
+    k === :remaining_singular && return "remaining singular endpoints"
+    k === :refined_sets && return "refined witness sets"
+    k === :upgraded_components && return "upgraded components"
+    k === :recovered_witnesses && return "recovered witnesses"
+    k === :action && return "action"
+    k === :improved && return "improved"
+    k === :passed && return "passed"
+    k === :results && return "checks"
+    k === :extra_paths && return "extra paths"
+    return string(k)
+end
 
 function Base.show(io::IO, ::MIME"text/plain", U::DecompositionUpdate)
     return Printing.block(io) do io
@@ -1174,7 +1185,7 @@ function Base.show(io::IO, ::MIME"text/plain", U::DecompositionUpdate)
         for k in keys(U)
             k in (:operation, :decomposition) && continue
             v = getproperty(U, k)
-            label = get(_UPDATE_LABELS, k, string(k))
+            label = _update_label(k)
             if k === :results
                 println(io, " • checks → ", count(r -> r.passed, v), " of ", length(v), " passed")
                 for r in v

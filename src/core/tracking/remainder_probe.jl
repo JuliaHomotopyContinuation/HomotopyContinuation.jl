@@ -2,7 +2,12 @@
 # Nonlinear remainder W probe (first-step and event-driven triggered)
 # =========================================================================
 
-const _PROBE_DIR = ComplexF64[0.125 * cis(2.4 * k) for k in 1:128]
+const _PROBE_DIR = let v = Vector{ComplexF64}(undef, 128)
+    @inbounds for k in 1:128
+        v[k] = 0.125 * cis(2.4 * k)
+    end
+    v
+end
 @inline _probe_dir(i) = i <= 128 ? _PROBE_DIR[i] : 0.125 * cis(2.4 * i)
 @inline _has_probe(st) = st.history !== nothing && !isempty(st.history.signature)
 

@@ -184,8 +184,14 @@ end
 @inline _node(id::Int32) = _node_in(_current_arena(), id)
 
 # A closure in `_pool_slice_in` would box `pool` and make every access type unstable.
-@noinline _oversized_slice(arena::DAGArena, pool::ChunkedPool, idx::Int) =
-    lock(() -> @inbounds(pool.oversized[idx - pool.base_oversized]), arena.lock)
+@noinline function _oversized_slice(arena::DAGArena, pool::ChunkedPool, idx::Int)
+    lock(arena.lock)
+    try
+        return @inbounds pool.oversized[idx - pool.base_oversized]
+    finally
+        unlock(arena.lock)
+    end
+end
 
 @inline function _pool_slice_in(arena::DAGArena, ::Val{F}, empty_view, off::Int32, len::Int32) where {F}
     len == Int32(0) && return empty_view
@@ -317,113 +323,240 @@ function _insert_node_unlocked!(arena::DAGArena, nd::Node, h::UInt64)::Int32
     return new_id
 end
 
-@inline function _probe_unlocked(match_fn::F, arena::DAGArena, max_id::Int32, h::UInt64)::Int32 where {F}
+@inline function _all_in_parent_add(terms::AbstractVector{Tuple{Int32, LitNum}}, base::Int32)::Bool
+    @inbounds for i in eachindex(terms)
+        terms[i][1] <= base || return false
+    end
+    return true
+end
+@inline function _all_in_parent_mul(facs::AbstractVector{Tuple{Int32, Int64}}, base::Int32)::Bool
+    @inbounds for i in eachindex(facs)
+        facs[i][1] <= base || return false
+    end
+    return true
+end
+
+Base.@nospecializeinfer @noinline function _probe_leaf_unlocked(
+        arena::DAGArena, max_id::Int32, h::UInt64,
+        kind::NodeKind, @nospecialize(num::LitNum), sym::Symbol, aux::Int32, aux2::Int32
+    )::Int32
     ids, hashes = arena.intern_ids, arena.intern_hashes
     mask = length(ids) - 1
     pos = Int(h & mask) + 1
     @inbounds while (cid = ids[pos]) != Int32(0)
-        hashes[pos] == h && cid <= max_id && match_fn(arena, _node_in(arena, cid)) && return cid
+        if hashes[pos] == h && cid <= max_id
+            nd = _node_in(arena, cid)
+            if getfield(nd, :kind) === kind && getfield(nd, :aux) == aux &&
+                    getfield(nd, :aux2) == aux2 && getfield(nd, :sym) === sym &&
+                    _lit_same(getfield(nd, :num), num)
+                return cid
+            end
+        end
         pos = (pos & mask) + 1
     end
     return Int32(0)
 end
 
-@inline function _intern_unlocked!(
-        match_fn::F, build_fn::G, arena::DAGArena,
-        h::UInt64, check_parent::Bool
-    )::Int32 where {F, G}
-    cid = _probe_unlocked(match_fn, arena, typemax(Int32), h)
+Base.@nospecializeinfer @noinline function _probe_add_unlocked(
+        arena::DAGArena, max_id::Int32, h::UInt64,
+        @nospecialize(offset::LitNum), terms::AbstractVector{Tuple{Int32, LitNum}}
+    )::Int32
+    ids, hashes = arena.intern_ids, arena.intern_hashes
+    mask = length(ids) - 1
+    pos = Int(h & mask) + 1
+    @inbounds while (cid = ids[pos]) != Int32(0)
+        if hashes[pos] == h && cid <= max_id && _match_add(arena, _node_in(arena, cid), offset, terms)
+            return cid
+        end
+        pos = (pos & mask) + 1
+    end
+    return Int32(0)
+end
+
+Base.@nospecializeinfer @noinline function _probe_mul_unlocked(
+        arena::DAGArena, max_id::Int32, h::UInt64,
+        @nospecialize(c::LitNum), facs::AbstractVector{Tuple{Int32, Int64}}
+    )::Int32
+    ids, hashes = arena.intern_ids, arena.intern_hashes
+    mask = length(ids) - 1
+    pos = Int(h & mask) + 1
+    @inbounds while (cid = ids[pos]) != Int32(0)
+        if hashes[pos] == h && cid <= max_id && _match_mul(arena, _node_in(arena, cid), c, facs)
+            return cid
+        end
+        pos = (pos & mask) + 1
+    end
+    return Int32(0)
+end
+
+Base.@nospecializeinfer @noinline function _probe_mul1_unlocked(
+        arena::DAGArena, max_id::Int32, h::UInt64,
+        @nospecialize(c::LitNum), bid::Int32, bexp::Int64
+    )::Int32
+    ids, hashes = arena.intern_ids, arena.intern_hashes
+    mask = length(ids) - 1
+    pos = Int(h & mask) + 1
+    @inbounds while (cid = ids[pos]) != Int32(0)
+        if hashes[pos] == h && cid <= max_id
+            nd = _node_in(arena, cid)
+            if getfield(nd, :kind) === NK_MUL && getfield(nd, :pool_len) == Int32(1) &&
+                    _lit_same(getfield(nd, :num), c) &&
+                    _mul_factors_in(arena, getfield(nd, :pool_off), Int32(1))[1] == (bid, bexp)
+                return cid
+            end
+        end
+        pos = (pos & mask) + 1
+    end
+    return Int32(0)
+end
+
+Base.@nospecializeinfer @noinline function _intern_leaf_unlocked!(
+        arena::DAGArena, kind::NodeKind, @nospecialize(num::LitNum),
+        sym::Symbol, aux::Int32, aux2::Int32
+    )::Int32
+    h = _hash_header(kind, num, sym, aux, aux2)
+    cid = _probe_leaf_unlocked(arena, typemax(Int32), h, kind, num, sym, aux, aux2)
     cid != Int32(0) && return cid
-    if check_parent && arena.parent !== nothing
+    in_parent = kind === NK_NUM || kind === NK_CONST ||
+        (kind === NK_UNARY && aux2 <= arena.base_nnodes) ||
+        (kind === NK_POW && aux <= arena.base_nnodes && aux2 <= arena.base_nnodes)
+    if in_parent && arena.parent !== nothing
         cur = arena
         while cur.parent !== nothing
             lim, anc = cur.base_nnodes, cur.parent::DAGArena
-            found = lock(anc.lock) do;
-                _probe_unlocked(match_fn, anc, lim, h)
+            lock(anc.lock)
+            found = try
+                _probe_leaf_unlocked(anc, lim, h, kind, num, sym, aux, aux2)
+            finally
+                unlock(anc.lock)
             end
             found != Int32(0) && return found
             cur = anc
         end
     end
-    return _insert_node_unlocked!(arena, build_fn(arena), h)
+    return _insert_node_unlocked!(arena, Node(kind, num, sym, aux, aux2, Int32(0), Int32(0)), h)
 end
 
-Base.@nospecializeinfer function _intern_leaf_unlocked!(
-        arena::DAGArena, kind::NodeKind, @nospecialize(num::LitNum),
-        sym::Symbol, aux::Int32, aux2::Int32
-    )::Int32
-    h = _hash_header(kind, num, sym, aux, aux2)
-    in_parent = kind === NK_NUM || kind === NK_CONST ||
-        (kind === NK_UNARY && aux2 <= arena.base_nnodes) ||
-        (kind === NK_POW && aux <= arena.base_nnodes && aux2 <= arena.base_nnodes)
-    _intern_unlocked!(
-        (_, nd) -> getfield(nd, :kind) === kind && getfield(nd, :aux) == aux && getfield(nd, :aux2) == aux2 &&
-            getfield(nd, :sym) === sym && _lit_same(getfield(nd, :num), num),
-        _ -> Node(kind, num, sym, aux, aux2, Int32(0), Int32(0)),
-        arena, h, in_parent,
-    )
-end
-
-Base.@nospecializeinfer function _intern_leaf!(kind::NodeKind, @nospecialize(num::LitNum), sym::Symbol, aux::Int32, aux2::Int32)::Int32
+Base.@nospecializeinfer @noinline function _intern_leaf!(kind::NodeKind, @nospecialize(num::LitNum), sym::Symbol, aux::Int32, aux2::Int32)::Int32
     arena = _current_arena()
-    lock(arena.lock) do;
-        _intern_leaf_unlocked!(arena, kind, num, sym, aux, aux2)
+    lock(arena.lock)
+    try
+        return _intern_leaf_unlocked!(arena, kind, num, sym, aux, aux2)
+    finally
+        unlock(arena.lock)
     end
 end
 
-Base.@nospecializeinfer function _intern_add!(@nospecialize(offset::LitNum), terms::AbstractVector{Tuple{Int32, LitNum}})::Int32
+Base.@nospecializeinfer @noinline function _intern_add!(@nospecialize(offset::LitNum), terms::AbstractVector{Tuple{Int32, LitNum}})::Int32
     arena = _current_arena()
     h = _hash_add(offset, terms)
-    lock(arena.lock) do
-        in_p = arena.parent !== nothing && all(t -> t[1] <= arena.base_nnodes, terms)
-        _intern_unlocked!(
-            (a, nd) -> _match_add(a, nd, offset, terms),
-            a -> ((off, len) = _pool_alloc_unlocked!(a.add_pool, terms); Node(NK_ADD, offset, :none, Int32(0), Int32(0), off, len)),
-            arena, h, in_p,
-        )
+    lock(arena.lock)
+    try
+        cid = _probe_add_unlocked(arena, typemax(Int32), h, offset, terms)
+        cid != Int32(0) && return cid
+        if arena.parent !== nothing && _all_in_parent_add(terms, arena.base_nnodes)
+            cur = arena
+            while cur.parent !== nothing
+                lim, anc = cur.base_nnodes, cur.parent::DAGArena
+                lock(anc.lock)
+                found = try
+                    _probe_add_unlocked(anc, lim, h, offset, terms)
+                finally
+                    unlock(anc.lock)
+                end
+                found != Int32(0) && return found
+                cur = anc
+            end
+        end
+        off, len = _pool_alloc_unlocked!(arena.add_pool, terms)
+        return _insert_node_unlocked!(arena, Node(NK_ADD, offset, :none, Int32(0), Int32(0), off, len), h)
+    finally
+        unlock(arena.lock)
     end
 end
 
-Base.@nospecializeinfer function _intern_mul!(@nospecialize(c::LitNum), facs::AbstractVector{Tuple{Int32, Int64}})::Int32
+Base.@nospecializeinfer @noinline function _intern_mul!(@nospecialize(c::LitNum), facs::AbstractVector{Tuple{Int32, Int64}})::Int32
     arena = _current_arena()
     h = _hash_mul(c, facs)
-    lock(arena.lock) do
-        in_p = arena.parent !== nothing && all(f -> f[1] <= arena.base_nnodes, facs)
-        _intern_unlocked!(
-            (a, nd) -> _match_mul(a, nd, c, facs),
-            a -> ((off, len) = _pool_alloc_unlocked!(a.mul_pool, facs); Node(NK_MUL, c, :none, Int32(0), Int32(0), off, len)),
-            arena, h, in_p,
-        )
+    lock(arena.lock)
+    try
+        cid = _probe_mul_unlocked(arena, typemax(Int32), h, c, facs)
+        cid != Int32(0) && return cid
+        if arena.parent !== nothing && _all_in_parent_mul(facs, arena.base_nnodes)
+            cur = arena
+            while cur.parent !== nothing
+                lim, anc = cur.base_nnodes, cur.parent::DAGArena
+                lock(anc.lock)
+                found = try
+                    _probe_mul_unlocked(anc, lim, h, c, facs)
+                finally
+                    unlock(anc.lock)
+                end
+                found != Int32(0) && return found
+                cur = anc
+            end
+        end
+        off, len = _pool_alloc_unlocked!(arena.mul_pool, facs)
+        return _insert_node_unlocked!(arena, Node(NK_MUL, c, :none, Int32(0), Int32(0), off, len), h)
+    finally
+        unlock(arena.lock)
     end
 end
 
-Base.@nospecializeinfer function _intern_mul_single!(@nospecialize(c::LitNum), bid::Int32, bexp::Int64)::Int32
+Base.@nospecializeinfer @noinline function _intern_mul_single!(@nospecialize(c::LitNum), bid::Int32, bexp::Int64)::Int32
     arena = _current_arena()
     h = _hash_mul1(c, bid, bexp)
-    lock(arena.lock) do
-        in_p = arena.parent !== nothing && bid <= arena.base_nnodes
-        _intern_unlocked!(
-            (a, nd) -> getfield(nd, :kind) === NK_MUL && getfield(nd, :pool_len) == Int32(1) &&
-                _lit_same(getfield(nd, :num), c) &&
-                @inbounds(_mul_factors_in(a, getfield(nd, :pool_off), Int32(1))[1] == (bid, bexp)),
-            a -> ((off, len) = _pool_alloc1_unlocked!(a.mul_pool, (bid, bexp)); Node(NK_MUL, c, :none, Int32(0), Int32(0), off, len)),
-            arena, h, in_p,
-        )
+    lock(arena.lock)
+    try
+        cid = _probe_mul1_unlocked(arena, typemax(Int32), h, c, bid, bexp)
+        cid != Int32(0) && return cid
+        if arena.parent !== nothing && bid <= arena.base_nnodes
+            cur = arena
+            while cur.parent !== nothing
+                lim, anc = cur.base_nnodes, cur.parent::DAGArena
+                lock(anc.lock)
+                found = try
+                    _probe_mul1_unlocked(anc, lim, h, c, bid, bexp)
+                finally
+                    unlock(anc.lock)
+                end
+                found != Int32(0) && return found
+                cur = anc
+            end
+        end
+        off, len = _pool_alloc1_unlocked!(arena.mul_pool, (bid, bexp))
+        return _insert_node_unlocked!(arena, Node(NK_MUL, c, :none, Int32(0), Int32(0), off, len), h)
+    finally
+        unlock(arena.lock)
     end
 end
 
-Base.@nospecializeinfer function _intern_mul_reuse!(@nospecialize(c::LitNum), src_nd::Node)::Int32
+Base.@nospecializeinfer @noinline function _intern_mul_reuse!(@nospecialize(c::LitNum), src_nd::Node)::Int32
     arena = _current_arena()
     off, len = getfield(src_nd, :pool_off), getfield(src_nd, :pool_len)
     facs = _mul_factors_in(arena, off, len)
     h = _hash_mul(c, facs)
-    lock(arena.lock) do
-        in_p = arena.parent !== nothing && all(f -> f[1] <= arena.base_nnodes, facs)
-        _intern_unlocked!(
-            (a, nd) -> _match_mul(a, nd, c, facs),
-            _ -> Node(NK_MUL, c, :none, Int32(0), Int32(0), off, len),
-            arena, h, in_p,
-        )
+    lock(arena.lock)
+    try
+        cid = _probe_mul_unlocked(arena, typemax(Int32), h, c, facs)
+        cid != Int32(0) && return cid
+        if arena.parent !== nothing && _all_in_parent_mul(facs, arena.base_nnodes)
+            cur = arena
+            while cur.parent !== nothing
+                lim, anc = cur.base_nnodes, cur.parent::DAGArena
+                lock(anc.lock)
+                found = try
+                    _probe_mul_unlocked(anc, lim, h, c, facs)
+                finally
+                    unlock(anc.lock)
+                end
+                found != Int32(0) && return found
+                cur = anc
+            end
+        end
+        return _insert_node_unlocked!(arena, Node(NK_MUL, c, :none, Int32(0), Int32(0), off, len), h)
+    finally
+        unlock(arena.lock)
     end
 end
 
@@ -435,13 +568,16 @@ current expression arena. The field `is_scratch` marks a temporary arena.
 """
 arena_stats() = _arena_stats(_current_arena())
 function _arena_stats(arena::DAGArena)
-    return lock(arena.lock) do
-        (
+    lock(arena.lock)
+    try
+        return (
             nodes = Int(arena.nnodes), node_chunks = arena.n_node_chunks,
             add_pool_entries = Int(arena.add_pool.len), mul_pool_entries = Int(arena.mul_pool.len),
             variables = length(arena.var_names), intern_capacity = length(arena.intern_ids),
             is_scratch = arena.parent !== nothing,
         )
+    finally
+        unlock(arena.lock)
     end
 end
 
@@ -463,7 +599,8 @@ inside the call are invalid after the call returns.
 """
 function with_arena(f::F) where {F}
     parent = _current_arena()
-    snap = lock(parent.lock) do
+    lock(parent.lock)
+    snap = try
         (
             parent.base_nnodes + parent.nnodes,
             parent.base_nvars + Int32(length(parent.var_names)),
@@ -473,6 +610,8 @@ function with_arena(f::F) where {F}
             parent.mul_pool.base_oversized + length(parent.mul_pool.oversized),
             parent.unique_counter,
         )
+    finally
+        unlock(parent.lock)
     end
     scratch = _make_arena(parent, snap..., 256)
     tls = task_local_storage()
@@ -527,16 +666,20 @@ const Basic = Symbolic
 
 function Variable(s::Symbol)
     arena = _current_arena()
-    return lock(arena.lock) do
+    lock(arena.lock)
+    try
         vid = get(arena.var_by_name, s, Int32(0))
         vid != 0 && return _make_var(vid, arena.var_expr_id[Int(vid - arena.base_nvars)])
         if arena.parent !== nothing
             cur = arena
             while cur.parent !== nothing
                 vlim, anc = cur.base_nvars, cur.parent::DAGArena
-                found = lock(anc.lock) do
+                lock(anc.lock)
+                found = try
                     av = get(anc.var_by_name, s, Int32(0))
                     (av != 0 && av <= vlim) ? _make_var(av, anc.var_expr_id[Int(av - anc.base_nvars)]) : nothing
+                finally
+                    unlock(anc.lock)
                 end
                 found !== nothing && return found
                 cur = anc
@@ -547,15 +690,28 @@ function Variable(s::Symbol)
         arena.var_by_name[s] = vid
         eid = _intern_leaf_unlocked!(arena, NK_VAR, Int64(0), s, vid, Int32(0))
         push!(arena.var_expr_id, eid)
-        _make_var(vid, eid)
+        return _make_var(vid, eid)
+    finally
+        unlock(arena.lock)
     end
 end
 Variable(s::AbstractString) = Variable(Symbol(s))
 
 const SUBSCRIPTS = ('₀', '₁', '₂', '₃', '₄', '₅', '₆', '₇', '₈', '₉')
-const SUBSCRIPT_MAP = Dict{Char, Char}(first(string(i)) => SUBSCRIPTS[i + 1] for i in 0:9)
-const SUBSCRIPT_TO_INT_MAP = Dict{Char, Int}(SUBSCRIPTS[i + 1] => i for i in 0:9)
-_map_subscripts(index::Integer) = join(SUBSCRIPT_MAP[c] for c in string(index))
+@inline _is_subscript_digit(c::Char) = '₀' <= c <= '₉'
+@inline _subscript_to_digit(c::Char) = Int(c) - Int('₀')
+function _map_subscripts(index::Integer)
+    s = string(index)
+    io = IOBuffer()
+    for c in s
+        if '0' <= c <= '9'
+            write(io, SUBSCRIPTS[Int(c) - Int('0') + 1])
+        else
+            write(io, c)
+        end
+    end
+    return String(take!(io))
+end
 
 Variable(prefix::Union{Symbol, AbstractString}, indices::Integer...) =
     Variable("$(prefix)$(join(_map_subscripts.(indices), "₋"))")
@@ -566,21 +722,23 @@ to_string(x::Symbolic) = string(x)
 
 function sort_key(v::Variable)
     nm = String(name(v))
-    sub_start = findnext(c -> c in SUBSCRIPTS, nm, 1)
+    sub_start = findnext(_is_subscript_digit, nm, 1)
     isnothing(sub_start) && return (nm, Int[])
     suffix = @view nm[sub_start:end]
     for c in suffix
-        (c == '₋' || haskey(SUBSCRIPT_TO_INT_MAP, c)) || return (nm, Int[])
+        (c == '₋' || _is_subscript_digit(c)) || return (nm, Int[])
     end
     var_base = nm[1:prevind(nm, sub_start)]
-    indices = map(split(suffix, "₋")) do s
+    parts = split(suffix, "₋")
+    indices = Vector{Int}(undef, length(parts))
+    for (k, s) in enumerate(parts)
         acc = 0
         for c in s
-            acc = acc * 10 + SUBSCRIPT_TO_INT_MAP[c]
+            acc = acc * 10 + _subscript_to_digit(c)
         end
-        acc
+        indices[k] = acc
     end
-    return (var_base, reverse(indices))
+    return (var_base, reverse!(indices))
 end
 
 Base.isless(a::Variable, b::Variable) = isless(sort_key(a), sort_key(b))
@@ -669,10 +827,13 @@ Returns `true` if the expression `x` is a number.
 is_number(x::Symbolic) = _node(Expression(x).id).kind in (NK_NUM, NK_CONST)
 is_number(::Number) = true
 
-const MATH_CONST_VALS = Dict{Symbol, Irrational}(
-    :π => Base.MathConstants.π, :ℯ => Base.MathConstants.ℯ,
-    :γ => Base.MathConstants.γ, :catalan => Base.MathConstants.catalan,
-)
+@inline function _math_const_val(s::Symbol)
+    s === :π && return Base.MathConstants.π
+    s === :ℯ && return Base.MathConstants.ℯ
+    s === :γ && return Base.MathConstants.γ
+    s === :catalan && return Base.MathConstants.catalan
+    throw(KeyError(s))
+end
 
 """
     to_number(x)
@@ -682,7 +843,7 @@ Convert the expression `x` to a number if possible. Otherwise return `x`.
 function to_number(x::Symbolic)
     nd = _node(Expression(x).id)
     nd.kind === NK_NUM && return nd.num
-    nd.kind === NK_CONST && return MATH_CONST_VALS[nd.sym]
+    nd.kind === NK_CONST && return _math_const_val(nd.sym)
     return Expression(x)
 end
 to_number(x) = x
@@ -726,8 +887,11 @@ A new variable whose name starts with `name`. No other variable has this name.
 """
 function unique_variable(base::Symbol = :w)
     arena = _current_arena()
-    k = lock(arena.lock) do;
+    lock(arena.lock)
+    k = try
         arena.unique_counter += 1
+    finally
+        unlock(arena.lock)
     end
     return Variable(Symbol(base, "#", k))
 end
@@ -1131,9 +1295,21 @@ for (uop, fn, eval_fn, z_id, o_id) in _UNARY_SPEC
 end
 Base.sincos(x::Symbolic) = (sin(x), cos(x))
 
-const _UNARY_EXPR_FNS = Tuple(getfield(Base, s[2]) for s in _UNARY_SPEC)
-const _UNARY_NUM_FNS = Tuple(getfield(@__MODULE__, s[3]) for s in _UNARY_SPEC)
-const _UOP_NAMES = Tuple(string(s[2]) for s in _UNARY_SPEC)
+const _UNARY_EXPR_FNS = (
+    Base.sin, Base.cos, Base.tan, Base.asin, Base.acos, Base.sinh, Base.cosh, Base.tanh,
+    Base.exp, Base.log, Base.sqrt, Base.atan, Base.asinh, Base.acosh, Base.atanh,
+    Base.cbrt, Base.log1p, Base.expm1,
+)
+const _UNARY_NUM_FNS = (
+    sin, cos, tan, _dag_asin, _dag_acos, sinh, cosh, tanh,
+    exp, _dag_log, _dag_sqrt, atan, asinh, _dag_acosh, _dag_atanh,
+    _dag_cbrt, _dag_log1p, expm1,
+)
+const _UOP_NAMES = (
+    "sin", "cos", "tan", "asin", "acos", "sinh", "cosh", "tanh",
+    "exp", "log", "sqrt", "atan", "asinh", "acosh", "atanh",
+    "cbrt", "log1p", "expm1",
+)
 _apply_unary_expr(uop::UnaryOp, arg::Expression) = _UNARY_EXPR_FNS[Int(uop)](arg)
 
 #####################################################
@@ -1607,7 +1783,7 @@ function _eval_dag!(memo::Dict{Int32, Any}, id::Int32)
     val = if nd.kind === NK_NUM
         nd.num
     elseif nd.kind === NK_CONST
-        MATH_CONST_VALS[nd.sym]
+        _math_const_val(nd.sym)
     elseif nd.kind === NK_VAR
         _expr_from_id(id)
     elseif nd.kind === NK_ADD
@@ -1641,7 +1817,11 @@ function _narrow_array(A::AbstractArray)
     for a in A
         typeof(a) <: T || (T = promote_type(T, typeof(a)))
     end
-    return convert.(T, A)
+    out = similar(A, T)
+    @inbounds for i in eachindex(out, A)
+        out[i] = convert(T, A[i])
+    end
+    return out
 end
 
 """
@@ -1832,8 +2012,11 @@ function _unpack_dag_roots(packed::_SerializedDAG)::Vector{Int32}
                 pn = tryparse(Int64, @view s_str[nextind(s_str, hi):end])
                 if pn !== nothing
                     arena = _current_arena()
-                    lock(arena.lock) do;
+                    lock(arena.lock)
+                    try
                         pn > arena.unique_counter && (arena.unique_counter = pn)
+                    finally
+                        unlock(arena.lock)
                     end
                 end
             end

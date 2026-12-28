@@ -19,8 +19,8 @@ end
 
 const NOTM_CDISK = TaylorModel3(NODISK, NODISK, NODISK, NODISK, NODISK)
 const NOTM_DDDISK = TaylorModel3(NODDDISK, NODDDISK, NODDDISK, NODDDISK, NODDDISK)
-const _CDISK_SIXTH = CDisk(1 // 6)
-const _DDDISK_SIXTH = DDDisk(1 // 6)
+const _CDISK_SIXTH = CDisk(ComplexF64(0.16666666666666666, 0.0), 3.700743415417197e-17)
+const _DDDISK_SIXTH = DDDisk(0.16666666666666666, 9.25185853854297e-18, 0.0, 0.0, 5.135813185032777e-34)
 
 ###############################################################################
 ## Acb precision-preserving scalar helpers & unified TaylorModel3 traits

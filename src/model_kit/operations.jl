@@ -72,8 +72,30 @@ const _OP_SPEC = (
     (OP_ADD4, 4, :op_add4), (OP_MUL4, 4, :op_mul4),
     (OP_MULMULADD, 4, :op_mulmuladd), (OP_MULMULSUB, 4, :op_mulmulsub),
 )
-const _OP_ARITY = ntuple(i -> _OP_SPEC[i][2], length(_OP_SPEC))
-const _OP_CALL = ntuple(i -> _OP_SPEC[i][3], length(_OP_SPEC))
+const _OP_ARITY = (
+    0,
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+    2, 2, 2, 2, 2, 2,
+    3, 3, 3, 3, 3,
+    4, 4, 4, 4,
+)
+const _OP_CALL = (
+    :op_stop,
+    :op_cb, :op_acos, :op_asin,
+    :op_cos, :op_cosh, :op_exp,
+    :op_inv, :op_invsqr, :op_log,
+    :op_neg, :op_sin, :op_sinh,
+    :op_sqr, :op_sqrt, :op_tan,
+    :op_tanh, :op_atan, :op_asinh,
+    :op_acosh, :op_atanh, :op_cbrt,
+    :op_log1p, :op_expm1, :op_identity,
+    :op_add, :op_div, :op_mul,
+    :op_sub, :op_pow_int, :op_pow,
+    :op_add3, :op_mul3, :op_muladd,
+    :op_mulsub, :op_submul,
+    :op_add4, :op_mul4,
+    :op_mulmuladd, :op_mulmulsub,
+)
 
 @inline arity(op::OpType) = @inbounds _OP_ARITY[Int(op) + 1]
 @inline op_call(op::OpType) = @inbounds _OP_CALL[Int(op) + 1]

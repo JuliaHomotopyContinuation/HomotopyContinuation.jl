@@ -1,14 +1,11 @@
 # Failure rows are independent of rolling checkpoints. Only the worker that
 # still owns the segment can read its scale, start point and tracker result.
-const _FAILURE_LOG_HEADER = join(
-    (
-        "unix_time", "seed", "worker", "route", "loop_or_edge", "leg", "repair",
-        "start_orbit", "batch_size", "batch_index", "stage", "status", "reason",
-        "t", "accepted", "rejected", "cost_units", "accuracy", "residual_inf",
-        "jacobian_cond_2", "checkpoint_t", "p_start", "p_target", "p_stop",
-        "x_start", "x_stop", "scale", "checkpoint_x",
-    ), '\t'
-)
+const _FAILURE_LOG_HEADER =
+    "unix_time\tseed\tworker\troute\tloop_or_edge\tleg\trepair\t" *
+    "start_orbit\tbatch_size\tbatch_index\tstage\tstatus\treason\t" *
+    "t\taccepted\trejected\tcost_units\taccuracy\tresidual_inf\t" *
+    "jacobian_cond_2\tcheckpoint_t\tp_start\tp_target\tp_stop\t" *
+    "x_start\tx_stop\tscale\tcheckpoint_x"
 const _FAILURE_LOG_LOCK = ReentrantLock()
 
 function _init_failure_log(path::String; arc::Bool = false)

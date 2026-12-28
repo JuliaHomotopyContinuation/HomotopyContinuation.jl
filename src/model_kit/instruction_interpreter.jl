@@ -21,41 +21,54 @@ end
 
 # The first entry is the outer operation. OP_STOP means a direct tape input.
 # Prefer combinations that eliminate two or more intermediate writes.
-const _FUSED_OPS = let
-    x = OP_STOP
-    ops = NTuple{5, OpType}[(op, x, x, x, x) for op in HOT_OPS]
-    push!(
-        ops,
-        (OP_ADD, OP_MULMULADD, OP_MULMULADD, x, x),
-        (OP_SUB, OP_MULMULADD, OP_MULMULADD, x, x),
-        (OP_MULMULADD, x, OP_MUL, x, OP_MUL),
-        (OP_MULMULADD, x, x, x, OP_MUL),
-        (OP_MULMULADD, x, OP_MUL, x, x),
-        (OP_MULMULADD, x, OP_MULMULADD, x, x),
-        (OP_MULMULADD, x, x, x, OP_MULMULADD),
-        (OP_MULMULADD, x, x, OP_MULMULADD, x),
-        (OP_ADD3, OP_SQR, OP_SQR, OP_SQR, x),
-        (OP_MULADD, x, x, OP_MULMULADD, x),
-        (OP_MULADD, x, x, OP_MULADD, x),
-        (OP_MULADD, x, x, OP_MUL, x),
-        (OP_SUBMUL, x, x, OP_MULADD, x),
-    )
-    for op in (OP_MUL3, OP_MUL4, OP_MUL, OP_MULMULADD)
-        push!(ops, (OP_NEG, op, x, x, x))
-    end
-    for op in (OP_ADD, OP_ADD3)
-        push!(ops, (OP_SUB, op, x, x, x))
-    end
-    push!(ops, (OP_ADD, OP_MUL, x, x, x))
-    for op in (OP_ADD, OP_ADD3, OP_ADD4), child in (OP_MULADD, OP_MULMULADD)
-        push!(ops, (op, child, x, x, x))
-    end
-    push!(
-        ops, (OP_MULADD, x, OP_ADD, x, x), (OP_MULMULADD, x, OP_ADD, x, x),
-        (OP_MULMULADD, x, x, x, OP_ADD)
-    )
-    ops
-end
+const _FUSED_OPS = (
+    (OP_MULMULADD, OP_STOP, OP_STOP, OP_STOP, OP_STOP),
+    (OP_MUL, OP_STOP, OP_STOP, OP_STOP, OP_STOP),
+    (OP_ADD4, OP_STOP, OP_STOP, OP_STOP, OP_STOP),
+    (OP_MULADD, OP_STOP, OP_STOP, OP_STOP, OP_STOP),
+    (OP_ADD, OP_STOP, OP_STOP, OP_STOP, OP_STOP),
+    (OP_SUBMUL, OP_STOP, OP_STOP, OP_STOP, OP_STOP),
+    (OP_SQR, OP_STOP, OP_STOP, OP_STOP, OP_STOP),
+    (OP_SUB, OP_STOP, OP_STOP, OP_STOP, OP_STOP),
+    (OP_ADD3, OP_STOP, OP_STOP, OP_STOP, OP_STOP),
+    (OP_NEG, OP_STOP, OP_STOP, OP_STOP, OP_STOP),
+    (OP_MULSUB, OP_STOP, OP_STOP, OP_STOP, OP_STOP),
+    (OP_MULMULSUB, OP_STOP, OP_STOP, OP_STOP, OP_STOP),
+    (OP_CB, OP_STOP, OP_STOP, OP_STOP, OP_STOP),
+    (OP_MUL3, OP_STOP, OP_STOP, OP_STOP, OP_STOP),
+    (OP_MUL4, OP_STOP, OP_STOP, OP_STOP, OP_STOP),
+    (OP_POW_INT, OP_STOP, OP_STOP, OP_STOP, OP_STOP),
+    (OP_IDENTITY, OP_STOP, OP_STOP, OP_STOP, OP_STOP),
+    (OP_ADD, OP_MULMULADD, OP_MULMULADD, OP_STOP, OP_STOP),
+    (OP_SUB, OP_MULMULADD, OP_MULMULADD, OP_STOP, OP_STOP),
+    (OP_MULMULADD, OP_STOP, OP_MUL, OP_STOP, OP_MUL),
+    (OP_MULMULADD, OP_STOP, OP_STOP, OP_STOP, OP_MUL),
+    (OP_MULMULADD, OP_STOP, OP_MUL, OP_STOP, OP_STOP),
+    (OP_MULMULADD, OP_STOP, OP_MULMULADD, OP_STOP, OP_STOP),
+    (OP_MULMULADD, OP_STOP, OP_STOP, OP_STOP, OP_MULMULADD),
+    (OP_MULMULADD, OP_STOP, OP_STOP, OP_MULMULADD, OP_STOP),
+    (OP_ADD3, OP_SQR, OP_SQR, OP_SQR, OP_STOP),
+    (OP_MULADD, OP_STOP, OP_STOP, OP_MULMULADD, OP_STOP),
+    (OP_MULADD, OP_STOP, OP_STOP, OP_MULADD, OP_STOP),
+    (OP_MULADD, OP_STOP, OP_STOP, OP_MUL, OP_STOP),
+    (OP_SUBMUL, OP_STOP, OP_STOP, OP_MULADD, OP_STOP),
+    (OP_NEG, OP_MUL3, OP_STOP, OP_STOP, OP_STOP),
+    (OP_NEG, OP_MUL4, OP_STOP, OP_STOP, OP_STOP),
+    (OP_NEG, OP_MUL, OP_STOP, OP_STOP, OP_STOP),
+    (OP_NEG, OP_MULMULADD, OP_STOP, OP_STOP, OP_STOP),
+    (OP_SUB, OP_ADD, OP_STOP, OP_STOP, OP_STOP),
+    (OP_SUB, OP_ADD3, OP_STOP, OP_STOP, OP_STOP),
+    (OP_ADD, OP_MUL, OP_STOP, OP_STOP, OP_STOP),
+    (OP_ADD, OP_MULADD, OP_STOP, OP_STOP, OP_STOP),
+    (OP_ADD, OP_MULMULADD, OP_STOP, OP_STOP, OP_STOP),
+    (OP_ADD3, OP_MULADD, OP_STOP, OP_STOP, OP_STOP),
+    (OP_ADD3, OP_MULMULADD, OP_STOP, OP_STOP, OP_STOP),
+    (OP_ADD4, OP_MULADD, OP_STOP, OP_STOP, OP_STOP),
+    (OP_ADD4, OP_MULMULADD, OP_STOP, OP_STOP, OP_STOP),
+    (OP_MULADD, OP_STOP, OP_ADD, OP_STOP, OP_STOP),
+    (OP_MULMULADD, OP_STOP, OP_ADD, OP_STOP, OP_STOP),
+    (OP_MULMULADD, OP_STOP, OP_STOP, OP_STOP, OP_ADD),
+)
 const _CODE_DOT = UInt8(length(_FUSED_OPS) + 1)
 const _CODE_DOT_C = UInt8(length(_FUSED_OPS) + 2) # dot product with scalar-constant pairs
 const _CODE_C2 = UInt8(length(_FUSED_OPS) + 3) # const*v + const*v
@@ -65,10 +78,10 @@ const _CODE_C2A = UInt8(length(_FUSED_OPS) + 6) # (const*v + const*v) + v
 const _CODE_INV = UInt8(length(_FUSED_OPS) + 7) # 1 / v (Montgomery batch-inverted)
 const _MAX_FUSED_CODE = Int(_CODE_INV)
 
-const _IDX_MMA = UInt8(findfirst(==((OP_MULMULADD, OP_STOP, OP_STOP, OP_STOP, OP_STOP)), _FUSED_OPS)::Int)
-const _IDX_MA_MMA = UInt8(findfirst(==((OP_MULADD, OP_STOP, OP_STOP, OP_MULMULADD, OP_STOP)), _FUSED_OPS)::Int)
-const _IDX_ADD_MMA_MMA = UInt8(findfirst(==((OP_ADD, OP_MULMULADD, OP_MULMULADD, OP_STOP, OP_STOP)), _FUSED_OPS)::Int)
-const _IDX_ADD_MMA = UInt8(findfirst(==((OP_ADD, OP_MULMULADD, OP_STOP, OP_STOP, OP_STOP)), _FUSED_OPS)::Int)
+const _IDX_MMA = UInt8(1)
+const _IDX_MA_MMA = UInt8(27)
+const _IDX_ADD_MMA_MMA = UInt8(18)
+const _IDX_ADD_MMA = UInt8(39)
 
 @inline function _fused_base_code(c::UInt8)::UInt8
     c == _CODE_C2  && return _IDX_MMA
@@ -2494,13 +2507,12 @@ end
 # additive-only lower-row sum-of-products trees into two-row `_LIN_DOT2`.
 # This tape is private to the predictor. Other callers can request full series.
 const _K1S_INV = UInt8(length(HOT_OPS) + 1)
-const _K1S_HOT_CODE = let
-    d = Dict{OpType, UInt8}()
-    for (i, op) in enumerate(HOT_OPS)
-        d[op] = UInt8(i)
+@inline function _k1s_hot_code(op::OpType)::UInt8
+    op === OP_INV && return _K1S_INV
+    @inbounds for i in 1:length(HOT_OPS)
+        HOT_OPS[i] === op && return UInt8(i)
     end
-    d[OP_INV] = _K1S_INV
-    d
+    throw(KeyError(op))
 end
 
 function _collect_k1s_dot!(
@@ -2667,7 +2679,7 @@ function _build_k1s_fast(
     fast = Vector{LinTaylorInstr}(undef, m + 1)
     @inbounds for u in 1:m
         ins = k1s[u]
-        fast[u] = LinTaylorInstr(ins.input, ins.op, _K1S_HOT_CODE[ins.op], ins.output)
+        fast[u] = LinTaylorInstr(ins.input, ins.op, _k1s_hot_code(ins.op), ins.output)
     end
     fast[m + 1] = stop_ins
 
