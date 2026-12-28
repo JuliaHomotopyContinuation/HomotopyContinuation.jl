@@ -234,6 +234,22 @@ end
     return accepted_ok
 end
 
+@noinline _dd_full_taylor!(T::Tracker, at, st::TrackState)::Bool =
+    taylor_coefficients!(T, dd_buffer(T).x̂, at, st; reuse_at = true)
+
+@noinline function _dd_accept_x!(x::Vector{ComplexF64}, D::_DDBuffer)
+    D.x .= D.x̂
+    @inbounds for i in eachindex(x)
+        x[i] = ComplexF64(D.x[i])
+    end
+    return nothing
+end
+
+@noinline _dd_copy_x(D::_DDBuffer)::ExtPoint = copy(D.x)
+
+@noinline _dd_cond_lower_bound(T::Tracker, nrm::Float64)::Float64 =
+    extended_cond_lower_bound(dd_buffer(T), T.w, nrm)
+
 @noinline function _dd_escalate!(T::Tracker, x::Vector{ComplexF64}, here, st::TrackState)::Bool
     D = dd_buffer(T)
     D.x .= x
@@ -431,7 +447,7 @@ end
             rung = T.rung[]
             if rung == DOUBLE_DOUBLE
                 κ̂ = cond_lower_bound(T, nrm)
-                polish_extended!(T, dd_buffer(T), at, nrm, κ̂, Θ, st)
+                @cold polish_extended!(T, dd_buffer(T), at, nrm, κ̂, Θ, st)
             elseif rung == QUAD_DOUBLE
                 κ̂ = cond_lower_bound(T, nrm)
                 @cold polish_extended!(T, qd_buffer(T), at, nrm, κ̂, Θ, st)
@@ -463,7 +479,7 @@ end
             if r′ == 0.0 || st.mixed_predictor
                 true
             elseif T.rung[] == DOUBLE_DOUBLE
-                taylor_coefficients!(T, dd_buffer(T).x̂, at, st; reuse_at = true)
+                @cold _dd_full_taylor!(T, at, st)::Bool
             elseif T.rung[] == QUAD_DOUBLE
                 @cold _qd_full_taylor!(T, qd_buffer(T), at, st)::Bool
             else
@@ -488,11 +504,7 @@ end
         if accepted_ok
             rung = T.rung[]
             if rung == DOUBLE_DOUBLE
-                D = dd_buffer(T)
-                D.x .= D.x̂
-                @inbounds for i in eachindex(x)
-                    x[i] = ComplexF64(D.x[i])
-                end
+                @cold _dd_accept_x!(x, dd_buffer(T))
             elseif rung == QUAD_DOUBLE
                 @cold _qd_accept_x!(x, qd_buffer(T))
             else
@@ -505,15 +517,18 @@ end
             _commit_history!(st, h, rules)
             if use_det
                 if rung != rung_now
-                    _det_reanchor!(
-                        st, rung == DOUBLE_DOUBLE ? dd_buffer(T).LU :
-                            (rung == QUAD_DOUBLE ? qd_buffer(T).LU : T.LU), 1
-                    )
+                    if rung <= F64_DD_RESIDUAL
+                        _det_reanchor!(st, T.LU, 1)
+                    elseif rung == DOUBLE_DOUBLE
+                        @cold _det_reanchor!(st, dd_buffer(T).LU, 1)
+                    else
+                        @cold _det_reanchor!(st, qd_buffer(T).LU, 1)
+                    end
                 elseif r′ > 0.0
                     if rung <= F64_DD_RESIDUAL
                         _qr_maybe_reanchor!(st, T.LU, 1)
                     elseif rung == DOUBLE_DOUBLE
-                        _qr_maybe_reanchor!(st, dd_buffer(T).LU, 1)
+                        @cold _qr_maybe_reanchor!(st, dd_buffer(T).LU, 1)
                     else
                         @cold _qr_maybe_reanchor!(st, qd_buffer(T).LU, 1)
                     end
@@ -589,7 +604,7 @@ end
     old = T.rung[]
     # A well-conditioned DD path in the main segment can need several smaller steps.
     if !converged && opts.mode === :main && old == DOUBLE_DOUBLE &&
-            extended_cond_lower_bound(dd_buffer(T), T.w, nrm) ≤ 1.0e10
+            (@cold _dd_cond_lower_bound(T, Float64(nrm))::Float64) ≤ 1.0e10
         stalled = (noise && st.failures ≥ 1 && nrm ≤ 1.0e-12) || st.failures + 1 ≥ 6
     end
     next = stalled ? _retry_rung(T, st, opts, max_level) : old
@@ -690,7 +705,7 @@ end
 # A new segment can overwrite the active buffer during initialization.
 function _copy_extended_point(T::Tracker)
     return if T.rung[] == DOUBLE_DOUBLE
-        copy(dd_buffer(T).x)
+        @cold _dd_copy_x(dd_buffer(T))::ExtPoint
     elseif T.rung[] == QUAD_DOUBLE
         @cold _qd_copy_x(qd_buffer(T))::ExtPoint
     else

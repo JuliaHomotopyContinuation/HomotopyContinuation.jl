@@ -19,8 +19,8 @@
     return nothing
 end
 
-function _det_init!(st, F, w::Int)
-    if F isa SolverLU && F.tag == LU_QR
+@noinline function _det_init_qr!(st, F)
+    if F isa SolverLU
         Fqr = F.qr::SplitQR
         proj = _qr_proj!(st, Fqr.m, Fqr.n)
         ok, pr, pi, a2, e = _qr_anchor_from_factor!(proj, Fqr, 1)
@@ -29,20 +29,30 @@ function _det_init!(st, F, w::Int)
         proj = _qr_proj!(st, F.m, F.n)
         ok, pr, pi, a2, e = _qr_anchor_from_factor!(proj, F, 1)
         return _det_store_init!(st, ok, pr, pi, a2, e)
-    elseif F isa SolverDDLA && F.is_qr
+    elseif F isa SolverDDLA
         Fqr = F.qr::SplitDDQR
         proj = _qr_proj!(st, Fqr.m, Fqr.n)
         ok, pr, pi, a2, e = _qr_anchor_from_factor!(proj, Fqr, 1)
         return _det_store_init!(st, ok, pr, pi, a2, e)
-    elseif F isa SolverExtLA && F.is_qr
+    elseif F isa SolverExtLA
         Fqr = F.qr
         proj = _qr_proj!(st, Fqr.m, Fqr.n)
         ok, pr, pi, a2, e = _qr_anchor_from_factor!(proj, Fqr, 1)
         return _det_store_init!(st, ok, pr, pi, a2, e)
-    elseif F isa ExtQR
+    else
         proj = _qr_proj!(st, F.m, F.n)
         ok, pr, pi, a2, e = _qr_anchor_from_factor!(proj, F, 1)
         return _det_store_init!(st, ok, pr, pi, a2, e)
+    end
+end
+
+function _det_init!(st, F, w::Int)
+    if (F isa SolverLU && F.tag == LU_QR) ||
+            (F isa SplitQR) ||
+            (F isa SolverDDLA && F.is_qr) ||
+            (F isa SolverExtLA && F.is_qr) ||
+            (F isa ExtQR)
+        return @cold _det_init_qr!(st, F)::Nothing
     end
     ok, pr, pi, a2, e = _det_raw(F, w)
     return _det_store_init!(st, ok, pr, pi, a2, e)
@@ -57,7 +67,7 @@ end
     return if T.rung[] <= F64_DD_RESIDUAL
         _det_init!(st, _guard_factors!(st, T.LU, T.U), 1)
     else
-        _det_init_ext!(st, T, T.rung[])
+        @cold _det_init_ext!(st, T, T.rung[])::Nothing
     end
 end
 
@@ -193,16 +203,22 @@ end
     return _det_newton_update_state!(st, ok, pr, pi, a2, e, k, rules)
 end
 
+@noinline function _det_newton_step_qr!(
+        st, U::AbstractMatrix, k::Int, rules::RegularPathOptions
+    )::Tuple{Bool, Bool}
+    p = st.history
+    proj = p === nothing ? nothing : p.qr_proj
+    ok, pr, pi, a2, e = (proj !== nothing && proj.valid) ?
+        _qr_det_eval_mat!(proj, U) : (false, 0.0, 0.0, 0.0, 0)
+    return _det_newton_update_state!(st, ok, pr, pi, a2, e, k, rules)
+end
+
 @inline function _det_newton_step!(
         st, F::SolverLU, U::AbstractMatrix, w::Int, k::Int,
         rules::RegularPathOptions
     )
     if F.tag == LU_QR
-        p = st.history
-        proj = p === nothing ? nothing : p.qr_proj
-        ok, pr, pi, a2, e = (proj !== nothing && proj.valid) ?
-            _qr_det_eval_mat!(proj, U) : (false, 0.0, 0.0, 0.0, 0)
-        return _det_newton_update_state!(st, ok, pr, pi, a2, e, k, rules)
+        return @cold _det_newton_step_qr!(st, U, k, rules)::Tuple{Bool, Bool}
     end
     return _det_newton_step!(st, F, w, k, rules)
 end
@@ -396,11 +412,16 @@ end
 end
 
 @noinline function _batch_det_newton_cold!(
-        slots, batch_ids::Vector{Int}, lu8::BatchSolverLU{W},
+        slots, batch_ids::Vector{Int}, A, lu8::BatchSolverLU{W},
         ok_vec::Vector{Bool}, m::Int, rules::RegularPathOptions
     )::Tuple{UInt8, UInt8} where {W}
     t = lu8.tag
-    if t == BLU_BLOCK_SCHUR
+    if t == BLU_SCHUR
+        return _batch_det_newton_typed!(slots, batch_ids, lu8.schur::BatchSchurLU{W}, ok_vec, m, rules)
+    elseif t == BLU_QR
+        return A === nothing ? (UInt8(0), UInt8(0xff)) :
+            _batch_det_newton_qr!(slots, batch_ids, A, ok_vec, m, rules)
+    elseif t == BLU_BLOCK_SCHUR
         return _batch_det_newton_typed!(slots, batch_ids, lu8.block_schur::BatchBlockSchurLU{W}, ok_vec, m, rules)
     elseif t == BLU_CONST_ROW
         return _batch_det_newton_typed!(slots, batch_ids, lu8.const_row::BatchConstRowSchurLU{W}, ok_vec, m, rules)
@@ -420,11 +441,6 @@ end
     ok_vec = lu8.nonsingular
     if t == BLU_SPLIT
         return _batch_det_newton_typed!(slots, batch_ids, lu8.split::BatchSplitLU{W}, ok_vec, m, rules)
-    elseif t == BLU_SCHUR
-        return _batch_det_newton_typed!(slots, batch_ids, lu8.schur::BatchSchurLU{W}, ok_vec, m, rules)
-    elseif t == BLU_QR
-        return A === nothing ? (UInt8(0), UInt8(0xff)) :
-            _batch_det_newton_qr!(slots, batch_ids, A, ok_vec, m, rules)
     elseif t == BLU_SLOT
         hard_mask = UInt8(0)
         early_mask = UInt8(0)
@@ -442,8 +458,8 @@ end
         end
         return (hard_mask, early_mask)
     else
-        return Base.inferencebarrier(_batch_det_newton_cold!)(
-            slots, batch_ids, lu8, ok_vec, m, rules
+        return @cold _batch_det_newton_cold!(
+            slots, batch_ids, A, lu8, ok_vec, m, rules
         )::Tuple{UInt8, UInt8}
     end
 end
@@ -483,7 +499,11 @@ end
         ok_vec::Vector{Bool}, m::Int
     ) where {W}
     t = lu8.tag
-    if t == BLU_BLOCK_SCHUR
+    if t == BLU_SCHUR
+        _batch_det_init_typed!(slots, batch_ids, lu8.schur::BatchSchurLU{W}, ok_vec, m)
+    elseif t == BLU_QR
+        _batch_qr_anchor_all!(slots, batch_ids, lu8.qr::BatchQR{W}, ok_vec, m)
+    elseif t == BLU_BLOCK_SCHUR
         _batch_det_init_typed!(slots, batch_ids, lu8.block_schur::BatchBlockSchurLU{W}, ok_vec, m)
     elseif t == BLU_CONST_ROW
         _batch_det_init_typed!(slots, batch_ids, lu8.const_row::BatchConstRowSchurLU{W}, ok_vec, m)
@@ -500,10 +520,6 @@ end
     ok_vec = lu8.nonsingular
     if t == BLU_SPLIT
         _batch_det_init_typed!(slots, batch_ids, lu8.split::BatchSplitLU{W}, ok_vec, m)
-    elseif t == BLU_SCHUR
-        _batch_det_init_typed!(slots, batch_ids, lu8.schur::BatchSchurLU{W}, ok_vec, m)
-    elseif t == BLU_QR
-        _batch_qr_anchor_all!(slots, batch_ids, lu8.qr::BatchQR{W}, ok_vec, m)
     elseif t == BLU_SLOT
         @inbounds for w in 1:m
             ok_vec[w] || continue
@@ -511,7 +527,7 @@ end
             _det_init!(slot.st, slot.lu, 1)
         end
     else
-        Base.inferencebarrier(_batch_det_init_cold!)(slots, batch_ids, lu8, ok_vec, m)
+        @cold _batch_det_init_cold!(slots, batch_ids, lu8, ok_vec, m)
     end
     return nothing
 end
@@ -569,6 +585,9 @@ end
     return true
 end
 
+@noinline _had_fill_dd!(dst::Vector{Float64}, T::Tracker, m_eq::Int, n_var::Int)::Bool =
+    _had_fill_from_ext!(dst, dd_buffer(T).U, m_eq, n_var)
+
 @noinline _had_fill_qd!(dst::Vector{Float64}, T::Tracker, m_eq::Int, n_var::Int)::Bool =
     _had_fill_from_ext!(dst, qd_buffer(T).U, m_eq, n_var)
 
@@ -581,7 +600,7 @@ end
     ok = if rung <= F64_DD_RESIDUAL
         _had_fill_from_matrix!(dst, T.U, m_eq, n_var)
     elseif rung == DOUBLE_DOUBLE
-        _had_fill_from_ext!(dst, dd_buffer(T).U, m_eq, n_var)
+        @cold _had_fill_dd!(dst, T, m_eq, n_var)::Bool
     else
         @cold _had_fill_qd!(dst, T, m_eq, n_var)::Bool
     end

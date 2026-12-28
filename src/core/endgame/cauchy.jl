@@ -230,6 +230,14 @@ function _cauchy_loop_means(
     return (Z_plain, Z_herm, Zs_f64)
 end
 
+@noinline function _cauchy_radial_qd_retry!(
+        E::Endgame, x_from, ρ_from::Float64, ρ_mid::Float64, x_from_ext, qd_seg_T
+    )
+    seg_T = _qd_segment!(E, qd_seg_T)
+    r_b = seg!(E, seg_T, x_from, ρ_from, ρ_mid, x_from_ext)
+    return (r_b, seg_T)
+end
+
 # Track a single bisected radial chord `ρ_from -> ρ_mid`, escalating once to non-sticky QD
 # if DD hits `:step_size_too_small` at moderate radius `ρ_mid ≥ 1e-3`.
 function _cauchy_radial_step_qd!(
@@ -241,8 +249,8 @@ function _cauchy_radial_step_qd!(
     if !is_success(r_b) && allow_qd_retry && qd_radii_left > 0 &&
             ρ_mid ≥ 1.0e-3 && r_b.status === :step_size_too_small
         qd_radii_left -= 1
-        seg_T = qd_seg_T = @cold _qd_segment!(E, qd_seg_T)
-        r_b = seg!(E, seg_T, x_from, ρ_from, ρ_mid, x_from_ext)
+        r_b, seg_T = @cold _cauchy_radial_qd_retry!(E, x_from, ρ_from, ρ_mid, x_from_ext, qd_seg_T)
+        qd_seg_T = seg_T
     end
     return (r_b, seg_T, qd_seg_T, qd_radii_left)
 end

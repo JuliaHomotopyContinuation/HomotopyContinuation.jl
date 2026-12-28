@@ -433,16 +433,20 @@ end
     return nothing
 end
 
+@noinline _qr_maybe_reanchor_cold!(st, F::SplitQR) = _qr_maybe_reanchor!(st, F, 1)
+@noinline _qr_maybe_reanchor_cold!(st, F::BatchQR{W}, w::Int) where {W} = _qr_maybe_reanchor!(st, F, w)
+@noinline _qr_maybe_reanchor_cold!(st, F::SplitDDQR) = _qr_maybe_reanchor!(st, F, 1)
+
 @inline function _qr_maybe_reanchor!(st, F::SolverLU, w::Int = 1)
-    F.tag == LU_QR && _qr_maybe_reanchor!(st, F.qr::SplitQR, 1)
+    F.tag == LU_QR && @cold _qr_maybe_reanchor_cold!(st, F.qr::SplitQR)
     return nothing
 end
 @inline function _qr_maybe_reanchor!(st, F::BatchSolverLU{W}, w::Int) where {W}
-    F.tag == BLU_QR && _qr_maybe_reanchor!(st, F.qr::BatchQR{W}, w)
+    F.tag == BLU_QR && @cold _qr_maybe_reanchor_cold!(st, F.qr::BatchQR{W}, w)
     return nothing
 end
 @inline function _qr_maybe_reanchor!(st, F::SolverDDLA, w::Int = 1)
-    F.is_qr && _qr_maybe_reanchor!(st, F.qr::SplitDDQR, 1)
+    F.is_qr && @cold _qr_maybe_reanchor_cold!(st, F.qr::SplitDDQR)
     return nothing
 end
 @inline function _qr_maybe_reanchor!(st, F::SolverExtLA, w::Int = 1)

@@ -286,7 +286,7 @@ end
 # r is the remaining fraction of the chord.
 function set_remaining!(S::SegmentState, H::ParameterHomotopy, r::Float64)
     if S.restart !== nothing
-        _restart_parameters!(S.pt, S, H, r, S.restart)
+        @cold _restart_parameters!(S.pt, S, H, r, S.restart)
         return S
     end
     H.path === :geometric && return set_remaining_geometric!(S, H, r)
@@ -296,7 +296,7 @@ end
 
 function set_remaining!(S::SegmentState, H::ParameterHomotopy, clock::StartTime)
     if S.restart !== nothing
-        _restart_parameters!(S.pt, S, H, clock, S.restart)
+        @cold _restart_parameters!(S.pt, S, H, clock, S.restart)
         return S
     end
     fill!(S.fromp, true)
@@ -432,7 +432,7 @@ function extended_parameters_at!(
         v::AbstractVector{E}, S::SegmentState,
         H::ParameterHomotopy, clock::StartTime, ::AbstractVector{E}
     ) where {E}
-    S.restart === nothing || return _restart_parameters!(v, S, H, clock, S.restart)
+    S.restart === nothing || return @cold(_restart_parameters!(v, S, H, clock, S.restart))::typeof(v)
     if clock.t == 0.0
         @inbounds for i in eachindex(v)
             v[i] = convert(E, H.p[i])
@@ -524,7 +524,7 @@ function extended_parameters_at!(
         v::AbstractVector{E}, S::SegmentState,
         H::ParameterHomotopy, r::Float64, L::AbstractVector{E}
     ) where {E}
-    S.restart === nothing || return _restart_parameters!(v, S, H, r, S.restart)
+    S.restart === nothing || return @cold(_restart_parameters!(v, S, H, r, S.restart))::typeof(v)
     # Fast exact endpoint shortcuts on the whole line (used on every refine_endpoint! / check_regular)
     if !S.chord
         if r == 0.0

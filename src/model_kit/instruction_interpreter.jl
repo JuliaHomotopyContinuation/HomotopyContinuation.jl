@@ -1350,6 +1350,12 @@ end
     n > 0 && @inbounds copyto!(tape, first(r), src, 1, n)
     return nothing
 end
+@noinline function _copy_tape_range!(tape::Vector{T}, r::UnitRange{Int}, src::AbstractArray) where {T}
+    @inbounds for (i, k) in enumerate(r)
+        tape[k] = src[i]
+    end
+    return nothing
+end
 @noinline function _copy_tape_range!(tape::AbstractVector, r::UnitRange{Int}, src::AbstractArray)
     @inbounds for (i, k) in enumerate(r)
         tape[k] = src[i]
@@ -1359,7 +1365,7 @@ end
 
 # Load parameters, continuation parameter `t`, and variables `x` into `I.tape` (synchronizing
 # cached Stage 2/3a invariant sub-stages when `seq.has_stages`). Caller validates bounds.
-@inline function _load_tape_inputs!(I::Interpreter, x::AbstractArray, t_val, parameters)
+@inline function _load_tape_inputs!(I::Interpreter{V}, x::AbstractArray, t_val, parameters) where {V}
     seq = I.sequence
     params_range = seq.parameters_range
     if !seq.has_stages

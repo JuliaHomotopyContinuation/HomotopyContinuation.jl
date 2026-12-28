@@ -138,27 +138,33 @@ function _regular_condition_mask!(Ew, W, pending, lo, m)
     return active_mask
 end
 
+@noinline function _regular_newton_dd_residual!(W, B, w::Int)
+    x = W.slots[w].x̂
+    @inbounds for j in eachindex(x)
+        B.x[j] = ComplexDF64(x[j])
+    end
+    ModelKit.evaluate!(B.u, W.F_sys::ModelKit.InterpretedSystem, B.x, B.p)
+    raw_u = reinterpret(reshape, Float64, W.u8)
+    ww = _width(W)
+    @inbounds for i in 1:W.n
+        ui = ComplexF64(B.u[i])
+        raw_u[w, i] = real(ui)
+        raw_u[ww + w, i] = imag(ui)
+    end
+    return nothing
+end
+
 # Evaluate and solve one Newton correction for all remaining lanes. The
 # residual can use double-double precision while the factorization stays SIMD.
 function _regular_newton_batch!(W, opts, B, mask, m)
     _pack_regular_points!(W, mask)
     _evaluate_factor!(W, opts, false)
-    raw_u = reinterpret(reshape, Float64, W.u8)
     @inbounds for w in 1:m
         isodd(mask >> (w - 1)) || continue
         if !W.lu8.nonsingular[w]
             mask &= ~(1 << (w - 1))
         elseif B !== nothing
-            x = W.slots[w].x̂
-            for j in eachindex(x)
-                B.x[j] = ComplexDF64(x[j])
-            end
-            ModelKit.evaluate!(B.u, W.F_sys::ModelKit.InterpretedSystem, B.x, B.p)
-            for i in 1:W.n
-                ui = ComplexF64(B.u[i])
-                raw_u[w, i] = real(ui)
-                raw_u[_width(W) + w, i] = imag(ui)
-            end
+            @cold _regular_newton_dd_residual!(W, B, w)
         end
     end
     mask == 0 && return 0

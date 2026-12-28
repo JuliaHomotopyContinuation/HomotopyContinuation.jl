@@ -73,13 +73,13 @@ else # !WASM_BUILD
             S, slots::_ElemSlots{F64, DD, QD, V2, V4, V8},
             ::Type{ComplexDF64}
         )::DD where {F64, DD, QD, V2, V4, V8}
-        v = slots.dd; v === nothing ? _init_elem_slot!(slots, S, ComplexDF64)::DD : v
+        v = slots.dd; v === nothing ? @cold(_init_elem_slot!(slots, S, ComplexDF64))::DD : v
     end
     @inline function _elem_slot(
             S, slots::_ElemSlots{F64, DD, QD, V2, V4, V8},
             ::Type{ComplexQD}
         )::QD where {F64, DD, QD, V2, V4, V8}
-        v = slots.qd; v === nothing ? _init_elem_slot!(slots, S, ComplexQD)::QD : v
+        v = slots.qd; v === nothing ? @cold(_init_elem_slot!(slots, S, ComplexQD))::QD : v
     end
     @inline function _elem_slot(
             S, slots::_ElemSlots{F64, DD, QD, V2, V4, V8},

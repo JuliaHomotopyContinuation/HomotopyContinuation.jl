@@ -669,7 +669,7 @@ else # !WASM_BUILD
     end
     @inline function _vtable(S::OpaqueSegment, H::OpaqueHomotopy, B::_DDBuffer)::_ScalarVTable{ComplexDF64, _DDBuffer}
         vt = S.dd
-        vt === nothing ? _init_dd_vtable!(S, H, B) : vt
+        vt === nothing ? @cold(_init_dd_vtable!(S, H, B))::_ScalarVTable{ComplexDF64, _DDBuffer} : vt
     end
     @noinline function _init_qd_vtable!(S::OpaqueSegment, H::OpaqueHomotopy, B::_QDBuffer)::_ScalarVTable{ComplexQD, _QDBuffer}
         vt = _build_scalar_vtable(
@@ -691,7 +691,7 @@ else # !WASM_BUILD
         ptr
     end
     @inline function _mixed_res_ptr(S::OpaqueSegment, H::OpaqueHomotopy, B::DDResidualBuf)::Ptr{Cvoid}
-        S.mixed_init ? S.mixed_res : _init_mixed_res!(S, H, B)
+        S.mixed_init ? S.mixed_res : @cold(_init_mixed_res!(S, H, B))::Ptr{Cvoid}
     end
 
     @noinline function _init_taylor_full!(
@@ -893,7 +893,7 @@ else # !WASM_BUILD
                 S.f64.taylor[K]
             elseif M == 4
                 ptrs = S.f64_taylor_full
-                ptrs[1] == C_NULL && (ptrs = _init_taylor_full!(S, H, ComplexF64, Nothing))
+                ptrs[1] == C_NULL && (ptrs = @cold(_init_taylor_full!(S, H, ComplexF64, Nothing))::NTuple{3, Ptr{Cvoid}})
                 ptrs[K]
             else
                 C_NULL
@@ -932,7 +932,7 @@ else # !WASM_BUILD
                 vt.taylor[K]
             elseif M == 4
                 ptrs = B isa _DDBuffer ? S.dd_taylor_full : S.qd_taylor_full
-                ptrs[1] == C_NULL && (ptrs = _init_taylor_full!(S, H, E, typeof(B)))
+                ptrs[1] == C_NULL && (ptrs = @cold(_init_taylor_full!(S, H, E, typeof(B)))::NTuple{3, Ptr{Cvoid}})
                 ptrs[K]
             else
                 C_NULL

@@ -279,6 +279,85 @@ struct _ToricCellSetupCtx{TL <: AbstractVector{<:AbstractVector{<:Integer}}}
     cell_r::Matrix{Int}
 end
 
+@noinline function _toric_cell_big_mats(@nospecialize(L), @nospecialize(U))::Tuple{Matrix{BigInt}, Matrix{BigInt}}
+    return (Matrix{BigInt}(L), Matrix{BigInt}(U))
+end
+
+@noinline function _toric_cell_dd_eta!(
+        η_log2::Vector{Float64},
+        Δlg::Vector{Float64},
+        diagL::Vector{Int},
+        @nospecialize(L),
+        @nospecialize(U),
+    )::Tuple{Matrix{Float64x2}, Matrix{Float64x2}, Vector{Float64x2}}
+    n = length(diagL)
+    L_dd = Matrix{Float64x2}(undef, n, n)
+    U_dd = Matrix{Float64x2}(undef, n, n)
+    @inbounds for j in 1:n, i in 1:n
+        L_dd[i, j] = Float64x2(L[i, j])
+        U_dd[i, j] = Float64x2(U[i, j])
+    end
+    inv_diagL_dd = Vector{Float64x2}(undef, n)
+    @inbounds for k in 1:n
+        inv_diagL_dd[k] = inv(Float64x2(diagL[k]))
+    end
+    w_dd = Vector{Float64x2}(undef, n)
+    @inbounds for k in 1:n
+        acc = Float64x2(Δlg[k])
+        for q in 1:(k - 1)
+            lkq = L_dd[k, q]
+            iszero(lkq) && continue
+            acc -= lkq * w_dd[q]
+        end
+        w_dd[k] = diagL[k] == 1 ? acc : acc * inv_diagL_dd[k]
+    end
+    @inbounds for j in 1:n
+        acc = zero(Float64x2)
+        for k in 1:n
+            ujk = U_dd[j, k]
+            iszero(ujk) && continue
+            acc += ujk * w_dd[k]
+        end
+        η_log2[j] = Float64(acc)
+    end
+    return (L_dd, U_dd, inv_diagL_dd)
+end
+
+@noinline function _toric_cell_dd_phases(
+        neg_gb_over_ga::Vector{ComplexF64},
+        inv_2pi_dd::Float64x2,
+    )::Vector{Float64x2}
+    n = length(neg_gb_over_ga)
+    φ_turns = Vector{Float64x2}(undef, n)
+    @inbounds for i in 1:n
+        ratio = neg_gb_over_ga[i]
+        φ_turns[i] = ModelKit.xatan(Float64x2(imag(ratio)), Float64x2(real(ratio))) * inv_2pi_dd
+    end
+    return φ_turns
+end
+
+@noinline function _hnf_f64_and_stats!(
+        L_f64::Matrix{Float64}, U_f64::Matrix{Float64}, diagL::Vector{Int},
+        L::Matrix{TI}, U::Matrix{TI}
+    )::Tuple{Bool, Bool} where {TI <: Integer}
+    n = size(L, 1)
+    max_LU = zero(TI)
+    @inbounds for j in 1:n, i in 1:n
+        lij = L[i, j]
+        uij = U[i, j]
+        L_f64[i, j] = Float64(lij)
+        U_f64[i, j] = Float64(uij)
+        al = abs(lij)
+        au = abs(uij)
+        al > max_LU && (max_LU = al)
+        au > max_LU && (max_LU = au)
+    end
+    @inbounds for k in 1:n
+        diagL[k] = Int(L[k, k])
+    end
+    return (max_LU <= 64, max_LU > 10^14)
+end
+
 function _setup_toric_cell_with_hnf!(
         ctx::_ToricCellSetupCtx,
         cid::Int,
@@ -287,31 +366,28 @@ function _setup_toric_cell_with_hnf!(
         Δlg::Vector{Float64},
         w_tmp::Vector{Float64},
         e_cell::Vector{Int},
-        L::Matrix{TI},
-        U::Matrix{TI},
-    ) where {TI <: Integer}
+        @nospecialize(L::Matrix{<:Integer}),
+        @nospecialize(U::Matrix{<:Integer}),
+    )
     n = ctx.n
     supp = ctx.supp
     virtual_log2 = ctx.virtual_log2
     g_cfs = ctx.g_cfs
     tbl = ctx.tbl
-    L_f64 = Float64.(L)
-    U_f64 = Float64.(U)
-    max_LU = max(
-        maximum(abs, U; init = zero(TI)),
-        maximum(abs, L; init = zero(TI))
-    )
-    max_V = maximum(abs, V_buf; init = Int32(0))
-    fast_phase = max_LU <= 64
-    need_big = max_LU > 10^14
-    L_big = need_big ? Matrix{BigInt}(L) : nothing
-    U_big = need_big ? Matrix{BigInt}(U) : nothing
-    L_dd = (fast_phase || need_big) ? Matrix{Float64x2}(undef, 0, 0) : Float64x2.(L)
-    U_dd = (fast_phase || need_big) ? Matrix{Float64x2}(undef, 0, 0) : Float64x2.(U)
-    diagL = Int[Int(L[k, k]) for k in 1:n]
-    inv_diagL_dd = (fast_phase || need_big) ? Float64x2[] : Float64x2[inv(Float64x2(d)) for d in diagL]
+    L_f64 = Matrix{Float64}(undef, n, n)
+    U_f64 = Matrix{Float64}(undef, n, n)
+    diagL = Vector{Int}(undef, n)
+    fast_phase, need_big = _hnf_f64_and_stats!(L_f64, U_f64, diagL, L, U)
+    max_V = Int32(0)
+    @inbounds for v in V_buf
+        av = abs(v)
+        av > max_V && (max_V = av)
+    end
+    L_big, U_big = need_big ?
+        @cold(_toric_cell_big_mats(L, U))::Tuple{Matrix{BigInt}, Matrix{BigInt}} :
+        (nothing, nothing)
     vol128 = Int128(1)
-    for d in diagL
+    @inbounds for d in diagL
         vol128 = Base.checked_mul(vol128, Int128(d))
     end
     ctx.cell_vols[cid] = vol128
@@ -320,26 +396,13 @@ function _setup_toric_cell_with_hnf!(
     # Per-cell exact power-of-2 tropical center gauge: V * η_log2 = Δlg
     η_log2 = Vector{Float64}(undef, n)
     if !fast_phase && !need_big
-        w_dd = Vector{Float64x2}(undef, n)
-        @inbounds for k in 1:n
-            acc = Float64x2(Δlg[k])
-            for q in 1:(k - 1)
-                lkq = L_dd[k, q]
-                iszero(lkq) && continue
-                acc -= lkq * w_dd[q]
-            end
-            w_dd[k] = diagL[k] == 1 ? acc : acc * inv_diagL_dd[k]
-        end
-        @inbounds for j in 1:n
-            acc = zero(Float64x2)
-            for k in 1:n
-                ujk = U_dd[j, k]
-                iszero(ujk) && continue
-                acc += ujk * w_dd[k]
-            end
-            η_log2[j] = Float64(acc)
-        end
+        L_dd, U_dd, inv_diagL_dd = @cold(
+            _toric_cell_dd_eta!(η_log2, Δlg, diagL, L, U)
+        )::Tuple{Matrix{Float64x2}, Matrix{Float64x2}, Vector{Float64x2}}
     else
+        L_dd = Matrix{Float64x2}(undef, 0, 0)
+        U_dd = Matrix{Float64x2}(undef, 0, 0)
+        inv_diagL_dd = Float64x2[]
         @inbounds for k in 1:n
             acc = Δlg[k]
             for q in 1:(k - 1)
@@ -347,10 +410,19 @@ function _setup_toric_cell_with_hnf!(
             end
             w_tmp[k] = acc / L_f64[k, k]
         end
-        mul_eta = U_f64 * w_tmp
-        copyto!(η_log2, mul_eta)
+        @inbounds for j in 1:n
+            acc = 0.0
+            for k in 1:n
+                acc += U_f64[j, k] * w_tmp[k]
+            end
+            η_log2[j] = acc
+        end
     end
-    max_η = maximum(abs, η_log2; init = 0.0)
+    max_η = 0.0
+    @inbounds for j in 1:n
+        a = abs(η_log2[j])
+        a > max_η && (max_η = a)
+    end
     sf = max_η > 450.0 ? (450.0 / max_η) : 1.0
     @inbounds for j in 1:n
         e_cell[j] = round(Int, sf * η_log2[j])
@@ -398,9 +470,7 @@ function _setup_toric_cell_with_hnf!(
         r0[j] = exp2(clamp(η_log2[j] - Float64(e_cell[j]), -900.0, 900.0))
     end
     φ_f64 = fast_phase ? Vector{Float64}(undef, n) : Float64[]
-    φ_turns = (fast_phase || need_big) ? Float64x2[] : Vector{Float64x2}(undef, n)
     neg_gb_over_ga = Vector{ComplexF64}(undef, n)
-    inv_2pi_dd = ctx.inv_2pi_dd
     @inbounds for i in 1:n
         t0 = Int(tbl.eq_ptr[i]) - 1
         ai, bi = cell.indices[i]
@@ -418,10 +488,10 @@ function _setup_toric_cell_with_hnf!(
         neg_gb_over_ga[i] = ratio
         if fast_phase
             φ_f64[i] = angle(ratio)
-        elseif !need_big
-            φ_turns[i] = ModelKit.xatan(Float64x2(imag(ratio)), Float64x2(real(ratio))) * inv_2pi_dd
         end
     end
+    φ_turns = (fast_phase || need_big) ? Float64x2[] :
+        @cold(_toric_cell_dd_phases(neg_gb_over_ga, ctx.inv_2pi_dd))::Vector{Float64x2}
     ctx.cell_solvers[cid] = _ToricCellSolver(
         L_f64, U_f64, L_dd, U_dd, inv_diagL_dd, diagL,
         r0, φ_f64, φ_turns, copy(V_buf), neg_gb_over_ga, L_big, U_big, fast_phase, max_V,

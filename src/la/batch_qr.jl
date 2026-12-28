@@ -794,7 +794,11 @@ BatchSolverLU(::Val{:slot}, ::Val{W} = Val(8)) where {W} =
     BatchSolverLU{W}(BLU_SLOT, fill(false, W), nothing, nothing, nothing, nothing, nothing, nothing, nothing)
 @noinline function _batch_lu_cold_factorize!(F::BatchSolverLU{W}, A::Matrix{ComplexVec{W}}) where {W}
     t = F.tag
-    if t == BLU_BLOCK_SCHUR
+    if t == BLU_SCHUR
+        batch_factorize!(F.schur::BatchSchurLU{W}, A)
+    elseif t == BLU_QR
+        batch_factorize!(F.qr::BatchQR{W}, A)
+    elseif t == BLU_BLOCK_SCHUR
         batch_factorize!(F.block_schur::BatchBlockSchurLU{W}, A)
     elseif t == BLU_CONST_ROW
         batch_factorize!(F.const_row::BatchConstRowSchurLU{W}, A)
@@ -807,7 +811,11 @@ BatchSolverLU(::Val{:slot}, ::Val{W} = Val(8)) where {W} =
 end
 @noinline function _batch_lu_cold_ldiv!(X::Vector{ComplexVec{W}}, F::BatchSolverLU{W}, B::Vector{ComplexVec{W}}) where {W}
     t = F.tag
-    if t == BLU_BLOCK_SCHUR
+    if t == BLU_SCHUR
+        batch_ldiv!(X, F.schur::BatchSchurLU{W}, B)
+    elseif t == BLU_QR
+        batch_ldiv!(X, F.qr::BatchQR{W}, B)
+    elseif t == BLU_BLOCK_SCHUR
         batch_ldiv!(X, F.block_schur::BatchBlockSchurLU{W}, B)
     elseif t == BLU_CONST_ROW
         batch_ldiv!(X, F.const_row::BatchConstRowSchurLU{W}, B)
@@ -820,7 +828,11 @@ end
 end
 @noinline function _batch_lu_cold_extract_lane!(dest::SolverLU, src::BatchSolverLU{W}, w::Int) where {W}
     t = src.tag
-    if t == BLU_BLOCK_SCHUR
+    if t == BLU_SCHUR
+        extract_lane!(dest.schur::SchurLU, src.schur::BatchSchurLU{W}, w)
+    elseif t == BLU_QR
+        extract_lane!(dest.qr::SplitQR, src.qr::BatchQR{W}, w)
+    elseif t == BLU_BLOCK_SCHUR
         extract_lane!(dest.block_schur::BlockSchurLU, src.block_schur::BatchBlockSchurLU{W}, w)
     elseif t == BLU_CONST_ROW
         extract_lane!(dest.const_row::ConstRowSchurLU, src.const_row::BatchConstRowSchurLU{W}, w)
@@ -834,7 +846,13 @@ end
 @noinline function _batch_lu_cold_try_extract_lane!(dest::SolverLU, src::BatchSolverLU{W}, w::Int)::Bool where {W}
     st = src.tag
     dt = dest.tag
-    if st == BLU_BLOCK_SCHUR && dt == LU_BLOCK_SCHUR
+    if st == BLU_SCHUR && dt == LU_SCHUR
+        extract_lane!(dest.schur::SchurLU, src.schur::BatchSchurLU{W}, w)
+        return true
+    elseif st == BLU_QR && dt == LU_QR
+        extract_lane!(dest.qr::SplitQR, src.qr::BatchQR{W}, w)
+        return true
+    elseif st == BLU_BLOCK_SCHUR && dt == LU_BLOCK_SCHUR
         extract_lane!(dest.block_schur::BlockSchurLU, src.block_schur::BatchBlockSchurLU{W}, w)
         return true
     elseif st == BLU_CONST_ROW && dt == LU_CONST_ROW
@@ -851,41 +869,26 @@ end
 end
 
 @inline function batch_factorize!(F::BatchSolverLU{W}, A::Matrix{ComplexVec{W}}) where {W}
-    t = F.tag
-    if t == BLU_SPLIT
+    if F.tag == BLU_SPLIT
         batch_factorize!(F.split::BatchSplitLU{W}, A)
-    elseif t == BLU_SCHUR
-        batch_factorize!(F.schur::BatchSchurLU{W}, A)
-    elseif t == BLU_QR
-        batch_factorize!(F.qr::BatchQR{W}, A)
     else
-        Base.inferencebarrier(_batch_lu_cold_factorize!)(F, A)
+        @cold _batch_lu_cold_factorize!(F, A)
     end
     return F
 end
 @inline function batch_ldiv!(X::Vector{ComplexVec{W}}, F::BatchSolverLU{W}, B::Vector{ComplexVec{W}}) where {W}
-    t = F.tag
-    if t == BLU_SPLIT
+    if F.tag == BLU_SPLIT
         batch_ldiv!(X, F.split::BatchSplitLU{W}, B)
-    elseif t == BLU_SCHUR
-        batch_ldiv!(X, F.schur::BatchSchurLU{W}, B)
-    elseif t == BLU_QR
-        batch_ldiv!(X, F.qr::BatchQR{W}, B)
     else
-        Base.inferencebarrier(_batch_lu_cold_ldiv!)(X, F, B)
+        @cold _batch_lu_cold_ldiv!(X, F, B)
     end
     return X
 end
 @inline function extract_lane!(dest::SolverLU, src::BatchSolverLU{W}, w::Int) where {W}
-    t = src.tag
-    if t == BLU_SPLIT
+    if src.tag == BLU_SPLIT
         extract_lane!(dest.split::SplitLU, src.split::BatchSplitLU{W}, w)
-    elseif t == BLU_SCHUR
-        extract_lane!(dest.schur::SchurLU, src.schur::BatchSchurLU{W}, w)
-    elseif t == BLU_QR
-        extract_lane!(dest.qr::SplitQR, src.qr::BatchQR{W}, w)
     else
-        Base.inferencebarrier(_batch_lu_cold_extract_lane!)(dest, src, w)
+        @cold _batch_lu_cold_extract_lane!(dest, src, w)
     end
     return dest
 end
@@ -896,14 +899,8 @@ end
     if st == BLU_SPLIT && dt == LU_SPLIT
         extract_lane!(dest.split::SplitLU, src.split::BatchSplitLU{W}, w)
         return true
-    elseif st == BLU_SCHUR && dt == LU_SCHUR
-        extract_lane!(dest.schur::SchurLU, src.schur::BatchSchurLU{W}, w)
-        return true
-    elseif st == BLU_QR && dt == LU_QR
-        extract_lane!(dest.qr::SplitQR, src.qr::BatchQR{W}, w)
-        return true
-    elseif st > BLU_QR
-        return Base.inferencebarrier(_batch_lu_cold_try_extract_lane!)(dest, src, w)::Bool
+    elseif st != BLU_SPLIT
+        return @cold _batch_lu_cold_try_extract_lane!(dest, src, w)::Bool
     end
     return false
 end

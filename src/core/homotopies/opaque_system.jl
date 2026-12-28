@@ -261,10 +261,10 @@ else # !WASM_BUILD
         slot
     end
     @inline function _sys_slot(S::OpaqueSystem, ::Type{ComplexDF64})::_SysVTableSlot{ComplexDF64}
-        sl = S.dd; sl === nothing ? _init_sys_slot!(S, ComplexDF64) : sl
+        sl = S.dd; sl === nothing ? @cold(_init_sys_slot!(S, ComplexDF64))::_SysVTableSlot{ComplexDF64} : sl
     end
     @inline function _sys_slot(S::OpaqueSystem, ::Type{ComplexQD})::_SysVTableSlot{ComplexQD}
-        sl = S.qd; sl === nothing ? _init_sys_slot!(S, ComplexQD) : sl
+        sl = S.qd; sl === nothing ? @cold(_init_sys_slot!(S, ComplexQD))::_SysVTableSlot{ComplexQD} : sl
     end
     @inline function _sys_slot(S::OpaqueSystem, ::Type{ModelKit.ComplexVec{2}})::_SysVTableSlot{ModelKit.ComplexVec{2}}
         sl = S.v2; sl === nothing ? _init_sys_slot!(S, ModelKit.ComplexVec{2}) : sl

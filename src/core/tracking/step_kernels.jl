@@ -81,10 +81,17 @@ end
 end
 
 # x̂ from the Taylor coefficients in T.tx (or B.tx on extended rungs) over the step h
+@noinline _dd_predict!(T::Tracker, D::_DDBuffer)::Vector{ComplexF64} =
+    predict_extended!(T, D, D.at_f64)
+
 predict!(T::Tracker, h::Real) = predict!(T, Float64(h))
 function predict!(T::Tracker, h::Float64)
     rung = T.rung[]
-    rung == DOUBLE_DOUBLE && return predict_extended!(T, dd_buffer(T), h)
+    if rung == DOUBLE_DOUBLE
+        D = dd_buffer(T)
+        D.at_f64 = h
+        return (@cold _dd_predict!(T, D))::Vector{ComplexF64}
+    end
     rung == QUAD_DOUBLE && return (@cold predict_extended!(T, qd_buffer(T), h))::Vector{ComplexF64}
     return _predict_vec!(
         T.x̂, nothing, T.tx.data, T.options.predictor_order,
@@ -100,8 +107,39 @@ predict_extended!(T::Tracker, B::Extended{E}, h::Float64) where {E} =
 
 # Factor H_x at (x, t) and return the Newton update solving H_x Δx = H in T.Δx (and B.Δx
 # on extended rungs), in the precision of the current rung. `r = 1 - t` or `StartTime(t)`.
+@noinline _dd_newton_update_f64!(T::Tracker, D::_DDBuffer, x, st::TrackState, reuse_at::Bool)::Bool =
+    extended_newton_update!(T, D, x, D.at_f64, st; reuse_at)
+@noinline _dd_newton_update!(T::Tracker, x, r, st::TrackState, reuse_at::Bool)::Bool =
+    extended_newton_update!(T, dd_buffer(T), x, r, st; reuse_at)
 @noinline _qd_newton_update!(T::Tracker, x, r, st::TrackState, reuse_at::Bool)::Bool =
     extended_newton_update!(T, qd_buffer(T), x, r, st; reuse_at)
+
+@noinline function _dd_res_newton_eval_f64!(
+        T::Tracker, B::DDResidualBuf, x, reuse_at::Bool, have_dd_residual::Bool
+    )
+    H, S = T.homotopy, T.seg
+    if !_reuse_dd_residual(H, reuse_at, have_dd_residual)
+        B.x .= x
+        homotopy_eval!(B.u, H, S, B.x, B.at_f64, B)
+    end
+    @inbounds for i in eachindex(T.u)
+        T.u[i] = ComplexF64(B.u[i])
+    end
+    return nothing
+end
+@noinline function _dd_res_newton_eval!(
+        T::Tracker, B::DDResidualBuf, x, r, reuse_at::Bool, have_dd_residual::Bool
+    )
+    H, S = T.homotopy, T.seg
+    if !_reuse_dd_residual(H, reuse_at, have_dd_residual)
+        B.x .= x
+        homotopy_eval!(B.u, H, S, B.x, r, B)
+    end
+    @inbounds for i in eachindex(T.u)
+        T.u[i] = ComplexF64(B.u[i])
+    end
+    return nothing
+end
 
 # Only the built-in parameter homotopy keeps its double-double residual in
 # an independent buffer. A repeated time alone does not imply a repeated x.
@@ -113,20 +151,26 @@ function newton_update!(
         have_dd_residual::Bool = false, float_residual::Vector{ComplexF64} = T.u
     )
     rung = T.rung[]
-    rung == DOUBLE_DOUBLE && return extended_newton_update!(T, dd_buffer(T), x, r, st; reuse_at)
+    if rung == DOUBLE_DOUBLE
+        if r isa Float64
+            D = dd_buffer(T)
+            D.at_f64 = r
+            return @cold _dd_newton_update_f64!(T, D, x, st, reuse_at)::Bool
+        end
+        return @cold _dd_newton_update!(T, x, r, st, reuse_at)::Bool
+    end
     rung == QUAD_DOUBLE && return @cold _qd_newton_update!(T, x, r, st, reuse_at)::Bool
     H, S = T.homotopy, T.seg
     _homotopy_eval_and_jac!(float_residual, T.U, H, S, x, r, nothing, reuse_at)
     if rung == F64_DD_RESIDUAL
         # the same Float64 point x, evaluated without residual rounding error
         B = dd_res_buffer(T)
-        # A chord update or a stationary refinement can leave B.u at this point and time.
-        # The Float64 Jacobian evaluation above does not touch the DD buffer.
-        if !_reuse_dd_residual(H, reuse_at, have_dd_residual)
-            B.x .= x
-            homotopy_eval!(B.u, H, S, B.x, r, B)
+        if r isa Float64
+            B.at_f64 = r
+            @cold _dd_res_newton_eval_f64!(T, B, x, reuse_at, have_dd_residual)
+        else
+            @cold _dd_res_newton_eval!(T, B, x, r, reuse_at, have_dd_residual)
         end
-        T.u .= ComplexF64.(B.u)
     end
     factorize!(T.LU, T.U)
     st.factorizations += 1
@@ -148,6 +192,33 @@ end
     return true
 end
 
+@noinline function _dd_res_chord_eval_f64!(
+        T::Tracker, B::DDResidualBuf, x, reuse_at::Bool, have_dd_residual::Bool
+    )::Bool
+    H, S = T.homotopy, T.seg
+    if !_reuse_dd_residual(H, reuse_at, have_dd_residual)
+        B.x .= x
+        _chord_residual!(B.u, H, S, B.x, B.at_f64, B, reuse_at) || return false
+    end
+    @inbounds for i in eachindex(T.u)
+        T.u[i] = ComplexF64(B.u[i])
+    end
+    return true
+end
+@noinline function _dd_res_chord_eval!(
+        T::Tracker, B::DDResidualBuf, x, r, reuse_at::Bool, have_dd_residual::Bool
+    )::Bool
+    H, S = T.homotopy, T.seg
+    if !_reuse_dd_residual(H, reuse_at, have_dd_residual)
+        B.x .= x
+        _chord_residual!(B.u, H, S, B.x, r, B, reuse_at) || return false
+    end
+    @inbounds for i in eachindex(T.u)
+        T.u[i] = ComplexF64(B.u[i])
+    end
+    return true
+end
+
 # Chord Newton update: evaluate residual only and solve against the already-factored `T.LU`.
 function chord_newton_update!(
         T::Tracker, x, r, st::TrackState; reuse_at::Bool = true,
@@ -157,11 +228,13 @@ function chord_newton_update!(
     H, S = T.homotopy, T.seg
     if rung == F64_DD_RESIDUAL
         B = dd_res_buffer(T)
-        if !_reuse_dd_residual(H, reuse_at, have_dd_residual)
-            B.x .= x
-            _chord_residual!(B.u, H, S, B.x, r, B, reuse_at) || return false
+        ok = if r isa Float64
+            B.at_f64 = r
+            @cold _dd_res_chord_eval_f64!(T, B, x, reuse_at, have_dd_residual)::Bool
+        else
+            @cold _dd_res_chord_eval!(T, B, x, r, reuse_at, have_dd_residual)::Bool
         end
-        T.u .= ComplexF64.(B.u)
+        ok || return false
     else
         _chord_residual!(T.u, H, S, x, r, nothing, reuse_at) || return false
     end
@@ -218,6 +291,16 @@ end
 #   x_k = -H_x⁻¹ [s^k] H(x₀ + x₁s + … + x_{k-1}s^{k-1}, t + s),
 # one incremental Taylor pass and one solve per order, in the precision of the current
 # rung. Stored in rows 2:K+1 of T.tx (and B.tx on extended rungs). `r = 1 - t`.
+@noinline _dd_taylor_coefficients_f64!(
+    T::Tracker, D::_DDBuffer, x, st::TrackState, order::Int, reuse_at::Bool
+)::Bool =
+    extended_taylor_coefficients!(T, D, x, D.at_f64, st; order, reuse_at)
+
+@noinline _dd_taylor_coefficients!(
+    T::Tracker, x, r, st::TrackState, order::Int, reuse_at::Bool
+)::Bool =
+    extended_taylor_coefficients!(T, dd_buffer(T), x, r, st; order, reuse_at)
+
 @noinline _qd_taylor_coefficients!(
     T::Tracker, x, r, st::TrackState, order::Int,
     reuse_at::Bool
@@ -230,14 +313,25 @@ function taylor_coefficients!(
     )
     rung = T.rung[]
     ok = if rung == DOUBLE_DOUBLE
-        extended_taylor_coefficients!(T, dd_buffer(T), x, r, st; order, reuse_at)
+        if r isa Float64
+            D = dd_buffer(T)
+            D.at_f64 = r
+            @cold _dd_taylor_coefficients_f64!(T, D, x, st, order, reuse_at)::Bool
+        else
+            @cold _dd_taylor_coefficients!(T, x, r, st, order, reuse_at)::Bool
+        end
     elseif rung == QUAD_DOUBLE
         @cold _qd_taylor_coefficients!(T, x, r, st, order, reuse_at)::Bool
     else
         _homotopy_prepare_taylor!(T.homotopy, T.seg, r, nothing, reuse_at)
         X = T.tx.data
-        X[1, :] .= x
-        X[2:end, :] .= 0
+        z0 = zero(ComplexF64)
+        @inbounds for j in axes(X, 2)
+            X[1, j] = x[j]
+            X[2, j] = z0
+            X[3, j] = z0
+            X[4, j] = z0
+        end
         float64_taylor_coefficients!(T, r, st, order)
     end
     ok || return false
@@ -555,6 +649,18 @@ end
     return (x1, dx1)
 end
 
+@noinline function _scaled_derivative_dd_reuse!(
+        T::Tracker, D::_DDBuffer, x::AbstractVector,
+        use_buffer::Bool, st::TrackState
+    )
+    LinearAlgebra.issuccess(D.LU) || return nothing
+    use_buffer || (D.x .= x)
+    extended_taylor_coefficients!(T, D, D.x, 1.0, st; order = 1) || return nothing
+    x1 = ComplexF64.(D.x)
+    c_dx_dd = ComplexDF64[-D.tx.data[2, i] for i in eachindex(x1)]
+    return (x1, copy(D.x), c_dx_dd)
+end
+
 @noinline function _scaled_derivative_qd_reuse!(
         T::Tracker, Q::Extended, x::AbstractVector,
         use_buffer::Bool, st::TrackState
@@ -613,9 +719,9 @@ function _refine_with_derivative_impl!(
             use_buffer = false
         end
         res = if rung == DOUBLE_DOUBLE
-            _refine_with_derivative_ext!(T, dd_buffer(T), x, at, use_buffer, st, c_div, Val(dd_out))
+            @cold _refine_with_derivative_ext!(T, dd_buffer(T), x, at, use_buffer, st, c_div, Val(dd_out))
         else
-            _refine_with_derivative_ext!(T, qd_buffer(T), x, at, use_buffer, st, c_div, Val(dd_out))
+            @cold _refine_with_derivative_ext!(T, qd_buffer(T), x, at, use_buffer, st, c_div, Val(dd_out))
         end
         if res !== nothing && scaled_out && iszero(c)
             return (res[1], res[2], zeros(ComplexDF64, length(res[1])))
@@ -662,17 +768,10 @@ function scaled_derivative_dd!(
                     return (x1, ComplexDF64.(x1), c_dx_dd)
                 end
             elseif rung == DOUBLE_DOUBLE
-                D = dd_buffer(T)
-                if LinearAlgebra.issuccess(D.LU)
-                    use_buffer || (D.x .= x)
-                    if extended_taylor_coefficients!(T, D, D.x, 1.0, st; order = 1)
-                        x1 = ComplexF64.(D.x)
-                        c_dx_dd = ComplexDF64[-D.tx.data[2, i] for i in eachindex(x1)]
-                        return (x1, copy(D.x), c_dx_dd)
-                    end
-                end
+                res = @cold _scaled_derivative_dd_reuse!(T, dd_buffer(T), x, use_buffer, st)
+                res === nothing || return res
             else
-                res = _scaled_derivative_qd_reuse!(T, qd_buffer(T), x, use_buffer, st)
+                res = @cold _scaled_derivative_qd_reuse!(T, qd_buffer(T), x, use_buffer, st)
                 res === nothing || return res
             end
         finally
@@ -774,7 +873,7 @@ extended_cond_lower_bound(B::Extended, w::Vector{Float64}, nrm::Float64) =
 
 function cond_lower_bound(T::Tracker, nrm)
     rung = T.rung[]
-    rung == DOUBLE_DOUBLE && return extended_cond_lower_bound(dd_buffer(T), T.w, Float64(nrm))
+    rung == DOUBLE_DOUBLE && return @cold extended_cond_lower_bound(dd_buffer(T), T.w, Float64(nrm))::Float64
     rung == QUAD_DOUBLE && return @cold extended_cond_lower_bound(qd_buffer(T), T.w, Float64(nrm))::Float64
     U, u, w = T.U, T.u, T.w
     den2 = 0.0
@@ -855,7 +954,7 @@ end
 # (converged, last update norm, contraction Θ, iteration count)
 function correct!(T::Tracker, r′, st::TrackState, rules::RegularPathOptions = _REGULAR_OFF)
     rung = T.rung[]
-    rung == DOUBLE_DOUBLE && return correct_extended!(T, dd_buffer(T), r′, st, rules)
+    rung == DOUBLE_DOUBLE && return @cold correct_extended!(T, dd_buffer(T), r′, st, rules)::Tuple{Bool, Float64, Float64, Int}
     rung == QUAD_DOUBLE && return @cold correct_extended!(T, qd_buffer(T), r′, st, rules)::Tuple{Bool, Float64, Float64, Int}
     opts = T.options
     interior = rung == F64 && !st.start_clock && r′ isa Float64 && r′ > 0
