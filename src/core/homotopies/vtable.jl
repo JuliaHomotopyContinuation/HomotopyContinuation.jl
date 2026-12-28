@@ -230,9 +230,9 @@ else # !WASM_BUILD
                 _is_curved_param(h) && h.F.cache.f64.eval.sequence.is_poly_ops
             ModelKit.arc_predict!(u, h.F.cache.f64, Val(K), tx, s.tp)
         elseif at_start
-            homotopy_taylor!(u, Val(K), h, s, tx, StartTime(at_val), nothing; incremental = inc)
+            homotopy_taylor!(u, Val(K), h, s, tx, StartTime(at_val), nothing, inc)
         else
-            homotopy_taylor!(u, Val(K), h, s, tx, at_val, nothing; incremental = inc)
+            homotopy_taylor!(u, Val(K), h, s, tx, at_val, nothing, inc)
         end
         nothing
     end
@@ -249,9 +249,9 @@ else # !WASM_BUILD
         tx = ModelKit.TaylorVector{M, E}(unsafe_pointer_to_objref(txp)::Matrix{E})
         b = unsafe_pointer_to_objref(bp)::B
         if at_start
-            homotopy_taylor!(u, Val(K), h, s, tx, StartTime(at_val), b; incremental = inc)
+            homotopy_taylor!(u, Val(K), h, s, tx, StartTime(at_val), b, inc)
         else
-            homotopy_taylor!(u, Val(K), h, s, tx, at_val, b; incremental = inc)
+            homotopy_taylor!(u, Val(K), h, s, tx, at_val, b, inc)
         end
         nothing
     end
@@ -885,8 +885,8 @@ else # !WASM_BUILD
     # Taylor evaluation
     @inline function homotopy_taylor!(
             u::Vector{ComplexF64}, ::Val{K}, H::OpaqueHomotopy,
-            S::OpaqueSegment, tx::ModelKit.TaylorVector{M, ComplexF64}, at, ::Nothing = nothing;
-            incremental::Bool = false
+            S::OpaqueSegment, tx::ModelKit.TaylorVector{M, ComplexF64}, at, ::Nothing,
+            incremental::Bool
         ) where {K, M}
         ptr = if S.f64_taylor_is_linear
             if M == K
@@ -902,7 +902,7 @@ else # !WASM_BUILD
             M == 4 ? S.f64.taylor[K] : C_NULL
         end
         if ptr == C_NULL
-            homotopy_taylor!(u, Val(K), H.inner, S.inner, tx, at, nothing; incremental)
+            homotopy_taylor!(u, Val(K), H.inner, S.inner, tx, at, nothing, incremental)
             return nothing
         end
         tx_data = tx.data
@@ -915,11 +915,16 @@ else # !WASM_BUILD
         )
         nothing
     end
+    @inline homotopy_taylor!(
+        u::Vector{ComplexF64}, V::Val{K}, H::OpaqueHomotopy,
+        S::OpaqueSegment, tx::ModelKit.TaylorVector{M, ComplexF64}, at, ::Nothing = nothing;
+        incremental::Bool = false
+    ) where {K, M} = homotopy_taylor!(u, V, H, S, tx, at, nothing, incremental)
 
     @inline function homotopy_taylor!(
             u::Vector{E}, ::Val{K}, H::OpaqueHomotopy,
-            S::OpaqueSegment, tx::ModelKit.TaylorVector{M, E}, at, B::Extended{E};
-            incremental::Bool = false
+            S::OpaqueSegment, tx::ModelKit.TaylorVector{M, E}, at, B::Extended{E},
+            incremental::Bool
         ) where {K, M, E}
         vt = _vtable(S, H, B)
         ptr = if S.f64_taylor_is_linear
@@ -936,7 +941,7 @@ else # !WASM_BUILD
             M == 4 ? vt.taylor[K] : C_NULL
         end
         if ptr == C_NULL
-            homotopy_taylor!(u, Val(K), H.inner, S.inner, tx, at, B; incremental)
+            homotopy_taylor!(u, Val(K), H.inner, S.inner, tx, at, B, incremental)
             return nothing
         end
         tx_data = tx.data
@@ -949,5 +954,10 @@ else # !WASM_BUILD
         )
         nothing
     end
+    @inline homotopy_taylor!(
+        u::Vector{E}, V::Val{K}, H::OpaqueHomotopy,
+        S::OpaqueSegment, tx::ModelKit.TaylorVector{M, E}, at, B::Extended{E};
+        incremental::Bool = false
+    ) where {K, M, E} = homotopy_taylor!(u, V, H, S, tx, at, B, incremental)
 
 end # !WASM_BUILD

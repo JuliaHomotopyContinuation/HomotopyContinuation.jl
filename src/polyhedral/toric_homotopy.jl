@@ -448,20 +448,28 @@ homotopy_prepare_taylor!(::ToricHomotopy, ::ChordSegment, at, ::Extended) = noth
 
 function homotopy_taylor!(
         u::Vector{ComplexF64}, ::Val{K}, H::ToricHomotopy,
-        S::ChordSegment, tx, at, ::Nothing; incremental::Bool = false
+        S::ChordSegment, tx, at, ::Nothing, ::Bool
     ) where {K}
     _taylor_toric_scalar!(u, Val(K), H, H.scratch_f64, tx.data, S.omc, -S.dc)
     return nothing
 end
+@inline homotopy_taylor!(
+    u::Vector{ComplexF64}, V::Val{K}, H::ToricHomotopy,
+    S::ChordSegment, tx, at, ::Nothing; incremental::Bool = false
+) where {K} = homotopy_taylor!(u, V, H, S, tx, at, nothing, incremental)
 
 function homotopy_taylor!(
         u::Vector{E}, ::Val{K}, H::ToricHomotopy,
-        S::ChordSegment, tx, at, B::Extended{E}; incremental::Bool = false
+        S::ChordSegment, tx, at, B::Extended{E}, ::Bool
     ) where {K, E}
     s0, s1 = _toric_s0_s1(E, S, at)
     _taylor_toric_scalar!(u, Val(K), H, B.aux::_ToricScratch{E}, tx.data, s0, s1)
     return nothing
 end
+@inline homotopy_taylor!(
+    u::Vector{E}, V::Val{K}, H::ToricHomotopy,
+    S::ChordSegment, tx, at, B::Extended{E}; incremental::Bool = false
+) where {K, E} = homotopy_taylor!(u, V, H, S, tx, at, B, incremental)
 
 # Cross-Cell SIMD Batch Tracking for `ToricHomotopy`!
 function can_batch_track(H::ToricHomotopy, options::TrackerOptions)
@@ -577,9 +585,12 @@ function batch_eval_and_jac!(W::BatchWorkspace, H::ToricHomotopy)
     return nothing
 end
 
+@inline batch_taylor!(
+    W::BatchWorkspace, H::ToricHomotopy, V::Val{K}, tx; incremental::Bool = false
+) where {K} = batch_taylor!(W, H, V, tx, incremental)
+
 function batch_taylor!(
-        W::BatchWorkspace, H::ToricHomotopy, ::Val{K}, tx;
-        incremental::Bool = false
+        W::BatchWorkspace, H::ToricHomotopy, ::Val{K}, tx, ::Bool
     ) where {K}
     sc = batch_work(W, H)
     tbl = H.table

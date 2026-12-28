@@ -420,6 +420,10 @@ end
     _td_blend_eval_and_jac!(u, U, H, x, c, omc)
 
 @inline blend_taylor!(
+    u, ::Val{K}, H::TotalDegreeHomotopy, tf, tx, c0, omc0, c1, ::Any, ::Bool
+) where {K} =
+    _td_blend_taylor!(u, Val(K), H, tf, tx.data, c0, omc0, c1)
+@inline blend_taylor!(
     u, ::Val{K}, H::TotalDegreeHomotopy, tf, tx, c0, omc0, c1, ::Any;
     incremental::Bool = false
 ) where {K} =

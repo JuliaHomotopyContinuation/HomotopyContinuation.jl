@@ -520,7 +520,10 @@ end
 function _factorize_unrolled_expr(N::Int)
     r(i, j) = Symbol(:r_, i, :_, j)
     m(i, j) = Symbol(:m_, i, :_, j)
-    body = Expr[:($(r(i, j)) = R[$i, $j]; $(m(i, j)) = I[$i, $j]) for j in 1:N for i in 1:N]
+    body = Expr[:(fallback_k = 0)]
+    for j in 1:N, i in 1:N
+        push!(body, :($(r(i, j)) = R[$i, $j]; $(m(i, j)) = I[$i, $j]))
+    end
     store_all = Expr[:(R[$i, $j] = $(r(i, j)); I[$i, $j] = $(m(i, j))) for j in 1:N for i in 1:N]
     for k in 1:N
         push!(body, :(kp = $k; amax = $(r(k, k))^2 + $(m(k, k))^2))
@@ -536,8 +539,8 @@ function _factorize_unrolled_expr(N::Int)
         push!(
             body, quote
                 if !(1.0e-290 < amax < 1.0e290)
-                    $(store_all...)
-                    return _factorize_loop_inplace!(F, $k)
+                    fallback_k = $k
+                    @goto fallback
                 end
             end
         )
@@ -576,9 +579,12 @@ function _factorize_unrolled_expr(N::Int)
         R, I, ipiv, inv_re, inv_im = F.re, F.im, F.ipiv, F.inv_re, F.inv_im
         @inbounds begin
             $(body...)
+            F.nonsingular[] = true
+            return F
+            @label fallback
+            $(store_all...)
         end
-        F.nonsingular[] = true
-        F
+        return _factorize_loop_inplace!(F, fallback_k)
     end
 end
 

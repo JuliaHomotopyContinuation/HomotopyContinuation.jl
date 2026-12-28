@@ -31,6 +31,10 @@ ModelKit.evaluate!(u, S::SquaredSystem, x, p = nothing) =
     ModelKit.evaluate!(u, S.squared, x, p)
 ModelKit.evaluate_and_jacobian!(u, U, S::SquaredSystem, x, p = nothing) =
     ModelKit.evaluate_and_jacobian!(u, U, S.squared, x, p)
+ModelKit.taylor!(
+    u, ::Val{K}, S::SquaredSystem, tx, tp,
+    incremental::Bool, assign_highest_order_only::Bool
+) where {K} = ModelKit.taylor!(u, Val(K), S.squared, tx, tp, incremental, assign_highest_order_only)
 ModelKit.taylor!(u, ::Val{K}, S::SquaredSystem, tx, tp = nothing; kwargs...) where {K} =
     ModelKit.taylor!(u, Val(K), S.squared, tx, tp; kwargs...)
 

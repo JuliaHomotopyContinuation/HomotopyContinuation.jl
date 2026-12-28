@@ -80,16 +80,16 @@ else # !WASM_BUILD
         u = unsafe_pointer_to_objref(up)::Vector{E}
         tx = ModelKit.TaylorVector{M, E}(unsafe_pointer_to_objref(txp)::Matrix{E})
         if tp_kind == UInt8(0)
-            ModelKit.taylor!(u, Val(K), s, tx, nothing; incremental = inc, assign_highest_order_only = high_only)
+            ModelKit.taylor!(u, Val(K), s, tx, nothing, inc, high_only)
         elseif tp_kind == UInt8(1)
             p = unsafe_pointer_to_objref(tpp)::Vector{E}
-            ModelKit.taylor!(u, Val(K), s, tx, p; incremental = inc, assign_highest_order_only = high_only)
+            ModelKit.taylor!(u, Val(K), s, tx, p, inc, high_only)
         elseif tp_kind == UInt8(2)
             tp = ModelKit.TaylorVector{2, E}(unsafe_pointer_to_objref(tpp)::Matrix{E})
-            ModelKit.taylor!(u, Val(K), s, tx, tp; incremental = inc, assign_highest_order_only = high_only)
+            ModelKit.taylor!(u, Val(K), s, tx, tp, inc, high_only)
         else
             tp = ModelKit.TaylorVector{4, E}(unsafe_pointer_to_objref(tpp)::Matrix{E})
-            ModelKit.taylor!(u, Val(K), s, tx, tp; incremental = inc, assign_highest_order_only = high_only)
+            ModelKit.taylor!(u, Val(K), s, tx, tp, inc, high_only)
         end
         nothing
     end
@@ -103,16 +103,16 @@ else # !WASM_BUILD
         u = ModelKit.TaylorVector{4, E}(unsafe_pointer_to_objref(up)::Matrix{E})
         tx = ModelKit.TaylorVector{M, E}(unsafe_pointer_to_objref(txp)::Matrix{E})
         if tp_kind == UInt8(0)
-            ModelKit.taylor!(u, Val(K), s, tx, nothing; incremental = inc, assign_highest_order_only = high_only)
+            ModelKit.taylor!(u, Val(K), s, tx, nothing, inc, high_only)
         elseif tp_kind == UInt8(1)
             p = unsafe_pointer_to_objref(tpp)::Vector{E}
-            ModelKit.taylor!(u, Val(K), s, tx, p; incremental = inc, assign_highest_order_only = high_only)
+            ModelKit.taylor!(u, Val(K), s, tx, p, inc, high_only)
         elseif tp_kind == UInt8(2)
             tp = ModelKit.TaylorVector{2, E}(unsafe_pointer_to_objref(tpp)::Matrix{E})
-            ModelKit.taylor!(u, Val(K), s, tx, tp; incremental = inc, assign_highest_order_only = high_only)
+            ModelKit.taylor!(u, Val(K), s, tx, tp, inc, high_only)
         else
             tp = ModelKit.TaylorVector{4, E}(unsafe_pointer_to_objref(tpp)::Matrix{E})
-            ModelKit.taylor!(u, Val(K), s, tx, tp; incremental = inc, assign_highest_order_only = high_only)
+            ModelKit.taylor!(u, Val(K), s, tx, tp, inc, high_only)
         end
         nothing
     end
@@ -385,8 +385,8 @@ else # !WASM_BUILD
     @inline function ModelKit.taylor!(
             u::Vector{E}, ::Val{K}, S::OpaqueSystem,
             tx::ModelKit.TaylorVector{M, E},
-            tp::Union{Nothing, Vector{E}, ModelKit.TaylorVector{2, E}, ModelKit.TaylorVector{4, E}} = nothing;
-            incremental::Bool = false, assign_highest_order_only::Bool = true
+            tp::Union{Nothing, Vector{E}, ModelKit.TaylorVector{2, E}, ModelKit.TaylorVector{4, E}},
+            incremental::Bool, assign_highest_order_only::Bool
         ) where {E <: _OpaqueSysElem, K, M}
         slot = _sys_slot(S, E)
         ptr = if 1 <= K <= 3 && M == K
@@ -401,7 +401,7 @@ else # !WASM_BUILD
             C_NULL
         end
         if ptr == C_NULL
-            ModelKit.taylor!(u, Val(K), S.inner, tx, tp; incremental, assign_highest_order_only)
+            ModelKit.taylor!(u, Val(K), S.inner, tx, tp, incremental, assign_highest_order_only)
             return u
         end
         tx_data = tx.data
@@ -418,8 +418,8 @@ else # !WASM_BUILD
     @inline function ModelKit.taylor!(
             u::ModelKit.TaylorVector{4, E}, ::Val{K}, S::OpaqueSystem,
             tx::ModelKit.TaylorVector{M, E},
-            tp::Union{Nothing, Vector{E}, ModelKit.TaylorVector{2, E}, ModelKit.TaylorVector{4, E}} = nothing;
-            incremental::Bool = false, assign_highest_order_only::Bool = false
+            tp::Union{Nothing, Vector{E}, ModelKit.TaylorVector{2, E}, ModelKit.TaylorVector{4, E}},
+            incremental::Bool, assign_highest_order_only::Bool
         ) where {E <: _OpaqueSysElem, K, M}
         slot = _sys_slot(S, E)
         ptr = if 1 <= K <= 3 && M == K
@@ -434,7 +434,7 @@ else # !WASM_BUILD
             C_NULL
         end
         if ptr == C_NULL
-            ModelKit.taylor!(u, Val(K), S.inner, tx, tp; incremental, assign_highest_order_only)
+            ModelKit.taylor!(u, Val(K), S.inner, tx, tp, incremental, assign_highest_order_only)
             return u
         end
         u_data = u.data
@@ -450,10 +450,14 @@ else # !WASM_BUILD
     end
 
     function ModelKit.taylor!(
-            u, ::Val{K}, S::OpaqueSystem, tx, tp = nothing;
-            incremental::Bool = false, assign_highest_order_only::Bool = (u isa Vector)
+            u, ::Val{K}, S::OpaqueSystem, tx, tp,
+            incremental::Bool, assign_highest_order_only::Bool
         ) where {K}
-        ModelKit.taylor!(u, Val(K), S.inner, tx, tp; incremental, assign_highest_order_only)
+        ModelKit.taylor!(u, Val(K), S.inner, tx, tp, incremental, assign_highest_order_only)
     end
+    @inline ModelKit.taylor!(
+        u, V::Val{K}, S::OpaqueSystem, tx, tp = nothing;
+        incremental::Bool = false, assign_highest_order_only::Bool = (u isa Vector)
+    ) where {K} = ModelKit.taylor!(u, V, S, tx, tp, incremental, assign_highest_order_only)
 
 end # !WASM_BUILD

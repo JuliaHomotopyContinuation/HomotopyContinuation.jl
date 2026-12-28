@@ -258,12 +258,19 @@ end
 end
 
 @inline function batch_taylor!(
+        W::BatchWorkspace{N}, H::AbstractHomotopy, ::Val{K}, tx,
+        incremental::Bool
+    ) where {N, K}
+    batch_taylor!(W, H, Val(K), tx; incremental)
+    return nothing
+end
+@inline function batch_taylor!(
         W::BatchWorkspace{N}, H::AbstractHomotopy, ::Val{K}, tx;
         incremental::Bool = false
     ) where {N, K}
     homotopy_taylor_t!(
         W.u8, Val(K), H, tx, W.t8[], W.omc8[], W.dt8[],
-        _as_work(ComplexVec{N}, H, W.batch_work); incremental
+        _as_work(ComplexVec{N}, H, W.batch_work), incremental
     )
     return nothing
 end
@@ -326,7 +333,7 @@ else # !WASM_BUILD
         W = unsafe_pointer_to_objref(wp)::BatchWorkspace{N}
         H_inner = _unbox_handle(H, hp)
         tx = TaylorVector{K, ComplexVec{N}}(unsafe_pointer_to_objref(txp)::Matrix{ComplexVec{N}})
-        batch_taylor!(W, H_inner, Val(K), tx; incremental = inc)
+        batch_taylor!(W, H_inner, Val(K), tx, inc)
         nothing
     end
 
@@ -339,7 +346,7 @@ else # !WASM_BUILD
         H_inner = _unbox_handle(H, hp)
         wk = WK === Nothing ? nothing : _unbox_handle(WK, W.batch_work_ptr)
         tx = TaylorVector{K, ComplexVec{N}}(unsafe_pointer_to_objref(txp)::Matrix{ComplexVec{N}})
-        homotopy_taylor_t!(W.u8, Val(K), H_inner, tx, W.t8[], W.omc8[], W.dt8[], wk; incremental = inc)
+        homotopy_taylor_t!(W.u8, Val(K), H_inner, tx, W.t8[], W.omc8[], W.dt8[], wk, inc)
         nothing
     end
 
@@ -560,7 +567,7 @@ else # !WASM_BUILD
 
     @inline function batch_taylor!(
             W::BatchWorkspace{N}, H::OpaqueHomotopy, ::Val{K},
-            tx::TaylorVector{K, ComplexVec{N}}; incremental::Bool = false
+            tx::TaylorVector{K, ComplexVec{N}}, incremental::Bool
         ) where {N, K}
         tx_data = tx.data
         GC.@preserve W H tx_data ccall(
@@ -571,12 +578,16 @@ else # !WASM_BUILD
         nothing
     end
     @inline function batch_taylor!(
-            W::BatchWorkspace{N}, H::OpaqueHomotopy, ::Val{K}, tx;
-            incremental::Bool = false
+            W::BatchWorkspace{N}, H::OpaqueHomotopy, ::Val{K}, tx,
+            incremental::Bool
         ) where {N, K}
-        batch_taylor!(W, H.inner, Val(K), tx; incremental)
+        batch_taylor!(W, H.inner, Val(K), tx, incremental)
         nothing
     end
+    @inline batch_taylor!(
+        W::BatchWorkspace{N}, H::OpaqueHomotopy, V::Val{K}, tx;
+        incremental::Bool = false
+    ) where {N, K} = batch_taylor!(W, H, V, tx, incremental)
 
     @inline function _pack_geo_taylor_from_p8!(
             W::BatchWorkspace{N}, H::OpaqueHomotopy,

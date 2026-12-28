@@ -162,17 +162,21 @@ end
 end
 
 @inline function blend_taylor!(
-        u, ::Val{K}, H::CoefficientHomotopy, tf, tx, c0, omc0, c1, work;
-        incremental::Bool = false
+        u, ::Val{K}, H::CoefficientHomotopy, tf, tx, c0, omc0, c1, work,
+        incremental::Bool
     ) where {K}
     tg_v = _coeff_tg_buf(H, work)
-    ModelKit.taylor!(tg_v, Val(K), H.G, tx, nothing; incremental, assign_highest_order_only = false)
+    ModelKit.taylor!(tg_v, Val(K), H.G, tx, nothing, incremental, false)
     tg = tg_v.data
     @inbounds for i in eachindex(u)
         u[i] = omc0 * tf[K + 1, i] + c0 * tg[K + 1, i] + c1 * (tg[K, i] - tf[K, i])
     end
     return nothing
 end
+@inline blend_taylor!(
+    u, V::Val{K}, H::CoefficientHomotopy, tf, tx, c0, omc0, c1, work;
+    incremental::Bool = false
+) where {K} = blend_taylor!(u, V, H, tf, tx, c0, omc0, c1, work, incremental)
 
 export StraightLineHomotopy
 """

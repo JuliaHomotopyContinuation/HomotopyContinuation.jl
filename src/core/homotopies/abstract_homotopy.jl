@@ -169,7 +169,18 @@ function homotopy_prepare_taylor! end
 function homotopy_taylor! end
 
 @inline _tracking_taylor!(u, order::Val{K}, H, S, tx, at) where {K} =
-    homotopy_taylor!(u, order, H, S, tx, at, nothing; incremental = K > 1)
+    homotopy_taylor!(u, order, H, S, tx, at, nothing, K > 1)
+
+# Default positional-`incremental` fallbacks for custom user `AbstractHomotopy` subtypes
+# that implement only the keyword-argument form of the protocol.
+@inline homotopy_taylor!(u, V::Val{K}, H::AbstractHomotopy, S, tx, at, B, incremental::Bool) where {K} =
+    homotopy_taylor!(u, V, H, S, tx, at, B; incremental)
+@inline homotopy_taylor_t!(
+    u, V::Val{K}, H::AbstractHomotopy, tx, c0, omc0, c1, work, incremental::Bool
+) where {K} = homotopy_taylor_t!(u, V, H, tx, c0, omc0, c1, work; incremental)
+@inline blend_taylor!(
+    u, V::Val{K}, H::AbstractHomotopy, tf, tx, c0, omc0, c1, work, incremental::Bool
+) where {K} = blend_taylor!(u, V, H, tf, tx, c0, omc0, c1, work; incremental)
 
 # Protocol-safe reuse-at wrappers (default to full evaluation for custom homotopies;
 # specialized for `ParameterHomotopy` to reuse cached `B.p`/`S.pt` at unchanged `at`).
@@ -246,11 +257,14 @@ end
 
 function homotopy_taylor!(
         u::Vector{ComplexF64}, ::Val{K}, H::AbstractHomotopy,
-        S::ChordSegment, tx, at, ::Nothing; incremental::Bool = false
+        S::ChordSegment, tx, at, ::Nothing, incremental::Bool
     ) where {K}
     homotopy_taylor_t!(
-        u, Val(K), H, tx, S.c, S.omc, S.dc, _as_work(ComplexF64, H, S.work);
-        incremental
+        u, Val(K), H, tx, S.c, S.omc, S.dc, _as_work(ComplexF64, H, S.work), incremental
     )
     return nothing
 end
+@inline homotopy_taylor!(
+    u::Vector{ComplexF64}, V::Val{K}, H::AbstractHomotopy,
+    S::ChordSegment, tx, at, ::Nothing; incremental::Bool = false
+) where {K} = homotopy_taylor!(u, V, H, S, tx, at, nothing, incremental)

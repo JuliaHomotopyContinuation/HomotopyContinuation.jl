@@ -63,6 +63,11 @@ function evaluate(F::AbstractSystem, x, p = nothing)
     return to_smallest_eltype(u)
 end
 
+@inline taylor!(
+    u, Order::Val{K}, F::AbstractSystem, x, p,
+    incremental::Bool, assign_highest_order_only::Bool
+) where {K} = taylor!(u, Order, F, x, p; incremental, assign_highest_order_only)
+
 """
     jacobian(F::AbstractSystem, x, p = nothing)
 

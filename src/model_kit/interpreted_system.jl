@@ -61,8 +61,8 @@ function _arc_predict!(
         end
     end
     scalar_end = last(seq.constants_range)
-    _execute_taylor_pair!(tape, a.full, order, scalar_end)
-    _execute_taylor_pair!(tape, a.high, order, scalar_end, Val(true))
+    _execute_taylor_pair!(tape, a.full, order, scalar_end, false)
+    _execute_taylor_pair!(tape, a.high, order, scalar_end, true)
     @inbounds for (i, j) in enumerate(a.outputs)
         u[i] = j == 0 ? zero(T) : tape[K + 1, j]
     end
@@ -173,6 +173,10 @@ end
 @inline tape_vector_type(a, b) = _tape_vec_type(input_eltype(a), input_eltype(b))
 @inline tape_vector_type(a, b, c) = _tape_vec_type(input_eltype(a), input_eltype(b), input_eltype(c))
 tape_vector_type(args...) = tape_vector_type(map(input_eltype, args)...)
+@inline tapes(C::TapeCache, a) = tapes(C, _tape_vec_type(input_eltype(a)))
+@inline tapes(C::TapeCache, a, b) = tapes(C, _tape_vec_type(input_eltype(a), input_eltype(b)))
+@inline tapes(C::TapeCache, a, b, c) =
+    tapes(C, _tape_vec_type(input_eltype(a), input_eltype(b), input_eltype(c)))
 tapes(C::TapeCache, args...) = tapes(C, tape_vector_type(args...))
 
 #######################
@@ -302,14 +306,36 @@ Evaluate the Taylor series through order `M`. A plain vector `u` receives
 the coefficient of order `M`. Use a [`TaylorVector`](@ref) for all coefficients.
 """
 function taylor!(
-        u::AbstractVector, Order::Val{M}, F::InterpretedSystem, x, p = nothing;
-        incremental::Bool = false, assign_highest_order_only::Bool = u isa Vector
-    ) where {M}
-    execute_taylor!(
-        u, Order, taylor_tape(tapes(F.cache, x, p)), x, nothing, p;
+        u::Union{Vector{T}, TaylorVector{4, T}}, Order::Val{K}, F::InterpretedSystem,
+        x::TaylorVector{K, T}, p::Nothing,
+        incremental::Bool, assign_highest_order_only::Bool
+    ) where {K, T <: _BatchScalar}
+    seq = F.cache.f64.eval.sequence
+    if K <= 3 && isempty(seq.parameters_range) && (seq.is_poly_ops || seq.is_rat_ops) &&
+            (u isa Vector{T} || !assign_highest_order_only)
+        return execute_linear_predictor_fast!(u, Order, _predictor_tape(F.cache, T), x, incremental)
+    end
+    @cold execute_taylor!(
+        u, Order, taylor_tape(tapes(F.cache, Vector{T})), x, nothing, p,
         incremental, assign_highest_order_only
     )
     return u
+end
+function taylor!(
+        u::AbstractVector, Order::Val{M}, F::InterpretedSystem, x, p,
+        incremental::Bool, assign_highest_order_only::Bool
+    ) where {M}
+    execute_taylor!(
+        u, Order, taylor_tape(tapes(F.cache, x, p)), x, nothing, p,
+        incremental, assign_highest_order_only
+    )
+    return u
+end
+@inline function taylor!(
+        u::AbstractVector, Order::Val{M}, F::InterpretedSystem, x, p = nothing;
+        incremental::Bool = false, assign_highest_order_only::Bool = u isa Vector
+    ) where {M}
+    return taylor!(u, Order, F, x, p, incremental, assign_highest_order_only)
 end
 
 # Acb precision-adjusted evaluation

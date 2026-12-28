@@ -398,7 +398,7 @@ end
         T::Tracker, B::Extended{E}, ::Val{K}, tx_k, at,
         st::TrackState, L
     ) where {E, K}
-    homotopy_taylor!(B.u, Val(K), T.homotopy, T.seg, tx_k, at, B; incremental = (K > 1))
+    homotopy_taylor!(B.u, Val(K), T.homotopy, T.seg, tx_k, at, B, K > 1)
     return L === nothing ?
         _ext_taylor_solve_same!(B, B.tx.data, T.tx.data, K, st) :
         _ext_taylor_solve_other!(L, B, B.tx.data, T.tx.data, K, st)
