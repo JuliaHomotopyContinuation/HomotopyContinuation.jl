@@ -591,4 +591,22 @@ end
     @test sort!(copy(vs)) == [Variable(:x, 1), Variable(:x, 2), Variable(:x, 10)]
     @test sort!(copy(vs); by = v -> v.var_id) == sort(vs; by = v -> v.var_id)
     @test sort!(copy(vs); rev = true) == [Variable(:x, 10), Variable(:x, 2), Variable(:x, 1)]
+
+    # LitVal edge cases: typemin(Int64) exponent, overflow subtraction, and pool deduplication
+    @test to_number(Expression(2.0 + 1.0im)^typemin(Int64)) == 0.0
+    @test to_number(Expression(typemin(Int64)) - Expression(1)) == BigInt(typemin(Int64)) - 1
+    n_crat0 = length(ModelKit._BIG_LITERALS.crat64s)
+    @test to_number(Expression(1 + im) / Expression(2)) == (1 // 2) + (1 // 2) * im
+    n_crat1 = length(ModelKit._BIG_LITERALS.crat64s)
+    @test to_number(Expression(1 + im) / Expression(2)) == (1 // 2) + (1 // 2) * im
+    @test length(ModelKit._BIG_LITERALS.crat64s) == n_crat1 <= n_crat0 + 1
+
+    # Incremental TaylorVector{4} populates all rows 1:(K+1) on zero-param InterpretedSystem
+    F_inc = InterpretedSystem(System([x^3 - y + 1, x * y + 2], [x, y]))
+    tx2 = ModelKit.TaylorVector{2, ComplexF64}(ComplexF64[1.2 + 0.1im 0.4 - 0.2im; 0.3 + 0.1im -0.5 + 0.2im])
+    u4_ref = ModelKit.TaylorVector{4, ComplexF64}(zeros(ComplexF64, 4, 2))
+    u4_inc = ModelKit.TaylorVector{4, ComplexF64}(zeros(ComplexF64, 4, 2))
+    ModelKit.taylor!(u4_ref, Val(2), F_inc, tx2, nothing; incremental = false, assign_highest_order_only = false)
+    ModelKit.taylor!(u4_inc, Val(2), F_inc, tx2, nothing; incremental = true, assign_highest_order_only = false)
+    @test u4_inc.data[1:3, :] == u4_ref.data[1:3, :]
 end

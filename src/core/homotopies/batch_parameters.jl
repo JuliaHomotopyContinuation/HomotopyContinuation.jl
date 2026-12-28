@@ -436,11 +436,10 @@ end
     return nothing
 end
 
-@inline function batch_taylor!(
-        W::BatchWorkspace, H::ParameterHomotopy{ModelKit.InterpretedSystem},
+@inline function _batch_taylor_param!(
+        W::BatchWorkspace, H::ParameterHomotopy, F_sys::ModelKit.InterpretedSystem,
         ::Val{K}, tx, incremental::Bool
     ) where {K}
-    F_sys = H.F
     if _curved(H) || H.path === :geometric
         @cold _batch_taylor_arc!(W, K, incremental)::Nothing
     else
@@ -465,16 +464,19 @@ end
     end
     return nothing
 end
-@inline function batch_taylor!(
-        W::BatchWorkspace, H::ParameterHomotopy, ::Val{K}, tx, incremental::Bool
+@inline function _batch_taylor_param!(
+        W::BatchWorkspace, H::ParameterHomotopy, F_ev,
+        ::Val{K}, tx, incremental::Bool
     ) where {K}
     if _curved(H) || H.path === :geometric
-        ModelKit.taylor!(W.u8, Val(K), batch_eval_system(H.F), tx, W.tp_arc, incremental, true)
+        ModelKit.taylor!(W.u8, Val(K), F_ev, tx, W.tp_arc, incremental, true)
     else
-        ModelKit.taylor!(W.u8, Val(K), batch_eval_system(H.F), tx, W.tp_lin, incremental, true)
+        ModelKit.taylor!(W.u8, Val(K), F_ev, tx, W.tp_lin, incremental, true)
     end
     return nothing
 end
+@inline batch_taylor!(W::BatchWorkspace, H::ParameterHomotopy, V::Val{K}, tx, incremental::Bool) where {K} =
+    _batch_taylor_param!(W, H, batch_eval_system(H.F), V, tx, incremental)
 @inline batch_taylor!(W::BatchWorkspace, H::ParameterHomotopy, V::Val{K}, tx; incremental::Bool = false) where {K} =
     batch_taylor!(W, H, V, tx, incremental)
 

@@ -131,7 +131,7 @@ function Base.push!(ir::IntermediateRepresentation, x::IRStatement)
     return IRStatementRef(length(ir))
 end
 
-function _ir_arg_lt(a::IRArg, b::IRArg)::Bool
+@noinline function _ir_arg_lt(a::IRArg, b::IRArg)::Bool
     a.kind !== b.kind && return a.kind < b.kind
     k = a.kind
     k === IR_NONE && return false
@@ -269,13 +269,13 @@ function pow!(ir::IntermediateRepresentation, a::IRArg, k::Int64)::IRArg
     k == -1 && return _add_op!(ir, OP_INV, a)
     k == -2 && return _add_op!(ir, OP_INVSQR, a)
     typemin(Int32) < k <= typemax(Int32) && return _add_op!(ir, OP_POW_INT, a, _ir_lit(_lit_int(k)))
-    ae = abs(k)
+    ae = k < 0 ? unsigned(-k) : unsigned(k)
     cur = k < 0 ? _add_op!(ir, OP_INV, a) : a
     res = IR_EMPTY
-    while ae > 0
+    while ae > UInt64(0)
         isodd(ae) && (res = _ir_is_none(res) ? cur : mul!(ir, res, cur))
         ae >>= 1
-        ae > 0 && (cur = sqr!(ir, cur))
+        ae > UInt64(0) && (cur = sqr!(ir, cur))
     end
     return res
 end

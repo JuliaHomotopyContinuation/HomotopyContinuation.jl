@@ -1457,9 +1457,9 @@ for has_parameters in (true, false),
             elseif tape isa Vector{ComplexVec8}
                 _exec_fused!(tape, I.fused)
             elseif tape isa Vector{ComplexVec2}
-                @cold _exec_fused!(tape, I.fused)::Nothing
+                _exec_fused!(tape, I.fused)
             elseif tape isa Vector{ComplexVec4}
-                @cold _exec_fused!(tape, I.fused)::Nothing
+                _exec_fused!(tape, I.fused)
             end
         elseif !seq.has_stages
             _exec_stage!(I, seq.instructions, seq.all_runs)
@@ -3423,7 +3423,7 @@ end
         return nothing
     end
     if op === OP_POW_INT
-        @cold _exec_taylor_pow_int!(tape, a₁, a₂, o, V, L)::Nothing
+        _exec_taylor_pow_int!(tape, a₁, a₂, o, V, L)
         return nothing
     end
     x = _tape_series(tape, a₁, V)
@@ -4281,7 +4281,7 @@ let
     function emit_pair_branches(K::Int, is_batch::Bool)
         return map(collect(HOT_OPS)) do op
             rhs = if op === OP_POW_INT
-                :(@cold _exec_taylor_pow_int!(tape, a₁, a₂, o, Val($K), high_only ? $K : $(K - 1))::Nothing)
+                :(_exec_taylor_pow_int!(tape, a₁, a₂, o, Val($K), high_only ? $K : $(K - 1)))
             elseif op in (OP_CB, OP_MUL3, OP_MUL4)
                 :(_exec_lin_poly_fallback!(tape, $op, a₁, a₂, a₃, a₄, o, Val($K), high_only ? $K : $(K - 1)))
             elseif op === OP_MUL
@@ -4384,7 +4384,7 @@ let
             if op === OP_POW_INT
                 return (
                     :(op == $op),
-                    :(@cold _exec_taylor_pow_int!(tape, a₁, a₂, o, V, L)::Nothing),
+                    :(_exec_taylor_pow_int!(tape, a₁, a₂, o, V, L)),
                 )
             end
             f = taylor_op_call(op)
@@ -4721,28 +4721,15 @@ function execute_linear_predictor_fast!(
     outputs = I.outputs
     if u isa TaylorVector{4, T}
         ud = u.data
-        if !incremental || K == 1
-            @inbounds for i in eachindex(outputs)
-                o = outputs[i]
-                if o == 0
-                    for r in 1:(K + 1)
-                        ud[r, i] = z
-                    end
-                else
-                    for r in 1:(K + 1)
-                        ud[r, i] = tape[r, o]
-                    end
+        @inbounds for i in eachindex(outputs)
+            o = outputs[i]
+            if o == 0
+                for r in 1:(K + 1)
+                    ud[r, i] = z
                 end
-            end
-        else
-            @inbounds for i in eachindex(outputs)
-                o = outputs[i]
-                if o == 0
-                    ud[K, i] = z
-                    ud[K + 1, i] = z
-                else
-                    ud[K, i] = tape[K, o]
-                    ud[K + 1, i] = tape[K + 1, o]
+            else
+                for r in 1:(K + 1)
+                    ud[r, i] = tape[r, o]
                 end
             end
         end

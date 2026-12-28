@@ -38,23 +38,37 @@ end
 struct _BigLitPool
     lock::ReentrantLock
     bigints::Vector{BigInt}
+    bigints_idx::Dict{BigInt, Int64}
     bigfloats::Vector{BigFloat}
+    bigfloats_idx::Dict{Tuple{BigFloat, Int}, Int64}
     ratbigs::Vector{Rational{BigInt}}
+    ratbigs_idx::Dict{Rational{BigInt}, Int64}
     cbigints::Vector{Complex{BigInt}}
+    cbigints_idx::Dict{Complex{BigInt}, Int64}
     cbigfloats::Vector{Complex{BigFloat}}
+    cbigfloats_idx::Dict{Tuple{Complex{BigFloat}, Int, Int}, Int64}
     crat64s::Vector{Complex{Rational{Int64}}}
+    crat64s_idx::Dict{Complex{Rational{Int64}}, Int64}
     cratbigs::Vector{Complex{Rational{BigInt}}}
+    cratbigs_idx::Dict{Complex{Rational{BigInt}}, Int64}
 end
 
-const _BIG_LITS = _BigLitPool(
+const _BIG_LITERALS = _BigLitPool(
     ReentrantLock(),
     BigInt[],
+    Dict{BigInt, Int64}(),
     BigFloat[],
+    Dict{Tuple{BigFloat, Int}, Int64}(),
     Rational{BigInt}[],
+    Dict{Rational{BigInt}, Int64}(),
     Complex{BigInt}[],
+    Dict{Complex{BigInt}, Int64}(),
     Complex{BigFloat}[],
+    Dict{Tuple{Complex{BigFloat}, Int, Int}, Int64}(),
     Complex{Rational{Int64}}[],
+    Dict{Complex{Rational{Int64}}, Int64}(),
     Complex{Rational{BigInt}}[],
+    Dict{Complex{Rational{BigInt}}, Int64}(),
 )
 
 @inline _lit_int(x::Int64) = LitVal(LIT_INT, reinterpret(UInt64, x), UInt64(0))
@@ -84,22 +98,33 @@ const LIT_IM = _lit_cint64(Int64(0), Int64(1))
 @inline _lit_as_cint64_parts(v::LitVal) = (reinterpret(Int64, v.a), reinterpret(Int64, v.b))
 @inline _lit_as_cf64(v::LitVal) = ComplexF64(reinterpret(Float64, v.a), reinterpret(Float64, v.b))
 
-@noinline function _store_big_lit(tag::LitTag, vec::Vector{T}, x::T)::LitVal where {T}
-    lock(_BIG_LITS.lock)
+@inline _big_key(x::BigFloat) = (x, precision(x))
+@inline _big_key(x::Complex{BigFloat}) = (x, precision(real(x)), precision(imag(x)))
+@inline _big_key(x) = x
+
+@noinline function _store_big_lit(tag::LitTag, vec::Vector{T}, idx_map::Dict{K, Int64}, x::T)::LitVal where {T, K}
+    key = _big_key(x)
+    lock(_BIG_LITERALS.lock)
     try
+        existing = get(idx_map, key, Int64(0))
+        if existing != 0
+            return LitVal(tag, UInt64(existing), UInt64(0))
+        end
         push!(vec, x)
-        return LitVal(tag, UInt64(length(vec)), UInt64(0))
+        i = Int64(length(vec))
+        idx_map[key] = i
+        return LitVal(tag, UInt64(i), UInt64(0))
     finally
-        unlock(_BIG_LITS.lock)
+        unlock(_BIG_LITERALS.lock)
     end
 end
 
 @noinline function _get_big_lit(vec::Vector{T}, idx::UInt64)::T where {T}
-    lock(_BIG_LITS.lock)
+    lock(_BIG_LITERALS.lock)
     try
         return @inbounds vec[Int(idx)]
     finally
-        unlock(_BIG_LITS.lock)
+        unlock(_BIG_LITERALS.lock)
     end
 end
 
@@ -180,13 +205,13 @@ end
     c isa Rational{Int64} && return _lit_rat64(numerator(c), denominator(c))
     c isa Complex{Int64} && return _lit_cint64(real(c), imag(c))
     c isa ComplexF64 && return _lit_cf64(real(c), imag(c))
-    c isa BigInt && return _store_big_lit(LIT_BIGINT, _BIG_LITS.bigints, c)
-    c isa BigFloat && return _store_big_lit(LIT_BIGFLOAT, _BIG_LITS.bigfloats, c)
-    c isa Rational{BigInt} && return _store_big_lit(LIT_RATBIG, _BIG_LITS.ratbigs, c)
-    c isa Complex{BigInt} && return _store_big_lit(LIT_CBIGINT, _BIG_LITS.cbigints, c)
-    c isa Complex{BigFloat} && return _store_big_lit(LIT_CBIGFLOAT, _BIG_LITS.cbigfloats, c)
-    c isa Complex{Rational{Int64}} && return _store_big_lit(LIT_CRAT64, _BIG_LITS.crat64s, c)
-    return _store_big_lit(LIT_CRATBIG, _BIG_LITS.cratbigs, c::Complex{Rational{BigInt}})
+    c isa BigInt && return _store_big_lit(LIT_BIGINT, _BIG_LITERALS.bigints, _BIG_LITERALS.bigints_idx, c)
+    c isa BigFloat && return _store_big_lit(LIT_BIGFLOAT, _BIG_LITERALS.bigfloats, _BIG_LITERALS.bigfloats_idx, c)
+    c isa Rational{BigInt} && return _store_big_lit(LIT_RATBIG, _BIG_LITERALS.ratbigs, _BIG_LITERALS.ratbigs_idx, c)
+    c isa Complex{BigInt} && return _store_big_lit(LIT_CBIGINT, _BIG_LITERALS.cbigints, _BIG_LITERALS.cbigints_idx, c)
+    c isa Complex{BigFloat} && return _store_big_lit(LIT_CBIGFLOAT, _BIG_LITERALS.cbigfloats, _BIG_LITERALS.cbigfloats_idx, c)
+    c isa Complex{Rational{Int64}} && return _store_big_lit(LIT_CRAT64, _BIG_LITERALS.crat64s, _BIG_LITERALS.crat64s_idx, c)
+    return _store_big_lit(LIT_CRATBIG, _BIG_LITERALS.cratbigs, _BIG_LITERALS.cratbigs_idx, c::Complex{Rational{BigInt}})
 end
 
 Base.@nospecializeinfer @noinline function _lit_val_big(@nospecialize(x))::LitVal
@@ -196,13 +221,13 @@ end
 # Convert LitVal -> Julia Number (boundary conversion).
 @noinline function _lit_to_num_big(v::LitVal)::LitNum
     t = v.tag
-    t === LIT_BIGINT && return _get_big_lit(_BIG_LITS.bigints, v.a)
-    t === LIT_BIGFLOAT && return _get_big_lit(_BIG_LITS.bigfloats, v.a)
-    t === LIT_RATBIG && return _get_big_lit(_BIG_LITS.ratbigs, v.a)
-    t === LIT_CBIGINT && return _get_big_lit(_BIG_LITS.cbigints, v.a)
-    t === LIT_CBIGFLOAT && return _get_big_lit(_BIG_LITS.cbigfloats, v.a)
-    t === LIT_CRAT64 && return _get_big_lit(_BIG_LITS.crat64s, v.a)
-    return _get_big_lit(_BIG_LITS.cratbigs, v.a)
+    t === LIT_BIGINT && return _get_big_lit(_BIG_LITERALS.bigints, v.a)
+    t === LIT_BIGFLOAT && return _get_big_lit(_BIG_LITERALS.bigfloats, v.a)
+    t === LIT_RATBIG && return _get_big_lit(_BIG_LITERALS.ratbigs, v.a)
+    t === LIT_CBIGINT && return _get_big_lit(_BIG_LITERALS.cbigints, v.a)
+    t === LIT_CBIGFLOAT && return _get_big_lit(_BIG_LITERALS.cbigfloats, v.a)
+    t === LIT_CRAT64 && return _get_big_lit(_BIG_LITERALS.crat64s, v.a)
+    return _get_big_lit(_BIG_LITERALS.cratbigs, v.a)
 end
 
 @inline function lit_to_num(v::LitVal)
@@ -269,11 +294,8 @@ end
 @inline lit_needs_coeff_parens(v::LitVal)::Bool =
     v.tag === LIT_RAT64 || v.tag === LIT_CINT64 || v.tag === LIT_CF64 || v.tag >= LIT_RATBIG
 
-@inline function _lit_same(a::LitVal, b::LitVal)::Bool
-    a.tag === b.tag || return false
-    if a.tag === LIT_INT || a.tag === LIT_RAT64 || a.tag === LIT_CINT64
-        return a.a === b.a && a.b === b.b
-    elseif a.tag === LIT_FLOAT
+@noinline function _lit_same_slow(a::LitVal, b::LitVal)::Bool
+    if a.tag === LIT_FLOAT
         return isequal(_lit_as_float(a), _lit_as_float(b))
     elseif a.tag === LIT_CF64
         return isequal(reinterpret(Float64, a.a), reinterpret(Float64, b.a)) &&
@@ -283,15 +305,28 @@ end
     return @cold _lit_same_big(a, b)::Bool
 end
 
-@inline function _lit_hash(a::LitVal, h::UInt)::UInt
+@inline function _lit_same(a::LitVal, b::LitVal)::Bool
+    a.tag === b.tag || return false
     if a.tag === LIT_INT || a.tag === LIT_RAT64 || a.tag === LIT_CINT64
-        return hash(a.b, hash(a.a, hash(a.tag, h)))
-    elseif a.tag === LIT_FLOAT
+        return a.a === b.a && a.b === b.b
+    end
+    return _lit_same_slow(a, b)
+end
+
+@noinline function _lit_hash_slow(a::LitVal, h::UInt)::UInt
+    if a.tag === LIT_FLOAT
         return hash(_lit_as_float(a), hash(LIT_FLOAT, h))
     elseif a.tag === LIT_CF64
         return hash(reinterpret(Float64, a.b), hash(reinterpret(Float64, a.a), hash(LIT_CF64, h)))
     end
     return @cold _lit_hash_big(a, h)::UInt
+end
+
+@inline function _lit_hash(a::LitVal, h::UInt)::UInt
+    if a.tag === LIT_INT || a.tag === LIT_RAT64 || a.tag === LIT_CINT64
+        return hash(a.b, hash(a.a, hash(a.tag, h)))
+    end
+    return _lit_hash_slow(a, h)
 end
 
 Base.:(==)(a::LitVal, b::LitVal) = _lit_same(a, b)
@@ -325,16 +360,21 @@ end
 end
 
 @noinline _lit_to_cf64_big(v::LitVal)::ComplexF64 = ComplexF64(_lit_to_num_big(v))
-@inline function lit_to_complex_f64(v::LitVal)::ComplexF64
+@noinline function lit_to_complex_f64(v::LitVal)::ComplexF64
     v.tag === LIT_INT && return ComplexF64(Float64(_lit_as_int(v)), 0.0)
     v.tag === LIT_FLOAT && return ComplexF64(_lit_as_float(v), 0.0)
-    v.tag === LIT_RAT64 && return ComplexF64(Float64(reinterpret(Int64, v.a)) / Float64(reinterpret(Int64, v.b)), 0.0)
+    v.tag === LIT_RAT64 && return ComplexF64(Float64(Rational{Int64}(reinterpret(Int64, v.a), reinterpret(Int64, v.b))), 0.0)
     v.tag === LIT_CINT64 && return ComplexF64(Float64(reinterpret(Int64, v.a)), Float64(reinterpret(Int64, v.b)))
     v.tag === LIT_CF64 && return _lit_as_cf64(v)
     return @cold _lit_to_cf64_big(v)::ComplexF64
 end
 
 @inline _lit_small_inexact_val(v::LitVal)::ComplexF64 = lit_to_complex_f64(v)
+@inline function _lit_small_real_f64(v::LitVal)::Float64
+    v.tag === LIT_FLOAT && return _lit_as_float(v)
+    v.tag === LIT_INT && return Float64(_lit_as_int(v))
+    return Float64(Rational{Int64}(reinterpret(Int64, v.a), reinterpret(Int64, v.b)))
+end
 
 # Checked Int64 rational helpers (pure register arithmetic, no BigInt).
 @inline function _rat64_parts_val(v::LitVal)
@@ -429,6 +469,22 @@ end
     )
 end
 
+@noinline function _lit_sub_big(a::LitVal, b::LitVal)::LitVal
+    va, vb = lit_to_num(a), lit_to_num(b)
+    if va isa ExactNum && vb isa ExactNum
+        if va isa ExactReal && vb isa ExactReal
+            return _lit_val_from_canon(canonical_lit(_to_big_exact(va) - _to_big_exact(vb)))
+        end
+        (ra, ia), (rb, ib) = _to_big_crat(va), _to_big_crat(vb)
+        return _lit_val_from_canon(canonical_lit(Complex{Rational{BigInt}}(ra - rb, ia - ib)))
+    end
+    return _lit_val_from_canon(
+        _with_bf_prec(va, vb) do;
+            canonical_lit(va - vb)
+        end
+    )
+end
+
 @noinline function _lit_mul_big(a::LitVal, b::LitVal)::LitVal
     va, vb = lit_to_num(a), lit_to_num(b)
     if va isa ExactNum && vb isa ExactNum
@@ -501,33 +557,32 @@ end
     )
 end
 
+@noinline function _exactify_real_litnum(@nospecialize(x::InexactReal))::ExactReal
+    iszero(x) && return Int64(0)
+    isfinite(x) || throw(DomainError(x, "Cannot exactify non-finite float literal"))
+    return _with_bf_prec(x) do;
+        canonical_lit(Rational{BigInt}(x))
+    end
+end
+
 @noinline function _lit_exactify_big(a::LitVal)::LitVal
     va = lit_to_num(a)
     va isa ExactNum && return a
     if va isa InexactReal
-        iszero(va) && return LIT_ZERO
-        isfinite(va) || throw(DomainError(va, "Cannot exactify non-finite float literal"))
-        return _lit_val_from_canon(
-            _with_bf_prec(va) do;
-                canonical_lit(Rational{BigInt}(va))
-            end
-        )
+        return _lit_val_from_canon(_exactify_real_litnum(va))
     end
-    # InexactComplex
-    re_e = _lit_exactify_big(_lit_val_from_canon(canonical_lit(real(va))))
-    im_e = _lit_exactify_big(_lit_val_from_canon(canonical_lit(imag(va))))
-    return lit_add(re_e, lit_mul(im_e, LIT_IM))
+    # InexactComplex: compute exact real and imaginary parts in LitNum without intermediate pool pushes
+    re_e = _exactify_real_litnum(real(va))
+    im_e = _exactify_real_litnum(imag(va))
+    iszero(im_e) && return _lit_val_from_canon(re_e)
+    return _lit_val_from_canon(canonical_lit(Complex{Rational{BigInt}}(Rational{BigInt}(re_e), Rational{BigInt}(im_e))))
 end
 
-# Concrete LitVal arithmetic (hot fast paths stay 100% in Int64/Float64 registers)
-@inline function lit_neg(x::LitVal)::LitVal
+# Concrete LitVal arithmetic: tiny Int64/Float64 fast paths inline; mixed-tag paths stay `@noinline`
+# to avoid duplicating tag-dispatch code into DAG/IR callers.
+@noinline function _lit_neg_slow(x::LitVal)::LitVal
     t = x.tag
-    if t === LIT_INT
-        n = _lit_as_int(x)
-        return n == typemin(Int64) ? @cold(_lit_neg_big(x))::LitVal : _lit_int(-n)
-    elseif t === LIT_FLOAT
-        return _lit_float(-_lit_as_float(x))
-    elseif t === LIT_RAT64
+    if t === LIT_RAT64
         n, d = _lit_as_rat64_parts(x)
         return n == typemin(Int64) ? @cold(_lit_neg_big(x))::LitVal : _lit_rat64(-n, d)
     elseif t === LIT_CINT64
@@ -540,14 +595,20 @@ end
     return @cold(_lit_neg_big(x))::LitVal
 end
 
-@inline function lit_add(a::LitVal, b::LitVal)::LitVal
+@inline function lit_neg(x::LitVal)::LitVal
+    t = x.tag
+    if t === LIT_INT
+        n = _lit_as_int(x)
+        return n == typemin(Int64) ? @cold(_lit_neg_big(x))::LitVal : _lit_int(-n)
+    elseif t === LIT_FLOAT
+        return _lit_float(-_lit_as_float(x))
+    end
+    return _lit_neg_slow(x)
+end
+
+@noinline function _lit_add_mixed(a::LitVal, b::LitVal)::LitVal
     ta, tb = a.tag, b.tag
-    if ta === LIT_INT && tb === LIT_INT
-        r, ov = Base.Checked.add_with_overflow(_lit_as_int(a), _lit_as_int(b))
-        return ov ? @cold(_lit_add_big(a, b))::LitVal : _lit_int(r)
-    elseif ta === LIT_FLOAT && tb === LIT_FLOAT
-        return _lit_float(_lit_as_float(a) + _lit_as_float(b))
-    elseif ta === LIT_CF64 && tb === LIT_CF64
+    if ta === LIT_CF64 && tb === LIT_CF64
         r = _lit_as_cf64(a) + _lit_as_cf64(b)
         return _lit_cf64(real(r), imag(r))
     elseif ta <= LIT_CF64 && tb <= LIT_CF64
@@ -555,11 +616,7 @@ end
             (ta === LIT_INT && a.a == 0) && return b
             (tb === LIT_INT && b.a == 0) && return a
             if ta !== LIT_CINT64 && tb !== LIT_CINT64 && ta !== LIT_CF64 && tb !== LIT_CF64
-                fa = ta === LIT_FLOAT ? _lit_as_float(a) : ta === LIT_INT ? Float64(_lit_as_int(a)) :
-                    Float64(reinterpret(Int64, a.a)) / Float64(reinterpret(Int64, a.b))
-                fb = tb === LIT_FLOAT ? _lit_as_float(b) : tb === LIT_INT ? Float64(_lit_as_int(b)) :
-                    Float64(reinterpret(Int64, b.a)) / Float64(reinterpret(Int64, b.b))
-                return _lit_float(fa + fb)
+                return _lit_float(_lit_small_real_f64(a) + _lit_small_real_f64(b))
             end
             r = _lit_small_inexact_val(a) + _lit_small_inexact_val(b)
             return _lit_cf64(real(r), imag(r))
@@ -579,22 +636,28 @@ end
     return @cold(_lit_add_big(a, b))::LitVal
 end
 
+@inline function lit_add(a::LitVal, b::LitVal)::LitVal
+    ta, tb = a.tag, b.tag
+    if ta === LIT_INT && tb === LIT_INT
+        r, ov = Base.Checked.add_with_overflow(_lit_as_int(a), _lit_as_int(b))
+        return ov ? @cold(_lit_add_big(a, b))::LitVal : _lit_int(r)
+    elseif ta === LIT_FLOAT && tb === LIT_FLOAT
+        return _lit_float(_lit_as_float(a) + _lit_as_float(b))
+    end
+    return _lit_add_mixed(a, b)
+end
+
 @inline function lit_sub(a::LitVal, b::LitVal)::LitVal
     if a.tag === LIT_INT && b.tag === LIT_INT
         r, ov = Base.Checked.sub_with_overflow(_lit_as_int(a), _lit_as_int(b))
-        return ov ? @cold(_lit_add_big(a, lit_neg(b)))::LitVal : _lit_int(r)
+        return ov ? @cold(_lit_sub_big(a, b))::LitVal : _lit_int(r)
     end
     return lit_add(a, lit_neg(b))
 end
 
-@inline function lit_mul(a::LitVal, b::LitVal)::LitVal
+@noinline function _lit_mul_mixed(a::LitVal, b::LitVal)::LitVal
     ta, tb = a.tag, b.tag
-    if ta === LIT_INT && tb === LIT_INT
-        r, ov = Base.Checked.mul_with_overflow(_lit_as_int(a), _lit_as_int(b))
-        return ov ? @cold(_lit_mul_big(a, b))::LitVal : _lit_int(r)
-    elseif ta === LIT_FLOAT && tb === LIT_FLOAT
-        return _lit_float(_lit_as_float(a) * _lit_as_float(b))
-    elseif ta === LIT_CF64 && tb === LIT_CF64
+    if ta === LIT_CF64 && tb === LIT_CF64
         r = _lit_as_cf64(a) * _lit_as_cf64(b)
         return _lit_cf64(real(r), imag(r))
     elseif ta <= LIT_CF64 && tb <= LIT_CF64
@@ -604,11 +667,7 @@ end
             (ta === LIT_INT && _lit_as_int(a) == -1) && return lit_neg(b)
             (tb === LIT_INT && _lit_as_int(b) == -1) && return lit_neg(a)
             if ta !== LIT_CINT64 && tb !== LIT_CINT64 && ta !== LIT_CF64 && tb !== LIT_CF64
-                fa = ta === LIT_FLOAT ? _lit_as_float(a) : ta === LIT_INT ? Float64(_lit_as_int(a)) :
-                    Float64(reinterpret(Int64, a.a)) / Float64(reinterpret(Int64, a.b))
-                fb = tb === LIT_FLOAT ? _lit_as_float(b) : tb === LIT_INT ? Float64(_lit_as_int(b)) :
-                    Float64(reinterpret(Int64, b.a)) / Float64(reinterpret(Int64, b.b))
-                return _lit_float(fa * fb)
+                return _lit_float(_lit_small_real_f64(a) * _lit_small_real_f64(b))
             end
             r = _lit_small_inexact_val(a) * _lit_small_inexact_val(b)
             return _lit_cf64(real(r), imag(r))
@@ -632,7 +691,18 @@ end
     return @cold(_lit_mul_big(a, b))::LitVal
 end
 
-@inline function lit_div(a::LitVal, b::LitVal)::LitVal
+@inline function lit_mul(a::LitVal, b::LitVal)::LitVal
+    ta, tb = a.tag, b.tag
+    if ta === LIT_INT && tb === LIT_INT
+        r, ov = Base.Checked.mul_with_overflow(_lit_as_int(a), _lit_as_int(b))
+        return ov ? @cold(_lit_mul_big(a, b))::LitVal : _lit_int(r)
+    elseif ta === LIT_FLOAT && tb === LIT_FLOAT
+        return _lit_float(_lit_as_float(a) * _lit_as_float(b))
+    end
+    return _lit_mul_mixed(a, b)
+end
+
+@noinline function lit_div(a::LitVal, b::LitVal)::LitVal
     lit_iszero(b) && throw(DivideError())
     ta, tb = a.tag, b.tag
     if ta <= LIT_CF64 && tb <= LIT_CF64
@@ -640,11 +710,7 @@ end
             (tb === LIT_INT && _lit_as_int(b) == 1) && return a
             (tb === LIT_INT && _lit_as_int(b) == -1) && return lit_neg(a)
             if ta !== LIT_CINT64 && tb !== LIT_CINT64 && ta !== LIT_CF64 && tb !== LIT_CF64
-                fa = ta === LIT_FLOAT ? _lit_as_float(a) : ta === LIT_INT ? Float64(_lit_as_int(a)) :
-                    Float64(reinterpret(Int64, a.a)) / Float64(reinterpret(Int64, a.b))
-                fb = tb === LIT_FLOAT ? _lit_as_float(b) : tb === LIT_INT ? Float64(_lit_as_int(b)) :
-                    Float64(reinterpret(Int64, b.a)) / Float64(reinterpret(Int64, b.b))
-                return _lit_float(fa / fb)
+                return _lit_float(_lit_small_real_f64(a) / _lit_small_real_f64(b))
             end
             r = _lit_small_inexact_val(a) / _lit_small_inexact_val(b)
             return _lit_cf64(real(r), imag(r))
@@ -676,7 +742,9 @@ end
     return (true, res)
 end
 
-@inline function lit_pow(a::LitVal, k::Integer)::LitVal
+@noinline lit_pow(a::Number, k::Integer) = lit_to_num(lit_pow(lit_val(a), k))
+
+@noinline function lit_pow(a::LitVal, k::Integer)::LitVal
     if k == 0
         is_exact_num(a) && return LIT_ONE
         a.tag === LIT_FLOAT && return _lit_float(1.0)
@@ -704,11 +772,11 @@ end
             end
         end
     elseif t === LIT_FLOAT
-        if typemin(Int) <= k <= typemax(Int)
+        if typemin(Int) < k <= typemax(Int)
             return _lit_float(_lit_as_float(a)^Int(k))
         end
     elseif t === LIT_CF64
-        if typemin(Int) <= k <= typemax(Int)
+        if typemin(Int) < k <= typemax(Int)
             r = _lit_as_cf64(a)^Int(k)
             return _lit_cf64(real(r), imag(r))
         end

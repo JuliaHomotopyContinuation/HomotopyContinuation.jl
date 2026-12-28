@@ -311,11 +311,11 @@ function taylor!(
         incremental::Bool, assign_highest_order_only::Bool
     ) where {K, T <: _BatchScalar}
     seq = F.cache.f64.eval.sequence
-    if K <= 3 && isempty(seq.parameters_range) && (seq.is_poly_ops || seq.is_rat_ops) &&
+    if 1 <= K <= 3 && isempty(seq.parameters_range) && (seq.is_poly_ops || seq.is_rat_ops) &&
             (u isa Vector{T} || !assign_highest_order_only)
         return execute_linear_predictor_fast!(u, Order, _predictor_tape(F.cache, T), x, incremental)
     end
-    @cold execute_taylor!(
+    execute_taylor!(
         u, Order, taylor_tape(tapes(F.cache, Vector{T})), x, nothing, p,
         incremental, assign_highest_order_only
     )

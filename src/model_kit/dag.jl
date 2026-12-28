@@ -435,95 +435,139 @@ end
 @noinline function _intern_leaf!(kind::NodeKind, num::LitVal, sym::Symbol, aux::Int32, aux2::Int32)::Int32
     arena = _current_arena()
     lock(arena.lock)
-    try
-        return _intern_leaf_unlocked!(arena, kind, num, sym, aux, aux2)
+    res = try
+        _intern_leaf_unlocked!(arena, kind, num, sym, aux, aux2)
     finally
         unlock(arena.lock)
     end
+    return res
+end
+
+@noinline function _intern_add_unlocked!(
+        arena::DAGArena, h::UInt, offset::LitVal, terms::AbstractVector{Tuple{Int32, LitVal}}
+    )::Int32
+    cid = _probe_add_unlocked(arena, typemax(Int32), h, offset, terms)
+    cid != Int32(0) && return cid
+    if arena.parent !== nothing && _all_in_parent_add(terms, arena.base_nnodes)
+        cur = arena
+        while cur.parent !== nothing
+            lim, anc = cur.base_nnodes, cur.parent::DAGArena
+            lock(anc.lock)
+            found = try
+                _probe_add_unlocked(anc, lim, h, offset, terms)
+            finally
+                unlock(anc.lock)
+            end
+            found != Int32(0) && return found
+            cur = anc
+        end
+    end
+    off, len = _pool_alloc_unlocked!(arena.add_pool, terms)
+    return _insert_node_unlocked!(arena, Node(NK_ADD, offset, :none, Int32(0), Int32(0), off, len), h)
 end
 
 @noinline function _intern_add!(offset::LitVal, terms::AbstractVector{Tuple{Int32, LitVal}})::Int32
     arena = _current_arena()
     h = _hash_add(offset, terms)
     lock(arena.lock)
-    try
-        cid = _probe_add_unlocked(arena, typemax(Int32), h, offset, terms)
-        cid != Int32(0) && return cid
-        if arena.parent !== nothing && _all_in_parent_add(terms, arena.base_nnodes)
-            cur = arena
-            while cur.parent !== nothing
-                lim, anc = cur.base_nnodes, cur.parent::DAGArena
-                lock(anc.lock)
-                found = try
-                    _probe_add_unlocked(anc, lim, h, offset, terms)
-                finally
-                    unlock(anc.lock)
-                end
-                found != Int32(0) && return found
-                cur = anc
-            end
-        end
-        off, len = _pool_alloc_unlocked!(arena.add_pool, terms)
-        return _insert_node_unlocked!(arena, Node(NK_ADD, offset, :none, Int32(0), Int32(0), off, len), h)
+    res = try
+        _intern_add_unlocked!(arena, h, offset, terms)
     finally
         unlock(arena.lock)
     end
+    return res
+end
+
+@noinline function _intern_mul_unlocked!(
+        arena::DAGArena, h::UInt, c::LitVal, facs::AbstractVector{Tuple{Int32, Int64}}
+    )::Int32
+    cid = _probe_mul_unlocked(arena, typemax(Int32), h, c, facs)
+    cid != Int32(0) && return cid
+    if arena.parent !== nothing && _all_in_parent_mul(facs, arena.base_nnodes)
+        cur = arena
+        while cur.parent !== nothing
+            lim, anc = cur.base_nnodes, cur.parent::DAGArena
+            lock(anc.lock)
+            found = try
+                _probe_mul_unlocked(anc, lim, h, c, facs)
+            finally
+                unlock(anc.lock)
+            end
+            found != Int32(0) && return found
+            cur = anc
+        end
+    end
+    off, len = _pool_alloc_unlocked!(arena.mul_pool, facs)
+    return _insert_node_unlocked!(arena, Node(NK_MUL, c, :none, Int32(0), Int32(0), off, len), h)
 end
 
 @noinline function _intern_mul!(c::LitVal, facs::AbstractVector{Tuple{Int32, Int64}})::Int32
     arena = _current_arena()
     h = _hash_mul(c, facs)
     lock(arena.lock)
-    try
-        cid = _probe_mul_unlocked(arena, typemax(Int32), h, c, facs)
-        cid != Int32(0) && return cid
-        if arena.parent !== nothing && _all_in_parent_mul(facs, arena.base_nnodes)
-            cur = arena
-            while cur.parent !== nothing
-                lim, anc = cur.base_nnodes, cur.parent::DAGArena
-                lock(anc.lock)
-                found = try
-                    _probe_mul_unlocked(anc, lim, h, c, facs)
-                finally
-                    unlock(anc.lock)
-                end
-                found != Int32(0) && return found
-                cur = anc
-            end
-        end
-        off, len = _pool_alloc_unlocked!(arena.mul_pool, facs)
-        return _insert_node_unlocked!(arena, Node(NK_MUL, c, :none, Int32(0), Int32(0), off, len), h)
+    res = try
+        _intern_mul_unlocked!(arena, h, c, facs)
     finally
         unlock(arena.lock)
     end
+    return res
+end
+
+@noinline function _intern_mul_single_unlocked!(
+        arena::DAGArena, h::UInt, c::LitVal, bid::Int32, bexp::Int64
+    )::Int32
+    cid = _probe_mul1_unlocked(arena, typemax(Int32), h, c, bid, bexp)
+    cid != Int32(0) && return cid
+    if arena.parent !== nothing && bid <= arena.base_nnodes
+        cur = arena
+        while cur.parent !== nothing
+            lim, anc = cur.base_nnodes, cur.parent::DAGArena
+            lock(anc.lock)
+            found = try
+                _probe_mul1_unlocked(anc, lim, h, c, bid, bexp)
+            finally
+                unlock(anc.lock)
+            end
+            found != Int32(0) && return found
+            cur = anc
+        end
+    end
+    off, len = _pool_alloc1_unlocked!(arena.mul_pool, (bid, bexp))
+    return _insert_node_unlocked!(arena, Node(NK_MUL, c, :none, Int32(0), Int32(0), off, len), h)
 end
 
 @noinline function _intern_mul_single!(c::LitVal, bid::Int32, bexp::Int64)::Int32
     arena = _current_arena()
     h = _hash_mul1(c, bid, bexp)
     lock(arena.lock)
-    try
-        cid = _probe_mul1_unlocked(arena, typemax(Int32), h, c, bid, bexp)
-        cid != Int32(0) && return cid
-        if arena.parent !== nothing && bid <= arena.base_nnodes
-            cur = arena
-            while cur.parent !== nothing
-                lim, anc = cur.base_nnodes, cur.parent::DAGArena
-                lock(anc.lock)
-                found = try
-                    _probe_mul1_unlocked(anc, lim, h, c, bid, bexp)
-                finally
-                    unlock(anc.lock)
-                end
-                found != Int32(0) && return found
-                cur = anc
-            end
-        end
-        off, len = _pool_alloc1_unlocked!(arena.mul_pool, (bid, bexp))
-        return _insert_node_unlocked!(arena, Node(NK_MUL, c, :none, Int32(0), Int32(0), off, len), h)
+    res = try
+        _intern_mul_single_unlocked!(arena, h, c, bid, bexp)
     finally
         unlock(arena.lock)
     end
+    return res
+end
+
+@noinline function _intern_mul_reuse_unlocked!(
+        arena::DAGArena, h::UInt, c::LitVal, off::Int32, len::Int32, facs
+    )::Int32
+    cid = _probe_mul_unlocked(arena, typemax(Int32), h, c, facs)
+    cid != Int32(0) && return cid
+    if arena.parent !== nothing && _all_in_parent_mul(facs, arena.base_nnodes)
+        cur = arena
+        while cur.parent !== nothing
+            lim, anc = cur.base_nnodes, cur.parent::DAGArena
+            lock(anc.lock)
+            found = try
+                _probe_mul_unlocked(anc, lim, h, c, facs)
+            finally
+                unlock(anc.lock)
+            end
+            found != Int32(0) && return found
+            cur = anc
+        end
+    end
+    return _insert_node_unlocked!(arena, Node(NK_MUL, c, :none, Int32(0), Int32(0), off, len), h)
 end
 
 @noinline function _intern_mul_reuse!(c::LitVal, src_nd::Node)::Int32
@@ -532,27 +576,12 @@ end
     facs = _mul_factors_in(arena, off, len)
     h = _hash_mul(c, facs)
     lock(arena.lock)
-    try
-        cid = _probe_mul_unlocked(arena, typemax(Int32), h, c, facs)
-        cid != Int32(0) && return cid
-        if arena.parent !== nothing && _all_in_parent_mul(facs, arena.base_nnodes)
-            cur = arena
-            while cur.parent !== nothing
-                lim, anc = cur.base_nnodes, cur.parent::DAGArena
-                lock(anc.lock)
-                found = try
-                    _probe_mul_unlocked(anc, lim, h, c, facs)
-                finally
-                    unlock(anc.lock)
-                end
-                found != Int32(0) && return found
-                cur = anc
-            end
-        end
-        return _insert_node_unlocked!(arena, Node(NK_MUL, c, :none, Int32(0), Int32(0), off, len), h)
+    res = try
+        _intern_mul_reuse_unlocked!(arena, h, c, off, len, facs)
     finally
         unlock(arena.lock)
     end
+    return res
 end
 
 """
@@ -564,8 +593,8 @@ current expression arena. The field `is_scratch` marks a temporary arena.
 arena_stats() = _arena_stats(_current_arena())
 function _arena_stats(arena::DAGArena)
     lock(arena.lock)
-    try
-        return (
+    res = try
+        (
             nodes = Int(arena.nnodes), node_chunks = arena.n_node_chunks,
             add_pool_entries = Int(arena.add_pool.len), mul_pool_entries = Int(arena.mul_pool.len),
             variables = length(arena.var_names), intern_capacity = length(arena.intern_ids),
@@ -574,6 +603,7 @@ function _arena_stats(arena::DAGArena)
     finally
         unlock(arena.lock)
     end
+    return res
 end
 
 function Base.show(io::IO, arena::DAGArena)
@@ -659,36 +689,41 @@ The union of `Expression` and `Variable`. Use `ModelKit.Symbolic` to accept eith
 const Symbolic = Union{Expression, Variable}
 const Basic = Symbolic
 
-function Variable(s::Symbol)
+@noinline function _intern_var_unlocked!(arena::DAGArena, s::Symbol)::Variable
+    vid = get(arena.var_by_name, s, Int32(0))
+    vid != 0 && return _make_var(vid, arena.var_expr_id[Int(vid - arena.base_nvars)])
+    if arena.parent !== nothing
+        cur = arena
+        while cur.parent !== nothing
+            vlim, anc = cur.base_nvars, cur.parent::DAGArena
+            lock(anc.lock)
+            found = try
+                av = get(anc.var_by_name, s, Int32(0))
+                (av != 0 && av <= vlim) ? _make_var(av, anc.var_expr_id[Int(av - anc.base_nvars)]) : nothing
+            finally
+                unlock(anc.lock)
+            end
+            found !== nothing && return found::Variable
+            cur = anc
+        end
+    end
+    vid = arena.base_nvars + Int32(length(arena.var_names) + 1)
+    push!(arena.var_names, s)
+    arena.var_by_name[s] = vid
+    eid = _intern_leaf_unlocked!(arena, NK_VAR, LIT_ZERO, s, vid, Int32(0))
+    push!(arena.var_expr_id, eid)
+    return _make_var(vid, eid)
+end
+
+function Variable(s::Symbol)::Variable
     arena = _current_arena()
     lock(arena.lock)
-    try
-        vid = get(arena.var_by_name, s, Int32(0))
-        vid != 0 && return _make_var(vid, arena.var_expr_id[Int(vid - arena.base_nvars)])
-        if arena.parent !== nothing
-            cur = arena
-            while cur.parent !== nothing
-                vlim, anc = cur.base_nvars, cur.parent::DAGArena
-                lock(anc.lock)
-                found = try
-                    av = get(anc.var_by_name, s, Int32(0))
-                    (av != 0 && av <= vlim) ? _make_var(av, anc.var_expr_id[Int(av - anc.base_nvars)]) : nothing
-                finally
-                    unlock(anc.lock)
-                end
-                found !== nothing && return found
-                cur = anc
-            end
-        end
-        vid = arena.base_nvars + Int32(length(arena.var_names) + 1)
-        push!(arena.var_names, s)
-        arena.var_by_name[s] = vid
-        eid = _intern_leaf_unlocked!(arena, NK_VAR, LIT_ZERO, s, vid, Int32(0))
-        push!(arena.var_expr_id, eid)
-        return _make_var(vid, eid)
+    res = try
+        _intern_var_unlocked!(arena, s)
     finally
         unlock(arena.lock)
     end
+    return res
 end
 Variable(s::AbstractString) = Variable(Symbol(s))
 

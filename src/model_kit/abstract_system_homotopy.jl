@@ -64,7 +64,7 @@ function evaluate(F::AbstractSystem, x, p = nothing)
 end
 
 @inline taylor!(
-    u, Order::Val{K}, F::AbstractSystem, x, p,
+    u, Order::Val{K}, F, x, p,
     incremental::Bool, assign_highest_order_only::Bool
 ) where {K} = taylor!(u, Order, F, x, p; incremental, assign_highest_order_only)
 
