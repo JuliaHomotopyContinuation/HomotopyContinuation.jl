@@ -601,7 +601,7 @@ function _project_cert_boxes(
     end
     next_k = Threads.Atomic{Int}(1)
     with_single_blas_thread() do
-        Threads.@sync for w in 1:nw
+        @sync for w in 1:nw
             let I_acb = isnothing(interps_p) ? nothing : interps_p[w],
                     In = isnothing(interps_n) ? nothing : interps_n[w],
                     Id = isnothing(interps_d) ? nothing : interps_d[w]

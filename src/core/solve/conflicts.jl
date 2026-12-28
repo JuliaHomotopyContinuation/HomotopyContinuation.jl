@@ -471,7 +471,7 @@ Base.@nospecializeinfer @noinline function _certify_records_impl!(
         end
         CertificationResult(final_certs, classes, undecided)
     else
-        HCCore.certify(csys, [records[i].x for i in ok], q; level = certify, workers = 1)
+        Certification.certify(csys, [records[i].x for i in ok], q; level = certify, workers = 1)
     end
     if cert !== nothing
         _reconcile_cert_conflicts!(conflicts, unsure, cert, ok, records, endgame, certify, rtol)

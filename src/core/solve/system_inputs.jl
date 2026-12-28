@@ -88,10 +88,14 @@ function _resolve_variable_groups(
     groups = Vector{Vector{Int}}(undef, length(vg))
     seen = falses(n)
     total = 0
-    for (g, grp) in enumerate(vg)
+    g = 0
+    for grp in vg
+        g += 1
         isempty(grp) && throw(ArgumentError("variable_groups[$g] cannot be empty."))
         idx_g = Vector{Int}(undef, length(grp))
-        for (r, item) in enumerate(grp)
+        r = 0
+        for item in grp
+            r += 1
             j = if item isa Integer
                 Int(item)
             elseif item isa ModelKit.Variable

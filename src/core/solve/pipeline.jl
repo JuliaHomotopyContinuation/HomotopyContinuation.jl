@@ -666,7 +666,7 @@ function _ambient_result(
             _build_extrinsic_target_system(H.F, codim(target_subspace), H.p_fixed) :
             F_ext_target
         p_ext = vcat(vec(ComplexF64.(target_subspace.A)), ComplexF64.(target_subspace.b))
-        HCCore.certify(F_ext, ok_pts, p_ext; level = cert_eff, cache = cert_cache, workers = 1)
+        Certification.certify(F_ext, ok_pts, p_ext; level = cert_eff, cache = cert_cache, workers = 1)
     end
     # The exact slice can resolve uncertain intrinsic endpoints or expose new undecided pairs.
     conflicts, unsure = copy(R_in.conflicts), copy(R_in.unsure)
@@ -1177,7 +1177,9 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(
     pinched_deferred = Int[]
     continued = Dict{Int, TrackerResult}()
     detour_waypoints = Dict{Int, Vector{ComplexF64}}()
-    for (k, o) in enumerate(retrack)
+    k = 0
+    for o in retrack
+        k += 1
         failed = if k == 1
             f = Int[]
             for r in records
@@ -1332,7 +1334,9 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(
     # that had jumped onto the deferred path's root), run the retrack stages on the new
     # conflict/paired members so the jumper is retracked at tighter β_τ.
     if post_recovered && (!isempty(conflicts) || !isempty(paired))
-        for (k, o) in enumerate(retrack)
+        k = 0
+        for o in retrack
+            k += 1
             todo = sort!(union(reduce(vcat, conflicts; init = Int[]), paired))
             isempty(todo) && break
             # Skip members that already succeeded at stage ≥ k during this pass

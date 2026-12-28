@@ -6,25 +6,25 @@ import LinearAlgebra
 using MultiFloats: Float64x2
 import Random
 
-using ..ModelKit: ModelKit, System, InterpretedSystem,
-    ComplexDF64, BALL_U, up, down, l1,
+using ..ModelKit: ModelKit,
+    ComplexDF64, BALL_U, up, down,
     CDisk, DDDisk, abs_up, abs_down, dd_abs_down,
     disk_mag, dddisk_mag, TaylorModel3,
     mul_01, eval_tm_range_centered, eval_tm_at, arb_tm_interpreter,
-    variables, parameters, variable_groups, worker_system
+    worker_system
 
 using ..LA: LA, SplitLU, SplitDDLU, factorize!
 using ..Printing: Printing, @named_result
-using ..Progress: Progress, TerminalProgress
+using ..Progress: Progress
 using ..Checkpoints: Checkpoints, Checkpoint, CheckpointRejected,
     checkpoint!, checkpoint_value
-using ..Certification: certificates, disjoint, inside, outer_ball,
+using ..Certification: outer_ball,
     overlapping_pairs, uf_find, uf_union!,
     SparseRow, proves_row_rank, syzygy_row_basis
 
 using ..HCCore: HCCore,
-    LinearSubspace, ambient_dim, codim, dim,
-    Result, each_path, default_workers, certify
+    LinearSubspace, ambient_dim, codim,
+    each_path, default_workers
 
 import ..HCCore: orbits
 

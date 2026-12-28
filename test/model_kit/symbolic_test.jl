@@ -578,3 +578,17 @@ end
     @test HomotopyContinuation.EXTENDED_TRACKING === M.EXTENDED_TRACKING
     @test HomotopyContinuation.USE_LAPACK === M.USE_LAPACK
 end
+
+@testset "Quality regressions (ambiguities, unbound args, Variable sort!)" begin
+    @var x y
+    @test (x // (1 + 2im)) == x / Expression(1 + 2im)
+    @test ModelKit.input_eltype(()) === Union{}
+    @test ModelKit.coefficient_type(Tuple{}) === Tuple{}
+    @test ModelKit._normalize_t_jet(()) === ()
+    @test ModelKit._taylor_sqrt_tuple(Val(2), (4.0, 1.0, 0.0)) == (2.0, 0.25, -0.015625)
+
+    vs = [Variable(:x, 10), Variable(:x, 2), Variable(:x, 1)]
+    @test sort!(copy(vs)) == [Variable(:x, 1), Variable(:x, 2), Variable(:x, 10)]
+    @test sort!(copy(vs); by = v -> v.var_id) == sort(vs; by = v -> v.var_id)
+    @test sort!(copy(vs); rev = true) == [Variable(:x, 10), Variable(:x, 2), Variable(:x, 1)]
+end

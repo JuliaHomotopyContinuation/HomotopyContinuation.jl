@@ -9,7 +9,7 @@
 # - Fixed start-index chunks (`BATCH_CHUNK`) ensure 100% bitwise determinism across
 #   `workers = 1, 2, 4, ...`.
 
-using .ModelKit: ComplexVec, ComplexVec8, TaylorVector
+using .ModelKit: ComplexVec, TaylorVector
 
 const BATCH_W = 8
 const BATCH_POOL = 32
@@ -720,39 +720,35 @@ function BatchWorkspace(H_op::_BatchWorkspaceHomotopy, ::Val{N}) where {N}
     allow_schur = allow_batch_schur(H_op)
     layout = (m == n && allow_schur && F_sys !== nothing && size(F_sys) == (m, n)) ?
         schur_layout(F_sys) : nothing
-    blayout = (
-            layout === nothing && m == n && allow_schur &&
-            F_sys !== nothing && size(F_sys) == (m, n)
-        ) ?
-        block_schur_layout(F_sys) : nothing
-    if blayout !== nothing && length(blayout.globals) > BATCH_MAX_BLOCK_SCHUR_G
-        blayout = nothing
+    blayout = let b = (
+                layout === nothing && m == n && allow_schur &&
+                F_sys !== nothing && size(F_sys) == (m, n)
+            ) ?
+            block_schur_layout(F_sys) : nothing
+        (b !== nothing && length(b.globals) <= BATCH_MAX_BLOCK_SCHUR_G) ? b : nothing
     end
     sc = batch_scaling(H_op)
-    crlayout = (
-            layout === nothing && blayout === nothing && sc === nothing && m == n &&
-            allow_schur && F_sys !== nothing && size(F_sys) == (m, n)
-        ) ?
-        const_row_layout(F_sys) : nothing
-    if crlayout !== nothing && crlayout.m > BATCH_MAX_DENSE_N
-        crlayout = nothing
+    crlayout = let cr = (
+                layout === nothing && blayout === nothing && sc === nothing && m == n &&
+                allow_schur && F_sys !== nothing && size(F_sys) == (m, n)
+            ) ?
+            const_row_layout(F_sys) : nothing
+        (cr !== nothing && cr.m <= BATCH_MAX_DENSE_N) ? cr : nothing
     end
-    trlayout = (
-            layout === nothing && blayout === nothing && crlayout === nothing && m == n &&
-            allow_schur && F_sys !== nothing && size(F_sys) == (m, n)
-        ) ?
-        tri_schur_layout(F_sys) : nothing
-    if trlayout !== nothing && trlayout.g > BATCH_MAX_DENSE_N
-        trlayout = nothing
+    trlayout = let tr = (
+                layout === nothing && blayout === nothing && crlayout === nothing && m == n &&
+                allow_schur && F_sys !== nothing && size(F_sys) == (m, n)
+            ) ?
+            tri_schur_layout(F_sys) : nothing
+        (tr !== nothing && tr.g <= BATCH_MAX_DENSE_N) ? tr : nothing
     end
-    bandlayout = (
-            layout === nothing && blayout === nothing && crlayout === nothing &&
-            trlayout === nothing && m == n && allow_schur &&
-            F_sys !== nothing && size(F_sys) == (m, n)
-        ) ?
-        banded_layout(F_sys) : nothing
-    if bandlayout !== nothing && (bandlayout.kl + bandlayout.ku) > BATCH_MAX_DENSE_N
-        bandlayout = nothing
+    bandlayout = let bd = (
+                layout === nothing && blayout === nothing && crlayout === nothing &&
+                trlayout === nothing && m == n && allow_schur &&
+                F_sys !== nothing && size(F_sys) == (m, n)
+            ) ?
+            banded_layout(F_sys) : nothing
+        (bd !== nothing && (bd.kl + bd.ku) <= BATCH_MAX_DENSE_N) ? bd : nothing
     end
     if m > n
         lu8 = BatchSolverLU(BatchQR{N}(m, n))

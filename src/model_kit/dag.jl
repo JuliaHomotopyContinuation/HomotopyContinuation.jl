@@ -584,8 +584,6 @@ function sort_key(v::Variable)
 end
 
 Base.isless(a::Variable, b::Variable) = isless(sort_key(a), sort_key(b))
-Base.sort!(vs::AbstractVector{Variable}; kwargs...) =
-    permute!(vs, sortperm(sort_key.(vs); kwargs...))
 
 Base.:(==)(a::Variable, b::Variable) = a.var_id == b.var_id
 Base.:(==)(a::Expression, b::Expression) = a.id == b.id
@@ -1004,7 +1002,8 @@ function Base.:/(a::Symbolic, b::Symbolic)
 end
 
 Base.:(//)(a::Symbolic, b::Symbolic) = a / b
-Base.:(//)(a::Symbolic, b::Union{Real, Complex}) = a / Expression(b)
+Base.:(//)(a::Symbolic, b::Real) = a / Expression(b)
+Base.:(//)(a::Symbolic, b::Complex) = a / Expression(b)
 Base.:(//)(a::Union{Real, Complex}, b::Symbolic) = Expression(a) / b
 
 function Base.:^(a::Symbolic, k::Integer)

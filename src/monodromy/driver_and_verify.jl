@@ -779,7 +779,7 @@ The result behaves like a list of its solutions: `length(M)`, `M[1]` and `for x 
 - `threading = true`: use all Julia threads. `workers = n` sets a limit.
 - `seed`: an integer for the random choices. By default it is random. `seed(M)` returns it.
 - `group_action`, `group_actions`: functions that map a solution to other solutions. See
-  [`GroupActions`](@ref). Then one solution per orbit is tracked. Use `equivalence_classes = false`
+  [`GroupActions`](@ref HomotopyContinuation.HCCore.GroupActions). Then one solution per orbit is tracked. Use `equivalence_classes = false`
   to get all solutions.
 - `permutations = false`: if `true`, record the permutations of the solutions along the loops. See
   [`permutations`](@ref).

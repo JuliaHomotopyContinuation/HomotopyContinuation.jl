@@ -50,7 +50,7 @@ Keyword options:
 - `initial_step::Float64 = 0.25`: initial trial step length per segment.
 - `save_tubes::Bool = false`: record certified `TaylorModel3` tubes for [`separate_strands`](@ref).
 - `progress = :auto` shows the current segment and the accepted and rejected steps
-  on a live terminal. Use `true`, `false`, a stream, [`TerminalProgress`](@ref) or
+  on a live terminal. Use `true`, `false`, a stream, [`TerminalProgress`](@ref HomotopyContinuation.Progress.TerminalProgress) or
   an event callback. The Boolean keyword `show_progress` is an alternative.
 """
 function certify_path(
