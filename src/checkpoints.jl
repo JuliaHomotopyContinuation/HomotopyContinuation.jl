@@ -313,13 +313,18 @@ function _checkpoint_hash(F::ModelKit.System)
         k = node.kind
         data = if k === ModelKit.NK_ADD || k === ModelKit.NK_MUL
             children = k === ModelKit.NK_ADD ? node.add_terms : node.mul_factors
-            (node.num, sort!([(fingerprint(i), _checkpoint_hash(a)) for (i, a) in children]))
+            num_val = ModelKit.lit_to_num(node.num)
+            if k === ModelKit.NK_ADD
+                (num_val, sort!([(fingerprint(i), _checkpoint_hash(ModelKit.lit_to_num(a))) for (i, a) in children]))
+            else
+                (num_val, sort!([(fingerprint(i), _checkpoint_hash(a)) for (i, a) in children]))
+            end
         elseif k === ModelKit.NK_POW
             (fingerprint(node.aux), fingerprint(node.aux2))
         elseif k === ModelKit.NK_UNARY
             (node.aux, fingerprint(node.aux2))
         else
-            (node.sym, node.num)
+            (node.sym, ModelKit.lit_to_num(node.num))
         end
         return seen[id] = _checkpoint_hash((k, data))
     end

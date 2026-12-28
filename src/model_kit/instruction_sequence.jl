@@ -123,37 +123,37 @@ function instruction_sequence(
         continuation_parameter::Union{Symbol, Nothing} = nothing,
         compact::Bool = true,
     )
-    arg_index_map = Dict{IRStatementArg, Int32}()
+    arg_index_map = Dict{IRArg, Int32}()
     tape_index = 0
     constants = Number[]
     for stmt in ir
         for k in 1:4
             arg = stmt.args[k]
-            (arg isa Number && !should_use_index_not_reference(stmt.op, k) && !haskey(arg_index_map, arg)) || continue
-            push!(constants, arg)
+            ((arg.kind === IR_LIT || arg.kind === IR_CONST) && !should_use_index_not_reference(stmt.op, k) && !haskey(arg_index_map, arg)) || continue
+            push!(constants, arg.kind === IR_LIT ? lit_to_num(arg.lit) : _math_const_val(arg.sym))
             arg_index_map[arg] = Int32(tape_index += 1)
         end
     end
     for (_, arg) in ir.assignments
-        (arg isa Number && !haskey(arg_index_map, arg)) || continue
-        push!(constants, arg)
+        ((arg.kind === IR_LIT || arg.kind === IR_CONST) && !haskey(arg_index_map, arg)) || continue
+        push!(constants, arg.kind === IR_LIT ? lit_to_num(arg.lit) : _math_const_val(arg.sym))
         arg_index_map[arg] = Int32(tape_index += 1)
     end
     constants_range = 1:length(constants)
 
     for v in parameters
-        arg_index_map[v] = Int32(tape_index += 1)
+        arg_index_map[_ir_sym(v)] = Int32(tape_index += 1)
     end
     parameters_range = range(length(constants) + 1, length = length(parameters))
 
     continuation_parameter_index = nothing
     if !isnothing(continuation_parameter)
-        arg_index_map[continuation_parameter] = Int32(tape_index += 1)
+        arg_index_map[_ir_sym(continuation_parameter)] = Int32(tape_index += 1)
         continuation_parameter_index = tape_index
     end
 
     for v in variables
-        arg_index_map[v] = Int32(tape_index += 1)
+        arg_index_map[_ir_sym(v)] = Int32(tape_index += 1)
     end
     variables_range = range(tape_index - length(variables) + 1, length = length(variables))
 
@@ -165,9 +165,9 @@ function instruction_sequence(
         op = stmt.op
         args = ntuple(Val(4)) do i
             arg = stmt.args[i]
-            prev = isnothing(arg) ? prev :
-                should_use_index_not_reference(op, i) ? Int32(arg) :
-                arg isa IRStatementRef ? Int32(arg.i + input_block_size) :
+            prev = arg.kind === IR_NONE ? prev :
+                should_use_index_not_reference(op, i) ? Int32(_lit_as_int(arg.lit)) :
+                arg.kind === IR_REF ? Int32(arg.ref + Int32(input_block_size)) :
                 arg_index_map[arg]
         end
         Instruction(args, op, Int32(stmt.target.i + input_block_size))
@@ -177,7 +177,7 @@ function instruction_sequence(
     raw_assigned_slots = Vector{Int32}(undef, length(ir.assignments))
     is_assigned_raw = falses(max_raw_slot)
     @inbounds for (m, (_, arg)) in enumerate(ir.assignments)
-        rs = arg isa IRStatementRef ? Int32(arg.i + input_block_size) : arg_index_map[arg]
+        rs = arg.kind === IR_REF ? Int32(arg.ref + Int32(input_block_size)) : arg_index_map[arg]
         raw_assigned_slots[m] = rs
         is_assigned_raw[rs] = true
     end

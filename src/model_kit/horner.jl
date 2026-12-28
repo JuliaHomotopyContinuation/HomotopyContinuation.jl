@@ -8,9 +8,9 @@ end
 # Equations and definitions can use the same subexpressions. Factor each
 # node once, with the same preferred variables for the whole system.
 function _horner_rows(exprs, vars, defs)
-    prefer = Set{Int32}(v.expr_id for v in vars)
-    isnothing(defs) || foreach(d -> push!(prefer, first(d).expr_id), defs)
-    memo = Dict{Int32, Expression}()
+    prefer = Set{Int}(Int(v.expr_id) for v in vars)
+    isnothing(defs) || foreach(d -> push!(prefer, Int(first(d).expr_id)), defs)
+    memo = Dict{Int, Expression}()
     rows = Expression[_horner_dag!(memo, e.id, prefer) for e in exprs]
     hdefs = isnothing(defs) ? nothing : Pair{Variable, Expression}[
             lhs => _horner_dag!(memo, rhs.id, prefer) for (lhs, rhs) in defs
@@ -43,7 +43,7 @@ function _try_symbolic_jacobian(exprs, n)
     length(exprs) * n <= 8192 || return false
     work = 0
     has_products = false
-    degrees = Dict{Int32, Int}()
+    degrees = Dict{Int, Int}()
     for ex in exprs
         # Children have smaller IDs than parents. Only the cost is per row.
         for id in sort!(collect(_reachable_dag_ids((ex.id,))))
@@ -57,18 +57,18 @@ function _try_symbolic_jacobian(exprs, n)
                 has_products |= k >= 3
                 for (child, power) in nd.mul_factors
                     0 < power <= 8 || return false
-                    d += degrees[child] * power
+                    d += degrees[Int(child)] * power
                 end
             elseif nd.kind === NK_ADD
                 work += length(nd.add_terms)
                 for (child, _) in nd.add_terms
-                    d = max(d, degrees[child])
+                    d = max(d, degrees[Int(child)])
                 end
             elseif nd.kind === NK_UNARY || nd.kind === NK_POW
                 return false
             end
             d <= 8 && work <= 32768 || return false
-            degrees[id] = d
+            degrees[Int(id)] = d
         end
     end
     return has_products

@@ -107,7 +107,7 @@ Base.@nospecializeinfer function symbolic_gradient(@nospecialize(f::Symbolic), @
                         push!(facs, (rb, re))
                     end
                 end
-                acc_adj!(bid, bar * _expr_from_id(_make_mul(lit_mul(nd.num, Int64(bexp)), facs)))
+                acc_adj!(bid, bar * _expr_from_id(_make_mul(lit_mul(nd.num, _lit_int(Int64(bexp))), facs)))
             end
         elseif nd.kind === NK_UNARY
             acc_adj!(nd.aux2, bar * Base.inferencebarrier(_diff_unary)(UnaryOp(nd.aux), _expr_from_id(nd.aux2))::Expression)

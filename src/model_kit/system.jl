@@ -370,21 +370,21 @@ function Base.show(io::IO, F::_SymContainer)
 end
 
 function _eval_sym_container(F::_SymContainer, x::AbstractVector, t_val, p::Union{Nothing, AbstractVector})
-    memo = Dict{Int32, Any}()
-    F isa Homotopy && (memo[F.t.expr_id] = t_val)
+    memo = Dict{Int, Any}()
+    F isa Homotopy && (memo[Int(F.t.expr_id)] = t_val)
     length(x) == length(F.variables) || throw(DimensionMismatch("Expected $(length(F.variables)) variables, got $(length(x))"))
     for (v, xv) in zip(F.variables, x)
-        memo[v.expr_id] = xv
+        memo[Int(v.expr_id)] = xv
     end
     if !isempty(F.parameters)
         p === nothing && throw(ArgumentError("Expected $(length(F.parameters)) parameters, none supplied"))
         length(p) == length(F.parameters) || throw(DimensionMismatch("Expected $(length(F.parameters)) parameters, got $(length(p))"))
         for (pv, val) in zip(F.parameters, p)
-            memo[pv.expr_id] = val
+            memo[Int(pv.expr_id)] = val
         end
     end
     for (lhs, rhs) in F.defs
-        memo[lhs.expr_id] = _eval_dag!(memo, rhs.id)
+        memo[Int(lhs.expr_id)] = _eval_dag!(memo, rhs.id)
     end
     out = [_eval_dag!(memo, e.id) for e in F.expressions]
     return isconcretetype(eltype(out)) ? out : _narrow_array(out)
@@ -406,9 +406,9 @@ The expressions of `F` after the substitution of all intermediate variables.
 """
 function inline_defs(F::_SymContainer)
     isempty(F.defs) && return copy(F.expressions)
-    memo = Dict{Int32, Expression}()
+    memo = Dict{Int, Expression}()
     for (lhs, rhs) in F.defs
-        memo[lhs.expr_id] = _subs_dag!(memo, rhs.id)
+        memo[Int(lhs.expr_id)] = _subs_dag!(memo, rhs.id)
     end
     return Expression[_subs_dag!(memo, e.id) for e in F.expressions]
 end
@@ -546,7 +546,7 @@ function exact_system(F::System)
     roots = Int32[e.id for e in F.expressions]
     append!(roots, (rhs.id for (_, rhs) in F.defs))
     all(id -> _has_exact_literals(_node(id)), _reachable_dag_ids(roots)) && return F
-    memo = Dict{Int32, Expression}()
+    memo = Dict{Int, Expression}()
     new_defs = Pair{Variable, Expression}[lhs => _exactify_dag!(memo, rhs.id) for (lhs, rhs) in F.defs]
     G = System(
         Expression[_exactify_dag!(memo, e.id) for e in F.expressions],
@@ -964,17 +964,17 @@ in the variable order of `T.original`. Supply `p` for a parameterized system.
 function reconstruct(T::TornSystem, x_core::AbstractVector, p::Union{Nothing, AbstractVector} = nothing)
     length(x_core) == length(T.core_var_indices) ||
         throw(DimensionMismatch("Expected $(length(T.core_var_indices)) core coordinates, got $(length(x_core))"))
-    memo = Dict{Int32, Any}(T.original.variables[orig_j].expr_id => x_core[k] for (k, orig_j) in enumerate(T.core_var_indices))
+    memo = Dict{Int, Any}(Int(T.original.variables[orig_j].expr_id) => x_core[k] for (k, orig_j) in enumerate(T.core_var_indices))
     if !isempty(T.original.parameters)
         p === nothing && throw(ArgumentError("System requires parameters"))
         for (pv, val) in zip(T.original.parameters, p)
-            memo[pv.expr_id] = val
+            memo[Int(pv.expr_id)] = val
         end
     end
     for (lhs, rhs) in T.system.defs
-        memo[lhs.expr_id] = _eval_dag!(memo, rhs.id)
+        memo[Int(lhs.expr_id)] = _eval_dag!(memo, rhs.id)
     end
-    out = [memo[v.expr_id] for v in T.original.variables]
+    out = [memo[Int(v.expr_id)] for v in T.original.variables]
     return isconcretetype(eltype(out)) ? out : _narrow_array(out)
 end
 
@@ -1124,7 +1124,7 @@ function _homogenize_node!(
         end
         (dag_prod(facs), d)
     elseif nd.kind === NK_ADD
-        t_hom = Tuple{LitNum, Expression, Vector{Int}}[]; D = zeros(Int, G)
+        t_hom = Tuple{LitVal, Expression, Vector{Int}}[]; D = zeros(Int, G)
         for (tid, tc) in nd.add_terms
             th, td = _homogenize_node!(memo, tid, var_group, hom_vars, G)
             push!(t_hom, (tc, th, td))

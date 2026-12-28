@@ -35,7 +35,7 @@ function _extract_rational_denom_exprs(S::ModelKit.System)
             edep = visit(nd.aux2)
             dep = bdep || edep
             en = ModelKit.dag_node(nd.aux2)
-            if bdep && en.kind === ModelKit.NK_NUM && real(en.num) < 0 && !(nd.aux in denom_set)
+            if bdep && en.kind === ModelKit.NK_NUM && ModelKit.lit_real_isneg(en.num) && !(nd.aux in denom_set)
                 push!(denom_set, nd.aux)
                 push!(denom_ids, nd.aux)
             end
