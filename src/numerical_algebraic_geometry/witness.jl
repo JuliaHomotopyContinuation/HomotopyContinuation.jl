@@ -676,7 +676,7 @@ function _try_hypersurface_line_slice(
         r2 = iszero(q) ? zero(ComplexF64) : a0_c / q
         abs(r1 - r2) > 0.0 || return nothing
         rs = ComplexF64[r1, r2]
-        _aberth_polish!(rs, c, deg, 8) || return nothing
+        _aberth_polish!(rs, c, deg, 8, false) || return nothing
         rs
     else
         a0 = abs(c[1]) / abs(c_lead)
@@ -685,11 +685,11 @@ function _try_hypersurface_line_slice(
         @inbounds for k in 1:deg
             rs[k] = ρ * cis(2.0 * π * (k - 0.7) / deg)
         end
-        if !_aberth_polish!(rs, c, deg, 40)
+        if !_aberth_polish!(rs, c, deg, 40, true)
             rs_eig = Base.inferencebarrier(_companion_eigvals)(c, c_lead, ρ, deg)
             rs_eig === nothing && return nothing
             rs = rs_eig::Vector{ComplexF64}
-            _aberth_polish!(rs, c, deg, 8) || return nothing
+            _aberth_polish!(rs, c, deg, 8, false) || return nothing
         end
         rs
     end
@@ -1055,7 +1055,8 @@ Base.@nospecializeinfer function witness_superset(
 end
 
 @noinline function _aberth_polish!(
-        rs::Vector{ComplexF64}, c::Vector{ComplexF64}, deg::Int, max_sweeps::Int
+        rs::Vector{ComplexF64}, c::Vector{ComplexF64}, deg::Int,
+        max_sweeps::Int, require_converged::Bool = true
     )::Bool
     M = deg + 1
     for _ in 1:max_sweeps
@@ -1081,13 +1082,15 @@ end
             denom = one(ComplexF64) - newton * s_rep
             abs(denom) > 0.0 || return false
             step = newton / denom
+            isfinite(step) || return false
             rs[i] = zi - step
             rel = abs(step) / max(1.0, abs(zi))
+            isfinite(rel) || return false
             rel > max_rel && (max_rel = rel)
         end
         max_rel <= 1.0e-14 && return true
     end
-    return false
+    return !require_converged
 end
 
 @noinline function _companion_eigvals(

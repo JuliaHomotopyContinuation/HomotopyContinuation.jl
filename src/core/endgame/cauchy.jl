@@ -249,7 +249,9 @@ function _cauchy_radial_step_qd!(
     if !is_success(r_b) && allow_qd_retry && qd_radii_left > 0 &&
             ρ_mid ≥ 1.0e-3 && r_b.status === :step_size_too_small
         qd_radii_left -= 1
-        r_b, seg_T = @cold _cauchy_radial_qd_retry!(E, x_from, ρ_from, ρ_mid, x_from_ext, qd_seg_T)
+        r_b, seg_T = @cold _cauchy_radial_qd_retry!(
+            E, x_from, ρ_from, ρ_mid, x_from_ext, qd_seg_T
+        )::Tuple{TrackerResult, typeof(E.segment)}
         qd_seg_T = seg_T
     end
     return (r_b, seg_T, qd_seg_T, qd_radii_left)
