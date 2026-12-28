@@ -1,5 +1,7 @@
 module PolyhedralHomotopy
 
+Base.Experimental.@optlevel 1
+
 import LinearAlgebra
 import MixedSubdivisions: MixedSubdivisions, mixed_volume
 using MultiFloats: Float64x2
@@ -14,9 +16,9 @@ using ..Certification: probe_phases, probe_phase, wnorm, NewtonEstimate,
     is_converged, uf_find, uf_union!, square_up
 
 using ..HCCore:
-    AbstractHomotopy, AbstractStartSystem, ChordSegment, make_chord_segment, chord_c_omc_dc,
-    set_remaining!, Extended, DDResidualBuf, BatchWorkspace, HomotopyBatch,
-    init_batch_work!, batch_work, batch_lanes, BATCH_MAX_DENSE_N,
+    AbstractHomotopy, AbstractStartSystem, make_chord_segment,
+    BatchWorkspace, HomotopyBatch,
+    init_batch_work!, BATCH_MAX_DENSE_N,
     HomotopySliceSystem, worker_system,
     Tracker, TrackerOptions, track_segment, try_local_bypass,
     DeflationOptions, DetourOptions, EndgameOptions, PathResult, Result,
@@ -36,10 +38,8 @@ import ..HCCore: compute_scale!,
     worker_homotopy, can_reverse, supports_complex_detours, homotopy_is_linear_t,
     homotopy_param_dim, homotopy_lu, target_system_and_params, slice_system_and_params,
     chart_source_system, set_active_start!, set_active_path!, make_segment,
-    make_extended_aux, homotopy_eval_and_jac!, homotopy_eval!,
-    homotopy_prepare_taylor!, homotopy_taylor!, can_batch_track, batch_eval_target,
-    batch_scaling, init_batch_homotopy!, set_batch_chord!, pack_batch_homotopy!,
-    batch_eval_and_jac!, batch_taylor!, has_reuse_homotopy_eval,
+    make_extended_aux, can_batch_track, batch_eval_target,
+    batch_scaling, init_batch_homotopy!, set_batch_chord!, has_reuse_homotopy_eval,
     supports_extended_precision, dispatch_solve_homotopy, dispatch_solve_homotopy_typed,
     checkpoint_start_data, homotopy_progress_label
 
@@ -49,7 +49,7 @@ using ..StartSystems: StartSystems,
     build_single_stage_start, check_degree_zero, checked_bezout_product,
     compute_torus_scaling, extract_polynomial_support, group_degree_matrix,
     identity_torus_scaling, ldexp_complex, ldexp_exact, ldexp_vec, ldexp_vec!,
-    mbezout_dp, multihomogeneous_bezout_number, td_pow, td_pow_jet,
+    mbezout_dp, multihomogeneous_bezout_number, td_pow,
     unscale_records_and_clusters
 
 import ..StartSystems:
@@ -59,6 +59,7 @@ import ..StartSystems:
 include("polyhedral/binomial_hnf.jl")
 include("polyhedral/toric_homotopy.jl")
 include("polyhedral/toric_stage1.jl")
+include("polyhedral/kernels.jl")
 include("polyhedral/polyhedral.jl")
 include("polyhedral/solve.jl")
 

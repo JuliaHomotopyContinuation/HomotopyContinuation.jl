@@ -47,7 +47,7 @@ using ..Certification: Certification,
     CertificationResult, CertificationSummary,
     DistinctCertifiedSolutions, SolutionCertificate,
     CERTIFY_MAX_PRECISION, CertifyCache, DuplicateCache, NewtonEstimate,
-    PackedKDTree, WEYL_A, WEYL_B, arb_certify!,
+    PackedKDTree, WEYL_A, WEYL_B,
     certify_cache, certify_endpoint!, dd_residual!, disjoint, distinct_classes,
     endpoint_weights, find_duplicates, inside,
     is_real_cert_system, is_real_system, jacobian_lu!, newton_estimate!, outer_ball,
@@ -79,7 +79,27 @@ include("core/homotopies/subspace_homotopies.jl")
 
 # Endgames, multi-projective charts & LVZ deflation
 include("core/endgame/charts.jl")
-include("core/endgame/chart_certify.jl")
+function chart_boundary_residual end
+function _chart_boundary_is_positive_dim end
+function _chart_boundary_is_singular end
+function _dd_polish_target! end
+function _ext_points_match end
+function _qd_confirm_tracker end
+function _restart_finish! end
+function _try_dd_polish_regular! end
+function _try_qd_confirm_failed_pos end
+function certify_chart_endpoint! end
+function try_chart_confirm! end
+function _try_chart_certify_huge_endpoint end
+function _try_rational_pole_result end
+function _singular_residual_fallback end
+function _confirm_segment! end
+const CHART_BLOWUP_THRESH = 1.0e3
+const FINISH_BLOWUP_THRESH = 1.0e10
+const FINISH_DD_LIMIT = 25
+
+function confirm end
+function _confirm_impl end
 include("core/endgame/system_geometry.jl")
 include("core/endgame/deflation_stages.jl")
 include("core/endgame/deflation.jl")
@@ -87,7 +107,6 @@ include("core/endgame/regularity.jl")
 include("core/endgame/batch_regularity.jl")
 include("core/endgame/rational_poles.jl")
 include("core/endgame/tangent_probe.jl")
-include("core/endgame/chart_confirm.jl")
 include("core/endgame/power_series.jl")
 include("core/endgame/cauchy.jl")
 
@@ -98,6 +117,7 @@ include("core/solve/conflicts.jl")
 include("core/solve/interrupts.jl")
 include("core/solve/batch_sinks.jl")
 include("core/solve/detours.jl")
+include("core/solve_frontend.jl")
 include("core/solve/endgame_stage.jl")
 include("core/solve/tearing.jl")
 include("core/solve/pipeline.jl")

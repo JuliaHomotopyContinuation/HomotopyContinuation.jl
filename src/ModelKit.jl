@@ -1,5 +1,7 @@
 module ModelKit
 
+Base.Experimental.@optlevel 1
+
 export @var,
     @unique_var,
     AbstractSystem,
@@ -272,7 +274,8 @@ include("./model_kit/taylor.jl")
 include("./model_kit/acb.jl")
 include("./model_kit/disk_ball.jl")
 include("./model_kit/instruction_sequence.jl")
-include("./model_kit/instruction_interpreter.jl")
+include("./model_kit/instruction_planner.jl")
+include("./model_kit/kernels.jl")
 include("./model_kit/taylor_model.jl")
 include("./model_kit/directional_ad.jl")
 include("./model_kit/analysis.jl")

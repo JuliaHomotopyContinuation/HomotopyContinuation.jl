@@ -165,149 +165,9 @@ function _chart_transform_linear_product(G::LinearProductStartSystem, spec::Char
     )
 end
 
-# Zero-safe, zero-allocation prefix-suffix blend:
-# u[i] = omc * u[i] + c * G_i(y), U[i, j] = omc * U[i, j] + c * ∂G_i/∂y_j
-function _lp_blend_eval_and_jac!(
-        u::AbstractVector{T},
-        U::Union{Nothing, AbstractMatrix{T}},
-        G::LinearProductStartSystem,
-        y::AbstractVector{T},
-        c::T,
-        omc::T,
-        vals::Vector{T},
-        pref::Vector{T},
-    ) where {T}
-    if T <: Complex && iszero(c)
-        return nothing
-    end
-    n = G.n
-    groups = G.groups
-    eq_ptr = G.eq_fac_ptr
-    fac_grp = G.fac_grp
-    fac_b = G.fac_b
-    fac_a_ptr = G.fac_a_ptr
-    fac_a = G.fac_a
-    omc_zero = T <: Complex && iszero(omc)
-    if U !== nothing
-        if omc_zero
-            fill!(U, zero(T))
-        elseif T === ComplexF64 && imag(omc) == 0.0
-            s = real(omc)
-            @inbounds for idx in eachindex(U)
-                z = U[idx]
-                U[idx] = ComplexF64(s * real(z), s * imag(z))
-            end
-        else
-            @inbounds for idx in eachindex(U)
-                U[idx] = omc * U[idx]
-            end
-        end
-    end
-    @inbounds for i in 1:n
-        f0 = eq_ptr[i]
-        f1 = eq_ptr[i + 1] - 1
-        nf = f1 - f0 + 1
-        cγ = c * convert(T, G.γ[i])
-        if nf == 0
-            u[i] = omc_zero ? cγ : (omc * u[i] + cγ)
-            continue
-        end
-        pref[1] = cγ
-        for q in 1:nf
-            f = f0 + q - 1
-            grp = groups[fac_grp[f]]
-            ap = fac_a_ptr[f]
-            v = -convert(T, fac_b[f])
-            for r in eachindex(grp)
-                v = v + convert(T, fac_a[ap + r - 1]) * y[grp[r]]
-            end
-            vals[q] = v
-            pref[q + 1] = pref[q] * v
-        end
-        u[i] = omc_zero ? pref[nf + 1] : (omc * u[i] + pref[nf + 1])
-        if U !== nothing
-            suff = one(T)
-            for q in nf:-1:1
-                dG_dv = pref[q] * suff
-                f = f0 + q - 1
-                grp = groups[fac_grp[f]]
-                ap = fac_a_ptr[f]
-                for r in eachindex(grp)
-                    j = grp[r]
-                    U[i, j] = U[i, j] + dG_dv * convert(T, fac_a[ap + r - 1])
-                end
-                suff = suff * vals[q]
-            end
-        end
-    end
-    return nothing
-end
-
-# Zero-allocation truncated polynomial product 3-jet blend for linear-product start system
-function _lp_blend_taylor!(
-        u::AbstractVector{T},
-        ::Val{K},
-        G::LinearProductStartSystem,
-        tf::AbstractMatrix{T},
-        ty::AbstractMatrix{T},
-        c0::T,
-        omc0::T,
-        c1::T,
-    ) where {K, T}
-    n = G.n
-    groups = G.groups
-    eq_ptr = G.eq_fac_ptr
-    fac_grp = G.fac_grp
-    fac_b = G.fac_b
-    fac_a_ptr = G.fac_a_ptr
-    fac_a = G.fac_a
-    zT = zero(T)
-    @inbounds for i in 1:n
-        f0 = eq_ptr[i]
-        f1 = eq_ptr[i + 1] - 1
-        p0 = convert(T, G.γ[i])
-        p1 = zT
-        p2 = zT
-        p3 = zT
-        for f in f0:f1
-            grp = groups[fac_grp[f]]
-            ap = fac_a_ptr[f]
-            v0 = -convert(T, fac_b[f])
-            v1 = zT
-            v2 = zT
-            for r in eachindex(grp)
-                a = convert(T, fac_a[ap + r - 1])
-                col = grp[r]
-                v0 = v0 + a * ty[1, col]
-                K >= 2 && (v1 = v1 + a * ty[2, col])
-                K >= 3 && (v2 = v2 + a * ty[3, col])
-            end
-            if K == 1
-                p0 = p0 * v0
-            elseif K == 2
-                np2 = p2 * v0 + p1 * v1
-                np1 = p1 * v0 + p0 * v1
-                np0 = p0 * v0
-                p0, p1, p2 = np0, np1, np2
-            else
-                np3 = p3 * v0 + p2 * v1 + p1 * v2
-                np2 = p2 * v0 + p1 * v1 + p0 * v2
-                np1 = p1 * v0 + p0 * v1
-                np0 = p0 * v0
-                p0, p1, p2, p3 = np0, np1, np2, np3
-            end
-        end
-        tg_km1, tg_k = if K == 1
-            (p0, p1)
-        elseif K == 2
-            (p1, p2)
-        else
-            (p2, p3)
-        end
-        u[i] = omc0 * tf[K + 1, i] + c0 * tg_k + c1 * (tg_km1 - tf[K, i])
-    end
-    return nothing
-end
+# Hot linear-product blend kernels live in `StartSystems.Kernels` (`@optlevel 2`).
+function _lp_blend_eval_and_jac! end
+function _lp_blend_taylor! end
 
 ##############################################################################
 # 2. MultiHomogeneousHomotopy (F64, DD, QD, SIMD, ∏ ℙ^{m_g} Charts)
@@ -476,18 +336,8 @@ function chart_homotopy(
     return MultiHomogeneousHomotopy(F_chart, G_chart; is_chart = true)
 end
 
-@inline blend_eval_and_jac!(u, U, H::MultiHomogeneousHomotopy, x, c, omc, work::_MHWork) =
-    _lp_blend_eval_and_jac!(u, U, H.G, x, c, omc, work.vals, work.pref)
-
-@inline blend_taylor!(
-    u, ::Val{K}, H::MultiHomogeneousHomotopy, tf, tx, c0, omc0, c1, ::Any, ::Bool
-) where {K} =
-    _lp_blend_taylor!(u, Val(K), H.G, tf, tx.data, c0, omc0, c1)
-@inline blend_taylor!(
-    u, ::Val{K}, H::MultiHomogeneousHomotopy, tf, tx, c0, omc0, c1, ::Any;
-    incremental::Bool = false
-) where {K} =
-    _lp_blend_taylor!(u, Val(K), H.G, tf, tx.data, c0, omc0, c1)
+# `blend_eval_and_jac!` and `blend_taylor!` for `MultiHomogeneousHomotopy`
+# are defined in `StartSystems.Kernels` (`@optlevel 2`).
 
 ##############################################################################
 # 3. Block-Factorized MultiHomogeneousStartSolutionsIterator

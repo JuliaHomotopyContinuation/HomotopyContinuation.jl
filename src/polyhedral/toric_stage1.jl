@@ -36,23 +36,8 @@ function _ToricCellDupCache(H::ToricHomotopy)
     )
 end
 
-@inline function _toric_cell_dd_newton_step!(
-        dc::_ToricCellDupCache, H::ToricHomotopy,
-        z::Vector{ComplexF64}, one_f64::ComplexF64, one_dd::ComplexDF64
-    )
-    n = length(z)
-    _eval_toric_scalar!(dc.u, dc.U, H, H.scratch_f64, z, one_f64)
-    LinearAlgebra.issuccess(factorize!(dc.LU, dc.U)) || return false
-    @inbounds for j in 1:n
-        dc.zd[j] = ComplexDF64(z[j])
-    end
-    _eval_toric_scalar!(dc.ud, nothing, H, dc.sc_dd, dc.zd, one_dd)
-    @inbounds for i in 1:n
-        dc.u[i] = ComplexF64(dc.ud[i])
-    end
-    LinearAlgebra.ldiv!(dc.Δ, dc.LU, dc.u)
-    return true
-end
+# `_toric_cell_dd_newton_step!` is defined in `PolyhedralHomotopy.Kernels` (`@optlevel 2`).
+function _toric_cell_dd_newton_step! end
 
 # Refine cell-local endpoint `z` at s = 1.0 (c = 0.0) in O(1)-conditioned cell coordinates
 # and compute cell-local Kantorovich NewtonEstimate(β, ω, safety) with weights w_j = max(|z_j|, 1e-8).

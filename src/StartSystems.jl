@@ -1,5 +1,7 @@
 module StartSystems
 
+Base.Experimental.@optlevel 1
+
 import Arblib
 import LinearAlgebra
 using MultiFloats: Float64x2, Float64x4
@@ -43,7 +45,7 @@ using ..HCCore:
 
 import ..HCCore:
     ab_initio_starts, ab_initio_stream_pools, ab_initio_system,
-    blend_eval_and_jac!, blend_taylor!, blend_taylor_buf,
+    blend_taylor_buf,
     bootstrap_generic_fiber, build_ab_initio_solver,
     chart_homotopy, checkpoint_start_data, compute_scale!,
     filter_torus_boundary!, homotopy_chart_spec, homotopy_work_type,
@@ -59,6 +61,7 @@ include("start_systems/scaling.jl")
 include("start_systems/total_degree.jl")
 include("start_systems/mbezout.jl")
 include("start_systems/multihomogeneous.jl")
+include("start_systems/kernels.jl")
 include("start_systems/ab_initio.jl")
 
 # Register built-in MixedSubdivisions-free start systems (zero method overwrites when

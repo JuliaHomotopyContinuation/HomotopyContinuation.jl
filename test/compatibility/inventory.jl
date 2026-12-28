@@ -3,6 +3,17 @@
 using HomotopyContinuation
 const HC = HomotopyContinuation
 
+function _is_submodule_of(m::Module, root::Module)
+    cur = m
+    while true
+        cur === root && return true
+        p = parentmodule(cur)
+        p === cur && return false
+        cur = p
+    end
+    return
+end
+
 function inventory(dir)
     mkpath(dir)
     return open(joinpath(dir, "methods.tsv"), "w") do methods_io
@@ -25,7 +36,7 @@ function inventory(dir)
                 for m in methods(value)
                     # Exclude methods from unrelated packages extending e.g. norm.
                     own = m.module in modules
-                    own || m.module === parentmodule(value) || continue
+                    own || _is_submodule_of(m.module, parentmodule(value)) || continue
                     keywords = join(Base.kwarg_decl(m), ",")
                     println(methods_io, join((nameof(mod), name, m.module, m.sig, keywords), '\t'))
                 end

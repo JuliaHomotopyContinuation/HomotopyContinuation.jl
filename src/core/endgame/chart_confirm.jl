@@ -1,11 +1,3 @@
-# Scaled coordinate blowup threshold where affine `confirm` switches to a valuation-guided
-# multi-projective chart (`src/charts.jl`) on polynomial systems.
-const CHART_BLOWUP_THRESH = 1.0e3
-const FINISH_BLOWUP_THRESH = 1.0e10
-# Cap DD steps taken during the speculative `finish_budget` prefix of F64-boundary paths:
-# regular paths finish in F64 or ≤ 25 DD steps, while singular/infinity paths pause cleanly
-# into PS/Cauchy/chart-confirm without burning 100+ DD steps crawling toward t = 1.
-const FINISH_DD_LIMIT = 25
 const CHART_EARLY_PAUSE_DD = 35
 const CHART_SING_PROBE_DD = 50
 const CONFIRM_EARLY_PAUSE_DD = 60
