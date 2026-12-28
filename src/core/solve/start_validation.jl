@@ -14,12 +14,36 @@ function _valid_start_rows!(u, J, F, x, p)
     return true
 end
 
-function _invalid_starts(H, starts, parameters)
+const _EMPTY_START_PARAMS = ComplexF64[]
+
+@noinline function _invalid_starts_loop(
+        F::InterpretedSystem, @nospecialize(starts), p_vec::Vector{ComplexF64}, has_params::Bool
+    )::Vector{Int}
+    m, n = size(F)
+    invalid = Int[]
+    u, J = Vector{ComplexF64}(undef, m), Matrix{ComplexF64}(undef, m, n)
+    p = has_params ? p_vec : nothing
+    for i in eachindex(starts)
+        x = _check_start(starts[i], n)
+        y = x isa Vector{ComplexF64} ? x : Vector{ComplexF64}(x)
+        _valid_start_rows!(u, J, F, y, p) || push!(invalid, i)
+    end
+    return invalid
+end
+
+Base.@nospecializeinfer @noinline function _invalid_starts(
+        @nospecialize(H), @nospecialize(starts), @nospecialize(parameters)
+    )::Vector{Int}
     if H isa ParameterHomotopy
-        F, p = H.F, something(parameters, H.p)
-        length(p) == length(H.p) || throw(DimensionMismatch("invalid start_parameters"))
+        F = H.F
+        p_raw = something(parameters, H.p)
+        length(p_raw) == length(H.p) || throw(DimensionMismatch("invalid start_parameters"))
+        p_vec = p_raw isa Vector{ComplexF64} ? p_raw : Vector{ComplexF64}(p_raw)
+        has_params = true
     elseif H isa CoefficientHomotopy
-        F, p = H.G, nothing
+        F = H.G
+        p_vec = _EMPTY_START_PARAMS
+        has_params = false
     else
         return Int[]
     end
@@ -27,15 +51,7 @@ function _invalid_starts(H, starts, parameters)
     # solutions in the original equations only at the target.
     F isa SquaredSystem && (F = F.squared)
     F isa InterpretedSystem || return Int[]
-    m, n = size(F)
-    invalid = Int[]
-    u, J = Vector{ComplexF64}(undef, m), Matrix{ComplexF64}(undef, m, n)
-    for i in eachindex(starts)
-        x = _check_start(starts[i], n)
-        y = x isa Vector{ComplexF64} ? x : Vector{ComplexF64}(x)
-        _valid_start_rows!(u, J, F, y, p) || push!(invalid, i)
-    end
-    return invalid
+    return _invalid_starts_loop(F, starts, p_vec, has_params)
 end
 
 # Exclude invalid starts from tracking, duplicate detection and certification.

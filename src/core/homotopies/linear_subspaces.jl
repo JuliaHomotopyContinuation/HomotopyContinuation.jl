@@ -470,6 +470,15 @@ Sample a Haar-random orthonormal affine (or linear when `affine = false`) subspa
 `ℂⁿ` (or `ℝⁿ` when `real = true`). When a point `x` is given, the sampled subspace passes
 through `x` (`A x = b`).
 """
+@noinline function _rand_subspace_typed(
+        ::Type{T}, n::Int, c::Int, affine::Bool, rng::Random.AbstractRNG
+    )::LinearSubspace{T} where {T <: Union{Float64, ComplexF64}}
+    c == 0 && return LinearSubspace(zeros(T, 0, n), zeros(T, 0))
+    A = randn(rng, T, c, n)
+    b = affine ? randn(rng, T, c) : zeros(T, c)
+    return LinearSubspace(A, b)
+end
+
 function rand_subspace(
         n::Int;
         dim::Union{Nothing, Int} = nothing,
@@ -482,11 +491,37 @@ function rand_subspace(
         throw(ArgumentError("specify exactly one of `dim` or `codim`"))
     c = codim !== nothing ? codim : (n - dim::Int)
     (0 <= c <= n) || throw(ArgumentError("codim = $c must satisfy 0 <= codim <= n = $n"))
-    T = real ? Float64 : ComplexF64
+    return real ?
+        (@cold _rand_subspace_typed(Float64, n, c, affine, rng)::LinearSubspace{Float64}) :
+        _rand_subspace_typed(ComplexF64, n, c, affine, rng)
+end
+
+@noinline function _rand_subspace_through_typed(
+        ::Type{T}, x::AbstractVector{<:Number}, c::Int, affine::Bool, rng::Random.AbstractRNG
+    )::LinearSubspace{T} where {T <: Union{Float64, ComplexF64}}
+    n = length(x)
+    xv = Vector{T}(x)
     c == 0 && return LinearSubspace(zeros(T, 0, n), zeros(T, 0))
-    A = randn(rng, T, c, n)
-    b = affine ? randn(rng, T, c) : zeros(T, c)
-    return LinearSubspace(A, b)
+    if affine
+        Fqr = LA.dense_qr(randn(rng, T, n, c))
+        Q1 = Fqr.Q * Matrix{T}(LinearAlgebra.I, n, c)
+        A = Matrix{T}(Q1')
+        b = A * xv
+        return LinearSubspace(A, b)
+    end
+    # Linear subspace through x and 0: normals must lie in {x}⊥
+    nx = LinearAlgebra.norm(xv)
+    if nx == 0.0
+        return _rand_subspace_typed(T, n, c, false, rng)
+    end
+    c < n || throw(ArgumentError("linear subspace through nonzero x requires codim < n = $n"))
+    M = Matrix{T}(undef, n, n)
+    M[:, 1] .= xv ./ nx
+    M[:, 2:n] .= randn(rng, T, n, n - 1)
+    Fqr = LA.dense_qr(M)
+    Q_full = Fqr.Q * Matrix{T}(LinearAlgebra.I, n, n)
+    A = Matrix{T}(Q_full[:, (n - c + 1):n]')
+    return LinearSubspace(A, zeros(T, c))
 end
 
 function rand_subspace(
@@ -502,29 +537,9 @@ function rand_subspace(
         throw(ArgumentError("specify exactly one of `dim` or `codim`"))
     c = codim !== nothing ? codim : (n - dim::Int)
     (0 <= c <= n) || throw(ArgumentError("codim = $c must satisfy 0 <= codim <= n = $n"))
-    T = (real && eltype(x) <: Real) ? Float64 : ComplexF64
-    xv = Vector{T}(x)
-    c == 0 && return LinearSubspace(zeros(T, 0, n), zeros(T, 0))
-    if affine
-        Fqr = LA.dense_qr(randn(rng, T, n, c))
-        Q1 = Fqr.Q * Matrix{T}(LinearAlgebra.I, n, c)
-        A = Matrix{T}(Q1')
-        b = A * xv
-        return LinearSubspace(A, b)
-    end
-    # Linear subspace through x and 0: normals must lie in {x}⊥
-    nx = LinearAlgebra.norm(xv)
-    if nx == 0.0
-        return rand_subspace(n; codim = c, affine = false, real = (T === Float64), rng)
-    end
-    c < n || throw(ArgumentError("linear subspace through nonzero x requires codim < n = $n"))
-    M = Matrix{T}(undef, n, n)
-    M[:, 1] .= xv ./ nx
-    M[:, 2:n] .= randn(rng, T, n, n - 1)
-    Fqr = LA.dense_qr(M)
-    Q_full = Fqr.Q * Matrix{T}(LinearAlgebra.I, n, n)
-    A = Matrix{T}(Q_full[:, (n - c + 1):n]')
-    return LinearSubspace(A, zeros(T, c))
+    return (real && eltype(x) <: Real) ?
+        (@cold _rand_subspace_through_typed(Float64, x, c, affine, rng)::LinearSubspace{Float64}) :
+        _rand_subspace_through_typed(ComplexF64, x, c, affine, rng)
 end
 
 # Sample an orthonormal `LinearSubspace` of codimension `c` in `ℂⁿ` whose offset vector `b`

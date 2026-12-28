@@ -143,15 +143,19 @@ function equilibrated_condest_dd(D::Extended{ComplexDF64}, w::Vector{Float64})
     return anorm * _dd_condest_probes(F, rmax, w, m, n)
 end
 
+@noinline function _rule_a_violated_dd(T::Tracker)::Bool
+    D = dd_buffer(T)
+    return !LinearAlgebra.issuccess(D.LU) ||
+        equilibrated_condest_dd(D, T.w) > COND_ESCALATE_QD
+end
+
 # Rule A check (strictly cold stall path — zero hot-path overhead):
 # true when the current rung's Jacobian/LU is singular or its equilibrated condition number
 # exceeds the escalation threshold (leaving a 4-5 decade hysteresis gap above DEESC_*_COND).
-@noinline function _rule_a_violated(T::Tracker)
+@noinline function _rule_a_violated(T::Tracker)::Bool
     rung = T.rung[]
     if rung == DOUBLE_DOUBLE
-        D = dd_buffer(T)
-        return !LinearAlgebra.issuccess(D.LU) ||
-            equilibrated_condest_dd(D, T.w) > COND_ESCALATE_QD
+        return @cold _rule_a_violated_dd(T)::Bool
     elseif rung == QUAD_DOUBLE
         return false
     else

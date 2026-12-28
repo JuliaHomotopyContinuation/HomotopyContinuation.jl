@@ -204,20 +204,14 @@ function _stream_parameters(
     end
 end
 
-function _stream_homotopy(
-        H::ParameterHomotopy, starts, callback; bitmask,
-        expected = nothing, kwargs...
-    )
-    return _stream_parameters(Solver(H; kwargs...), starts, callback; bitmask, expected)
-end
-
-# Coefficient and slice homotopies have fixed endpoints. Keep their tracking
-# workspaces across starts. A slice conversion must precede the user callback.
-function _stream_homotopy(
-        H, starts, callback; bitmask, expected = nothing,
-        prepare = identity, finish = identity, targets = :isolated, profile = :default,
-        options = nothing, retrack = nothing, verify = :retracked, certify = nothing,
-        endgame = :auto, deflation = nothing, detours = :default, rtol = 1.0e-6, workers = 1
+function _stream_homotopy_impl(
+        @nospecialize(H), @nospecialize(starts), @nospecialize(callback),
+        @nospecialize(bitmask), @nospecialize(expected),
+        @nospecialize(prepare), @nospecialize(finish),
+        targets::Symbol, profile::Symbol,
+        @nospecialize(options), @nospecialize(retrack), verify::Symbol,
+        @nospecialize(certify), @nospecialize(endgame), @nospecialize(deflation),
+        @nospecialize(detours), rtol::Float64, workers::Int
     )
     workers > 0 || throw(ArgumentError("workers must be positive"))
     options, retrack, certify, endgame, deflation, detours =
@@ -237,6 +231,27 @@ function _stream_homotopy(
             result
         end
     end
+end
+
+function _stream_homotopy(
+        H::ParameterHomotopy, starts, callback; bitmask,
+        expected = nothing, kwargs...
+    )
+    return _stream_parameters(Solver(H; kwargs...), starts, callback; bitmask, expected)
+end
+
+# Coefficient and slice homotopies have fixed endpoints. Keep their tracking
+# workspaces across starts. A slice conversion must precede the user callback.
+function _stream_homotopy(
+        H, starts, callback; bitmask, expected = nothing,
+        prepare = identity, finish = identity, targets = :isolated, profile = :default,
+        options = nothing, retrack = nothing, verify = :retracked, certify = nothing,
+        endgame = :auto, deflation = nothing, detours = :default, rtol = 1.0e-6, workers = 1
+    )
+    return _stream_homotopy_impl(
+        H, starts, callback, bitmask, expected, prepare, finish, targets, profile,
+        options, retrack, verify, certify, endgame, deflation, detours, Float64(rtol), Int(workers)
+    )
 end
 
 function _stream_slice(

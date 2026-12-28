@@ -519,15 +519,26 @@ function jacobian_lu!(c, x, p)
     return LinearAlgebra.issuccess(c.LU)
 end
 function dd_residual!(c, x, p)
-    c.xd .= x
-    ModelKit.evaluate!(c.ud, c.F, c.xd, isnothing(p) ? nothing : c.pd)
-    return c.u .= ComplexF64.(c.ud)
+    xd, ud, u = c.xd, c.ud, c.u
+    @inbounds for i in eachindex(xd, x)
+        xd[i] = ComplexDF64(x[i])
+    end
+    ModelKit.evaluate!(ud, c.F, xd, isnothing(p) ? nothing : c.pd)
+    @inbounds for i in eachindex(u, ud)
+        u[i] = ComplexF64(ud[i])
+    end
+    return u
 end
 
 # Newton refinement of x in place: Float64 Jacobian and LU, double-double residual.
 # Leaves C ≈ J(x)⁻¹ (from the last factorization) in c.C for square systems.
 function refine!(c::CertifyCache, x::AbstractVector{ComplexF64}, p)
-    isnothing(p) || (c.pd .= p)
+    if !isnothing(p)
+        pd = c.pd
+        @inbounds for i in eachindex(pd, p)
+            pd[i] = ComplexDF64(p[i])
+        end
+    end
     prev = Inf
     ok = false
     for k in 1:4
@@ -538,7 +549,9 @@ function refine!(c::CertifyCache, x::AbstractVector{ComplexF64}, p)
         nrm = _rel_step_norm(c.Δ, x)
         isfinite(nrm) || return false
         k > 1 && nrm > prev && break
-        x .-= c.Δ
+        @inbounds for i in eachindex(x, c.Δ)
+            x[i] -= c.Δ[i]
+        end
         nrm ≤ 1.0e-12 && break
         prev = nrm
     end

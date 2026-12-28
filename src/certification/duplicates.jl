@@ -155,7 +155,12 @@ function newton_estimate!(
         refine::Int = 3, probes::Int = 2, ρ::Float64 = 1.0e-4, safety::Float64 = 4.0
     )
     F = c.F
-    isnothing(p) || (c.pd .= p)
+    if !isnothing(p)
+        pd = c.pd
+        @inbounds for i in eachindex(pd, p)
+            pd[i] = ComplexDF64(p[i])
+        end
+    end
     prev = Inf
     nrm_final = nothing
     for k in 1:max(refine, 1)
@@ -176,7 +181,9 @@ function newton_estimate!(
             unchanged && (nrm_final = nrm)
             break
         end
-        x .-= c.Δ
+        @inbounds for i in eachindex(x, c.Δ)
+            x[i] -= c.Δ[i]
+        end
         nrm ≤ 1.0e-10 && break
         prev = nrm
     end

@@ -426,7 +426,17 @@ function _augment_graph!(
     end
 
     # 1. If not stagnated and a non-adjacent active pair exists, add 1 chord edge (Δβ_1 = +1 in 1d paths)
-    ranked = sort(G.active_node_ids; by = nid -> -_pool_norbits(G.nodes[nid].pool))
+    n_act = length(G.active_node_ids)
+    rank_pairs = Vector{Tuple{Int, Int}}(undef, n_act)
+    @inbounds for i in 1:n_act
+        nid = G.active_node_ids[i]
+        rank_pairs[i] = (-_pool_norbits(G.nodes[nid].pool), i)
+    end
+    sort!(rank_pairs)
+    ranked = Vector{Int}(undef, n_act)
+    @inbounds for i in 1:n_act
+        ranked[i] = G.active_node_ids[rank_pairs[i][2]]
+    end
     if !prefer_fresh_node
         for i in eachindex(ranked), j in (i + 1):length(ranked)
             u, v = ranked[i], ranked[j]
@@ -466,7 +476,17 @@ function _augment_graph!(
     end
 
     # Add 1 fresh node (with multi-scale breathing when stagnant) connected to a rotating anchor pair
-    ranked2 = sort(G.active_node_ids; by = nid -> -_pool_norbits(G.nodes[nid].pool))
+    n_act2 = length(G.active_node_ids)
+    rank_pairs2 = Vector{Tuple{Int, Int}}(undef, n_act2)
+    @inbounds for i in 1:n_act2
+        nid = G.active_node_ids[i]
+        rank_pairs2[i] = (-_pool_norbits(G.nodes[nid].pool), i)
+    end
+    sort!(rank_pairs2)
+    ranked2 = Vector{Int}(undef, n_act2)
+    @inbounds for i in 1:n_act2
+        ranked2[i] = G.active_node_ids[rank_pairs2[i][2]]
+    end
     wide = G.wide_rounds > 0
     p_new = _call_param_sampler(opts.parameter_sampler, rng, p_base; scale_mult, wide)
     v_new = _add_node!(G, p_new)

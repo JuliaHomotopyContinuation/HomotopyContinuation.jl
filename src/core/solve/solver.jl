@@ -41,12 +41,32 @@ Base.@nospecializeinfer @noinline function _build_solver_pool(
         system_geometry(F_t.system)
     end
     nw = max(1, min(workers, Threads.nthreads(:default)))
-    Hs = [k == 1 ? H : worker_homotopy(H) for k in 1:nw]
+    Hs = Vector{_TrackerHomotopy}(undef, nw)
+    Hs[1] = H
+    for k in 2:nw
+        Hs[k] = worker_homotopy(H)
+    end
     forcing = endgame !== nothing && endgame.boundary_forcing
     opts_first = endgame === nothing ? options : _first_pass_boundary_options(options, forcing)
-    Ts_first = [Tracker(Hs[k], opts_first, forcing) for k in 1:nw]
+    T1 = Tracker(Hs[1], opts_first, forcing)
+    Ts_first = Vector{typeof(T1)}(undef, nw)
+    Ts_first[1] = T1
+    for k in 2:nw
+        Ts_first[k] = Tracker(Hs[k], opts_first, forcing)
+    end
     # Each retry can select a different factorization.
-    Ts_retrack = map(o -> [Tracker(Hs[k]; options = o) for k in 1:nw], retrack)
+    n_ret = length(retrack)
+    Ts_retrack = Vector{Any}(undef, n_ret)
+    for r_idx in 1:n_ret
+        o = retrack[r_idx]
+        Tr1 = Tracker(Hs[1]; options = o)
+        tr = Vector{typeof(Tr1)}(undef, nw)
+        tr[1] = Tr1
+        for k in 2:nw
+            tr[k] = Tracker(Hs[k]; options = o)
+        end
+        Ts_retrack[r_idx] = tr
+    end
     # The number of starts determines the SIMD width at the first solve.
     Ws_ref = Ref{Any}(nothing)
     Hs_rev = nothing
@@ -55,10 +75,26 @@ Base.@nospecializeinfer @noinline function _build_solver_pool(
     if verify !== :none
         rev_opts = _reverse_options(options.factorization)
         if endgame === nothing && can_reverse(H)
-            Hs_rev = [reverse(Hs[k]) for k in 1:nw]
-            Ts_rev = [Tracker(Hs_rev[k]; options = rev_opts) for k in 1:nw]
+            Hs_rev_vec = Vector{_TrackerHomotopy}(undef, nw)
+            for k in 1:nw
+                Hs_rev_vec[k] = reverse(Hs[k])
+            end
+            Hs_rev = Hs_rev_vec
+            Trv1 = Tracker(Hs_rev_vec[1]; options = rev_opts)
+            Ts_rev_vec = Vector{typeof(Trv1)}(undef, nw)
+            Ts_rev_vec[1] = Trv1
+            for k in 2:nw
+                Ts_rev_vec[k] = Tracker(Hs_rev_vec[k]; options = rev_opts)
+            end
+            Ts_rev = Ts_rev_vec
         else
-            Ts_rev = [Tracker(Hs[k]; options = rev_opts) for k in 1:nw]
+            Trv1 = Tracker(Hs[1]; options = rev_opts)
+            Ts_rev_vec = Vector{typeof(Trv1)}(undef, nw)
+            Ts_rev_vec[1] = Trv1
+            for k in 2:nw
+                Ts_rev_vec[k] = Tracker(Hs[k]; options = rev_opts)
+            end
+            Ts_rev = Ts_rev_vec
         end
     end
     scale_buf = ones(Float64, n_sys)
@@ -76,11 +112,24 @@ Base.@nospecializeinfer @noinline function _build_solver_pool(
         nothing
     elseif Es !== nothing && Es[1].cert_cache !== nothing
         # Reuse task-private CertifyCache already allocated inside each Endgame worker.
-        [Ew.cert_cache for Ew in Es]
+        cc_vec = Vector{CertifyCache}(undef, nw)
+        for k in 1:nw
+            cc_vec[k] = Es[k].cert_cache::CertifyCache
+        end
+        cc_vec
     else
-        _make_certify_caches([certifiable(first(target_system_and_params(Hs[k]))) for k in 1:nw], nw)
+        csys_vec = Vector{Any}(undef, nw)
+        for k in 1:nw
+            csys_vec[k] = certifiable(first(target_system_and_params(Hs[k])))
+        end
+        _make_certify_caches(csys_vec, nw)
     end
-    dcs = [DuplicateCache(first(target_system_and_params(Hs[k]))) for k in 1:nw]
+    d1 = DuplicateCache(first(target_system_and_params(Hs[1])))
+    dcs = Vector{typeof(d1)}(undef, nw)
+    dcs[1] = d1
+    for k in 2:nw
+        dcs[k] = DuplicateCache(first(target_system_and_params(Hs[k])))
+    end
     _SolverPool(
         Hs, Ws_ref, Ts_first, Ts_retrack, Hs_rev, Ts_rev, Ws_rev_ref,
         Es, chart_templates, ccs, dcs, scale_buf

@@ -143,10 +143,19 @@ function _toric_gauged_duplicates!(
 
     # O(N log N) sweep-line prefilter on max_j log2(|y_j|):
     # Two endpoints converging to the same y* must agree on log2(||y*||_∞) within << 1 bit.
-    sort!(conv; by = k -> max_log2_y[k])
+    nc = length(conv)
+    conv_order = Vector{Tuple{Float64, Int}}(undef, nc)
+    @inbounds for i in 1:nc
+        conv_order[i] = (max_log2_y[conv[i]], i)
+    end
+    sort!(conv_order)
+    sorted_conv = Vector{Int}(undef, nc)
+    @inbounds for i in 1:nc
+        sorted_conv[i] = conv[conv_order[i][2]]
+    end
+    conv = sorted_conv
     parent = collect(1:M)
     unsure_set = Set{Int}(unconverged)
-    nc = length(conv)
     @inbounds for a in 1:(nc - 1)
         ia = conv[a]
         ma = max_log2_y[ia]

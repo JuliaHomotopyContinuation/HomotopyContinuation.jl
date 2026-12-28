@@ -58,7 +58,16 @@ uf_union!(parent, i, j) = (a = uf_find(parent, i); b = uf_find(parent, j); a != 
 # Calls f(i, j) for every pair whose intervals [lo, hi] overlap; sweep over the sorted
 # lower ends, O(n log n + number of overlapping pairs).
 function overlapping_pairs(f, idx::AbstractVector{Int}, lo::Vector{Float64}, hi::Vector{Float64})
-    order = sort(idx; by = k -> lo[k])
+    ni = length(idx)
+    keyed = Vector{Tuple{Float64, Int}}(undef, ni)
+    @inbounds for i in 1:ni
+        keyed[i] = (lo[idx[i]], i)
+    end
+    sort!(keyed)
+    order = Vector{Int}(undef, ni)
+    @inbounds for i in 1:ni
+        order[i] = idx[keyed[i][2]]
+    end
     active = Int[]
     for k in order
         filter!(j -> hi[j] ≥ lo[k], active)

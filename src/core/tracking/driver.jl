@@ -588,7 +588,7 @@ end
 end
 
 # Only inspect the factorization if the cheaper stall tests cannot decide.
-@inline _ill_conditioned(T) = @cold _rule_a_violated(T)::Bool
+@inline _ill_conditioned(T) = _rule_a_violated(T)
 
 function _retry_rung(T, st, opts, max_level)
     rung = T.rung[]

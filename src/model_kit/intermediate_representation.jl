@@ -412,7 +412,17 @@ function _lower_mul_factors!(
     lit_isone(c) || push!(nums, _ir_lit(c))
     facs = nd.mul_factors
     if uses.reorder && _can_reorder_product(nd, uses.counts)
-        facs = sort!(collect(facs); by = f -> -uses.counts[Int(first(f))])
+        nf = length(facs)
+        order = Vector{Tuple{Int, Int}}(undef, nf)
+        @inbounds for i in 1:nf
+            order[i] = (-uses.counts[Int(first(facs[i]))], i)
+        end
+        sort!(order)
+        sorted_facs = Vector{eltype(facs)}(undef, nf)
+        @inbounds for i in 1:nf
+            sorted_facs[i] = facs[order[i][2]]
+        end
+        facs = sorted_facs
     end
     for (bid, bexp) in facs
         bref = _lower_dag_node!(ir, bid, memo, def_map, uses)

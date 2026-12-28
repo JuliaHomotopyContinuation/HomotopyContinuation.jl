@@ -16,10 +16,22 @@ function ChartSpec(
     )
     n = length(σ_in)
     # Canonicalize: sort each group, sort groups by first element
-    pairs = [(sort(g), p) for (g, p) in zip(groups, pivots)]
-    sort!(pairs; by = x -> first(x[1]))
-    gs = [p[1] for p in pairs]
-    ps = [p[2] for p in pairs]
+    ng = length(groups)
+    keyed = Vector{Tuple{Int, Int}}(undef, ng)
+    sorted_groups = Vector{Vector{Int}}(undef, ng)
+    @inbounds for i in 1:ng
+        sg = sort(groups[i])
+        sorted_groups[i] = sg
+        keyed[i] = (first(sg), i)
+    end
+    sort!(keyed)
+    gs = Vector{Vector{Int}}(undef, ng)
+    ps = Vector{Int}(undef, ng)
+    @inbounds for i in 1:ng
+        j = keyed[i][2]
+        gs[i] = sorted_groups[j]
+        ps[i] = pivots[j]
+    end
     group_of = zeros(Int, n)
     weights = zeros(Int, n)
     for (g, grp) in enumerate(gs)

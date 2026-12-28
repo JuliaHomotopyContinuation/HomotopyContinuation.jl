@@ -478,10 +478,21 @@ function _seed_large_partition(pruned::Vector{Matrix{Int32}})
         sort!(c)
     end
     while length(clusters) > 12
-        sort!(clusters; by = c -> (length(c), first(c)))
-        c1 = popfirst!(clusters)
-        c2 = popfirst!(clusters)
-        push!(clusters, sort!(vcat(c1, c2)))
+        nc = length(clusters)
+        order = Vector{Tuple{Int, Int, Int}}(undef, nc)
+        @inbounds for i in 1:nc
+            ci = clusters[i]
+            order[i] = (length(ci), first(ci), i)
+        end
+        sort!(order)
+        c1 = clusters[order[1][3]]
+        c2 = clusters[order[2][3]]
+        next_cl = Vector{Vector{Int}}(undef, nc - 1)
+        @inbounds for i in 3:nc
+            next_cl[i - 2] = clusters[order[i][3]]
+        end
+        next_cl[nc - 1] = sort!(vcat(c1, c2))
+        clusters = next_cl
     end
     sort!(clusters; by = first)
     return clusters
@@ -678,9 +689,21 @@ function find_optimal_partition(sys::ModelKit.System; exact_max_n::Int = 9)
             sort!(c)
         end
         while length(cl) > 16
-            sort!(cl; by = c -> (length(c), first(c)))
-            c1 = popfirst!(cl); c2 = popfirst!(cl)
-            push!(cl, sort!(vcat(c1, c2)))
+            nc = length(cl)
+            order = Vector{Tuple{Int, Int, Int}}(undef, nc)
+            @inbounds for i in 1:nc
+                ci = cl[i]
+                order[i] = (length(ci), first(ci), i)
+            end
+            sort!(order)
+            c1 = cl[order[1][3]]
+            c2 = cl[order[2][3]]
+            next_cl = Vector{Vector{Int}}(undef, nc - 1)
+            @inbounds for i in 3:nc
+                next_cl[i - 2] = cl[order[i][3]]
+            end
+            next_cl[nc - 1] = sort!(vcat(c1, c2))
+            cl = next_cl
         end
         sort!(cl; by = first)
         cl
