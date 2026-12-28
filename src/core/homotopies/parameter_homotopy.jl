@@ -95,6 +95,10 @@ _can_probe(H::ParameterHomotopy) =
 @inline _keep_batch_tail(H::ParameterHomotopy) = _curved(H)
 @inline _is_geo_param(H::ParameterHomotopy) = H.path === :geometric
 @inline _is_curved_param(H::ParameterHomotopy) = _curved(H) || H.path === :geometric
+@inline _has_chord_kernel(::Type{<:ParameterHomotopy}) = false
+@inline _static_reuse_eval(::Type{<:ParameterHomotopy}) = Val(true)
+@inline _static_has_eval_res(::Type{<:ParameterHomotopy}) = Val(true)
+@inline _segment_type_hint(::Type{<:ParameterHomotopy}) = SegmentState
 @inline _has_reuse_homotopy_eval(::ParameterHomotopy) = true
 @inline supports_extended_precision(::ParameterHomotopy) = true
 @inline _supports_narrow_batch(::ParameterHomotopy) = true

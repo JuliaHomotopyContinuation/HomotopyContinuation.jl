@@ -507,6 +507,10 @@ else # !WASM_BUILD
 
     @noinline function _make_batch_vtable(H::HT, batch_work::WK, ::Val{N})::_BatchVTable{N} where {HT <: AbstractHomotopy, WK, N}
         if _has_chord_kernel(HT)
+            sh = _static_has_batch_eval_t(HT)
+            if sh isa Val
+                return _batch_chord_vtable_ptrs(HT, WK, Val(N), sh)
+            end
             has_ev = hasmethod(
                 homotopy_eval_t!,
                 Tuple{Vector{ComplexVec{N}}, HT, Vector{ComplexVec{N}}, ComplexVec{N}, ComplexVec{N}, WK}
@@ -514,21 +518,27 @@ else # !WASM_BUILD
             return has_ev ? _batch_chord_vtable_ptrs(HT, WK, Val(N), Val(true)) :
                 _batch_chord_vtable_ptrs(HT, WK, Val(N), Val(false))
         end
-        if _supports_custom_batch(H) && _supports_batch_eval_values(H, batch_work) && hasmethod(
-                batch_eval_values!,
-                Tuple{BatchWorkspace{N}, HT, Vector{ComplexVec{N}}, Vector{ComplexVec{N}}, Bool}
-            )
-            return _batch_vtable_ptrs(HT, Val(N), Val(false), Val(false), Val(true))
+        if _supports_custom_batch(H)
+            if _supports_batch_eval_values(H, batch_work) && hasmethod(
+                    batch_eval_values!,
+                    Tuple{BatchWorkspace{N}, HT, Vector{ComplexVec{N}}, Vector{ComplexVec{N}}, Bool}
+                )
+                return _batch_vtable_ptrs(HT, Val(N), Val(false), Val(false), Val(true))
+            end
+            return _batch_vtable_ptrs(HT, Val(N), Val(false), Val(false))
         end
         is_geo = _is_geo_param(H)
-        need_ev = HT <: ParameterHomotopy && !(batch_eval_target(H) isa ModelKit.InterpretedSystem)
+        need_ev = HT <: ParameterHomotopy &&
+            !(HT <: ParameterHomotopy{ModelKit.InterpretedSystem}) &&
+            !(batch_eval_target(H) isa ModelKit.InterpretedSystem)
         if is_geo
-            need_ev ? _batch_vtable_ptrs(HT, Val(N), Val(true), Val(true)) :
-                _batch_vtable_ptrs(HT, Val(N), Val(true), Val(false))
-        else
-            need_ev ? _batch_vtable_ptrs(HT, Val(N), Val(false), Val(true)) :
-                _batch_vtable_ptrs(HT, Val(N), Val(false), Val(false))
+            return need_ev ?
+                (@cold _batch_vtable_ptrs(HT, Val(N), Val(true), Val(true))::_BatchVTable{N}) :
+                (@cold _batch_vtable_ptrs(HT, Val(N), Val(true), Val(false))::_BatchVTable{N})
         end
+        return need_ev ?
+            (@cold _batch_vtable_ptrs(HT, Val(N), Val(false), Val(true))::_BatchVTable{N}) :
+            _batch_vtable_ptrs(HT, Val(N), Val(false), Val(false))
     end
 
     init_batch_homotopy!(W::BatchWorkspace, H::OpaqueHomotopy) = init_batch_homotopy!(W, H.inner)

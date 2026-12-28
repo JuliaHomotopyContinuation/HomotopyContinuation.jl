@@ -1423,6 +1423,12 @@ else # !WASM_BUILD
             ModelKit.TaylorVector{4}(E, m),
         )
     end
+    @inline _has_chord_kernel(::Type{LinearBlendHomotopy}) = true
+    @inline _static_linear_t(::Type{LinearBlendHomotopy}) = Val(true)
+    @inline _static_reuse_eval(::Type{LinearBlendHomotopy}) = Val(true)
+    @inline _static_has_eval_res(::Type{LinearBlendHomotopy}) = Val(true)
+    @inline _static_has_batch_eval_t(::Type{LinearBlendHomotopy}) = Val(true)
+    @inline _segment_type_hint(::Type{LinearBlendHomotopy}) = ChordSegment
     @inline homotopy_work_type(::Type{E}, ::Type{LinearBlendHomotopy}) where {E} = _LinearBlendWork{E}
 
     function homotopy_eval_and_jac_t!(
@@ -1650,6 +1656,8 @@ else # !WASM_BUILD
     @inline _has_reuse_homotopy_eval(H::ScaledHomotopy) = _has_reuse_homotopy_eval(H.inner)
     @inline _supports_narrow_batch(H::ScaledHomotopy) = _supports_narrow_batch(H.inner)
     @inline allow_batch_schur(::ScaledHomotopy) = false
+    @inline _has_chord_kernel(::Type{<:ScaledHomotopy}) = false
+    @inline _static_has_eval_res(::Type{<:ScaledHomotopy}) = Val(true)
     @inline _supports_custom_batch(::ScaledHomotopy) = true
     @inline _supports_batch_eval_values(::ScaledHomotopy, bw::_ScaledBatchWork) = _has_batch_eval_values(bw.W_in)
 
@@ -2139,6 +2147,8 @@ else # !WASM_BUILD
     @inline _has_reuse_homotopy_eval(H::PatchedHomotopy) = _has_reuse_homotopy_eval(H.inner)
     @inline _supports_narrow_batch(H::PatchedHomotopy) = _supports_narrow_batch(H.inner)
     @inline allow_batch_schur(::PatchedHomotopy) = false
+    @inline _has_chord_kernel(::Type{<:PatchedHomotopy}) = false
+    @inline _static_has_eval_res(::Type{<:PatchedHomotopy}) = Val(true)
     @inline _supports_custom_batch(::PatchedHomotopy) = true
     @inline _supports_batch_eval_values(::PatchedHomotopy, bw::_PatchedBatchWork) = _has_batch_eval_values(bw.W_in)
 
@@ -2667,6 +2677,8 @@ else # !WASM_BUILD
     @inline _has_reuse_homotopy_eval(H::SlicedHomotopy) = _has_reuse_homotopy_eval(H.inner)
     @inline _supports_narrow_batch(H::SlicedHomotopy) = _supports_narrow_batch(H.inner)
     @inline allow_batch_schur(::SlicedHomotopy) = false
+    @inline _has_chord_kernel(::Type{<:SlicedHomotopy}) = false
+    @inline _static_has_eval_res(::Type{<:SlicedHomotopy}) = Val(true)
     @inline _supports_custom_batch(::SlicedHomotopy) = true
     @inline _supports_batch_eval_values(::SlicedHomotopy, bw::_SlicedBatchWork) = _has_batch_eval_values(bw.W_in)
 

@@ -66,6 +66,11 @@ function worker_homotopy(H::ToricHomotopy)
     )
 end
 can_reverse(::ToricHomotopy) = false
+@inline has_chord_kernel(::Type{ToricHomotopy}) = false
+@inline static_linear_t(::Type{ToricHomotopy}) = Val(false)
+@inline static_reuse_eval(::Type{ToricHomotopy}) = Val(true)
+@inline static_has_eval_res(::Type{ToricHomotopy}) = Val(true)
+@inline segment_type_hint(::Type{ToricHomotopy}) = ChordSegment
 @inline has_reuse_homotopy_eval(::ToricHomotopy) = true
 supports_complex_detours(::ToricHomotopy) = true
 @inline supports_extended_precision(::ToricHomotopy) = true

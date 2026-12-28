@@ -655,6 +655,68 @@ function _emit_done!(sink::_CheckedBatchSink, k::Int, r::TrackerResult)
     return nothing
 end
 
+# Type-uniform sink and start-source boxes for native Julia so `batch_track_chunk!`,
+# `_fire_newton!`, `_fire_taylor!`, and `_batch_accept_and_advance!` compile once
+# regardless of the concrete sink or start-iterator type.
+struct _AnyBatchSink <: AbstractBatchSink
+    sink::AbstractBatchSink
+    checked::Bool
+end
+@inline _box_batch_sink(sink::AbstractBatchSink) =
+    WASM_BUILD ? sink : _AnyBatchSink(sink, sink isa _CheckedBatchSink)
+@inline _box_batch_sink(sink::_AnyBatchSink) = sink
+@inline _is_checked_sink(sink::_AnyBatchSink) = sink.checked
+@inline _is_checked_sink(sink::AbstractBatchSink) = sink isa _CheckedBatchSink
+
+@noinline function _emit_done!(b::_AnyBatchSink, k::Int, r::TrackerResult)
+    _emit_done!(b.sink, k, r)
+    return nothing
+end
+@noinline function _emit_done!(b::_AnyBatchSink, k::Int, st::TrackState)
+    _emit_done!(b.sink, k, st)
+    return nothing
+end
+@noinline function _endpoint_copy!(b::_AnyBatchSink, k::Int, x::Vector{ComplexF64})::Vector{ComplexF64}
+    return _endpoint_copy!(b.sink, k, x)::Vector{ComplexF64}
+end
+
+struct _BatchStartSource
+    starts::Any
+    idx_range::Any
+end
+@inline _box_batch_starts(starts, idx_range) =
+    WASM_BUILD ? (starts, idx_range) : _BatchStartSource(starts, idx_range)
+
+@noinline function _refill_free_slots_typed!(
+        W::BatchWorkspace, starts, idx_range, next_pos::Int, total::Int, opts::TrackerOptions
+    )::Int
+    free_slots = W.free_slots
+    slots = W.slots
+    q_init = W.q_init
+    while !isempty(free_slots) && next_pos ≤ total
+        sid = pop!(free_slots)
+        k = idx_range[next_pos]
+        next_pos += 1
+        slot = slots[sid]
+        slot.path_idx = k
+        reset_track_state!(slot.st, starts[k], opts)
+        fill!(slot.M, 0.0)
+        fill!(slot.w, 1.0)
+        fill!(slot.inv_w, 1.0)
+        slot.τ = NO_POLE
+        push!(q_init, sid)
+        W.active += 1
+    end
+    return next_pos
+end
+
+@inline _refill_free_slots!(
+    W::BatchWorkspace, src::_BatchStartSource, next_pos::Int, total::Int, opts::TrackerOptions
+)::Int = _refill_free_slots_typed!(W, src.starts, src.idx_range, next_pos, total, opts)::Int
+@inline _refill_free_slots!(
+    W::BatchWorkspace, src::Tuple, next_pos::Int, total::Int, opts::TrackerOptions
+)::Int = _refill_free_slots_typed!(W, src[1], src[2], next_pos, total, opts)::Int
+
 Base.@nospecializeinfer @noinline function _handoff_init_failed!(
         W::BatchWorkspace, @nospecialize(T_sc::Tracker), @nospecialize(sink),
         cfg::BatchCfg, sid::Int
@@ -664,7 +726,7 @@ Base.@nospecializeinfer @noinline function _handoff_init_failed!(
     set_segment!(T_sc.seg, T_sc.homotopy, cfg.ca, cfg.cb)
     res = track_line(
         T_sc, slot.st.x, cfg.limit, cfg.pause, cfg.blowup_σ, cfg.blowup_thresh,
-        cfg.dd_limit; check_start = sink isa _CheckedBatchSink
+        cfg.dd_limit; check_start = _is_checked_sink(sink)
     )
     _retire_result!(W, sink, sid, res)
 end
@@ -1019,9 +1081,9 @@ function _run_decoupled_taylor!(
     return ok_mask
 end
 
-@inline function _batch_accept_and_advance!(
+@noinline function _batch_accept_and_advance!(
         W::BatchWorkspace, T_sc::Tracker,
-        @nospecialize(sink), cfg::BatchCfg, sid::Int, qr_F = nothing, qr_w::Int = 1
+        sink, cfg::BatchCfg, sid::Int, qr_F = nothing, qr_w::Int = 1
     )
     opts = cfg.opts
     slot = W.slots[sid]
@@ -1126,7 +1188,7 @@ end
 end
 
 function _fire_init!(
-        W::BatchWorkspace, T_sc::Tracker, @nospecialize(sink),
+        W::BatchWorkspace, T_sc::Tracker, sink,
         cfg::BatchCfg, m::Int
     )
     opts = cfg.opts
@@ -1172,7 +1234,7 @@ function _fire_init!(
                 end
             end
         end
-        if ok && sink isa _CheckedBatchSink
+        if ok && _is_checked_sink(sink)
             for i in 1:n
                 slot.Δx[i] = ComplexF64(raw_dx[w, i], raw_dx[w + _width(W), i])
             end
@@ -1348,7 +1410,7 @@ end
 # need Taylor coefficients remain in the returned mask.
 @inline function _finish_newton_lane!(
         A::_BatchBuffers, W::BatchWorkspace,
-        T_sc::Tracker, @nospecialize(sink), cfg::BatchCfg, sid, w, k, nrm, Θ
+        T_sc::Tracker, sink, cfg::BatchCfg, sid, w, k, nrm, Θ
     )
     slot = W.slots[sid]
     opts = cfg.opts
@@ -1380,7 +1442,7 @@ end
 # and the already-packed parameters in `A.p8` (outlined so `_fire_newton!` stays lean).
 @noinline function _fire_chord_loop!(
         A::_BatchBuffers, W::BatchWorkspace,
-        T_sc::Tracker, @nospecialize(sink), cfg::BatchCfg, m::Int,
+        T_sc::Tracker, sink, cfg::BatchCfg, m::Int,
         chord_mask::Int, conv_mask::Int
     )::Tuple{Int, Bool}
     opts = cfg.opts
@@ -1482,7 +1544,7 @@ end
 
 function _fire_newton!(
         A::_BatchBuffers, W::BatchWorkspace,
-        T_sc::Tracker, @nospecialize(sink), cfg::BatchCfg, m::Int, is_draining::Bool
+        T_sc::Tracker, sink, cfg::BatchCfg, m::Int, is_draining::Bool
     )
     opts = cfg.opts
     slots = W.slots
@@ -1683,7 +1745,7 @@ function _fire_newton!(
 end
 
 function _fire_taylor!(
-        W::BatchWorkspace, T_sc::Tracker, @nospecialize(sink),
+        W::BatchWorkspace, T_sc::Tracker, sink,
         cfg::BatchCfg, m::Int
     )
     slots = W.slots
@@ -1706,7 +1768,7 @@ end
 
 # Core unified batch driver over a chunk of start vectors `starts[idx_range[p]]`.
 function batch_track_chunk!(
-        W::BatchWorkspace, T_sc::Tracker, @nospecialize(sink),
+        W::BatchWorkspace, T_sc::Tracker, sink::AbstractBatchSink,
         starts::AbstractVector, idx_range::AbstractVector{Int},
         from::Float64, to::Float64, limit::Int, pause::Bool,
         blowup_σ::Union{Nothing, Vector{Float64}} = nothing,
@@ -1714,13 +1776,27 @@ function batch_track_chunk!(
         dd_limit::Int = T_sc.options.max_dd_steps
     )
     opts = T_sc.options
-    s = T_sc.s
-    forcing = T_sc.boundary_forcing
+    is_chord = !(from == 1.0 && to == 0.0)
+    cfg = BatchCfg(
+        opts, T_sc.boundary_forcing, _active_rules(W.homotopy, opts), T_sc.s, from, to,
+        is_chord, limit, pause, MAX_LEVEL[opts.max_precision], blowup_σ, blowup_thresh, dd_limit
+    )
+    return _batch_track_chunk_core!(
+        W, T_sc, _box_batch_sink(sink), _box_batch_starts(starts, idx_range),
+        length(idx_range), cfg
+    )
+end
+
+@noinline function _batch_track_chunk_core!(
+        W::BatchWorkspace, T_sc::Tracker, sink,
+        src, total::Int, cfg::BatchCfg
+    )
+    opts = cfg.opts
+    s = cfg.s
     opts.floor === :start_set && all(iszero, s) &&
         throw(ArgumentError("floor = :start_set needs set_scale!(tracker, starts)"))
 
-    is_chord = !(from == 1.0 && to == 0.0)
-    set_batch_chord!(W, W.homotopy, from, to, is_chord)
+    set_batch_chord!(W, W.homotopy, cfg.ca, cfg.cb, cfg.is_chord)
     # The unscaled parameter Jacobian has fixed sparsity. Clear unassigned entries once per chunk
     # only when `W.U8` may be written by the non-direct Jacobian path.
     if _is_param_homotopy(W.homotopy) && W.F_sys !== nothing && W.scale_c === nothing
@@ -1732,10 +1808,6 @@ function batch_track_chunk!(
         )
         direct_only || fill!(W.U8, zero(eltype(W.x8)))
     end
-    cfg = BatchCfg(
-        opts, forcing, _active_rules(W.homotopy, opts), s, from, to, is_chord, limit,
-        pause, MAX_LEVEL[opts.max_precision], blowup_σ, blowup_thresh, dd_limit
-    )
 
     free_slots = W.free_slots
     q_init, q_iter1, q_iter2, q_taylor = W.q_init, W.q_iter1, W.q_iter2, W.q_taylor
@@ -1750,7 +1822,6 @@ function batch_track_chunk!(
     W.active = 0
 
     next_pos = 1
-    total = length(idx_range)
     width = _width(W)
     # Below break-even lane count during chunk draining, scalar tracking is 1.5x–9x faster
     # per path-step than firing underfilled SIMD factorizations and Taylor passes.
@@ -1758,19 +1829,8 @@ function batch_track_chunk!(
         ((W.lu8.tag == BLU_BLOCK_SCHUR || (W.lu8.tag == BLU_SPLIT && W.n >= 24)) ? 5 : 4)
 
     while true
-        while !isempty(free_slots) && next_pos ≤ total
-            sid = pop!(free_slots)
-            k = idx_range[next_pos]
-            next_pos += 1
-            slot = slots[sid]
-            slot.path_idx = k
-            reset_track_state!(slot.st, starts[k], opts)
-            fill!(slot.M, 0.0)
-            fill!(slot.w, 1.0)
-            fill!(slot.inv_w, 1.0)
-            slot.τ = NO_POLE
-            push!(q_init, sid)
-            W.active += 1
+        if !isempty(free_slots) && next_pos ≤ total
+            next_pos = _refill_free_slots!(W, src, next_pos, total, opts)
         end
         W.active == 0 && break
         draining = next_pos > total

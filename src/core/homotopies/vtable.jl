@@ -394,21 +394,45 @@ else # !WASM_BUILD
         S === ChordSegment ? any(!_is_default_chord_eval, ms) : !isempty(ms)
     end
 
+    @inline _val_bool(::Val{X}) where {X} = X
+
     function _build_scalar_vtable(
             ::Type{H}, ::Type{S}, ::Type{E}, ::Type{B}, linear::Bool,
             reuse::Bool, ::Type{WK} = Any
         ) where {H, S, E, B, WK}
-        res_ptr = if _has_eval_res_method(H, S, E, B, WK)
-            reuse ? _eval_res_ptr(H, S, E, B, Val(true)) : _eval_res_ptr(H, S, E, B, Val(false))
+        sh = _static_has_eval_res(H)
+        has_res = sh isa Val ? _val_bool(sh) : _has_eval_res_method(H, S, E, B, WK)
+        res_ptr = if has_res
+            sr = _static_reuse_eval(H)
+            if sr isa Val
+                _eval_res_ptr(H, S, E, B, sr)
+            elseif reuse
+                _eval_res_ptr(H, S, E, B, Val(true))
+            else
+                _eval_res_ptr(H, S, E, B, Val(false))
+            end
         else
             C_NULL
         end
-        tptrs = linear ? _taylor_ptrs(H, S, E, B, Val(true)) : _taylor_ptrs(H, S, E, B, Val(false))
+        sl = _static_linear_t(H)
+        tptrs = if sl isa Val
+            _taylor_ptrs(H, S, E, B, sl)
+        elseif linear
+            _taylor_ptrs(H, S, E, B, Val(true))
+        else
+            @cold _taylor_ptrs(H, S, E, B, Val(false))::NTuple{3, Ptr{Cvoid}}
+        end
         _ScalarVTable{E, B}(_eval_jac_ptr(H, S, E, B), res_ptr, _prep_taylor_ptr(H, S, B), tptrs)
     end
 
     function _build_mixed_res_ptr(::Type{H}, ::Type{S}, reuse::Bool, ::Type{WK} = Any) where {H, S, WK}
-        _has_eval_res_method(H, S, ComplexDF64, DDResidualBuf, WK) || return C_NULL
+        sh = _static_has_eval_res(H)
+        has_res = sh isa Val ? _val_bool(sh) : _has_eval_res_method(H, S, ComplexDF64, DDResidualBuf, WK)
+        has_res || return C_NULL
+        sr = _static_reuse_eval(H)
+        if sr isa Val
+            return _eval_res_ptr(H, S, ComplexDF64, DDResidualBuf, sr)
+        end
         reuse ? _eval_res_ptr(H, S, ComplexDF64, DDResidualBuf, Val(true)) :
             _eval_res_ptr(H, S, ComplexDF64, DDResidualBuf, Val(false))
     end
@@ -462,6 +486,9 @@ else # !WASM_BUILD
         const has_active_start::Bool
         const allow_batch_schur::Bool
         const supports_narrow_batch::Bool
+        const has_eager_vtable::Bool
+        const ops::_SegmentOps
+        const f64::_ScalarVTable{ComplexF64, Nothing}
     end
 
     function OpaqueHomotopy(H::T) where {T <: AbstractHomotopy}
@@ -474,6 +501,14 @@ else # !WASM_BUILD
         base_lin = bend_ref !== nothing ? true : homotopy_is_linear_t(H)
         base_keep = bend_ref !== nothing ? false : _keep_batch_tail(H)
         base_curved = bend_ref !== nothing ? false : _is_curved_param(H)
+        has_reuse = _has_reuse_homotopy_eval(H)
+        ST = _segment_type_hint(T)
+        has_eager = ST !== Nothing
+        ops = has_eager ? _make_segment_ops(T, ST) : _SegmentOps(C_NULL, C_NULL)
+        wk_type = has_eager ? homotopy_work_type(ComplexF64, T) : Nothing
+        f64 = has_eager ?
+            _build_scalar_vtable(T, ST, ComplexF64, Nothing, base_lin, has_reuse, wk_type) :
+            _ScalarVTable{ComplexF64, Nothing}(C_NULL, C_NULL, C_NULL, (C_NULL, C_NULL, C_NULL))
         OpaqueHomotopy(
             H, href, hptr,
             size(H),
@@ -485,7 +520,7 @@ else # !WASM_BUILD
             _can_probe(H),
             supports_complex_detours(H),
             supports_extended_precision(H),
-            _has_reuse_homotopy_eval(H),
+            has_reuse,
             base_keep,
             _is_param_homotopy(H),
             base_curved,
@@ -494,6 +529,9 @@ else # !WASM_BUILD
             _has_custom_active_start(T),
             allow_batch_schur(H),
             _supports_narrow_batch(H),
+            has_eager,
+            ops,
+            f64,
         )
     end
 
@@ -608,7 +646,16 @@ else # !WASM_BUILD
     _probe_inputs(H::OpaqueHomotopy, S::OpaqueSegment) = _probe_inputs(H.inner, S.inner)
 
     function make_segment(H::OpaqueHomotopy)::OpaqueSegment
-        _make_opaque_segment(H.inner, H.base_linear_t, H.has_reuse)
+        if H.has_eager_vtable
+            S = make_segment(H.inner)
+            sref, sptr = ismutable(S) ? (S, pointer_from_objref(S)) : _box_handle(S)
+            null3 = (C_NULL, C_NULL, C_NULL)
+            return OpaqueSegment(
+                segment_endpoints(S), S, sref, sptr, S isa SegmentState,
+                H.base_linear_t, H.ops, H.f64, null3, false, C_NULL, nothing, null3, nothing, null3
+            )
+        end
+        return @cold _make_opaque_segment(H.inner, H.base_linear_t, H.has_reuse)::OpaqueSegment
     end
     function _make_opaque_segment(H::HT, linear::Bool, reuse::Bool) where {HT <: AbstractHomotopy}
         S = make_segment(H)

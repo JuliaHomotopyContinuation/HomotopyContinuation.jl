@@ -16,7 +16,7 @@ using ..Certification: probe_phases, probe_phase, wnorm, NewtonEstimate,
     is_converged, uf_find, uf_union!, square_up
 
 using ..HCCore:
-    AbstractHomotopy, AbstractStartSystem, make_chord_segment,
+    AbstractHomotopy, AbstractStartSystem, ChordSegment, make_chord_segment,
     BatchWorkspace, HomotopyBatch,
     init_batch_work!, BATCH_MAX_DENSE_N,
     HomotopySliceSystem, worker_system,
@@ -40,6 +40,8 @@ import ..HCCore: compute_scale!,
     chart_source_system, set_active_start!, set_active_path!, make_segment,
     make_extended_aux, can_batch_track, batch_eval_target,
     batch_scaling, init_batch_homotopy!, set_batch_chord!, has_reuse_homotopy_eval,
+    has_chord_kernel, static_linear_t, static_reuse_eval, static_has_eval_res,
+    segment_type_hint,
     supports_extended_precision, dispatch_solve_homotopy, dispatch_solve_homotopy_typed,
     checkpoint_start_data, homotopy_progress_label
 

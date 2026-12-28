@@ -17,11 +17,11 @@ The callback receives each successful record. Return true to stop before
 the next start. A result with untracked paths has `stopped == true` and
 `is_complete(result) == false`.
 """
-struct ResultIterator{S, A, M, F}
-    solver::S
-    starts::A
-    mask::M
-    run::F
+struct ResultIterator
+    solver::Any
+    starts::Any
+    mask::Union{Nothing, BitVector}
+    run::Any
     rtol::Float64
     seed::Union{Nothing, Integer}
     projective_groups::Union{Nothing, Vector{Vector{Int}}}
