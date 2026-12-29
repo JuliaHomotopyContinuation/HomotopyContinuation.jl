@@ -648,9 +648,14 @@ end
 end
 
 @inline function lit_sub(a::LitVal, b::LitVal)::LitVal
-    if a.tag === LIT_INT && b.tag === LIT_INT
+    ta, tb = a.tag, b.tag
+    if ta === LIT_INT && tb === LIT_INT
         r, ov = Base.Checked.sub_with_overflow(_lit_as_int(a), _lit_as_int(b))
         return ov ? @cold(_lit_sub_big(a, b))::LitVal : _lit_int(r)
+    elseif ta === LIT_FLOAT && tb === LIT_FLOAT
+        return _lit_float(_lit_as_float(a) - _lit_as_float(b))
+    elseif ta > LIT_CF64 || tb > LIT_CF64
+        return @cold(_lit_sub_big(a, b))::LitVal
     end
     return lit_add(a, lit_neg(b))
 end

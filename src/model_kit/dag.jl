@@ -444,7 +444,7 @@ end
 end
 
 @noinline function _intern_add_unlocked!(
-        arena::DAGArena, h::UInt, offset::LitVal, terms::AbstractVector{Tuple{Int32, LitVal}}
+        arena::DAGArena, h::UInt64, offset::LitVal, terms::AbstractVector{Tuple{Int32, LitVal}}
     )::Int32
     cid = _probe_add_unlocked(arena, typemax(Int32), h, offset, terms)
     cid != Int32(0) && return cid
@@ -479,7 +479,7 @@ end
 end
 
 @noinline function _intern_mul_unlocked!(
-        arena::DAGArena, h::UInt, c::LitVal, facs::AbstractVector{Tuple{Int32, Int64}}
+        arena::DAGArena, h::UInt64, c::LitVal, facs::AbstractVector{Tuple{Int32, Int64}}
     )::Int32
     cid = _probe_mul_unlocked(arena, typemax(Int32), h, c, facs)
     cid != Int32(0) && return cid
@@ -514,7 +514,7 @@ end
 end
 
 @noinline function _intern_mul_single_unlocked!(
-        arena::DAGArena, h::UInt, c::LitVal, bid::Int32, bexp::Int64
+        arena::DAGArena, h::UInt64, c::LitVal, bid::Int32, bexp::Int64
     )::Int32
     cid = _probe_mul1_unlocked(arena, typemax(Int32), h, c, bid, bexp)
     cid != Int32(0) && return cid
@@ -549,7 +549,7 @@ end
 end
 
 @noinline function _intern_mul_reuse_unlocked!(
-        arena::DAGArena, h::UInt, c::LitVal, off::Int32, len::Int32, facs
+        arena::DAGArena, h::UInt64, c::LitVal, off::Int32, len::Int32, facs
     )::Int32
     cid = _probe_mul_unlocked(arena, typemax(Int32), h, c, facs)
     cid != Int32(0) && return cid
