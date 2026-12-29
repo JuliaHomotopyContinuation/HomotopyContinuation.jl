@@ -8,8 +8,8 @@ using ...ModelKit:
     @native_nospecializeinfer, disk_dist_up, up
 using ...LA: LA, factorize!
 using ...Certification:
-    SolutionCertificate, arb_certify!, certify_cache, certify_endpoint!,
-    is_certified, sigma_reldist
+    CertifyCache, SolutionCertificate, arb_certify!, certify_cache,
+    certify_endpoint!, is_certified, sigma_reldist
 using ..HCCore:
     @endgame_route,
     BoundaryProofCache, CONFIRM_DISTANCE, CONFIRM_RADIUS_RATIO,

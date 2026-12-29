@@ -132,6 +132,15 @@ for (T, simd, pred) in (
         end
     end
 end
+@noinline _build_acb_tapes(C::TapeCache)::Tapes{AcbRefVector, eltype(AcbRefVector)} =
+    build_tapes(C, AcbRefVector)
+function tapes(C::TapeCache, ::Type{AcbRefVector})::Tapes{AcbRefVector, eltype(AcbRefVector)}
+    t = get(C.other, AcbRefVector, nothing)
+    t !== nothing && return t::Tapes{AcbRefVector, eltype(AcbRefVector)}
+    built = @cold _build_acb_tapes(C)::Tapes{AcbRefVector, eltype(AcbRefVector)}
+    C.other[AcbRefVector] = built
+    return built
+end
 tapes(C::TapeCache, ::Type{V}) where {V} =
     get!(() -> build_tapes(C, V), C.other, V)::Tapes{V, eltype(V)}
 

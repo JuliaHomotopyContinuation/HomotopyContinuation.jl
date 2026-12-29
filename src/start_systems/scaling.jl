@@ -673,6 +673,14 @@ Base.@nospecializeinfer @noinline function _coord_zero_residual_ok(
     true
 end
 
+@noinline function _arb_enclosure_has_zero(A::Arblib.AcbMatrix)::Bool
+    n_c = size(A, 1)
+    for j in 1:n_c
+        Arblib.contains_zero(A[j, 1]) && return true
+    end
+    return false
+end
+
 Base.@nospecializeinfer @noinline function _endpoint_on_coord_hyperplane(
         r::PathResult,
         cert::Union{Nothing, SolutionCertificate},
@@ -682,11 +690,7 @@ Base.@nospecializeinfer @noinline function _endpoint_on_coord_hyperplane(
     )
     if cert !== nothing && is_certified(cert)
         if cert.arb_enclosure !== nothing
-            n_c = size(cert.arb_enclosure, 1)
-            for j in 1:n_c
-                Arblib.contains_zero(cert.arb_enclosure[j, 1]) && return true
-            end
-            return false
+            return @cold _arb_enclosure_has_zero(cert.arb_enclosure)::Bool
         end
         for (j, b) in enumerate(cert.enclosure)
             if !box_excludes_zero(b)
@@ -707,7 +711,7 @@ Base.@nospecializeinfer @noinline function _endpoint_on_coord_hyperplane(
             end
         end
     end
-    false
+    return false
 end
 
 Base.@nospecializeinfer @noinline function filter_torus_boundary!(

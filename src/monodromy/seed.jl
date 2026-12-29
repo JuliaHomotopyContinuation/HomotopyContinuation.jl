@@ -643,7 +643,7 @@ function _start_pair_tier3(
     opts = TrackerOptions(:default; max_steps = 4_000, max_dd_steps = 600, max_qd_steps = 80)
     is_over = m > n
     F_track = if is_over
-        S_sq = square_up(F; mode = :matroid, seed = rand(rng, UInt64))
+        S_sq = @cold square_up(F; mode = :matroid, seed = rand(rng, UInt64))
         size(S_sq, 1) == n || return nothing
         S_sq.squared
     else

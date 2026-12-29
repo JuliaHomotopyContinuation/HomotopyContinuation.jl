@@ -266,8 +266,10 @@ function _set_restart!(S::SegmentState, H::ParameterHomotopy, a::_LinearRestart)
     return set_remaining!(S, H, 1.0)
 end
 
+@noinline _restart_ends_at_target(a::_LinearRestart)::Bool = a.r == a.l
+
 @inline _segment_ends_at_target(S::SegmentState) =
-    S.restart === nothing ? S.seg[2] == 0 : S.restart.r == S.restart.l
+    S.restart === nothing ? S.seg[2] == 0 : (@cold _restart_ends_at_target(S.restart)::Bool)
 
 # Parameter i at remaining time c, as the closer end plus the displacement from it:
 # q + c (p - q) or p + (c - 1)(p - q) on the line, q (e^{c L} - 1) + q or p (e^{(c-1) L} - 1)
@@ -415,21 +417,29 @@ end
 
 # Extended-precision parameter evaluation directly in element type E (no intermediate
 # Float64 truncation of p - q, c - 1, or geometric expm1). Exact at both endpoints.
-function _extended_log_ratios(::Type{E}, H::ParameterHomotopy) where {E}
-    H.path === :geometric || return E[]
-    return [
+@noinline function _extended_log_ratios_geo(::Type{E}, H::ParameterHomotopy)::Vector{E} where {E}
+    return E[
         H.geo[i] ? ModelKit.op_log(convert(E, H.p[i]) / convert(E, H.q[i])) : zero(E)
             for i in eachindex(H.q)
     ]
 end
 
-function _update_ext_log_ratios!(L::Vector{E}, H::ParameterHomotopy) where {E}
-    H.path === :geometric || return L
+function _extended_log_ratios(::Type{E}, H::ParameterHomotopy) where {E}
+    H.path === :geometric || return E[]
+    return @cold _extended_log_ratios_geo(E, H)::Vector{E}
+end
+
+@noinline function _update_ext_log_ratios_geo!(L::Vector{E}, H::ParameterHomotopy)::Vector{E} where {E}
     resize!(L, length(H.q))
     @inbounds for i in eachindex(H.q)
         L[i] = H.geo[i] ? ModelKit.op_log(convert(E, H.p[i]) / convert(E, H.q[i])) : zero(E)
     end
     return L
+end
+
+function _update_ext_log_ratios!(L::Vector{E}, H::ParameterHomotopy) where {E}
+    H.path === :geometric || return L
+    return @cold _update_ext_log_ratios_geo!(L, H)::Vector{E}
 end
 
 function extended_parameters_at!(
@@ -557,7 +567,7 @@ function extended_parameters_at!(
         return v
     end
     if H.path === :geometric
-        _eval_geo_params_ext!(v, S, H, r, L)
+        @cold _eval_geo_params_ext!(v, S, H, r, L)
         return v
     end
     if !S.chord

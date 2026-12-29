@@ -557,9 +557,9 @@ for has_parameters in (true, false),
             elseif tape isa Vector{ComplexVec8}
                 _exec_fused!(tape, I.fused)
             elseif tape isa Vector{ComplexVec2}
-                _exec_fused!(tape, I.fused)
+                @cold _exec_fused!(tape, I.fused)
             elseif tape isa Vector{ComplexVec4}
-                _exec_fused!(tape, I.fused)
+                @cold _exec_fused!(tape, I.fused)
             end
         elseif !seq.has_stages
             _exec_stage!(I, seq.instructions, seq.all_runs)

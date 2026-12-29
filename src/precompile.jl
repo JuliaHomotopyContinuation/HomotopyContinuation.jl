@@ -50,10 +50,12 @@ PrecompileTools.@setup_workload begin
             # Tiny 2-target `solve_many` warms `Solver`, `_build_solver_pool`, and `_retarget_pool!`.
             solve_many(S2, starts8[1:2], [p1, p0], opts_pc; start_parameters = p0)
 
-            # Tiny 2×2 sparse polynomial (8 roots >= BATCH_W): warms 8-wide SIMD,
+            # Tiny 2×2 sparse polynomial (8 roots >= BATCH_W, unit-scale coefficients so
+            # `_unified_archimedean_subdivision` uses `fine_mixed_cells` without compiling a
+            # duplicate `fine_refinement` Int64 copy of MixedSubdivisions): warms 8-wide SIMD,
             # TorusScaling, AutoStartSystem, Polyhedral/ToricHomotopy vtables, and `CertifyMode.NONE`.
             S_ss = ModelKit.System(
-                [0.1 * _px^4 + _px * _py - 12.0, _py^2 + 0.2 * _px - 8.5],
+                [_px^4 + _px * _py - 1.5, _py^2 + _px - 1.2],
                 [_px, _py],
             )
             R_ss = solve(S_ss, AutoStartSystem(), opts_none)
@@ -76,20 +78,24 @@ PrecompileTools.@setup_workload begin
             )
             solve(S_torn, AutoStartSystem(), opts_pc)
 
-            # Tiny 2×2 system with 3 finite roots and 1 path at infinity: warms
-            # TotalDegree, default threading=true, `result_iterator`, and `_endgame_nonregular!`
-            # / projective chart confirmation for paths at infinity.
+            # Tiny 2×2 system with 1 path at infinity on TotalDegree (3 finite roots + 1 chart-confirmed
+            # infinity): warms TotalDegree, default threading=true, `result_iterator`, and the lean
+            # `try_chart_confirm!` infinity path without pulling MultiHomogeneous, power_series_endgame,
+            # cauchy_endgame, or Arblib into the pkgimage.
             S_inf = ModelKit.System([_px^2 + _py - 1.0, _px * _py - 0.5], [_px, _py])
-            solve(S_inf)
             solve(S_inf, TotalDegree(), SolveOptions(; seed = UInt32(1), progress = ProgressMode.OFF))
             collect(solutions(result_iterator(S_inf, TotalDegree(), opts_pc)))
 
-            # Tiny 2-root monodromy system (default heuristic stopping): warms Monodromy vtables & FiberPool.
+            # Tiny 2-root monodromy system (single worker, progress off): warms Monodromy vtables & FiberPool.
             Fm = ModelKit.System(
                 [_px^2 + _py^2 - _pa, _px - _py - _pb];
                 variables = [_px, _py], parameters = [_pa, _pb],
             )
-            M = monodromy_solve(Fm, [[1.0, 0.0]], [1.0, 1.0])
+            M = monodromy_solve(
+                Fm, [[1.0, 0.0]], [1.0, 1.0],
+                MonodromyOptions(; seed = UInt32(1), workers = 1);
+                progress = false,
+            )
             show(io, MIME"text/plain"(), M)
             nothing
         end

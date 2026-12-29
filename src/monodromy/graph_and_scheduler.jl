@@ -1362,16 +1362,20 @@ function _launch_interruptible(f, stop!, workers)
     end
 end
 
+@noinline function _launch_workers_threaded(f, workers)
+    return with_single_blas_thread() do
+        @sync for k in eachindex(workers)
+            wk = workers[k]
+            Threads.@spawn :default f(wk)
+        end
+    end
+end
+
 function _launch_workers(f, workers)
     return if length(workers) == 1
         f(workers[1])
     else
-        with_single_blas_thread() do
-            @sync for k in eachindex(workers)
-                wk = workers[k]
-                Threads.@spawn :default f(wk)
-            end
-        end
+        @cold _launch_workers_threaded(f, workers)
     end
 end
 

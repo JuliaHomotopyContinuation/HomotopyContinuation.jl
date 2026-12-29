@@ -1038,14 +1038,19 @@ end
 
 # Spatial proximity only selects candidates. Equality requires containment in
 # a uniqueness box. An unresolved interval overlap cannot establish equality.
+@noinline function _arb_certificate_relation(c::SolutionCertificate, other::SolutionCertificate)::Symbol
+    _arb_disjoint(c.arb_enclosure, other.arb_enclosure) && return :distinct
+    if (!isnothing(other.arb_uniqueness) && _arb_inside(c.arb_enclosure, other.arb_uniqueness)) ||
+            (!isnothing(c.arb_uniqueness) && _arb_inside(other.arb_enclosure, c.arb_uniqueness))
+        return :same
+    end
+    return :undecided
+end
+
 function _certificate_relation(c, other)
     disjoint(c.enclosure, other.enclosure) && return :distinct
     if !isnothing(c.arb_enclosure) && !isnothing(other.arb_enclosure)
-        _arb_disjoint(c.arb_enclosure, other.arb_enclosure) && return :distinct
-        if (!isnothing(other.arb_uniqueness) && _arb_inside(c.arb_enclosure, other.arb_uniqueness)) ||
-                (!isnothing(c.arb_uniqueness) && _arb_inside(other.arb_enclosure, c.arb_uniqueness))
-            return :same
-        end
+        return @cold _arb_certificate_relation(c, other)::Symbol
     elseif inside(c.enclosure, other.uniqueness) || inside(other.enclosure, c.uniqueness)
         return :same
     end

@@ -1205,7 +1205,7 @@ function _fire_init!(
     _pack_batch_x!(W, m, false)
     pack_batch_homotopy!(W, W.homotopy, cfg.ca, cfg.cb, cfg.is_chord, false)
     if _slot_factors(W)
-        _slot_newton!(W, opts, m, true)
+        @cold _slot_newton!(W, opts, m, true)
     else
         _evaluate_factor!(W, opts, false)
         batch_ldiv!(W.Δx8, lu8, W.u8)
@@ -1567,7 +1567,7 @@ function _fire_newton!(
     reused = UInt8(0)
     if _slot_factors(A)
         pack_batch_homotopy!(A, A.homotopy, cfg.ca, cfg.cb, cfg.is_chord, false)
-        reused = _slot_newton!(A, opts, m, false)
+        reused = @cold _slot_newton!(A, opts, m, false)::UInt8
     else
         _prepare_batch_jacobian!(A, cfg)
         _evaluate_factor!(A, opts, false)

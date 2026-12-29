@@ -277,8 +277,8 @@ end
             elseif v_pre === :uncertified && c_sw < 1.0e-16 && !isempty(v_entry) &&
                     maximum(p -> abs(z₀[p]), P_pre) < 1.0e-7 &&
                     all(p -> -v_entry[p] / Float64(spec.weights[p]) > 0.1, P_pre) &&
-                    chart_boundary_residual(bundle, z₀, P_pre, q_pre) < 1.0e-9 &&
-                    _chart_boundary_is_singular(bundle, z₀, P_pre, q_pre)
+                    (@cold chart_boundary_residual(bundle, z₀, P_pre, q_pre)::Float64) < 1.0e-9 &&
+                    (@cold _chart_boundary_is_singular(bundle, z₀, P_pre, q_pre)::Bool)
                 return with_fields(
                     R; kind = :at_infinity, steps = R.steps + E.steps - s₀,
                     confirmation = :singular_infinity
@@ -308,7 +308,7 @@ end
             if attempt == 1 && hit_nonpiv
                 c_mid = c_sw * res_c.r
                 v_mid = _chart_to_affine_valuations(res_c.x, bundle.tracker, res_c.r, spec)
-                rp = _try_chart_repivot!(E, spec, res_c.x, c_mid, σ_x, allow_weighted, used_weighted; v_mid)
+                rp = @cold _try_chart_repivot!(E, spec, res_c.x, c_mid, σ_x, allow_weighted, used_weighted; v_mid)::Union{Nothing, Tuple{ChartSpec, ChartBundle, Vector{ComplexF64}}}
                 if rp !== nothing
                     spec, bundle, z₀ = rp
                     c_sw = c_mid
@@ -342,8 +342,8 @@ end
                                 confirmation = v_p === :certified_infinity ? :certified_infinity : :chart_infinity
                             )
                         elseif v_p === :uncertified &&
-                                chart_boundary_residual(bundle, res_c.x, P_chk, q_c) < 1.0e-7 &&
-                                _chart_boundary_is_singular(bundle, res_c.x, P_chk, q_c)
+                                (@cold chart_boundary_residual(bundle, res_c.x, P_chk, q_c)::Float64) < 1.0e-7 &&
+                                (@cold _chart_boundary_is_singular(bundle, res_c.x, P_chk, q_c)::Bool)
                             return with_fields(
                                 R; kind = :at_infinity, steps = R.steps + E.steps - s₀,
                                 confirmation = :singular_infinity
@@ -362,8 +362,8 @@ end
                     end
                 end
                 if !isempty(P_sing) && _nonpivs_bounded(res_c.x, P_sing, blowup_thresh) &&
-                        chart_boundary_residual(bundle, res_c.x, P_sing, q_c) < 1.0e-6 &&
-                        _chart_boundary_is_singular(bundle, res_c.x, P_sing, q_c)
+                        (@cold chart_boundary_residual(bundle, res_c.x, P_sing, q_c)::Float64) < 1.0e-6 &&
+                        (@cold _chart_boundary_is_singular(bundle, res_c.x, P_sing, q_c)::Bool)
                     return with_fields(
                         R; kind = :at_infinity, steps = R.steps + E.steps - s₀,
                         confirmation = :singular_infinity
@@ -381,7 +381,7 @@ end
             if attempt == 1 && !is_success(rc) && rc.t < 1.0 && all(isfinite, rc.x) &&
                     any(j -> !(j in spec.pivots) && abs(rc.x[j]) > blowup_thresh, eachindex(rc.x))
                 c_mid = c_sw * (1.0 - rc.t)
-                rp = _try_chart_repivot!(E, spec, rc.x, c_mid, σ_x, allow_weighted, used_weighted)
+                rp = @cold _try_chart_repivot!(E, spec, rc.x, c_mid, σ_x, allow_weighted, used_weighted)::Union{Nothing, Tuple{ChartSpec, ChartBundle, Vector{ComplexF64}}}
                 if rp !== nothing
                     spec, bundle, z₀ = rp
                     c_sw = c_mid
@@ -417,8 +417,8 @@ end
                 maximum(p -> abs(rc.x[p]), P₀) < 1.0e-6 &&
                 !(rc.status === :max_steps && isfinite(rc.accuracy) && rc.accuracy < 1.0e-10)
             bdry_sing = nonpiv_ok && (piv_dd_zero || stalled_sing) &&
-                chart_boundary_residual(bundle, rc.x, P₀, q_c) < 1.0e-6 &&
-                _chart_boundary_is_singular(bundle, rc.x, P₀, q_c)
+                (@cold chart_boundary_residual(bundle, rc.x, P₀, q_c)::Float64) < 1.0e-6 &&
+                (@cold _chart_boundary_is_singular(bundle, rc.x, P₀, q_c)::Bool)
             if !bdry_sing && (is_success(rc) || c_rem < 1.0e-16)
                 verdict, cert_c, P₀ = certify_chart_endpoint!(
                     bundle, rc.x, q_c;
@@ -435,7 +435,7 @@ end
                         0.25 * max(abs(rc.x[j]), bundle.tracker.s[j]), eachindex(rc.x)
                 )
             )
-            out_reg = _chart_lift_regular(E, cert_c, spec, d, steps)
+            out_reg = @cold _chart_lift_regular(E, cert_c, spec, d, steps)::Union{Nothing, EndgameResult}
             out_reg === nothing || return out_reg
         elseif verdict === :near_infinity
             return with_fields(R; kind = :at_infinity, steps, confirmation = :chart_infinity)
@@ -446,21 +446,17 @@ end
                         abs(rc.x[j]) < 1.0e-8 * max(abs(z₀[j]), bundle.tracker.s[j]), eachindex(rc.x)
                 )
             )
-            rc2 = _chart_retrack_tight!(E, bundle, spec, z₀, c_sw, rc.x; check_shrink = true)
+            rc2 = @cold _chart_retrack_tight!(E, bundle, spec, z₀, c_sw, rc.x; check_shrink = true)::TrackerResult
             if is_success(rc2) || (all(isfinite, rc2.x) && c_sw * (1.0 - rc2.t) < 1.0e-10)
-                out2 = _chart_cert_to_result(
+                out2 = @cold _chart_cert_to_result(
                     E, bundle, rc2.x, q_c, spec, d, R,
                     R.steps + E.steps - s₀; prove_boundary
-                )
+                )::Union{Nothing, EndgameResult}
                 out2 === nothing || return out2
             end
         elseif is_success(rc) && isempty(P₀)
-            x_aff_dd = chart_to_affine(ComplexDF64.(rc.x), spec)
-            y_aff = d === nothing ? ComplexF64.(x_aff_dd) : ComplexF64.(x_aff_dd ./ d)
-            if all(isfinite, y_aff)
-                ok, y, acc, κ = check_regular(E, y_aff; max_cert_precision = 1024)
-                ok && return EndgameResult(:regular, y, 1, acc, κ, 0.0, steps, :success)
-            end
+            out_fin = @cold _chart_lift_uncertified_finite(E, rc.x, spec, d, steps)::Union{Nothing, EndgameResult}
+            out_fin === nothing || return out_fin
         end
     end
 
@@ -470,6 +466,31 @@ end
         !any(p -> abs(rc.x[p]) < 1.0e-25, spec.pivots) &&
         !(rc.t > 0.99 && any(p -> abs(rc.x[p]) < 1.0e-9 && abs(rc.x[p]) < 1.0e-4 * abs(z₀[p]), spec.pivots))
     smooth_live && return nothing
+
+    return @cold _run_chart_algebraic_fallback!(
+        E, bundle, spec, z₀, rc, q_c, d, R, s₀, c_rem, steps, blowup_thresh, prove_boundary
+    )::Union{Nothing, EndgameResult}
+end
+
+@native_nospecializeinfer @noinline function _chart_lift_uncertified_finite(
+        E::Endgame, z::Vector{ComplexF64}, spec::ChartSpec,
+        @nospecialize(d::Union{Nothing, Vector{Float64}}), steps::Int
+    )
+    x_aff_dd = chart_to_affine(ComplexDF64.(z), spec)
+    y_aff = d === nothing ? ComplexF64.(x_aff_dd) : ComplexF64.(x_aff_dd ./ d)
+    if all(isfinite, y_aff)
+        ok, y, acc, κ = check_regular(E, y_aff; max_cert_precision = 1024)
+        ok && return EndgameResult(:regular, y, 1, acc, κ, 0.0, steps, :success)
+    end
+    return nothing
+end
+
+@native_nospecializeinfer @noinline function _run_chart_algebraic_fallback!(
+        E::Endgame, bundle::ChartBundle, spec::ChartSpec, z₀::Vector{ComplexF64},
+        rc::TrackerResult, @nospecialize(q_c), @nospecialize(d::Union{Nothing, Vector{Float64}}),
+        R::EndgameResult, s₀::Int, c_rem::Float64, steps::Int,
+        blowup_thresh::Float64, prove_boundary::Bool
+    )
 
     shrink_lim = (is_success(rc) || rc.t > 0.5) ? 0.25 : 0.5
     P_alg = Int[
@@ -1004,10 +1025,10 @@ end
             end
         else
             if R.kind === :failed
-                rp = _try_rational_pole_result(E, prefix, r_e, R.winding, R.steps)
+                rp = @cold _try_rational_pole_result(E, prefix, r_e, R.winding, R.steps)::Union{Nothing, EndgameResult}
                 rp === nothing || return rp
             end
-            fb = _singular_residual_fallback(E, prefix, R, R.steps)
+            fb = @cold _singular_residual_fallback(E, prefix, R, R.steps)::Union{Nothing, EndgameResult}
             fb === nothing || return fb
             qd_res = @cold _try_qd_confirm_failed_pos(
                 E, x_in, r_e, R, prefix, s₀,
@@ -1022,7 +1043,7 @@ end
         # Only a full segment ending at zero can use the endgame restart.
         ca, cb = segment_endpoints(E.confirm.seg)
         if cb == 0 && isreal(ca) && 0 < real(ca) <= r_e
-            recovered = _restart_finish!(E, r, Float64(real(ca)))
+            recovered = @cold _restart_finish!(E, r, Float64(real(ca)))::Union{Nothing, EndgameResult}
             recovered === nothing || return recovered
         end
     end
@@ -1031,14 +1052,14 @@ end
         pre_refined, pre_acc = _check_pre_refined(E.confirm, r, E.σ)
         ok, y, acc, κ = check_regular(E, r.x; pre_refined, pre_acc, x_ext = r.x_ext)
         ok && return EndgameResult(:regular, y, 1, acc, κ, 0.0, steps, :success, r.x_ext)
-        ch = _try_chart_certify_huge_endpoint(E, r.x, steps)
+        ch = @cold _try_chart_certify_huge_endpoint(E, r.x, steps)::Union{Nothing, EndgameResult}
         ch === nothing || return ch
     end
     if R.kind === :failed
-        rp = _try_rational_pole_result(E, r, r_e, R.winding, steps)
+        rp = @cold _try_rational_pole_result(E, r, r_e, R.winding, steps)::Union{Nothing, EndgameResult}
         rp === nothing || return rp
     end
-    fb = _singular_residual_fallback(E, r, R, steps)
+    fb = @cold _singular_residual_fallback(E, r, R, steps)::Union{Nothing, EndgameResult}
     fb === nothing || return fb
     qd_res = @cold _try_qd_confirm_failed_pos(
         E, x_in, r_e, R, r, s₀,

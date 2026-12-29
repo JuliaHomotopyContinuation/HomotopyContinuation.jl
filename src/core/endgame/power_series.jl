@@ -410,6 +410,14 @@ function _adaptive_stride_high_winding(
     return EndgameResult(:singular, x_est, m_hi, best_d, NaN, c, E.steps)
 end
 
+@noinline function _adaptive_stride_high_winding_cold(
+        E::Endgame, cs::Vector{Float64},
+        xs_dd::Vector{Vector{ComplexDF64}}, dxs_dd::Vector{Vector{ComplexDF64}},
+        x::Vector{ComplexF64}, c::Float64, max_w::Int, tol::Float64
+    )::Union{Nothing, EndgameResult}
+    return _adaptive_stride_high_winding(E, cs, xs_dd, dxs_dd, x, c, max_w; tol)
+end
+
 function power_series_endgame(
         E::Endgame, x, c;
         ray_cs::Union{Nothing, Vector{Float64}} = nothing,
@@ -559,7 +567,9 @@ function power_series_endgame(
             try_hi = false
         end
         if try_hi
-            R_hi = _adaptive_stride_high_winding(E, cs, xs_dd_buf, dxs_dd_buf, x, c, max_w)
+            R_hi = @cold _adaptive_stride_high_winding_cold(
+                E, cs, xs_dd_buf, dxs_dd_buf, x, c, max_w, o.tol
+            )::Union{Nothing, EndgameResult}
             R_hi === nothing || return R_hi
         end
         est_prev, m_prev = est, m
@@ -570,10 +580,9 @@ function power_series_endgame(
         R.kind === :failed || return R
     end
     if max_w > WINDING_BASE && length(cs) ≥ 5
-        R_hi = _adaptive_stride_high_winding(
-            E, cs, xs_dd_buf, dxs_dd_buf, x, c, max_w;
-            tol = BEST_AGREEMENT
-        )
+        R_hi = @cold _adaptive_stride_high_winding_cold(
+            E, cs, xs_dd_buf, dxs_dd_buf, x, c, max_w, BEST_AGREEMENT
+        )::Union{Nothing, EndgameResult}
         R_hi === nothing || return R_hi
     end
     # exhausted without a converged estimate: a stable positive valuation of z₀ with a

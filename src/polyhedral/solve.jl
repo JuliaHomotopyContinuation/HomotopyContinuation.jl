@@ -93,7 +93,7 @@ function build_start(
             bundle = nothing, shifted_torus = false,
         )
     elseif pstat === :ge_mh
-        return build_single_stage_start(MultiHomogeneousAlg(), sys_work, st, sc, scaled_coeffs, rng)
+        return @cold build_single_stage_start(MultiHomogeneousAlg(), sys_work, st, sc, scaled_coeffs, rng)
     elseif pstat === :ok
         return (
             mode = :bundle, H = built.H_toric, starts = built.starts,
@@ -102,8 +102,10 @@ function build_start(
     elseif is_auto
         D_TD = checked_bezout_product(st.degs)
         D_mH = multihomogeneous_bezout_number(st.D_mh, Int[length(g) for g in st.groups])
-        fallback = D_mH < D_TD ? MultiHomogeneousAlg() : TotalDegreeAlg()
-        return build_single_stage_start(fallback, sys_work, st, sc, scaled_coeffs, rng)
+        if D_mH < D_TD
+            return @cold build_single_stage_start(MultiHomogeneousAlg(), sys_work, st, sc, scaled_coeffs, rng)
+        end
+        return build_single_stage_start(TotalDegreeAlg(), sys_work, st, sc, scaled_coeffs, rng)
     else
         error("MixedSubdivisions.fine_mixed_cells failed to compute a mixed subdivision.")
     end

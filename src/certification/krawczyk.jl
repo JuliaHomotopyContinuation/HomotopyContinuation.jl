@@ -358,6 +358,12 @@ mutable struct _OverdetCertState
     in_basis::BitVector
 end
 
+struct _DDCertState
+    eval_dd::ModelKit.Interpreter{Vector{DDDisk}}
+    xdd::Vector{DDDisk}
+    rdd::Vector{DDDisk}
+end
+
 """
     CertifyCache(F::InterpretedSystem)
 
@@ -396,12 +402,60 @@ mutable struct CertifyCache
     const S::Matrix{Float64}
     const ε::Vector{Float64}
     const row::Vector{Float64}
-    # double-double disk residual
-    const eval_dd::ModelKit.Interpreter{Vector{DDDisk}}
-    const xdd::Vector{DDDisk}
-    const rdd::Vector{DDDisk}
-    const arb::_CertArbDict
+    # Lazily allocated cold states (double-double disk residual, Arb workspaces, overdetermined)
+    dd_cert::Union{Nothing, _DDCertState}
+    arb::Union{Nothing, _CertArbDict}
     const overdet::Union{Nothing, _OverdetCertState}
+end
+
+@noinline function _ensure_dd_cert!(c::CertifyCache)::_DDCertState
+    st = c.dd_cert
+    st !== nothing && return st
+    m, n = size(c.F)
+    P = certification_system(c.F)
+    st = _DDCertState(
+        ModelKit.interpreter(Vector{DDDisk}, P.eval_ComplexF64),
+        zeros(DDDisk, n),
+        zeros(DDDisk, m),
+    )
+    c.dd_cert = st
+    return st
+end
+
+@noinline function _ensure_arb_dict!(c::CertifyCache)::_CertArbDict
+    @static if WASM_BUILD
+        return nothing
+    else
+        d = c.arb
+        d !== nothing && return d
+        d = Dict{Int, ArbWork}()
+        c.arb = d
+        return d
+    end
+end
+
+@noinline function _make_overdet_cert_state(
+        m::Int, n::Int, P::InterpretedSystem
+    )::Tuple{_DDCertState, _CertArbDict, _OverdetCertState}
+    dd_st = _DDCertState(
+        ModelKit.interpreter(Vector{DDDisk}, P.eval_ComplexF64),
+        zeros(DDDisk, n),
+        zeros(DDDisk, m),
+    )
+    arb = @static WASM_BUILD ? nothing : Dict{Int, ArbWork}()
+    factor_interps = @static WASM_BUILD ? nothing : Dict{Int32, ModelKit.Interpreter{AcbRefVector}}()
+    od = _OverdetCertState(
+        m, n, P, SplitDDQR(m, n), SplitLU(n), zeros(ComplexF64, n, n),
+        zeros(CDisk, m), zeros(CDisk, m, n),
+        zeros(ComplexDF64, n), zeros(ComplexDF64, m, n),
+        zeros(ComplexDF64, m), zeros(ComplexDF64, n),
+        dd_st.eval_dd, dd_st.xdd, dd_st.rdd, arb,
+        factor_interps,
+        Int[], Int[],
+        zeros(ComplexF64, n, m), zeros(Float64, m), collect(1:m),
+        ones(Float64, m), falses(m),
+    )
+    return dd_st, arb, od
 end
 
 function CertifyCache(F::InterpretedSystem; lu = nothing)
@@ -410,23 +464,16 @@ function CertifyCache(F::InterpretedSystem; lu = nothing)
     np = length(ModelKit.parameters(F))
     P = certification_system(F)
     tapes_ball = ModelKit.build_tapes(P.cache, Vector{CDisk})
-    eval_dd = ModelKit.interpreter(Vector{DDDisk}, P.eval_ComplexF64)
-    xdd = zeros(DDDisk, n)
-    rdd = zeros(DDDisk, m)
-    arb = @static WASM_BUILD ? nothing : Dict{Int, ArbWork}()
-    factor_interps = @static WASM_BUILD ? nothing : Dict{Int32, ModelKit.Interpreter{AcbRefVector}}()
-    od = m == n ? nothing : _OverdetCertState(
-            m, n, P, SplitDDQR(m, n), SplitLU(n), zeros(ComplexF64, n, n),
-            zeros(CDisk, m), zeros(CDisk, m, n),
-            zeros(ComplexDF64, n), zeros(ComplexDF64, m, n),
-            zeros(ComplexDF64, m), zeros(ComplexDF64, n),
-            eval_dd, xdd, rdd, arb,
-            factor_interps,
-            Int[], Int[],
-            zeros(ComplexF64, n, m), zeros(Float64, m), collect(1:m),
-            ones(Float64, m), falses(m),
-        )
-    lu_sol = isnothing(lu) ? (m == n ? solver_lu(F, n) : solver_lu(F, m, n)) : SolverLU(lu)
+    dd_st, arb, od = if m == n
+        (nothing, nothing, nothing)
+    else
+        @cold _make_overdet_cert_state(m, n, P)::Tuple{_DDCertState, _CertArbDict, _OverdetCertState}
+    end
+    lu_sol = if !isnothing(lu)
+        SolverLU(lu)
+    else
+        m == n ? solver_lu(F, n) : solver_lu(F, m, n)
+    end
     block = m > n || lu_sol.tag == LU_SPLIT ? LA.inverse_block(n) : nothing
     return CertifyCache(
         F, zeros(ComplexF64, m), zeros(ComplexF64, m, n), lu_sol, block,
@@ -436,7 +483,7 @@ function CertifyCache(F::InterpretedSystem; lu = nothing)
         zeros(CDisk, n), zeros(CDisk, n), zeros(CDisk, n), zeros(CDisk, n),
         zeros(CDisk, n, n), zeros(ComplexF64, n, n), zeros(n, n), zeros(n, n), zeros(n, n),
         zeros(ComplexF64, n, n), zeros(n, n), zeros(n, n), zeros(n), zeros(n),
-        eval_dd, xdd, rdd, arb, od
+        dd_st, arb, od
     )
 end
 
@@ -451,7 +498,8 @@ end
 certify_cache(F::InterpretedSystem) =
     get!(() -> CertifyCache(F), F.cache.other, CertifyCache)::CertifyCache
 certify_cache(F) = nothing
-arb_work(c::CertifyCache, prec) = get!(() -> ArbWork(certification_system(c.F), prec), c.arb, prec)
+arb_work(c::CertifyCache, prec) =
+    get!(() -> ArbWork(certification_system(c.F), prec), _ensure_arb_dict!(c), prec)
 
 # Convert a vector of `CDisk`s into an outer-enclosing `AcbRefVector` rectangle (since
 # `{|z - m| ≤ r} ⊆ {|Re(z - m)| ≤ r, |Im(z - m)| ≤ r}`).
@@ -780,6 +828,44 @@ function _select_cert_rows!(out, full::VecOrMat{T}, R::Matrix{ComplexF64}) where
     return out
 end
 
+@noinline function _ball_krawczyk_dd_residual!(
+        c::CertifyCache, @nospecialize(x̃), @nospecialize(p),
+        @nospecialize(S::Union{Nothing, Vector{Int}, Matrix{ComplexF64}})
+    )
+    dd = _ensure_dd_cert!(c)
+    n = length(x̃)
+    @inbounds for i in 1:n
+        dd.xdd[i] = DDDisk(x̃[i])
+    end
+    ModelKit.execute!(dd.rdd, dd.eval_dd, dd.xdd, p)
+    if S === nothing
+        @inbounds for i in 1:n
+            c.rb[i] = CDisk(dd.rdd[i])
+        end
+    else
+        _select_cert_rows!(c.rb, dd.rdd, S)
+    end
+    return nothing
+end
+
+@noinline function _ball_krawczyk_overdet_eval!(
+        c::CertifyCache, od::_OverdetCertState, @nospecialize(p),
+        @nospecialize(S::Union{Vector{Int}, Matrix{ComplexF64}})
+    )
+    ModelKit.execute!(od.rb_full, c.eval_ball, c.xb, p)
+    _select_cert_rows!(c.rb, od.rb_full, S)
+    return nothing
+end
+
+@noinline function _ball_krawczyk_overdet_jac!(
+        c::CertifyCache, od::_OverdetCertState, @nospecialize(p),
+        @nospecialize(S::Union{Vector{Int}, Matrix{ComplexF64}})
+    )
+    ModelKit.evaluate_and_jacobian!(nothing, od.Jb_full, c.tapes_ball, c.xb, p)
+    _select_cert_rows!(c.J, od.Jb_full, S)
+    return nothing
+end
+
 # Unified Krawczyk test in Float64/DD Euclidean disk arithmetic at x̃ (C must be set).
 # When S is given, evaluate all equations before selecting or projecting
 # rows into the square buffers.
@@ -791,17 +877,7 @@ function ball_krawczyk!(
     xb, rb, Δb, x₁, J, ε, C = c.xb, c.rb, c.Δb, c.x₁, c.J, c.ε, c.C
     od = c.overdet
     if residual === :double_double
-        @inbounds for i in 1:n
-            c.xdd[i] = DDDisk(x̃[i])
-        end
-        ModelKit.execute!(c.rdd, c.eval_dd, c.xdd, p)
-        if S === nothing
-            @inbounds for i in 1:n
-                rb[i] = CDisk(c.rdd[i])
-            end
-        else
-            _select_cert_rows!(rb, c.rdd, S)
-        end
+        @cold _ball_krawczyk_dd_residual!(c, x̃, p, S)
     else
         @inbounds for i in 1:n
             xb[i] = CDisk(x̃[i])
@@ -809,9 +885,7 @@ function ball_krawczyk!(
         if S === nothing
             ModelKit.execute!(rb, c.eval_ball, xb, p)
         else
-            ods = od::_OverdetCertState
-            ModelKit.execute!(ods.rb_full, c.eval_ball, xb, p)
-            _select_cert_rows!(rb, ods.rb_full, S)
+            @cold _ball_krawczyk_overdet_eval!(c, od::_OverdetCertState, p, S)
         end
     end
     rbm = reshape(rb, n, 1)
@@ -830,9 +904,7 @@ function ball_krawczyk!(
         if S === nothing
             ModelKit.evaluate_and_jacobian!(nothing, J, c.tapes_ball, xb, p)
         else
-            ods = od::_OverdetCertState
-            ModelKit.evaluate_and_jacobian!(nothing, ods.Jb_full, c.tapes_ball, xb, p)
-            _select_cert_rows!(J, ods.Jb_full, S)
+            @cold _ball_krawczyk_overdet_jac!(c, od::_OverdetCertState, p, S)
         end
         ball_krawczyk_matrix!(c)
         if weighted_krawczyk_rows!(c, ε)
@@ -1747,6 +1819,32 @@ end
     SolutionCertificate(index, true, real, prec, ComplexF64[b.m for b in enc], enc, uniq, arb_enc, arb_uniq)
 end
 
+@noinline function _certify_endpoint_f64_fallback!(
+        c::CertifyCache,
+        x::Vector{ComplexF64},
+        p::Union{Nothing, Vector{ComplexF64}},
+        index::Int,
+        level::Symbol,
+        max_precision::Int,
+        real_system::Bool,
+        refine_solution::Bool,
+    )::SolutionCertificate
+    work = copy(x)
+    ok_ref = refine_solution && refine!(c, work, p)
+    if ok_ref
+        certified, real = ball_krawczyk!(c, work, p, real_system)
+        certified || ((certified, real) = ball_krawczyk!(c, work, p, real_system; residual = :double_double))
+        certified && return _make_f64_cert(c, index, real, work)
+    else
+        copyto!(work, x)
+    end
+    (WASM_BUILD || level !== :full) && return SolutionCertificate(index, x)
+    return @cold _certify_endpoint_arb!(
+        c, work, x, p, index, real_system,
+        max_precision, ok_ref
+    )::SolutionCertificate
+end
+
 function _certify_endpoint_f64!(
         c::CertifyCache,
         x::Vector{ComplexF64},
@@ -1779,19 +1877,8 @@ function _certify_endpoint_f64!(
             certified && return _make_f64_cert(c, index, real, x)
         end
     end
-    work = copy(x)
-    ok_ref = refine_solution && refine!(c, work, p)
-    if ok_ref
-        certified, real = ball_krawczyk!(c, work, p, real_system)
-        certified || ((certified, real) = ball_krawczyk!(c, work, p, real_system; residual = :double_double))
-        certified && return _make_f64_cert(c, index, real, work)
-    else
-        copyto!(work, x)
-    end
-    (WASM_BUILD || level !== :full) && return SolutionCertificate(index, x)
-    return @cold _certify_endpoint_arb!(
-        c, work, x, p, index, real_system,
-        max_precision, ok_ref
+    return @cold _certify_endpoint_f64_fallback!(
+        c, x, p, index, level, max_precision, real_system, refine_solution
     )::SolutionCertificate
 end
 
@@ -2047,10 +2134,13 @@ end
 end
 
 export ncomplex_certified, ndistinct_complex_certified
+@noinline _arb_proven_nonreal(A::Arblib.AcbMatrix)::Bool =
+    any(z -> !Bool(Arblib.contains_zero(imag(z))), A)
+
 @noinline function _proven_nonreal(c::SolutionCertificate)
     is_certified(c) || return false
     isnothing(c.arb_enclosure) && return any(z -> abs(imag(z.m)) > z.r, c.enclosure)
-    return any(z -> !Bool(Arblib.contains_zero(imag(z))), c.arb_enclosure)
+    return @cold _arb_proven_nonreal(c.arb_enclosure)::Bool
 end
 """
     ncomplex_certified(C)
@@ -2066,13 +2156,16 @@ The number of distinct certified solutions of `C` that are proven not to be real
 ndistinct_complex_certified(R::CertificationResult) =
     length(Set(R.classes[i] for i in eachindex(R.classes) if _proven_nonreal(R.certificates[i])))
 
+@noinline _arb_is_positive(A::Arblib.AcbMatrix, i::Integer)::Bool =
+    Bool(Arblib.is_positive(real(A[i, 1])))
+
 @noinline function is_positive(c::SolutionCertificate, i::Integer)
     is_certified(c) && is_real(c) || return false
     if isnothing(c.arb_enclosure)
         z = c.enclosure[i]
         return real(z.m) > z.r
     end
-    return Bool(Arblib.is_positive(real(c.arb_enclosure[i, 1])))
+    return @cold _arb_is_positive(c.arb_enclosure, i)::Bool
 end
 is_positive(c::SolutionCertificate) = is_certified(c) && is_real(c) &&
     all(i -> is_positive(c, i), eachindex(c.solution))

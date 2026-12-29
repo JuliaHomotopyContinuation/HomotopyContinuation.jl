@@ -22,11 +22,11 @@ const _EMPTY_START_PARAMS = ComplexF64[]
     m, n = size(F)
     invalid = Int[]
     u, J = Vector{ComplexF64}(undef, m), Matrix{ComplexF64}(undef, m, n)
-    p = has_params ? p_vec : nothing
     for i in eachindex(starts)
         x = _check_start(starts[i], n)
         y = x isa Vector{ComplexF64} ? x : Vector{ComplexF64}(x)
-        _valid_start_rows!(u, J, F, y, p) || push!(invalid, i)
+        ok = has_params ? _valid_start_rows!(u, J, F, y, p_vec) : _valid_start_rows!(u, J, F, y, nothing)
+        ok || push!(invalid, i)
     end
     return invalid
 end

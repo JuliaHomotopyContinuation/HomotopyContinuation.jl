@@ -382,14 +382,19 @@ function _compute_lu_plan(F, sys::ModelKit.System, n_int::Int)
     return (best_kind, best_spec)
 end
 
+@noinline function _instantiate_cold_lu(kind::Symbol, spec, n_int::Int)
+    kind === :schur     && return SchurLU(spec::Tuple{Vector{NTuple{5, Int}}, Vector{Int}})
+    kind === :dbbd      && return BlockSchurLU(spec::BlockSchurSpec, n_int)
+    kind === :band      && return BandedLU(spec::BandedSpec, n_int)
+    kind === :const_row && return ConstRowSchurLU(spec::ConstRowSpec)
+    kind === :tri_schur && return TriSchurLU(spec::TriSchurSpec)
+    return SplitLU(n_int)
+end
+
 @inline function _instantiate_lu_plan(plan::Tuple{Symbol, Any}, n_int::Int)
     kind, spec = plan
-    kind === :schur     && return SchurLU(spec::Tuple{Vector{NTuple{5, Int}}, Vector{Int}})
-    kind === :dbbd      && return @cold BlockSchurLU(spec::BlockSchurSpec, n_int)
-    kind === :band      && return @cold BandedLU(spec::BandedSpec, n_int)
-    kind === :const_row && return @cold ConstRowSchurLU(spec::ConstRowSpec)
-    kind === :tri_schur && return @cold TriSchurLU(spec::TriSchurSpec)
-    return SplitLU(n_int)
+    kind === :dense && return SplitLU(n_int)
+    return @cold _instantiate_cold_lu(kind, spec, n_int)
 end
 
 # Reading ENV adds a host import in WasmGC; keep structural LU enabled in Wasm.
@@ -499,8 +504,41 @@ SolverLU(F::SplitQR) = SolverLU(LU_QR, nothing, nothing, nothing, nothing, nothi
 SolverLU(F::TriSchurLU) = SolverLU(LU_TRI_SCHUR, nothing, nothing, nothing, nothing, nothing, nothing, F)
 SolverLU(F::SolverLU) = F
 
-solver_lu(F, n::Integer)::SolverLU = SolverLU(make_lu(F, n))
-solver_lu(F, m::Integer, n::Integer)::SolverLU = SolverLU(make_lu(F, m, n))
+@noinline function _solver_lu_cold_plan(plan::Tuple{Symbol, Any}, n_int::Int)::SolverLU
+    kind, spec = plan
+    kind === :schur     && return SolverLU(SchurLU(spec::Tuple{Vector{NTuple{5, Int}}, Vector{Int}}))
+    kind === :dbbd      && return SolverLU(BlockSchurLU(spec::BlockSchurSpec, n_int))
+    kind === :band      && return SolverLU(BandedLU(spec::BandedSpec, n_int))
+    kind === :const_row && return SolverLU(ConstRowSchurLU(spec::ConstRowSpec))
+    kind === :tri_schur && return SolverLU(TriSchurLU(spec::TriSchurSpec))
+    return SolverLU(SplitLU(n_int))
+end
+
+@noinline _solver_lu_cold_qr(mi::Int, ni::Int)::SolverLU = SolverLU(SplitQR(mi, ni))
+
+function solver_lu(F, n::Integer)::SolverLU
+    n_int = Int(n)
+    _schur_enabled() || return SolverLU(SplitLU(n_int))
+    sys = symbolic_system(F)
+    if sys !== nothing && size(F) == (n_int, n_int) && schur_model(F) === sys
+        plan = ModelKit.solver_cache!(sys, :lu_plan) do
+            _compute_lu_plan(F, sys, n_int)
+        end::Tuple{Symbol, Any}
+        plan[1] === :dense && return SolverLU(SplitLU(n_int))
+        return @cold _solver_lu_cold_plan(plan, n_int)::SolverLU
+    end
+    p = schur_layout(F)
+    !isnothing(p) && return @cold _solver_lu_cold_plan((:schur, p), n_int)::SolverLU
+    (isnothing(sys) || size(F) != (n_int, n_int) || n_int < 6) && return SolverLU(SplitLU(n_int))
+    plan = _compute_lu_plan(F, sys, n_int)
+    plan[1] === :dense && return SolverLU(SplitLU(n_int))
+    return @cold _solver_lu_cold_plan(plan, n_int)::SolverLU
+end
+function solver_lu(F, m::Integer, n::Integer)::SolverLU
+    mi, ni = Int(m), Int(n)
+    mi > ni && return @cold _solver_lu_cold_qr(mi, ni)::SolverLU
+    return solver_lu(F, ni)
+end
 
 @noinline _solver_lu_cold_orth(F::SolverLU)::Float64 = orth_residual(F.qr::SplitQR)
 @inline orth_residual(F::SolverLU) = F.tag == LU_QR ? @cold(_solver_lu_cold_orth(F))::Float64 : 0.0
