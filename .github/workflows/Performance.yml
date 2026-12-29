@@ -104,8 +104,8 @@ jobs:
           if [ ! -f "$RUNNER_TEMP/benchmark-report.md" ]; then
             exit 0
           fi
-          COMMENT_ID=$(gh api --paginate --slurp "repos/$REPO/issues/$PR_NUMBER/comments?per_page=100" \
-            --jq 'add | map(select(.user.login == "github-actions[bot]" and (.body | contains("<!-- hc-benchmark-gate -->")))) | first | .id // empty' || true)
+          COMMENT_ID=$(gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments?per_page=100" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- hc-benchmark-gate -->"))) | .id' | head -n 1 || true)
           if [ -n "$COMMENT_ID" ]; then
             gh api -X PATCH "repos/$REPO/issues/comments/$COMMENT_ID" \
               -F "body=@$RUNNER_TEMP/benchmark-report.md"
