@@ -3,7 +3,10 @@ using JET: JET
 using LinearAlgebra: ldiv!
 using SemialgebraicSets: SemialgebraicSets
 using HomotopyContinuation
-using HomotopyContinuation.LA: SplitLU, factorize!
+using HomotopyContinuation.ModelKit: ComplexDF64, ComplexQD, ComplexVec8
+using HomotopyContinuation.LA:
+    BatchQR, BatchSchurLU, BatchSplitLU, ExtendedLU, SchurLU, SplitLU, SplitQR,
+    batch_factorize!, batch_ldiv!, factorize!
 using HomotopyContinuation.HCCore: retarget_homotopy!
 
 include(joinpath(dirname(dirname(dirname(@__DIR__))), "workloads", "workloads.jl"))
@@ -48,6 +51,8 @@ const JET_CLEAN_WORKLOADS = (
     :parameter_sweep,
     :result_iterator,
     :composition_and_fix_parameters,
+    :certify_paths,
+    :memory_checkpoints,
     :witness_set,
     :numerical_irreducible_decomposition,
 )
@@ -124,6 +129,20 @@ end
             ),
             ("factorize!(SplitLU)", Tuple{typeof(factorize!), typeof(LU), typeof(A)}),
             ("ldiv!(SplitLU)", Tuple{typeof(ldiv!), typeof(u), typeof(LU), typeof(bvec)}),
+            ("factorize!(SplitQR)", Tuple{typeof(factorize!), SplitQR, Matrix{ComplexF64}}),
+            ("ldiv!(SplitQR)", Tuple{typeof(ldiv!), Vector{ComplexF64}, SplitQR, Vector{ComplexF64}}),
+            ("batch_factorize!(BatchSplitLU{8})", Tuple{typeof(batch_factorize!), BatchSplitLU{8}, Matrix{ComplexVec8}}),
+            ("batch_ldiv!(BatchSplitLU{8})", Tuple{typeof(batch_ldiv!), Vector{ComplexVec8}, BatchSplitLU{8}, Vector{ComplexVec8}}),
+            ("batch_factorize!(BatchQR{8})", Tuple{typeof(batch_factorize!), BatchQR{8}, Matrix{ComplexVec8}}),
+            ("batch_ldiv!(BatchQR{8})", Tuple{typeof(batch_ldiv!), Vector{ComplexVec8}, BatchQR{8}, Vector{ComplexVec8}}),
+            ("factorize!(SchurLU)", Tuple{typeof(factorize!), SchurLU, Matrix{ComplexF64}}),
+            ("ldiv!(SchurLU)", Tuple{typeof(ldiv!), Vector{ComplexF64}, SchurLU, Vector{ComplexF64}}),
+            ("batch_factorize!(BatchSchurLU{8})", Tuple{typeof(batch_factorize!), BatchSchurLU{8}, Matrix{ComplexVec8}}),
+            ("batch_ldiv!(BatchSchurLU{8})", Tuple{typeof(batch_ldiv!), Vector{ComplexVec8}, BatchSchurLU{8}, Vector{ComplexVec8}}),
+            ("factorize!(ExtendedLU{ComplexDF64})", Tuple{typeof(factorize!), ExtendedLU{ComplexDF64}, Matrix{ComplexDF64}}),
+            ("ldiv!(ExtendedLU{ComplexDF64})", Tuple{typeof(ldiv!), Vector{ComplexDF64}, ExtendedLU{ComplexDF64}, Vector{ComplexDF64}}),
+            ("factorize!(ExtendedLU{ComplexQD})", Tuple{typeof(factorize!), ExtendedLU{ComplexQD}, Matrix{ComplexQD}}),
+            ("ldiv!(ExtendedLU{ComplexQD})", Tuple{typeof(ldiv!), Vector{ComplexQD}, ExtendedLU{ComplexQD}, Vector{ComplexQD}}),
             ("retarget_homotopy!(ParameterHomotopy)", Tuple{typeof(retarget_homotopy!), typeof(H), typeof(pv), typeof(qv)}),
         )
         @testset "$label" for (label, tt) in kernels

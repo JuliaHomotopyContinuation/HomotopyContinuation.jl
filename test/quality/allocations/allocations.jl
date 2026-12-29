@@ -4,9 +4,11 @@ using LinearAlgebra: ldiv!
 using Random: MersenneTwister, randn
 using HomotopyContinuation
 using HomotopyContinuation.ModelKit:
-    ComplexDF64, ComplexQD, Instruction, OpRun, TaylorVector,
+    ComplexDF64, ComplexQD, ComplexVec8, Instruction, OpRun, TaylorVector,
     execute_instructions!, execute_instructions_poly!
-using HomotopyContinuation.LA: SplitLU, factorize!
+using HomotopyContinuation.LA:
+    BatchQR, BatchSchurLU, BatchSplitLU, ExtendedLU, SchurLU, SplitLU, SplitQR,
+    batch_factorize!, batch_ldiv!, factorize!
 using HomotopyContinuation.Certification: wnorm
 using HomotopyContinuation.HCCore:
     homotopy_eval!, homotopy_eval_and_jac!, retarget_homotopy!, set_segment!
@@ -106,15 +108,26 @@ end
         @test isempty(
             check_allocs(wnorm, (Vector{ComplexF64}, Vector{Float64}); ignore_throw = true)
         )
-        @test isempty(
-            check_allocs(factorize!, (SplitLU, Matrix{ComplexF64}); ignore_throw = true)
-        )
-        @test isempty(
-            check_allocs(
-                ldiv!, (Vector{ComplexF64}, SplitLU, Vector{ComplexF64});
-                ignore_throw = true,
+        for (f, tt) in (
+                (factorize!, (SplitLU, Matrix{ComplexF64})),
+                (ldiv!, (Vector{ComplexF64}, SplitLU, Vector{ComplexF64})),
+                (factorize!, (SplitQR, Matrix{ComplexF64})),
+                (ldiv!, (Vector{ComplexF64}, SplitQR, Vector{ComplexF64})),
+                (batch_factorize!, (BatchSplitLU{8}, Matrix{ComplexVec8})),
+                (batch_ldiv!, (Vector{ComplexVec8}, BatchSplitLU{8}, Vector{ComplexVec8})),
+                (batch_factorize!, (BatchQR{8}, Matrix{ComplexVec8})),
+                (batch_ldiv!, (Vector{ComplexVec8}, BatchQR{8}, Vector{ComplexVec8})),
+                (factorize!, (SchurLU, Matrix{ComplexF64})),
+                (ldiv!, (Vector{ComplexF64}, SchurLU, Vector{ComplexF64})),
+                (batch_factorize!, (BatchSchurLU{8}, Matrix{ComplexVec8})),
+                (batch_ldiv!, (Vector{ComplexVec8}, BatchSchurLU{8}, Vector{ComplexVec8})),
+                (factorize!, (ExtendedLU{ComplexDF64}, Matrix{ComplexDF64})),
+                (ldiv!, (Vector{ComplexDF64}, ExtendedLU{ComplexDF64}, Vector{ComplexDF64})),
+                (factorize!, (ExtendedLU{ComplexQD}, Matrix{ComplexQD})),
+                (ldiv!, (Vector{ComplexQD}, ExtendedLU{ComplexQD}, Vector{ComplexQD})),
             )
-        )
+            @test isempty(check_allocs(f, tt; ignore_throw = true))
+        end
     end
 
     @testset "Homotopy retargeting" begin
