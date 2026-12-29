@@ -339,14 +339,20 @@ Base.@nospecializeinfer @noinline function _build_solve_options(
         Int(_worker_count(workers, threading))
     end
     has_seed = seed !== nothing
+    if has_seed && !(seed isa Integer)
+        throw(ArgumentError("seed must be nothing or an Integer, got $(typeof(seed))"))
+    end
     seed_u64 = has_seed ? ((seed::Integer) % UInt64) : UInt64(0)
+    if !(endgame isa Bool || endgame === nothing || endgame isa EndgameOptions || endgame === :auto)
+        throw(ArgumentError("endgame must be Bool, :auto, nothing, or EndgameOptions, got $(repr(endgame))"))
+    end
     use_eg = !(endgame === false || endgame === nothing)
     has_custom_eg = endgame isa EndgameOptions
     eg_opts = has_custom_eg ? endgame::EndgameOptions : EndgameOptions()
-    if endgame isa Symbol && endgame !== :auto
-        throw(ArgumentError("endgame symbol must be :auto, got :$endgame"))
-    end
     has_custom_def = deflation !== nothing
+    if has_custom_def && !(deflation isa DeflationOptions)
+        throw(ArgumentError("deflation must be nothing or DeflationOptions, got $(typeof(deflation))"))
+    end
     def_opts = has_custom_def ? deflation::DeflationOptions : DeflationOptions()
     has_custom_det = detours isa DetourOptions
     det_opts = if detours === nothing || detours === :default
@@ -362,6 +368,7 @@ Base.@nospecializeinfer @noinline function _build_solve_options(
     has_exp = expected !== nothing
     exp_val = has_exp ? Int(expected) : 0
     prog = show_progress === nothing ? progress : _as_progress_mode(show_progress)
+    (isfinite(rtol) && rtol >= 0.0) || throw(ArgumentError("rtol must be non-negative and finite"))
     batch_size > 0 || throw(ArgumentError("batch_size must be positive"))
     return SolveOptions{Tag}(
         w, has_seed, seed_u64, only_torus, balance,
@@ -373,11 +380,13 @@ Base.@nospecializeinfer @noinline function _build_solve_options(
 end
 
 function Base.show(io::IO, opts::SolveOptions)
-    print(
-        io, "SolveOptions(workers=", opts.workers == 0 ? :auto : opts.workers,
-        ", profile=", opts.profile, ", certify=", opts.certify,
-        ", tearing=", opts.tearing, ")"
-    )
+    print(io, "SolveOptions(workers=", opts.workers == 0 ? :auto : opts.workers, ", profile=")
+    show(io, opts.profile)
+    print(io, ", certify=")
+    show(io, opts.certify)
+    print(io, ", tearing=")
+    show(io, opts.tearing)
+    print(io, ")")
     return nothing
 end
 Base.show(io::IO, ::MIME"text/plain", opts::SolveOptions) = show(io, opts)
@@ -552,7 +561,7 @@ end
 
 """
     solve(H::AbstractHomotopy, starts, opts::SolveOptions) -> Result
-    solve(F, starts, opts::SolveOptions; start_parameters, target_parameters) -> Result
+    solve(F, starts, opts::SolveOptions; start_parameters, target_parameters, variable_groups = nothing) -> Result
     solve(S::Solver, opts::SolveOptions; target_parameters = nothing) -> Result
     solve(S::Solver, starts, opts::SolveOptions; start_parameters = nothing, target_parameters = nothing) -> Result
 
@@ -567,10 +576,11 @@ end
 function solve(
         F::Union{System, InterpretedSystem}, starts::AbstractVector, opts::SolveOptions;
         start_parameters::AbstractVector, target_parameters::AbstractVector,
+        variable_groups::Union{Nothing, AbstractVector} = nothing,
     )::Result
     seed = solve_options_seed(opts)
     patched, _, proj_groups = _projective_patch_info(
-        F, nothing, seed, solve_options_projective_arg(opts)
+        F, variable_groups, seed, solve_options_projective_arg(opts)
     )
     if patched !== F
         starts = _chart_starts(_unwrap_modelkit_system(F), patched, starts)
@@ -608,7 +618,7 @@ end
 
 """
     result_iterator(H::AbstractHomotopy, starts, opts::SolveOptions = SolveOptions(); bitmask = nothing) -> ResultIterator
-    result_iterator(F, starts, opts::SolveOptions = SolveOptions(); start_parameters, target_parameters, bitmask = nothing) -> ResultIterator
+    result_iterator(F, starts, opts::SolveOptions = SolveOptions(); start_parameters, target_parameters, variable_groups = nothing, bitmask = nothing) -> ResultIterator
     result_iterator(F, alg::AbstractStartSystem, opts::SolveOptions = SolveOptions(); variable_groups = nothing, target_parameters = nothing, bitmask = nothing) -> ResultIterator
 
 Construct a lazy [`ResultIterator`](@ref) with a concrete, statically inferred return type.
@@ -641,11 +651,12 @@ function result_iterator(
         F::Union{System, InterpretedSystem}, starts::AbstractVector,
         opts::SolveOptions = SolveOptions();
         start_parameters::AbstractVector, target_parameters::AbstractVector,
+        variable_groups::Union{Nothing, AbstractVector} = nothing,
         bitmask::Union{Nothing, AbstractVector{Bool}} = nothing,
     )::ResultIterator
     seed = solve_options_seed(opts)
     patched, _, proj_groups = _projective_patch_info(
-        F, nothing, seed, solve_options_projective_arg(opts)
+        F, variable_groups, seed, solve_options_projective_arg(opts)
     )
     if patched !== F
         starts = _chart_starts(_unwrap_modelkit_system(F), patched, starts)
@@ -661,7 +672,7 @@ function result_iterator(
 end
 
 """
-    solve_many(F, starts, targets, opts::SolveOptions = SolveOptions(); start_parameters) -> Vector{Result}
+    solve_many(F, starts, targets, opts::SolveOptions = SolveOptions(); start_parameters, variable_groups = nothing) -> Vector{Result}
     solve_many(F, alg::AbstractStartSystem, targets, opts::SolveOptions = SolveOptions(); variable_groups = nothing) -> Vector{Result}
 
 Solve `F` across a collection of target parameter vectors `targets` by reusing
@@ -669,6 +680,20 @@ Solve `F` across a collection of target parameter vectors `targets` by reusing
 available) and returning a concrete `Vector{Result}`.
 """
 function solve_many end
+
+function solve_options_for_nested_sweep(opts::SolveOptions{Tag}, seed::UInt64)::SolveOptions{Tag} where {Tag}
+    prog = opts.progress === ProgressMode.ON ? ProgressMode.AUTO : opts.progress
+    opts.has_seed && opts.seed == seed && opts.progress === prog && return opts
+    return SolveOptions{Tag}(
+        opts.workers, true, seed, opts.only_torus, opts.balance,
+        opts.scaling, opts.tearing, opts.projective, opts.targets, opts.profile,
+        opts.verify, opts.certify, opts.use_endgame, opts.has_custom_endgame,
+        opts.endgame_options, opts.has_custom_tracker, opts.tracker_options,
+        opts.deflation, opts.has_custom_deflation, opts.detours, opts.has_custom_detours,
+        opts.has_expected, opts.expected, opts.rtol, prog,
+        opts.catch_interrupt, opts.batch_size, opts.checkpoint_revision
+    )
+end
 
 function _solve_options_with_progress_off(opts::SolveOptions{Tag})::SolveOptions{Tag} where {Tag}
     opts.progress === ProgressMode.OFF && return opts
@@ -683,33 +708,27 @@ function _solve_options_with_progress_off(opts::SolveOptions{Tag})::SolveOptions
     )
 end
 
-function solve_many(
+function _solve_many_run(
         F::Union{System, InterpretedSystem},
-        starts::AbstractVector,
+        pts::AbstractVector,
         targets::AbstractVector,
-        opts::SolveOptions = SolveOptions();
+        opts::SolveOptions,
         start_parameters::AbstractVector,
+        seed::UInt64,
+        proj_groups::Union{Nothing, Vector{Vector{Int}}},
     )::Vector{Result}
-    seed = solve_options_seed(opts)
-    patched, _, proj_groups = _projective_patch_info(
-        F, nothing, seed, solve_options_projective_arg(opts)
-    )
-    if patched !== F
-        starts = _chart_starts(_unwrap_modelkit_system(F), patched, starts)
-        F = patched
-    end
-    size(F, 1) >= size(F, 2) || _throw_underdetermined(size(F)...)
-    np = ModelKit.nparameters(F)
-    length(start_parameters) == np || throw(DimensionMismatch("invalid start_parameters"))
-    pts = _starts(starts)
     nw = max(1, min(solve_options_workers(opts), Threads.nthreads(:default)))
     n_targets = length(targets)
     results_out = Vector{Result}(undef, n_targets)
     n_targets == 0 && return results_out
-    for i in eachindex(targets)
-        length(targets[i]) == np || throw(DimensionMismatch("invalid target_parameters"))
-    end
 
+    if Progress.observing(:solve)
+        Progress.emit(
+            :plan; homotopy = "Parameter Homotopy", paths = length(pts) * n_targets,
+            workers = nw
+        )
+    end
+    counter = _parameter_progress(n_targets)
     inner_opts = _solve_options_with_progress_off(opts)
     scope = get(task_local_storage(), _InterruptScope, nothing)
     if isnothing(scope) && nw > 1 && n_targets > 1 && (n_targets >= nw || length(pts) < 4 * nw)
@@ -765,8 +784,11 @@ function solve_many(
         end
         each_path(Ss, n_targets) do Sw, idx
             R = _solve_reusing_starts_typed(Sw, pts, inner_opts, start_parameters, targets[idx])
-            results_out[idx] = _with_run_info(R, seed, proj_groups)::Result
+            R_out = _with_run_info(R, seed, proj_groups)::Result
+            results_out[idx] = R_out
+            counter === nothing || Progress.advance_paths!(counter; _target_counts(R_out)...)
         end
+        Progress.finish_paths!(counter)
         return results_out
     end
 
@@ -792,9 +814,41 @@ function solve_many(
     )
     for i in eachindex(targets)
         R = _solve_reusing_starts_typed(S, pts, inner_opts, start_parameters, targets[i])
-        results_out[i] = _with_run_info(R, seed, proj_groups)::Result
+        R_out = _with_run_info(R, seed, proj_groups)::Result
+        results_out[i] = R_out
+        counter === nothing || Progress.advance_paths!(counter; _target_counts(R_out)...)
     end
+    Progress.finish_paths!(counter)
     return results_out
+end
+
+function solve_many(
+        F::Union{System, InterpretedSystem},
+        starts::AbstractVector,
+        targets::AbstractVector,
+        opts::SolveOptions = SolveOptions();
+        start_parameters::AbstractVector,
+        variable_groups::Union{Nothing, AbstractVector} = nothing,
+    )::Vector{Result}
+    seed = solve_options_seed(opts)
+    patched, _, proj_groups = _projective_patch_info(
+        F, variable_groups, seed, solve_options_projective_arg(opts)
+    )
+    if patched !== F
+        starts = _chart_starts(_unwrap_modelkit_system(F), patched, starts)
+        F = patched
+    end
+    size(F, 1) >= size(F, 2) || _throw_underdetermined(size(F)...)
+    np = ModelKit.nparameters(F)
+    length(start_parameters) == np || throw(DimensionMismatch("invalid start_parameters"))
+    for i in eachindex(targets)
+        length(targets[i]) == np || throw(DimensionMismatch("invalid target_parameters"))
+    end
+    pts = _starts(starts)
+    prog = solve_options_progress_opt(opts)
+    return Progress.with(prog, :solve, F, seed, :solve) do
+        _solve_many_run(F, pts, targets, opts, start_parameters, seed, proj_groups)
+    end::Vector{Result}
 end
 
 function solve(
@@ -831,6 +885,9 @@ function solve(
         F;
         target_subspace = L,
         seed,
+        only_torus = opts.only_torus,
+        balance = opts.balance,
+        scaling = solve_options_scaling_sym(opts),
         workers = solve_options_workers(opts),
         targets = solve_options_targets_sym(opts),
         profile = solve_options_profile_sym(opts),
@@ -846,6 +903,8 @@ function solve(
         projective = solve_options_projective_arg(opts),
         progress = solve_options_progress_opt(opts),
         catch_interrupt = opts.catch_interrupt,
+        batch_size = opts.batch_size,
+        checkpoint_revision = opts.checkpoint_revision,
     )
     return R::Result
 end
@@ -902,10 +961,13 @@ struct CertifyOptions
 end
 
 function Base.show(io::IO, opts::CertifyOptions)
-    return print(
-        io, "CertifyOptions(level=", opts.level, ", max_precision=", opts.max_precision,
+    print(io, "CertifyOptions(level=")
+    show(io, opts.level)
+    print(
+        io, ", max_precision=", opts.max_precision,
         ", workers=", opts.workers, ", batch_size=", opts.batch_size, ")"
     )
+    return nothing
 end
 
 const _CERTIFY_OPTIONS_KWS = (
@@ -959,6 +1021,8 @@ Base.@nospecializeinfer @noinline function _build_certify_options(@nospecialize(
     end
     w = (workers === nothing && threading === nothing) ? 0 : Int(_worker_count(workers, threading))
     prog = show_progress === nothing ? progress : _as_progress_mode(show_progress)
+    batch_size > 0 || throw(ArgumentError("batch_size must be positive"))
+    max_precision > 0 || throw(ArgumentError("max_precision must be positive"))
     return CertifyOptions(level, max_precision, w, batch_size, refine_solution, projective, prog)
 end
 

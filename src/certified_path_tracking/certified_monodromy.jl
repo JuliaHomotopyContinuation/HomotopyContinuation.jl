@@ -80,6 +80,13 @@ function _cert_workers(prob::_CertifiedProblem, workers::Int, d::Int)
     return [CertifiedTrackerWorkspace(prob) for _ in 1:nw]
 end
 
+"""
+    PreconditionerMode
+
+Scoped enum selecting the predictor preconditioner for
+[`CertifiedTrackOptions`](@ref HomotopyContinuation.CertifiedPathTracking.CertifiedTrackOptions):
+`PreconditionerMode.TAYLOR1` or `PreconditionerMode.SECANT1`.
+"""
 module PreconditionerMode
     @enum T::UInt8 TAYLOR1 SECANT1
     Base.show(io::IO, v::T) = print(io, "PreconditionerMode.", Symbol(v))
@@ -101,7 +108,7 @@ function _as_ct_progress_mode(s::Symbol)::ProgressMode.T
     throw(ArgumentError("progress must be :auto or a Bool, got :$s"))
 end
 
-export CertifiedTrackOptions
+export PreconditionerMode, CertifiedTrackOptions
 
 """
     CertifiedTrackOptions(; workers = 0, threading = nothing, projective = false,
@@ -124,11 +131,10 @@ struct CertifiedTrackOptions
 end
 
 function Base.show(io::IO, opts::CertifiedTrackOptions)
-    return print(
-        io, "CertifiedTrackOptions(workers=", opts.workers,
-        ", preconditioner=", opts.preconditioner,
-        ", max_steps=", opts.max_steps, ", max_precision=", opts.max_precision, ")"
-    )
+    print(io, "CertifiedTrackOptions(workers=", opts.workers, ", preconditioner=")
+    show(io, opts.preconditioner)
+    print(io, ", max_steps=", opts.max_steps, ", max_precision=", opts.max_precision, ")")
+    return nothing
 end
 
 const _CERTIFIED_TRACK_KWS = (
@@ -185,6 +191,11 @@ Base.@nospecializeinfer @noinline function _build_certified_track_options(@nospe
             throw(ArgumentError("unknown keyword argument :$k for CertifiedTrackOptions"))
         end
     end
+    workers >= 0 || throw(ArgumentError("workers must be non-negative"))
+    max_steps > 0 || throw(ArgumentError("max_steps must be positive"))
+    max_precision > 0 || throw(ArgumentError("max_precision must be positive"))
+    (isfinite(min_step) && min_step > 0.0) || throw(ArgumentError("min_step must be positive and finite"))
+    (isfinite(initial_step) && initial_step > 0.0) || throw(ArgumentError("initial_step must be positive and finite"))
     w = workers > 0 ? workers : (threading === nothing ? 0 : default_workers(threading))
     prog = show_progress === nothing ? progress : _as_ct_progress_mode(show_progress)
     return CertifiedTrackOptions(

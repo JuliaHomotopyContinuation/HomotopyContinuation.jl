@@ -179,9 +179,100 @@ using Test
         # ProjectiveMode.AFFINE / PROJECTIVE in CertifyOptions and finite-endpoint guard
         copts_aff = @inferred CertifyOptions CertifyOptions(; projective = ProjectiveMode.AFFINE, threading = false, progress = ProgressMode.OFF)
         @test ndistinct_certified(certify(F, R, copts_aff)) == 3
-        R_inf = solve(System([u^2 - 1, u - 2]; variables = [u]), TotalDegree(), opts)
-        if any(r -> !is_finite(r), results(R_inf))
-            @test_throws ArgumentError certify(System([u^2 - 1, u - 2]; variables = [u]), results(R_inf), copts_aff)
+        @test any(r -> !is_finite(r), path_results(R))
+        @test_throws ArgumentError certify(F, path_results(R), copts_aff)
+
+        # Typed certify / certify_summary on MonodromyResult (inherits parameters(MR))
+        C_mr = @inferred CertificationResult certify(Fc, MR, copts_aff)
+        @test ndistinct_certified(C_mr) == 2
+        CS_mr = @inferred CertificationSummary certify_summary(Fc, MR, copts_aff)
+        @test ndistinct_certified(CS_mr) == 2
+
+        # Multi-homogeneous projective solve / result_iterator / solve_many with variable_groups
+        @var mh_x mh_y mh_u mh_v mh_a mh_b
+        F_mh = System(
+            [mh_x * mh_u + mh_a * mh_y * mh_v, mh_x * mh_v - mh_b * mh_y * mh_u],
+            [mh_x, mh_y, mh_u, mh_v], [mh_a, mh_b],
+        )
+        vgroups = [[mh_x, mh_y], [mh_u, mh_v]]
+        mh_p0 = [2.0 + 0.1im, 1.3 - 0.2im]
+        mh_qs = [[3.0 - 0.2im, 0.7 + 0.4im], [1.7 + 0.5im, -1.1 + 0.3im]]
+        R_mh0 = @inferred Result solve(F_mh, MultiHomogeneous(), opts; variable_groups = vgroups, target_parameters = mh_p0)
+        @test nsolutions(R_mh0) == 2
+        R_mh1 = @inferred Result solve(
+            F_mh, solutions(R_mh0), opts;
+            start_parameters = mh_p0, target_parameters = mh_qs[1], variable_groups = vgroups,
+        )
+        @test nsolutions(R_mh1) == 2
+        it_mh = @inferred ResultIterator result_iterator(
+            F_mh, solutions(R_mh0), opts;
+            start_parameters = mh_p0, target_parameters = mh_qs[1], variable_groups = vgroups,
+        )
+        @test length(collect(solutions(it_mh))) == 2
+        Rs_mh = @inferred Vector{Result} solve_many(F_mh, MultiHomogeneous(), mh_qs, opts; variable_groups = vgroups)
+        @test length(Rs_mh) == 2 && all(r -> nsolutions(r) == 2, Rs_mh)
+
+        # LinearSubspace overload forwards only_torus, balance, scaling, batch_size, checkpoint_revision
+        @var ts1 ts2
+        F_tor = System([ts1 * (ts1 - 1)], [ts1, ts2])
+        L_tor = LinearSubspace([0.0 1.0], [1.0])
+        opts_tor = SolveOptions(;
+            only_torus = true, balance = false, scaling = ScalingMode.NONE,
+            batch_size = 16, checkpoint_revision = 2,
+            seed = 1, threading = false, progress = ProgressMode.OFF,
+        )
+        R_tor = @inferred Result solve(F_tor, L_tor, opts_tor)
+        @test nsolutions(R_tor) == 1
+
+        # solve_many reports progress under an active observer and suppresses under ProgressMode.OFF
+        io_prog = IOBuffer()
+        live = HomotopyContinuation.Progress.TerminalProgress(io_prog; live = true, color = false, interval = 600)
+        HomotopyContinuation.Progress.with(live, :solve, Fc, 1, :solve) do
+            solve_many(
+                Fc, [[ComplexF64(1.0)], [ComplexF64(-1.0)]],
+                [[ComplexF64(4.0)], [ComplexF64(9.0)]],
+                SolveOptions(; threading = false, seed = 1, progress = ProgressMode.AUTO);
+                start_parameters = [ComplexF64(1.0)],
+            )
         end
+        panel_many = String(take!(io_prog))
+        @test occursin("# parameter sets solved: 2", panel_many)
+        @test occursin("# paths tracked: 4", panel_many)
+
+        events_suppressed = Symbol[]
+        HomotopyContinuation.Progress.with(ev -> push!(events_suppressed, ev.kind), :solve, Fc, 1, :solve) do
+            solve_many(
+                Fc, [[ComplexF64(1.0)], [ComplexF64(-1.0)]],
+                [[ComplexF64(4.0)], [ComplexF64(9.0)]],
+                SolveOptions(; threading = false, seed = 1, progress = ProgressMode.OFF);
+                start_parameters = [ComplexF64(1.0)],
+            )
+        end
+        @test events_suppressed == [:start, :finish]
+
+        # PreconditionerMode export & qualified enum formatting in show
+        @test PreconditionerMode.TAYLOR1 !== PreconditionerMode.SECANT1
+        ctopts_sec = @inferred CertifiedTrackOptions CertifiedTrackOptions(;
+            preconditioner = PreconditionerMode.SECANT1, threading = false, progress = ProgressMode.OFF
+        )
+        @test occursin("PreconditionerMode.SECANT1", sprint(show, ctopts_sec))
+        @test occursin("ProfileMode.DEFAULT", sprint(show, opts))
+        @test occursin("CertifyMode.AUTO", sprint(show, opts))
+        @test occursin("TearingMode.AUTO", sprint(show, opts))
+        @test occursin("CertifyMode.FULL", sprint(show, copts_aff))
+
+        # Option constructor validation
+        @test_throws ArgumentError SolveOptions(; endgame = 123)
+        @test_throws ArgumentError SolveOptions(; deflation = :bad)
+        @test_throws ArgumentError SolveOptions(; seed = "bad")
+        @test_throws ArgumentError SolveOptions(; rtol = -1.0)
+        @test_throws ArgumentError SolveOptions(; batch_size = 0)
+        @test_throws ArgumentError CertifyOptions(; batch_size = 0)
+        @test_throws ArgumentError CertifyOptions(; max_precision = 0)
+        @test_throws ArgumentError CertifiedTrackOptions(; max_steps = 0)
+        @test_throws ArgumentError CertifiedTrackOptions(; max_precision = 0)
+        @test_throws ArgumentError CertifiedTrackOptions(; workers = -1)
+        @test_throws ArgumentError CertifiedTrackOptions(; min_step = 0.0)
+        @test_throws ArgumentError CertifiedTrackOptions(; initial_step = -0.1)
     end
 end

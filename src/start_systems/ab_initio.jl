@@ -1012,8 +1012,15 @@ function solve_many(
     seed = solve_options_seed(opts)
     rng = Random.Xoshiro(seed)
     p0 = randn(rng, ComplexF64, ModelKit.nparameters(sys))
-    R0 = _solve_ab_initio_typed(F, alg, opts, variable_groups, p0)
-    return solve_many(F, solutions(R0), targets, opts; start_parameters = p0)
+    opts_nested = solve_options_for_nested_sweep(opts, seed)
+    prog = solve_options_progress_opt(opts)
+    return Progress.with(prog, :solve, F, seed, :solve) do
+        R0 = _solve_ab_initio_typed(F, alg, opts_nested, variable_groups, p0)
+        solve_many(
+            F, solutions(R0), targets, opts_nested;
+            start_parameters = p0, variable_groups
+        )
+    end::Vector{Result}
 end
 
 function paths_to_track(

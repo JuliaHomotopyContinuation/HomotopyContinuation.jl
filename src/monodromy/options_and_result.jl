@@ -826,3 +826,45 @@ certify(F::InterpretedSystem, R::MonodromyResult, cache::CertifyCache; kwargs...
     certify(F, solutions(R), parameters(R); cache, kwargs...)
 certify(F::System, R::MonodromyResult, cache::CertifyCache; kwargs...) =
     certify(Certification.checked_cache_system(F, cache), R, cache; kwargs...)
+
+function _monodromy_cert_params(R::MonodromyResult)::Union{Nothing, AbstractVector}
+    p = parameters(R)
+    return p isa AbstractVector ? p : nothing
+end
+
+function _monodromy_cert_groups(
+        R::MonodromyResult, variable_groups::Union{Nothing, AbstractVector}
+    )::Union{Nothing, AbstractVector}
+    isnothing(variable_groups) || return variable_groups
+    return isempty(R.results) ? nothing : first(R.results).projective_groups
+end
+
+function certify(
+        F::Union{System, InterpretedSystem},
+        R::MonodromyResult,
+        opts::CertifyOptions;
+        target_parameters::Union{Nothing, AbstractVector} = _monodromy_cert_params(R),
+        cache::Union{Nothing, CertifyCache} = nothing,
+        variable_groups::Union{Nothing, AbstractVector} = nothing,
+    )::CertificationResult
+    return certify(
+        F, solutions(R), opts;
+        target_parameters, cache,
+        variable_groups = _monodromy_cert_groups(R, variable_groups),
+    )
+end
+
+function certify_summary(
+        F::Union{System, InterpretedSystem},
+        R::MonodromyResult,
+        opts::CertifyOptions = CertifyOptions();
+        target_parameters::Union{Nothing, AbstractVector} = _monodromy_cert_params(R),
+        cache::Union{Nothing, CertifyCache} = nothing,
+        variable_groups::Union{Nothing, AbstractVector} = nothing,
+    )::CertificationSummary
+    return certify_summary(
+        F, solutions(R), opts;
+        target_parameters, cache,
+        variable_groups = _monodromy_cert_groups(R, variable_groups),
+    )
+end

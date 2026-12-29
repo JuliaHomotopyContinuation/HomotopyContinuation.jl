@@ -96,7 +96,7 @@ export Polyhedral, PolyhedralStartSolutionsIterator, mixed_volume, polyhedral, P
 include("CertifiedPathTracking.jl")
 using .CertifiedPathTracking
 export CertifiedBox, CertifiedTubeSegment, CertifiedPathResult, CertifiedPaths,
-    CertifiedTrackOptions,
+    CertifiedTrackOptions, PreconditionerMode,
     certify_path, certify_paths, CertifiedMonodromyLoop, certify_monodromy_loop,
     CertifiedMonodromyGroup, certify_monodromy_group, group_order, is_transitive,
     is_primitive, minimal_block_systems, StrandSeparation, separate_strands,
