@@ -582,7 +582,7 @@ end
 
 @inline function _det_raw(F::SolverLU, w::Int = 1)
     F.tag == LU_SPLIT && return _det_raw(F.split::SplitLU, 1)
-    return @cold _det_raw_cold(F)::Tuple{Bool, Float64, Float64, Float64, Int}
+    return _det_raw_cold(F)
 end
 
 @noinline function _det_raw_cold(F::BatchSolverLU{W}, w::Int)::Tuple{Bool, Float64, Float64, Float64, Int} where {W}
@@ -597,7 +597,7 @@ end
 
 @inline function _det_raw(F::BatchSolverLU{W}, w::Int) where {W}
     F.tag == BLU_SPLIT && return _det_raw(F.split::BatchSplitLU{W}, w)
-    return @cold _det_raw_cold(F, w)::Tuple{Bool, Float64, Float64, Float64, Int}
+    return _det_raw_cold(F, w)
 end
 
 @inline _det_raw(F::SolverDDLA, w::Int = 1) =

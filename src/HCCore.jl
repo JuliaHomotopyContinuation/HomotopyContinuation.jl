@@ -1,7 +1,5 @@
 module HCCore
 
-Base.Experimental.@optlevel 1
-
 using MultiFloats: Float64x2, Float64x4
 import Arblib
 using Arblib: AcbRefVector

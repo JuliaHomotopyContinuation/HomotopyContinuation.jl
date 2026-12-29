@@ -872,7 +872,7 @@ end
     if F.tag == BLU_SPLIT
         batch_factorize!(F.split::BatchSplitLU{W}, A)
     else
-        @cold _batch_lu_cold_factorize!(F, A)
+        _batch_lu_cold_factorize!(F, A)
     end
     return F
 end
@@ -880,7 +880,7 @@ end
     if F.tag == BLU_SPLIT
         batch_ldiv!(X, F.split::BatchSplitLU{W}, B)
     else
-        @cold _batch_lu_cold_ldiv!(X, F, B)
+        _batch_lu_cold_ldiv!(X, F, B)
     end
     return X
 end
@@ -888,7 +888,7 @@ end
     if src.tag == BLU_SPLIT
         extract_lane!(dest.split::SplitLU, src.split::BatchSplitLU{W}, w)
     else
-        @cold _batch_lu_cold_extract_lane!(dest, src, w)
+        _batch_lu_cold_extract_lane!(dest, src, w)
     end
     return dest
 end
@@ -900,7 +900,7 @@ end
         extract_lane!(dest.split::SplitLU, src.split::BatchSplitLU{W}, w)
         return true
     elseif st != BLU_SPLIT
-        return @cold _batch_lu_cold_try_extract_lane!(dest, src, w)::Bool
+        return _batch_lu_cold_try_extract_lane!(dest, src, w)
     end
     return false
 end

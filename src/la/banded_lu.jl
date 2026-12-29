@@ -541,7 +541,7 @@ function solver_lu(F, m::Integer, n::Integer)::SolverLU
 end
 
 @noinline _solver_lu_cold_orth(F::SolverLU)::Float64 = orth_residual(F.qr::SplitQR)
-@inline orth_residual(F::SolverLU) = F.tag == LU_QR ? @cold(_solver_lu_cold_orth(F))::Float64 : 0.0
+@inline orth_residual(F::SolverLU) = F.tag == LU_QR ? _solver_lu_cold_orth(F) : 0.0
 
 @noinline function _solver_lu_cold_size(F::SolverLU)::Tuple{Int, Int}
     t = F.tag
@@ -615,17 +615,17 @@ end
 
 @inline function Base.size(F::SolverLU)
     F.tag == LU_SPLIT && return size(F.split::SplitLU)
-    return @cold _solver_lu_cold_size(F)::Tuple{Int, Int}
+    return _solver_lu_cold_size(F)
 end
 @inline function LinearAlgebra.issuccess(F::SolverLU)
     F.tag == LU_SPLIT && return LinearAlgebra.issuccess(F.split::SplitLU)
-    return @cold _solver_lu_cold_issuccess(F)::Bool
+    return _solver_lu_cold_issuccess(F)
 end
 @inline function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::SolverLU, b::AbstractVector)
     if F.tag == LU_SPLIT
         LinearAlgebra.ldiv!(x, F.split::SplitLU, b)
     else
-        @cold _solver_lu_cold_ldiv!(x, F, b)
+        _solver_lu_cold_ldiv!(x, F, b)
     end
     return x
 end
@@ -633,7 +633,7 @@ end
     if F.tag == LU_SPLIT
         ldiv_adjoint!(x, F.split::SplitLU, b)
     else
-        @cold _solver_lu_cold_ldiv_adjoint!(x, F, b)
+        _solver_lu_cold_ldiv_adjoint!(x, F, b)
     end
     return x
 end
@@ -641,7 +641,7 @@ end
     if F.tag == LU_SPLIT
         factorize!(F.split::SplitLU, A)
     else
-        @cold _solver_lu_cold_factorize!(F, A)
+        _solver_lu_cold_factorize!(F, A)
     end
     return F
 end

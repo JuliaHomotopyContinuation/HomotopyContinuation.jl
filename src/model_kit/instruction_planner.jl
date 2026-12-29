@@ -2765,9 +2765,10 @@ function _op_call_expr(op::OpType, arg_fn, a2_sym::Symbol)
         :($f($([arg_fn(k) for k in 1:arity(op)]...)))
 end
 
-# Hot execution loops live in `ModelKit.Kernels` (`@optlevel 2`).
+# Hot execution loops live in `ModelKit.Kernels`.
 function _exec_stage! end
 function execute_instructions! end
+function execute_instructions_poly! end
 function execute! end
 function execute_preloaded_p! end
 function _load_tape_inputs! end

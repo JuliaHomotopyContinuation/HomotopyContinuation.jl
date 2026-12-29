@@ -1,7 +1,5 @@
 module PolyhedralHomotopy
 
-Base.Experimental.@optlevel 1
-
 import LinearAlgebra
 import MixedSubdivisions: MixedSubdivisions, mixed_volume
 using MultiFloats: Float64x2

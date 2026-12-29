@@ -1,7 +1,5 @@
 module StartSystems
 
-Base.Experimental.@optlevel 1
-
 import Arblib
 import LinearAlgebra
 using MultiFloats: Float64x2, Float64x4

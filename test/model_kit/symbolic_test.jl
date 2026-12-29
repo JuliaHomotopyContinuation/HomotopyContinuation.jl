@@ -565,7 +565,7 @@ end
     )
     for path in mk_files
         for line in eachline(path)
-            @test !occursin(r"^\s*(?:import|using)\s+\.\.", line)
+            @test !occursin(r"^\s*(?:import|using)\s+\.\.(?!ModelKit\b)", line)
         end
     end
     @test HomotopyContinuation.is_real === M.is_real

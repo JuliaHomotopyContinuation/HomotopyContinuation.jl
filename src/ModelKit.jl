@@ -1,7 +1,5 @@
 module ModelKit
 
-Base.Experimental.@optlevel 1
-
 export @var,
     @unique_var,
     AbstractSystem,

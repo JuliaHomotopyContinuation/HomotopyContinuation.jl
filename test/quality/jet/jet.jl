@@ -16,14 +16,18 @@ const SEMIALGEBRAIC_EXT = Base.get_extension(
 )
 const SUBMODULES = (
     HC.ModelKit,
+    HC.ModelKit.Kernels,
     HC.LA,
     HC.Printing,
     HC.Progress,
     HC.Checkpoints,
     HC.Certification,
     HC.HCCore,
+    HC.HCCore.SolveFrontend,
     HC.StartSystems,
+    HC.StartSystems.Kernels,
     HC.PolyhedralHomotopy,
+    HC.PolyhedralHomotopy.Kernels,
     HC.CertifiedPathTracking,
     HC.Monodromy,
     HC.NumericalAlgebraicGeometry,

@@ -52,7 +52,7 @@ function _det_init!(st, F, w::Int)
             (F isa SolverDDLA && F.is_qr) ||
             (F isa SolverExtLA && F.is_qr) ||
             (F isa ExtQR)
-        return @cold _det_init_qr!(st, F)::Nothing
+        return _det_init_qr!(st, F)
     end
     ok, pr, pi, a2, e = _det_raw(F, w)
     return _det_store_init!(st, ok, pr, pi, a2, e)
@@ -218,7 +218,7 @@ end
         rules::RegularPathOptions
     )
     if F.tag == LU_QR
-        return @cold _det_newton_step_qr!(st, U, k, rules)::Tuple{Bool, Bool}
+        return _det_newton_step_qr!(st, U, k, rules)
     end
     return _det_newton_step!(st, F, w, k, rules)
 end
@@ -458,9 +458,9 @@ end
         end
         return (hard_mask, early_mask)
     else
-        return @cold _batch_det_newton_cold!(
+        return _batch_det_newton_cold!(
             slots, batch_ids, A, lu8, ok_vec, m, rules
-        )::Tuple{UInt8, UInt8}
+        )
     end
 end
 
@@ -527,7 +527,7 @@ end
             _det_init!(slot.st, slot.lu, 1)
         end
     else
-        @cold _batch_det_init_cold!(slots, batch_ids, lu8, ok_vec, m)
+        _batch_det_init_cold!(slots, batch_ids, lu8, ok_vec, m)
     end
     return nothing
 end

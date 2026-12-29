@@ -567,7 +567,7 @@ function extended_parameters_at!(
         return v
     end
     if H.path === :geometric
-        @cold _eval_geo_params_ext!(v, S, H, r, L)
+        _eval_geo_params_ext!(v, S, H, r, L)
         return v
     end
     if !S.chord

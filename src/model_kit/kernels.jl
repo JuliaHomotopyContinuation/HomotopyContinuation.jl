@@ -1,7 +1,5 @@
 module Kernels
 
-Base.Experimental.@optlevel 2
-
 import Arblib: Arblib, Acb, AcbRef
 using ..ModelKit:
     ModelKit,
@@ -26,7 +24,8 @@ using ..ModelKit:
 import ..ModelKit:
     _check_taylor_bounds, _exec_stage!, _execute_taylor_pair!,
     _extract_jacobian!, _load_tape_inputs!, _sync_param_stage!, _val_egal,
-    execute!, execute_instructions!, execute_linear_predictor_fast!,
+    execute!, execute_instructions!, execute_instructions_poly!,
+    execute_linear_predictor_fast!,
     execute_preloaded_p!, execute_taylor!, execute_taylor_tape_poly!,
     taylor_coefficient
 

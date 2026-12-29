@@ -971,7 +971,7 @@ end
             W.direct_jac = true
             return nothing
         elseif lu8.tag != BLU_SLOT
-            (@cold _evaluate_factor_cold!(W, jac, preloaded)::Bool) && return nothing
+            _evaluate_factor_cold!(W, jac, preloaded) && return nothing
         end
     end
     W.direct_jac = false

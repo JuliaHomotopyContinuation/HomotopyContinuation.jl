@@ -557,9 +557,9 @@ for has_parameters in (true, false),
             elseif tape isa Vector{ComplexVec8}
                 _exec_fused!(tape, I.fused)
             elseif tape isa Vector{ComplexVec2}
-                @cold _exec_fused!(tape, I.fused)
+                _exec_fused!(tape, I.fused)
             elseif tape isa Vector{ComplexVec4}
-                @cold _exec_fused!(tape, I.fused)
+                _exec_fused!(tape, I.fused)
             end
         elseif !seq.has_stages
             _exec_stage!(I, seq.instructions, seq.all_runs)
@@ -1741,7 +1741,7 @@ end
                     K >= 3 && (tape[4, ti] = z)
                 end
             end
-            @cold _exec_taylor_tape_full!(I, Val(K), false, p_or_t_taylor)
+            _exec_taylor_tape_full!(I, Val(K), false, p_or_t_taylor)
         else
             @inbounds for (i, j) in enumerate(vars)
                 tape[K, j] = xd[K, i]; tape[K + 1, j] = z
@@ -1750,7 +1750,7 @@ end
                 tape[K + 1, j] = z
             end
             !isnothing(ti) && (@inbounds tape[K + 1, ti] = z)
-            @cold _exec_taylor_tape_full!(I, Val(K), true, p_or_t_taylor)
+            _exec_taylor_tape_full!(I, Val(K), true, p_or_t_taylor)
         end
         return nothing
     end
@@ -2134,7 +2134,7 @@ end
         elseif seq.is_poly_ops
             execute_taylor_tape_poly!(tape, I.instructions, Val(K), K - 1, scalar_end)
         else
-            @cold _exec_taylor_tape_full!(I, Val(K), true, p_or_t_taylor)
+            _exec_taylor_tape_full!(I, Val(K), true, p_or_t_taylor)
         end
     else
         @inbounds for k in 0:K
@@ -2155,7 +2155,7 @@ end
         elseif seq.is_poly_ops
             execute_taylor_tape_poly!(tape, I.instructions, Val(K), 0, scalar_end)
         else
-            @cold _exec_taylor_tape_full!(I, Val(K), false, p_or_t_taylor)
+            _exec_taylor_tape_full!(I, Val(K), false, p_or_t_taylor)
         end
     end
     return nothing

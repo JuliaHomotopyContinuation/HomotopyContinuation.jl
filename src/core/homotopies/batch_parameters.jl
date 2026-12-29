@@ -267,7 +267,7 @@ end
     )
 end
 
-function _pack_geo_params!(
+@noinline function _pack_geo_params!(
         W::BatchWorkspace, H::ParameterHomotopy,
         ca::Float64, cb::Float64, is_chord::Bool, for_taylor::Bool
     )
@@ -346,7 +346,7 @@ end
         _pack_arc_params!(W, ca, cb, H.bend[], H.arc_weights::Vector{Float64}, for_taylor)
         return nothing
     elseif H.path === :geometric
-        @cold _pack_geo_params!(W, H, ca, cb, is_chord, for_taylor)
+        _pack_geo_params!(W, H, ca, cb, is_chord, for_taylor)
         return nothing
     end
     _pack_batch_params!(W, ca, cb, is_chord)
