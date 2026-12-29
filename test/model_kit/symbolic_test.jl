@@ -595,22 +595,22 @@ end
     # LitVal edge cases: typemin(Int64) exponent, overflow subtraction, and pool deduplication
     @test to_number(Expression(2.0 + 1.0im)^typemin(Int64)) == 0.0
     @test to_number(Expression(typemin(Int64)) - Expression(1)) == BigInt(typemin(Int64)) - 1
-    n_crat0 = length(ModelKit._BIG_LITERALS.crat64s)
+    n_crat0 = ModelKit._big_literal_counts().crat64s
     @test to_number(Expression(1 + im) / Expression(2)) == (1 // 2) + (1 // 2) * im
-    n_crat1 = length(ModelKit._BIG_LITERALS.crat64s)
+    n_crat1 = ModelKit._big_literal_counts().crat64s
     @test to_number(Expression(1 + im) / Expression(2)) == (1 // 2) + (1 // 2) * im
-    @test length(ModelKit._BIG_LITERALS.crat64s) == n_crat1 <= n_crat0 + 1
+    @test ModelKit._big_literal_counts().crat64s == n_crat1 <= n_crat0 + 1
 
     # lit_sub routes big literals directly to _lit_sub_big without pushing negated temporaries
     b1 = ModelKit.lit_val(BigInt(10)^30 + 12345)
     b2 = ModelKit.lit_val(BigInt(10)^30 + 67890)
-    n_big0 = length(ModelKit._BIG_LITERALS.bigints)
+    n_big0 = ModelKit._big_literal_counts().bigints
     @test ModelKit.lit_to_num(ModelKit.lit_sub(b1, b2)) == Int64(12345 - 67890)
-    @test length(ModelKit._BIG_LITERALS.bigints) == n_big0
+    @test ModelKit._big_literal_counts().bigints == n_big0
     c1 = ModelKit.lit_val((1 // 3) + (2 // 5) * im)
-    n_crat2 = length(ModelKit._BIG_LITERALS.crat64s)
+    n_crat2 = ModelKit._big_literal_counts().crat64s
     @test ModelKit.lit_to_num(ModelKit.lit_sub(c1, c1)) == Int64(0)
-    @test length(ModelKit._BIG_LITERALS.crat64s) == n_crat2
+    @test ModelKit._big_literal_counts().crat64s == n_crat2
 
     # Hardcoded constant/opcode table invariants
     for j in 1:24
@@ -672,4 +672,419 @@ end
     @test all(cv8_approx.(u_inc_v.data[1:3, :], u_ref2.data[1:3, :]))
     ModelKit.taylor!(u_inc_v, Val(3), F_inc, tx3_v, nothing, true, false)
     @test all(cv8_approx.(u_inc_v.data[1:4, :], u_ref3.data[1:4, :]))
+end
+
+@testset "Arena-scoped arbitrary-precision literal pool" begin
+    @testset "Lazy zero-allocation for inline-only scratch arenas" begin
+        before = arena_stats()
+        bc_before = ModelKit._big_literal_counts()
+        ok = with_arena() do
+            @var lx ly
+            f1 = expand((2 * lx - (3 // 5) * ly + 1)^3)
+            f2 = expand(((1 + 2im) * lx - (3 - im) * ly)^3)
+            f3 = expand(((0.25 - 0.5im) * lx + 1.5 * ly)^2)
+            df = differentiate([f1, f2, f3], [lx, ly])
+            F = InterpretedSystem(System([f1, f2, f3, df[1]], [lx, ly]))
+            u = F(ComplexF64[0.3 - 0.2im, 0.7 + 0.1im])
+            ModelKit._current_arena().big_lits === nothing &&
+                arena_stats().big_literals == 0 &&
+                ModelKit._big_literal_counts() == (
+                bigints = 0, bigfloats = 0, ratbigs = 0,
+                cbigints = 0, cbigfloats = 0, crat64s = 0, cratbigs = 0,
+            ) &&
+                all(isfinite, u)
+        end
+        @test ok
+        @test arena_stats() == before
+        @test ModelKit._big_literal_counts() == bc_before
+    end
+
+    @testset "All 7 big-literal types reclaimed on exit and exception rollback" begin
+        before = arena_stats()
+        bc_before = ModelKit._big_literal_counts()
+        big_vals = (
+            BigInt(10)^40 + 7,
+            BigFloat("3.1415926535897932384626433832795028841971"),
+            (BigInt(10)^40 + 1) // (BigInt(10)^40 + 3),
+            (BigInt(10)^40 + 11) + (BigInt(10)^40 + 13) * im,
+            BigFloat("1.1") + BigFloat("2.3") * im,
+            (17 // 29) + (19 // 31) * im,
+            ((BigInt(10)^35 + 1) // (BigInt(10)^35 + 3)) + ((BigInt(10)^35 + 5) // (BigInt(10)^35 + 7)) * im,
+        )
+
+        st_in, bc_in, roundtrips_ok, eval_val = with_arena() do
+            @var bx
+            es = [Expression(v) for v in big_vals]
+            rt = all(i -> to_number(es[i]) == big_vals[i] && typeof(to_number(es[i])) === typeof(big_vals[i]), eachindex(big_vals))
+            st = arena_stats()
+            bc = ModelKit._big_literal_counts()
+            # Re-interning the exact same values must deduplicate inside the scratch arena.
+            for v in big_vals
+                Expression(v)
+            end
+            rt &= (arena_stats().big_literals == st.big_literals)
+            ev = evaluate(es[1] * bx + es[6], bx => 2)
+            (st, bc, rt, ev)
+        end
+        @test roundtrips_ok
+        @test st_in.is_scratch
+        @test st_in.big_literals == 7
+        @test bc_in == (bigints = 1, bigfloats = 1, ratbigs = 1, cbigints = 1, cbigfloats = 1, crat64s = 1, cratbigs = 1)
+        @test eval_val == 2 * big_vals[1] + big_vals[6]
+        @test arena_stats() == before
+        @test ModelKit._big_literal_counts() == bc_before
+
+        # Rollback on exception leaves parent arena untouched and restores scratch count
+        @test_throws ErrorException with_arena() do
+            for v in big_vals
+                Expression(v)
+            end
+            error("rollback big literals")
+        end
+        @test arena_stats() == before
+        @test ModelKit._big_literal_counts() == bc_before
+        @test ModelKit._ACTIVE_SCRATCH_COUNT[] == 0
+    end
+
+    @testset "Parent-child sharing, empty intermediate arena, and deduplication" begin
+        before = arena_stats()
+        bc_before = ModelKit._big_literal_counts()
+        p_big = BigInt(10)^45 + 101
+        c_big = BigInt(10)^45 + 202
+        g_big = BigInt(10)^45 + 303
+        g2_big = BigInt(10)^45 + 404
+
+        ok = with_arena() do
+            ep = Expression(p_big)
+            ModelKit._big_literal_counts().bigints == 1 || return false
+
+            # Child starts with big_lits === nothing and only reads/re-interns parent literal
+            child_ok = with_arena() do
+                to_number(ep) == p_big || return false
+                ep2 = Expression(p_big)
+                ep2 === ep || return false
+                ModelKit._current_arena().big_lits === nothing || return false
+
+                # Grandchild under an empty intermediate child (`C.big_lits === nothing`)
+                grand_ok = with_arena() do
+                    to_number(ep) == p_big || return false
+                    Expression(p_big) === ep || return false
+                    ModelKit._current_arena().big_lits === nothing || return false
+                    eg = Expression(g_big)
+                    to_number(eg) == g_big && to_number(ep) == p_big &&
+                        ModelKit._big_literal_counts().bigints == 1
+                end
+                grand_ok || return false
+                # Intermediate child must still have big_lits === nothing after grandchild exits
+                ModelKit._current_arena().big_lits === nothing || return false
+
+                # Now allocate in child and verify second grandchild deduplicates both ancestors
+                ec = Expression(c_big)
+                ModelKit._big_literal_counts().bigints == 1 || return false
+                grand2_ok = with_arena() do
+                    Expression(p_big) === ep || return false
+                    Expression(c_big) === ec || return false
+                    ModelKit._current_arena().big_lits === nothing || return false
+                    eg2 = Expression(g2_big)
+                    to_number(eg2) == g2_big && to_number(ec) == c_big && to_number(ep) == p_big &&
+                        ModelKit._big_literal_counts().bigints == 1
+                end
+                grand2_ok && ModelKit._big_literal_counts().bigints == 1 && to_number(ec) == c_big
+            end
+            child_ok && ModelKit._big_literal_counts().bigints == 1 && to_number(ep) == p_big
+        end
+        @test ok
+        @test arena_stats() == before
+        @test ModelKit._big_literal_counts() == bc_before
+    end
+
+    @testset "BigFloat precision preserved across parent and child arenas" begin
+        before = arena_stats()
+        bc_before = ModelKit._big_literal_counts()
+        ok = with_arena() do
+            bf256 = setprecision(BigFloat, 256) do
+                BigFloat("1.5")
+            end
+            v256 = ModelKit.lit_val(bf256)
+            ModelKit._big_literal_counts().bigfloats == 1 || return false
+
+            child_ok = with_arena() do
+                # Same precision deduplicates against parent without allocating child pool
+                v256_c = ModelKit.lit_val(
+                    setprecision(BigFloat, 256) do
+                        BigFloat("1.5")
+                    end
+                )
+                v256_c === v256 || return false
+                ModelKit._current_arena().big_lits === nothing || return false
+
+                # Higher precision allocates a distinct child slot and preserves 512-bit precision
+                v512_c = ModelKit.lit_val(
+                    setprecision(BigFloat, 512) do
+                        BigFloat("1.5")
+                    end
+                )
+                v512_c !== v256 || return false
+                v512_c.a != v256.a || return false
+                ModelKit._big_literal_counts().bigfloats == 1 || return false
+                precision(ModelKit.lit_to_num(v512_c)) == 512 &&
+                    precision(ModelKit.lit_to_num(v256)) == 256
+            end
+            child_ok && ModelKit._big_literal_counts().bigfloats == 1 &&
+                precision(ModelKit.lit_to_num(v256)) == 256
+        end
+        @test ok
+        @test arena_stats() == before
+        @test ModelKit._big_literal_counts() == bc_before
+    end
+
+    @testset "Pure Number evaluation and negative powers avoid pool writes" begin
+        @var nx ny
+        poly = nx^3 + 2 * nx * ny - ny^2
+        before = arena_stats()
+        bc_before = ModelKit._big_literal_counts()
+
+        @test ModelKit.exactify_lit(0.1 + 0.2im) == Rational{BigInt}(0.1) + Rational{BigInt}(0.2) * im
+        @test ModelKit.exactify_lit(1.0e-30) == Rational{BigInt}(1.0e-30)
+        bf = BigFloat("1.25") + BigFloat("0.5") * im
+        @test ModelKit.exactify_lit(bf) == (5 // 4) + (1 // 2) * im
+
+        a_big = BigInt(10)^40 + 3
+        b_big = BigInt(10)^40 + 5
+        @test ModelKit.lit_add(a_big, b_big) == a_big + b_big
+        @test ModelKit.lit_mul((1 // 3) + (2 // 5) * im, (7 // 11) - (5 // 13) * im) ==
+            ((1 // 3) + (2 // 5) * im) * ((7 // 11) - (5 // 13) * im)
+        @test ModelKit.lit_pow(BigInt(10)^25 + 3, -3) == 1 // (BigInt(10)^25 + 3)^3
+        @test ModelKit.lit_pow(2.0 + 1.0im, typemin(Int64)) == 0.0
+        @test ModelKit.lit_pow(Int64(-2), -3) == -1 // 8
+
+        xv = BigInt(10)^30 + 1
+        yv = (1 // 3) + (2 // 5) * im
+        @test evaluate(poly, nx => xv, ny => yv) == xv^3 + 2 * xv * yv - yv^2
+
+        @test arena_stats() == before
+        @test ModelKit._big_literal_counts() == bc_before
+
+        # Negative power on LitVal pushes only the final reciprocal power (no intermediate 1/a)
+        n_rat_added = with_arena() do
+            lv = ModelKit.lit_val(BigInt(10)^30 + 1)
+            r0 = ModelKit._big_literal_counts().ratbigs
+            res = ModelKit.lit_pow(lv, -2)
+            r1 = ModelKit._big_literal_counts().ratbigs
+            ModelKit.lit_to_num(res) == 1 // (BigInt(10)^30 + 1)^2 || return -1
+            r1 - r0
+        end
+        @test n_rat_added == 1
+        @test arena_stats() == before
+        @test ModelKit._big_literal_counts() == bc_before
+    end
+
+    @testset "Real-world workflows: exact_system, IR lowering, expand, adjugate, serialization" begin
+        before = arena_stats()
+        bc_before = ModelKit._big_literal_counts()
+
+        # 1. exact_system + InterpretedSystem + certification_system inside with_arena: zero leak
+        xpt = ComplexF64[1.2 - 0.3im, -0.5 + 0.8im]
+        u_sc, J_sc = with_arena() do
+            @var cx cy
+            F_c = System(
+                [
+                    (0.3 + 0.7im) * cx^3 - (0.1 + 0.2im) * cx * cy + 1.0e-30,
+                    (0.4 - 0.9im) * cy^3 + (0.2 - 0.5im) * cx - 1.0e30,
+                ],
+                [cx, cy],
+            )
+            Fe = exact_system(F_c)
+            IS = InterpretedSystem(Fe)
+            P = ModelKit.certification_system(IS)
+            u = zeros(ComplexF64, 2)
+            J = zeros(ComplexF64, 2, 2)
+            evaluate_and_jacobian!(u, J, P, xpt)
+            (u, J)
+        end
+        u_ref = ComplexF64[
+            (0.3 + 0.7im) * xpt[1]^3 - (0.1 + 0.2im) * xpt[1] * xpt[2] + 1.0e-30,
+            (0.4 - 0.9im) * xpt[2]^3 + (0.2 - 0.5im) * xpt[1] - 1.0e30,
+        ]
+        J_ref = ComplexF64[
+            3 * (0.3 + 0.7im) * xpt[1]^2 - (0.1 + 0.2im) * xpt[2] -(0.1 + 0.2im) * xpt[1];
+            (0.2 - 0.5im) 3 * (0.4 - 0.9im) * xpt[2]^2
+        ]
+        @test norm(u_sc - u_ref) <= 1.0e-14 * norm(u_ref)
+        @test norm(J_sc - J_ref) <= 1.0e-14 * norm(J_ref)
+        @test arena_stats() == before
+        @test ModelKit._big_literal_counts() == bc_before
+
+        # 2. Building InterpretedSystem / instruction_sequence / jacobian_instruction_sequence
+        #    for an exact complex system leaks ZERO temporary derivative/negated/Horner big literals
+        #    into the parent arena, while `_best_ir` / `_best_jacobian_ir` / `_row_programs` safely
+        #    promote surviving big literals when returning an `IntermediateRepresentation`.
+        ok_ir = with_arena() do
+            @var rx ry
+            F_c = System(
+                [
+                    -(0.3 + 0.7im) * rx^3 - (0.1 + 0.2im) * rx * ry + (0.5 - 0.4im) * rx^2 + 1.0e-30,
+                    -(0.4 - 0.9im) * ry^3 + (0.2 - 0.5im) * rx * ry^2 - 1.0e30,
+                ],
+                [rx, ry],
+            )
+            Fe = exact_system(F_c)
+            st_fe = arena_stats()
+            bc_fe = ModelKit._big_literal_counts()
+
+            IS = InterpretedSystem(Fe)
+            # Compiling both primal and Jacobian instruction sequences must add 0 big literals to parent!
+            arena_stats() == st_fe && ModelKit._big_literal_counts() == bc_fe || return false
+            u1 = zeros(ComplexF64, 2)
+            J1 = zeros(ComplexF64, 2, 2)
+            evaluate_and_jacobian!(u1, J1, IS, xpt)
+
+            # Direct `_best_ir`, `_best_jacobian_ir`, `_row_programs`, and `_affine_evaluator`
+            # return `IntermediateRepresentation`s across `with_arena()` boundaries and must remain valid.
+            ir_f = ModelKit._best_ir(expressions(Fe), variables(Fe); optimize_products = true)
+            ir_j = ModelKit._best_jacobian_ir(expressions(Fe), variables(Fe))
+            seq_f = ModelKit.instruction_sequence(ir_f; variables = [:rx, :ry])
+            seq_j = ModelKit.instruction_sequence(ir_j; variables = [:rx, :ry])
+            interp_f = interpreter(Vector{ComplexF64}, seq_f; variables = [:rx, :ry])
+            interp_j = interpreter(Vector{ComplexF64}, seq_j; variables = [:rx, :ry])
+            u2 = zeros(ComplexF64, 2)
+            u3 = zeros(ComplexF64, 2)
+            J3 = zeros(ComplexF64, 2, 2)
+            ModelKit.execute!(u2, interp_f, xpt, nothing)
+            ModelKit.execute!(u3, J3, interp_j, xpt, nothing)
+
+            # Also test `_colored_jacobian_ir` reusing promoted `ir_f.vn` and `_affine_evaluator`!
+            ir_cj = ModelKit._colored_jacobian_ir(expressions(Fe), variables(Fe); primal_ir = ir_f)
+            interp_cj = interpreter(Vector{ComplexF64}, ir_cj; variables = [:rx, :ry])
+            u4 = zeros(ComplexF64, 2)
+            J4 = zeros(ComplexF64, 2, 2)
+            ModelKit.execute!(u4, J4, interp_cj, xpt, nothing)
+
+            A_aff = ComplexF64[1.0 + 0.2im -0.5 + 0.1im]
+            b_aff = ComplexF64[0.3 - 0.7im]
+            G_aff = System(vcat(expressions(Fe), [A_aff[1, 1] * rx + A_aff[1, 2] * ry - b_aff[1]]), [rx, ry])
+            IS_aff = ModelKit._affine_evaluator(G_aff, F_c, A_aff, b_aff)
+            u_aff = zeros(ComplexF64, 3)
+            J_aff = zeros(ComplexF64, 3, 2)
+            evaluate_and_jacobian!(u_aff, J_aff, IS_aff, xpt)
+
+            norm(u1 - u2) <= 1.0e-14 * norm(u1) &&
+                norm(u1 - u3) <= 1.0e-14 * norm(u1) &&
+                norm(J1 - J3) <= 1.0e-14 * norm(J1) &&
+                norm(u1 - u4) <= 1.0e-14 * norm(u1) &&
+                norm(J1 - J4) <= 1.0e-14 * norm(J1) &&
+                norm(u_aff[1:2] - u1) <= 1.0e-14 * norm(u1) &&
+                abs(u_aff[3] - (A_aff[1, 1] * xpt[1] + A_aff[1, 2] * xpt[2] - b_aff[1])) <= 1.0e-14 &&
+                norm(J_aff[1:2, :] - J1) <= 1.0e-14 * norm(J1)
+        end
+        @test ok_ir
+        @test arena_stats() == before
+        @test ModelKit._big_literal_counts() == bc_before
+
+        # 3. expand() and symbolic_adjugate() with BigInt / Complex{Rational} inside with_arena
+        exp_val, adj_ok = with_arena() do
+            @var ex ey
+            c1 = BigInt(10)^25 + 3
+            c2 = (1 // 3) + (2 // 5) * im
+            ev = evaluate(expand((c1 * ex + c2 * ey)^4), ex => 2, ey => 3)
+            M = Expression[
+                ex + c1 c2 ey;
+                1 ex + c2 c1;
+                ey 2 ex - c2
+            ]
+            adjM = symbolic_adjugate(M)
+            detM = symbolic_det(M)
+            subs_map = (ex => 2, ey => -1)
+            M_num = [evaluate(M[i, j], subs_map...) for i in 1:3, j in 1:3]
+            adj_num = [evaluate(adjM[i, j], subs_map...) for i in 1:3, j in 1:3]
+            det_num = evaluate(detM, subs_map...)
+            (ev, M_num * adj_num == det_num * LinearAlgebra.I)
+        end
+        @test exp_val == ((BigInt(10)^25 + 3) * 2 + ((1 // 3) + (2 // 5) * im) * 3)^4
+        @test adj_ok
+        @test arena_stats() == before
+        @test ModelKit._big_literal_counts() == bc_before
+
+        # 4. Serialize & deserialize all 7 big-literal types across distinct scratch arenas
+        big_vals = (
+            BigInt(10)^42 + 9,
+            BigFloat("2.7182818284590452353602874713526624977572"),
+            (BigInt(10)^42 + 1) // (BigInt(10)^42 + 5),
+            (BigInt(10)^42 + 3) + (BigInt(10)^42 + 7) * im,
+            BigFloat("1.7") - BigFloat("0.9") * im,
+            (23 // 37) - (29 // 41) * im,
+            ((BigInt(10)^36 + 3) // (BigInt(10)^36 + 7)) - ((BigInt(10)^36 + 9) // (BigInt(10)^36 + 11)) * im,
+        )
+        bytes = with_arena() do
+            io = IOBuffer()
+            ModelKit.Serialization.serialize(io, Expression[Expression(v) for v in big_vals])
+            take!(io)
+        end
+        @test arena_stats() == before
+        @test ModelKit._big_literal_counts() == bc_before
+        deser_ok = with_arena() do
+            es = ModelKit.Serialization.deserialize(IOBuffer(bytes))
+            all(i -> to_number(es[i]) == big_vals[i] && typeof(to_number(es[i])) === typeof(big_vals[i]), eachindex(big_vals))
+        end
+        @test deser_ok
+        @test arena_stats() == before
+        @test ModelKit._big_literal_counts() == bc_before
+    end
+
+    @testset "Concurrent global writes and scratch arenas (snapshot isolation)" begin
+        # Pre-seed one shared literal in global ARENA before spawning tasks
+        shared_big = BigInt(10)^50 + 99991
+        shared_expr = Expression(shared_big)
+        st_pre = arena_stats()
+        bc_pre = ModelKit._big_literal_counts()
+
+        # Distinct base offsets so every value here is fresh to this test
+        base_global = BigInt(10)^51 + 10_000
+        n_global = 25
+        n_scratch = 60
+
+        global_task = Threads.@spawn begin
+            es = Vector{Expression}(undef, n_global)
+            for k in 1:n_global
+                v = base_global + k
+                es[k] = Expression(v)
+            end
+            all(k -> to_number(es[k]) == base_global + k, 1:n_global)
+        end
+
+        scratch_tasks = [
+            Threads.@spawn begin
+                with_arena() do
+                    # Deliberately include BOTH the same values being written concurrently by
+                    # `global_task` (testing snapshot-boundary index overlap!) AND worker-private values.
+                    vals = BigInt[base_global + k for k in 1:n_global]
+                    append!(vals, [BigInt(10)^52 + 1000 * tid + k for k in 1:n_scratch])
+                    es = [Expression(v) for v in vals]
+                    crats = [Expression(((100 * tid + k) // (1000 + 2 * k + 1)) + ((k) // (2000 + 2 * k + 1)) * im) for k in 1:20]
+                    ok_shared = to_number(shared_expr) == shared_big && Expression(shared_big) === shared_expr
+                    ok_bigs = all(i -> to_number(es[i]) == vals[i], eachindex(vals))
+                    ok_crats = all(
+                        k -> to_number(crats[k]) == (((100 * tid + k) // (1000 + 2 * k + 1)) + ((k) // (2000 + 2 * k + 1)) * im),
+                        1:20,
+                    )
+                    ok_shared && ok_bigs && ok_crats
+                end
+            end for tid in 1:4
+        ]
+
+        @test fetch(global_task)
+        @test all(fetch.(scratch_tasks))
+
+        # Global ARENA must contain ONLY the global writer's new BigInt entries (zero scratch leakage!)
+        bc_post = ModelKit._big_literal_counts()
+        @test bc_post.bigints == bc_pre.bigints + n_global
+        @test bc_post.crat64s == bc_pre.crat64s
+        @test bc_post.bigfloats == bc_pre.bigfloats
+        @test bc_post.ratbigs == bc_pre.ratbigs
+        @test bc_post.cbigints == bc_pre.cbigints
+        @test bc_post.cbigfloats == bc_pre.cbigfloats
+        @test bc_post.cratbigs == bc_pre.cratbigs
+        @test arena_stats().big_literals == st_pre.big_literals + n_global
+        @test ModelKit._ACTIVE_SCRATCH_COUNT[] == 0
+    end
 end

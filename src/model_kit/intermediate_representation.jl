@@ -1078,13 +1078,14 @@ function _colored_jacobian_ir(
         defs::Vector{Pair{Variable, Expression}} = Pair{Variable, Expression}[],
         primal_ir::Union{Nothing, IntermediateRepresentation} = nothing,
         mode::Symbol = :auto,
+        in_arena::Bool = false,
     )
     mode in (:auto, :forward, :reverse, :bicolored) ||
         throw(ArgumentError("AD mode must be :auto, :forward, :reverse, or :bicolored"))
 
     odim, n = length(exprs), length(vars)
     ir = primal_ir === nothing ?
-        _best_ir(exprs, vars; defs, output_dim = odim) :
+        (in_arena ? _best_ir_in_arena(exprs, vars; defs, output_dim = odim) : _best_ir(exprs, vars; defs, output_dim = odim)) :
         IntermediateRepresentation(
             copy(primal_ir.statements), copy(primal_ir.assignments),
             odim, primal_ir.use_vn ? copy(primal_ir.vn) : _IRVN(), true
@@ -1203,4 +1204,69 @@ function _colored_jacobian_ir(
         )
     end
     return ir
+end
+
+# `IntermediateRepresentation` stores `IRArg`s whose non-inline `LitVal`s reference the
+# active `DAGArena`'s `_BigLitPool`. When returning an `IntermediateRepresentation` out
+# of a scratch `with_arena()` block, promote only the surviving big literals into `dst`
+# (zero cost when `src.big_lits === nothing`).
+@inline function _promote_ir_arg(a::IRArg, src::DAGArena, dst::DAGArena)::IRArg
+    (a.kind === IR_LIT && a.lit.tag > LIT_CF64) || return a
+    new_lit = _promote_lit(a.lit, src, dst)
+    return new_lit === a.lit ? a : _ir_lit(new_lit)
+end
+
+@noinline function _promote_ir_literals!(
+        ir::IntermediateRepresentation, src::DAGArena, dst::DAGArena
+    )::IntermediateRepresentation
+    changed = false
+    stmts = ir.statements
+    @inbounds for i in eachindex(stmts)
+        st = stmts[i]
+        a1 = _promote_ir_arg(st.args[1], src, dst)
+        a2 = _promote_ir_arg(st.args[2], src, dst)
+        a3 = _promote_ir_arg(st.args[3], src, dst)
+        a4 = _promote_ir_arg(st.args[4], src, dst)
+        if a1 !== st.args[1] || a2 !== st.args[2] || a3 !== st.args[3] || a4 !== st.args[4]
+            stmts[i] = IRStatement(st.op, st.target, (a1, a2, a3, a4))
+            changed = true
+        end
+    end
+    assigns = ir.assignments
+    @inbounds for i in eachindex(assigns)
+        slot, a = assigns[i]
+        a2 = _promote_ir_arg(a, src, dst)
+        if a2 !== a
+            assigns[i] = (slot, a2)
+            changed = true
+        end
+    end
+    if changed && !isempty(ir.vn)
+        entries = Vector{Pair{_IRVNKey, IRStatementRef}}(undef, length(ir.vn))
+        j = 0
+        for (k, ref) in ir.vn
+            j += 1
+            nk = _IRVNKey(
+                k.op,
+                _promote_ir_arg(k.a1, src, dst),
+                _promote_ir_arg(k.a2, src, dst),
+                _promote_ir_arg(k.a3, src, dst),
+                _promote_ir_arg(k.a4, src, dst),
+            )
+            @inbounds entries[j] = nk => ref
+        end
+        empty!(ir.vn)
+        for (nk, ref) in entries
+            ir.vn[nk] = ref
+        end
+    end
+    return ir
+end
+
+function _with_arena_ir(f::F) where {F}
+    dst = _current_arena()
+    ir, src = with_arena() do
+        (f(), _current_arena())
+    end
+    return src.big_lits === nothing ? ir : @cold(_promote_ir_literals!(ir, src, dst))::IntermediateRepresentation
 end

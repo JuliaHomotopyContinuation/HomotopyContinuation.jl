@@ -99,15 +99,21 @@ function _seq_from_ir(F::Union{System, Homotopy}, ir::IntermediateRepresentation
 end
 
 instruction_sequence(F::Union{System, Homotopy}; output_dim::Integer = length(F), compact::Bool = true) =
+    with_arena() do
     _seq_from_ir(
-    F, _best_ir(
-        expressions(F), variables(F); defs = definitions(F),
-        output_dim, optimize_products = true
-    ); compact
-)
+        F, _best_ir_in_arena(
+            expressions(F), variables(F); defs = definitions(F),
+            output_dim, optimize_products = true
+        ); compact
+    )
+end
 
 jacobian_instruction_sequence(F::Union{System, Homotopy}; optimize::Bool = true) =
-    _seq_from_ir(F, _best_jacobian_ir(expressions(F), variables(F); defs = definitions(F), optimize))
+    with_arena() do
+    _seq_from_ir(
+        F, _best_jacobian_ir_in_arena(expressions(F), variables(F); defs = definitions(F), optimize)
+    )
+end
 
 @inline function _slice_stage(instrs::Vector{Instruction}, lo::Int, hi::Int, stop::Instruction)
     lo <= hi || return Instruction[]

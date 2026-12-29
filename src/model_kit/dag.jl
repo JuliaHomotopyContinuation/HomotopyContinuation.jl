@@ -127,11 +127,13 @@ mutable struct DAGArena
     parent::Union{Nothing, DAGArena}
     base_nnodes::Int32
     base_nvars::Int32
+    base_big::NTuple{7, Int64}
     chunks::Memory{Vector{Node}}
     nnodes::Int32
     n_node_chunks::Int
     add_pool::ChunkedPool{Tuple{Int32, LitVal}}
     mul_pool::ChunkedPool{Tuple{Int32, Int64}}
+    big_lits::Union{Nothing, _BigLitPool}
     intern_ids::Vector{Int32}
     intern_hashes::Vector{UInt64}
     intern_count::Int
@@ -146,16 +148,18 @@ function _make_arena(
         base_nnodes::Int32 = Int32(0), base_nvars::Int32 = Int32(0),
         base_add_off::Int64 = Int64(0), base_mul_off::Int64 = Int64(0),
         base_add_ov::Int = 0, base_mul_ov::Int = 0,
+        base_big::NTuple{7, Int64} = _ZERO_BIG_BASE,
         init_unique::Int64 = Int64(0), init_cap::Int = 256,
     )
     node_cap = ARENA_SCRATCH_INIT_CHUNKS
     pool_cap = POOL_SCRATCH_INIT_CHUNKS
     first_capacity = parent === nothing ? POOL_CHUNK_SIZE : SCRATCH_FIRST_CHUNK
     return DAGArena(
-        ReentrantLock(), parent, base_nnodes, base_nvars,
+        ReentrantLock(), parent, base_nnodes, base_nvars, base_big,
         Memory{Vector{Node}}(undef, node_cap), Int32(0), 0,
         ChunkedPool{Tuple{Int32, LitVal}}(base_add_off, base_add_ov, pool_cap, first_capacity),
         ChunkedPool{Tuple{Int32, Int64}}(base_mul_off, base_mul_ov, pool_cap, first_capacity),
+        nothing,
         zeros(Int32, init_cap), zeros(UInt64, init_cap), 0,
         Symbol[], Dict{Symbol, Int32}(), Int32[], init_unique,
     )
@@ -167,6 +171,123 @@ const _ACTIVE_SCRATCH_COUNT = Threads.Atomic{Int}(0)
 @inline function _current_arena()::DAGArena
     _ACTIVE_SCRATCH_COUNT[] == 0 && return ARENA
     return get(task_local_storage(), :_hc_dag_arena, ARENA)::DAGArena
+end
+
+# Arena-scoped arbitrary-precision literal side pool (lazily initialized on first
+# non-inline literal in an arena, chained via immutable `base_big` snapshots just like
+# `base_nnodes` / `base_nvars`, and protected by `arena.lock` in strict child -> parent order).
+@inline function _ensure_big_lits_unlocked!(arena::DAGArena)::_BigLitPool
+    p = arena.big_lits
+    if p === nothing
+        p = _BigLitPool()
+        arena.big_lits = p
+    end
+    return p
+end
+
+@inline function _snapshot_big_unlocked(arena::DAGArena)::NTuple{7, Int64}
+    p = arena.big_lits
+    p === nothing && return arena.base_big
+    b = arena.base_big
+    lens = _big_pool_lens(p)
+    return ntuple(i -> @inbounds(b[i] + lens[i]), Val(7))
+end
+
+@noinline function _probe_big_lit_ancestors(arena::DAGArena, ::Val{S}, key)::Int64 where {S}
+    cur = arena
+    while cur.parent !== nothing
+        lim = @inbounds cur.base_big[S]
+        lim == 0 && return Int64(0)
+        anc = cur.parent::DAGArena
+        if lim > @inbounds(anc.base_big[S])
+            lock(anc.lock)
+            found = try
+                ap = anc.big_lits
+                ap === nothing ? Int64(0) : get(_big_idx(ap, Val(S)), key, Int64(0))
+            finally
+                unlock(anc.lock)
+            end
+            (found != 0 && found <= lim) && return found
+        end
+        cur = anc
+    end
+    return Int64(0)
+end
+
+@noinline function _store_big_lit_in(arena::DAGArena, tag::LitTag, ::Val{S}, x::T)::LitVal where {S, T}
+    key = _big_key(x)
+    lock(arena.lock)
+    try
+        p = arena.big_lits
+        if p !== nothing
+            existing = get(_big_idx(p, Val(S)), key, Int64(0))
+            existing != 0 && return LitVal(tag, UInt64(existing), UInt64(0))
+        end
+        if arena.parent !== nothing
+            anc_idx = _probe_big_lit_ancestors(arena, Val(S), key)
+            anc_idx != 0 && return LitVal(tag, UInt64(anc_idx), UInt64(0))
+        end
+        pool = _ensure_big_lits_unlocked!(arena)
+        vec = _big_vec(pool, Val(S))
+        push!(vec, x)
+        global_idx = @inbounds(arena.base_big[S]) + Int64(length(vec))
+        _big_idx(pool, Val(S))[key] = global_idx
+        return LitVal(tag, UInt64(global_idx), UInt64(0))
+    finally
+        unlock(arena.lock)
+    end
+end
+
+@inline _store_big_lit(tag::LitTag, slot::Val{S}, x::T) where {S, T} =
+    _store_big_lit_in(_current_arena(), tag, slot, x)
+
+@noinline function _get_big_lit_in(arena::DAGArena, ::Val{S}, idx::UInt64) where {S}
+    i64 = Int64(idx)
+    while arena.parent !== nothing && i64 <= @inbounds(arena.base_big[S])
+        arena = arena.parent::DAGArena
+    end
+    local_idx = Int(i64 - @inbounds(arena.base_big[S]))
+    lock(arena.lock)
+    try
+        return @inbounds _big_vec(arena.big_lits::_BigLitPool, Val(S))[local_idx]
+    finally
+        unlock(arena.lock)
+    end
+end
+
+@inline _get_big_lit(slot::Val{S}, idx::UInt64) where {S} =
+    _get_big_lit_in(_current_arena(), slot, idx)
+
+# Promote a big `LitVal` owned by a detached scratch arena `src` into its parent `dst`.
+@noinline function _promote_lit(v::LitVal, src::DAGArena, dst::DAGArena)::LitVal
+    t = v.tag
+    t <= LIT_CF64 && return v
+    p = src.big_lits
+    p === nothing && return v
+    pool = p::_BigLitPool
+    idx = Int64(v.a)
+    if t === LIT_BIGINT
+        idx <= src.base_big[1] && return v
+        return _store_big_lit_in(dst, t, Val(1), @inbounds(pool.bigints[Int(idx - src.base_big[1])]))
+    elseif t === LIT_BIGFLOAT
+        idx <= src.base_big[2] && return v
+        return _store_big_lit_in(dst, t, Val(2), @inbounds(pool.bigfloats[Int(idx - src.base_big[2])]))
+    elseif t === LIT_RATBIG
+        idx <= src.base_big[3] && return v
+        return _store_big_lit_in(dst, t, Val(3), @inbounds(pool.ratbigs[Int(idx - src.base_big[3])]))
+    elseif t === LIT_CBIGINT
+        idx <= src.base_big[4] && return v
+        return _store_big_lit_in(dst, t, Val(4), @inbounds(pool.cbigints[Int(idx - src.base_big[4])]))
+    elseif t === LIT_CBIGFLOAT
+        idx <= src.base_big[5] && return v
+        return _store_big_lit_in(dst, t, Val(5), @inbounds(pool.cbigfloats[Int(idx - src.base_big[5])]))
+    elseif t === LIT_CRAT64
+        idx <= src.base_big[6] && return v
+        return _store_big_lit_in(dst, t, Val(6), @inbounds(pool.crat64s[Int(idx - src.base_big[6])]))
+    else
+        idx <= src.base_big[7] && return v
+        return _store_big_lit_in(dst, t, Val(7), @inbounds(pool.cratbigs[Int(idx - src.base_big[7])]))
+    end
 end
 
 @inline function _node_in(arena::DAGArena, id::Int32)
@@ -587,8 +708,8 @@ end
 """
     arena_stats()
 
-Return a named tuple with the node, variable and storage counts of the
-current expression arena. The field `is_scratch` marks a temporary arena.
+Return a named tuple with the node, variable, big-literal, and storage counts of
+the current expression arena. The field `is_scratch` marks a temporary arena.
 """
 arena_stats() = _arena_stats(_current_arena())
 function _arena_stats(arena::DAGArena)
@@ -597,9 +718,36 @@ function _arena_stats(arena::DAGArena)
         (
             nodes = Int(arena.nnodes), node_chunks = arena.n_node_chunks,
             add_pool_entries = Int(arena.add_pool.len), mul_pool_entries = Int(arena.mul_pool.len),
+            big_literals = arena.big_lits === nothing ? 0 : _big_pool_total(arena.big_lits::_BigLitPool),
             variables = length(arena.var_names), intern_capacity = length(arena.intern_ids),
             is_scratch = arena.parent !== nothing,
         )
+    finally
+        unlock(arena.lock)
+    end
+    return res
+end
+
+function _big_literal_counts(arena::DAGArena = _current_arena())
+    lock(arena.lock)
+    res = try
+        p = arena.big_lits
+        if p === nothing
+            (
+                bigints = 0, bigfloats = 0, ratbigs = 0,
+                cbigints = 0, cbigfloats = 0, crat64s = 0, cratbigs = 0,
+            )
+        else
+            (
+                bigints = length(p.bigints),
+                bigfloats = length(p.bigfloats),
+                ratbigs = length(p.ratbigs),
+                cbigints = length(p.cbigints),
+                cbigfloats = length(p.cbigfloats),
+                crat64s = length(p.crat64s),
+                cratbigs = length(p.cratbigs),
+            )
+        end
     finally
         unlock(arena.lock)
     end
@@ -618,9 +766,11 @@ end
     with_arena(f)
 
 Run `f()` in a temporary expression arena for this task. The arena can read
-the expressions present on entry. Only return values that are independent
-of the temporary nodes, such as numbers. Expressions and variables created
-inside the call are invalid after the call returns.
+the expressions and arbitrary-precision literals present on entry, and any
+new DAG nodes, variables, or arbitrary-precision literals created inside `f()`
+are reclaimed when the call returns. Only return values that are independent
+of the temporary arena, such as numbers or `InstructionSequence`s. Expressions
+and variables created inside the call are invalid after the call returns.
 """
 function with_arena(f::F) where {F}
     parent = _current_arena()
@@ -633,6 +783,7 @@ function with_arena(f::F) where {F}
             parent.mul_pool.base_off + parent.mul_pool.len,
             parent.add_pool.base_oversized + length(parent.add_pool.oversized),
             parent.mul_pool.base_oversized + length(parent.mul_pool.oversized),
+            _snapshot_big_unlocked(parent),
             parent.unique_counter,
         )
     finally
