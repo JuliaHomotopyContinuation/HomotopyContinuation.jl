@@ -612,6 +612,14 @@ Base.@nospecializeinfer @noinline function _monodromy_solve_core(
     t_seed0 = time()
     if !seeded
         sp = start_pair(F_core; rng)
+        if sp === nothing && plan !== nothing
+            plan = nothing
+            F_core = F_sys
+            _, n_core = size(F_core)
+            lift_ctx = _make_lift_ctx(nothing, opts.symmetry !== nothing, opts.comparison)
+            csys_core = csys_orig
+            sp = start_pair(F_core; rng)
+        end
         if sp === nothing
             stats.seconds[:seed] = time() - t_seed0
             stats.seconds[:total] = time() - t_total0

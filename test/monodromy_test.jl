@@ -173,6 +173,30 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         )
         @test sp_t3 !== nothing
         @test norm(F_nl(sp_t3[1], sp_t3[2])) < 1.0e-12
+
+        # Inconsistent system returns `nothing` cleanly instead of throwing TypeError
+        F_inc = InterpretedSystem(System([x - x + 1]; variables = [x], parameters = [p1]))
+        @test start_pair(F_inc; rng = Random.Xoshiro(1), max_tries = 1) === nothing
+
+        # Untorn fallback when tearing prevents start_pair from finding a seed (e.g. projective M2 at seed 127)
+        @var ma[1:2] mx[1:2] ms[1:2] mz mm[0:5]
+        mf0 = ma[1] + ma[2]
+        mf1 = ma[1] * mx[1] + ma[2] * mx[2]
+        mf2 = ma[1] * (mx[1]^2 + ms[1] * mz) + ma[2] * (mx[2]^2 + ms[2] * mz)
+        mf3 = ma[1] * (mx[1]^3 + 3 * ms[1] * mx[1] * mz) + ma[2] * (mx[2]^3 + 3 * ms[2] * mx[2] * mz)
+        mf4 = ma[1] * (mx[1]^4 + 6 * ms[1] * mx[1]^2 * mz + 3 * ms[1]^2 * mz^2) +
+            ma[2] * (mx[2]^4 + 6 * ms[2] * mx[2]^2 * mz + 3 * ms[2]^2 * mz^2)
+        mf5 = ma[1] * (mx[1]^5 + 10 * ms[1] * mx[1]^3 * mz + 15 * mx[1] * ms[1]^2 * mz^2) +
+            ma[2] * (mx[2]^5 + 10 * ms[2] * mx[2]^3 * mz + 15 * mx[2] * ms[2]^2 * mz^2)
+        M2 = System([mf0, mf1, mf2, mf3, mf4, mf5] - mm .* mz .^ (1:6), variables = [ma; mx; ms; mz], parameters = mm)
+        relabel2 = let S2 = SymmetricGroup(2)
+            v -> map(p -> [v[1:2][p]..., v[3:4][p]..., v[5:6][p]..., v[7]], S2)
+        end
+        R_m2 = monodromy_solve(
+            M2; group_action = relabel2, show_progress = false,
+            threading = false, max_loops_no_progress = 10, seed = 127
+        )
+        @test nsolutions(R_m2) == 9
     end
 
     @testset "3. Determinism, Certification Modes & Stopping Semantics" begin

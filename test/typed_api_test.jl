@@ -139,7 +139,10 @@ using Test
 
         @var z c
         Fc = System([z^2 - c]; variables = [z], parameters = [c])
-        sp = @inferred Tuple{Vector{ComplexF64}, Vector{ComplexF64}} start_pair(Fc)
+        sp = @inferred Union{Nothing, Tuple{Vector{ComplexF64}, Vector{ComplexF64}}} start_pair(Fc)
+        @test sp !== nothing
+        Fc_inconsistent = System([z - z + 1]; variables = [z], parameters = [c])
+        @test @inferred(Union{Nothing, Tuple{Vector{ComplexF64}, Vector{ComplexF64}}}, start_pair(Fc_inconsistent; max_tries = 1)) === nothing
         mopts = MonodromyOptions(; workers = 1, seed = 1)
         MR = @inferred MonodromyResult monodromy_solve(Fc, [sp[1]], sp[2], mopts; progress = false)
         @test nsolutions(MR) == 2
