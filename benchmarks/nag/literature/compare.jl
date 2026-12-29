@@ -18,7 +18,7 @@ end
 
 function check_decomposition(problem, D)
     profile = sort([[dim(W), degree(W)] for W in components(D)])
-    checked = all(witness_sets(D)) do W
+    checked = all(witness_supersets(D)) do W
         C = certification(W)
         !isnothing(C) && ndistinct_certified(C) == degree(W) && distinctness_proven(C) &&
             all(x -> residual_ok(problem, x), W.points)
@@ -51,7 +51,8 @@ function trial(problem; method = :slices, seed = 17, max_paths = 1024)
     if get(data, "space", "") == "projective"
         D = projective_nid(F; method, opts...).decomposition
     else
-        D = nid(F; method, opts...)
+        # The reference dimensions are affine.
+        D = nid(F; method, projective = false, opts...)
     end
     return check_decomposition(problem, D)
 end
@@ -80,9 +81,9 @@ function recovery_row(io, name, result)
     )
     tally(xs) = isempty(xs) ? "-" : join((string(s, "=", count(==(s), xs)) for s in sort(unique(xs))), ",")
     fields = (
-        name, tally(filter(!HomotopyContinuation._resolved_path, initial)), tally(retries),
+        name, tally(filter(!HomotopyContinuation.NumericalAlgebraicGeometry._resolved_path, initial)), tally(retries),
         count(==(:higher_dimensional), final), count(==(:deflated), final),
-        tally(mult), tally(filter(!HomotopyContinuation._resolved_path, final)), result.status,
+        tally(mult), tally(filter(!HomotopyContinuation.NumericalAlgebraicGeometry._resolved_path, final)), result.status,
     )
     println(io, join(fields, '\t'))
     return flush(io)

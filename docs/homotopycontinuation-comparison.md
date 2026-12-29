@@ -284,7 +284,7 @@ Run the [comparison script](../benchmarks/hc/feature_comparison.jl) from the Hom
 julia --startup-file=no -t1 --project=. benchmarks/hc/feature_comparison.jl v3
 hc_project=$(mktemp -d)
 julia --startup-file=no --project="$hc_project" -e 'using Pkg; Pkg.add(PackageSpec(name="HomotopyContinuation", version=v"2.24.1"))'
-julia --startup-file=no -t1 --project="$hc_project" benchmarks/hc/feature_comparison.jl hc
+julia --startup-file=no -t1 --project="$hc_project" benchmarks/hc/feature_comparison.jl v2
 ```
 
 To repeat the original comparison, use the script from `1f7d25a`. The current script prints each observation, including errors for unavailable calls. A zero exit code means that the script finished. Inspect the reported counts and return codes.
