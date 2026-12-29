@@ -66,13 +66,17 @@ end
 
 @inline function homotopy_taylor_t!(
         u::Vector{E}, ::Val{K}, H::AbstractLinearBlendHomotopy,
-        tx, c0::E, omc0::E, c1::E, work; incremental::Bool = false
+        tx, c0::E, omc0::E, c1::E, work, incremental::Bool
     ) where {K, E}
     tf = blend_taylor_buf(H, work)
-    ModelKit.taylor!(tf, Val(K), H.F, tx, nothing; incremental, assign_highest_order_only = false)
-    blend_taylor!(u, Val(K), H, tf.data, tx, c0, omc0, c1, work; incremental)
+    ModelKit.taylor!(tf, Val(K), H.F, tx, nothing, incremental, false)
+    blend_taylor!(u, Val(K), H, tf.data, tx, c0, omc0, c1, work, incremental)
     return nothing
 end
+@inline homotopy_taylor_t!(
+    u::Vector{E}, V::Val{K}, H::AbstractLinearBlendHomotopy,
+    tx, c0::E, omc0::E, c1::E, work; incremental::Bool = false
+) where {K, E} = homotopy_taylor_t!(u, V, H, tx, c0, omc0, c1, work, incremental)
 
 function can_batch_track(H::AbstractLinearBlendHomotopy, options::TrackerOptions)
     is_chart_homotopy(H) && return false

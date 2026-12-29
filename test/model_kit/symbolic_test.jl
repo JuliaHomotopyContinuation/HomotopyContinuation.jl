@@ -591,4 +591,85 @@ end
     @test sort!(copy(vs)) == [Variable(:x, 1), Variable(:x, 2), Variable(:x, 10)]
     @test sort!(copy(vs); by = v -> v.var_id) == sort(vs; by = v -> v.var_id)
     @test sort!(copy(vs); rev = true) == [Variable(:x, 10), Variable(:x, 2), Variable(:x, 1)]
+
+    # LitVal edge cases: typemin(Int64) exponent, overflow subtraction, and pool deduplication
+    @test to_number(Expression(2.0 + 1.0im)^typemin(Int64)) == 0.0
+    @test to_number(Expression(typemin(Int64)) - Expression(1)) == BigInt(typemin(Int64)) - 1
+    n_crat0 = length(ModelKit._BIG_LITERALS.crat64s)
+    @test to_number(Expression(1 + im) / Expression(2)) == (1 // 2) + (1 // 2) * im
+    n_crat1 = length(ModelKit._BIG_LITERALS.crat64s)
+    @test to_number(Expression(1 + im) / Expression(2)) == (1 // 2) + (1 // 2) * im
+    @test length(ModelKit._BIG_LITERALS.crat64s) == n_crat1 <= n_crat0 + 1
+
+    # lit_sub routes big literals directly to _lit_sub_big without pushing negated temporaries
+    b1 = ModelKit.lit_val(BigInt(10)^30 + 12345)
+    b2 = ModelKit.lit_val(BigInt(10)^30 + 67890)
+    n_big0 = length(ModelKit._BIG_LITERALS.bigints)
+    @test ModelKit.lit_to_num(ModelKit.lit_sub(b1, b2)) == Int64(12345 - 67890)
+    @test length(ModelKit._BIG_LITERALS.bigints) == n_big0
+    c1 = ModelKit.lit_val((1 // 3) + (2 // 5) * im)
+    n_crat2 = length(ModelKit._BIG_LITERALS.crat64s)
+    @test ModelKit.lit_to_num(ModelKit.lit_sub(c1, c1)) == Int64(0)
+    @test length(ModelKit._BIG_LITERALS.crat64s) == n_crat2
+
+    # Hardcoded constant/opcode table invariants
+    for j in 1:24
+        @test ModelKit.DDDISK_INV_INT[j] === ModelKit.DDDisk(1 // j)
+    end
+    @test ModelKit._CDISK_SIXTH === ModelKit.CDisk(1 // 6)
+    @test ModelKit._DDDISK_SIXTH === ModelKit.DDDisk(1 // 6)
+    @test ModelKit._OP_ARITY == ntuple(i -> ModelKit._OP_SPEC[i][2], length(ModelKit._OP_SPEC))
+    @test ModelKit._OP_CALL == ntuple(i -> ModelKit._OP_SPEC[i][3], length(ModelKit._OP_SPEC))
+    @test ModelKit._FUSED_OPS[ModelKit._IDX_MMA] ==
+        (ModelKit.OP_MULMULADD, ModelKit.OP_STOP, ModelKit.OP_STOP, ModelKit.OP_STOP, ModelKit.OP_STOP)
+    @test ModelKit._FUSED_OPS[ModelKit._IDX_MA_MMA] ==
+        (ModelKit.OP_MULADD, ModelKit.OP_STOP, ModelKit.OP_STOP, ModelKit.OP_MULMULADD, ModelKit.OP_STOP)
+    @test ModelKit._FUSED_OPS[ModelKit._IDX_ADD_MMA_MMA] ==
+        (ModelKit.OP_ADD, ModelKit.OP_MULMULADD, ModelKit.OP_MULMULADD, ModelKit.OP_STOP, ModelKit.OP_STOP)
+    @test ModelKit._FUSED_OPS[ModelKit._IDX_ADD_MMA] ==
+        (ModelKit.OP_ADD, ModelKit.OP_MULMULADD, ModelKit.OP_STOP, ModelKit.OP_STOP, ModelKit.OP_STOP)
+
+    # Incremental TaylorVector{4} populates all rows 1:(K+1) on zero-param InterpretedSystem
+    # (both scalar ComplexF64 and SIMD ComplexVec8 via execute_linear_predictor_fast!)
+    F_inc = InterpretedSystem(System([x^3 - y + 1, x * y + 2, x + 2y - 1], [x, y]))
+    tx1_f = ModelKit.TaylorVector{1, ComplexF64}(ComplexF64[1.2 + 0.1im 0.4 - 0.2im])
+    tx2_f = ModelKit.TaylorVector{2, ComplexF64}(ComplexF64[1.2 + 0.1im 0.4 - 0.2im; 0.3 + 0.1im -0.5 + 0.2im])
+    u4_ref = ModelKit.TaylorVector{4, ComplexF64}(zeros(ComplexF64, 4, 3))
+    u4_inc = ModelKit.TaylorVector{4, ComplexF64}(fill(ComplexF64(999.0, -999.0), 4, 3))
+    ModelKit.taylor!(u4_ref, Val(2), F_inc, tx2_f, nothing; incremental = false, assign_highest_order_only = false)
+    ModelKit.taylor!(u4_inc, Val(1), F_inc, tx1_f, nothing; incremental = false, assign_highest_order_only = false)
+    ModelKit.taylor!(u4_inc, Val(2), F_inc, tx2_f, nothing; incremental = true, assign_highest_order_only = false)
+    @test u4_inc.data[1:3, :] == u4_ref.data[1:3, :]
+
+    V8 = ModelKit.ComplexVec8
+    X8 = Matrix{V8}(undef, 3, 2)
+    for r in 1:3, c in 1:2
+        X8[r, c] = V8(
+            ntuple(k -> 0.1 * k + 0.3 * r - 0.2 * c, 8),
+            ntuple(k -> -0.05 * k + 0.15 * r + 0.1 * c, 8),
+        )
+    end
+    tx1_v = ModelKit.TaylorVector{1, V8}(X8[1:1, :])
+    tx2_v = ModelKit.TaylorVector{2, V8}(X8[1:2, :])
+    tx3_v = ModelKit.TaylorVector{3, V8}(X8[1:3, :])
+    tt_ref = ModelKit.taylor_tape(ModelKit.tapes(F_inc.cache, Vector{V8}))
+    u_ref1 = ModelKit.TaylorVector{4, V8}(zeros(V8, 4, 3))
+    u_ref2 = ModelKit.TaylorVector{4, V8}(zeros(V8, 4, 3))
+    u_ref3 = ModelKit.TaylorVector{4, V8}(zeros(V8, 4, 3))
+    ModelKit.execute_taylor!(u_ref1, Val(1), tt_ref, tx1_v, nothing, nothing, false, false)
+    ModelKit.execute_taylor!(u_ref2, Val(2), tt_ref, tx2_v, nothing, nothing, false, false)
+    ModelKit.execute_taylor!(u_ref3, Val(3), tt_ref, tx3_v, nothing, nothing, false, false)
+
+    u_inc_v = ModelKit.TaylorVector{4, V8}(fill(V8(ComplexF64(999.0, -999.0)), 4, 3))
+    cv8_approx(a::V8, b::V8) = all(
+        k -> isapprox(a.r[k], b.r[k]; atol = 1.0e-11, rtol = 1.0e-11) &&
+            isapprox(a.i[k], b.i[k]; atol = 1.0e-11, rtol = 1.0e-11),
+        1:8,
+    )
+    ModelKit.taylor!(u_inc_v, Val(1), F_inc, tx1_v, nothing, false, false)
+    @test all(cv8_approx.(u_inc_v.data[1:2, :], u_ref1.data[1:2, :]))
+    ModelKit.taylor!(u_inc_v, Val(2), F_inc, tx2_v, nothing, true, false)
+    @test all(cv8_approx.(u_inc_v.data[1:3, :], u_ref2.data[1:3, :]))
+    ModelKit.taylor!(u_inc_v, Val(3), F_inc, tx3_v, nothing, true, false)
+    @test all(cv8_approx.(u_inc_v.data[1:4, :], u_ref3.data[1:4, :]))
 end

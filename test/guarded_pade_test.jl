@@ -1460,7 +1460,7 @@ end
             @test hc.HCCore.first_pass_options(prof).regular == hc.HCCore._REGULAR_DEFAULT
         end
         @test hc.HCCore._tracker_options(parameters = :conservative).regular == hc.HCCore._STRICT_RULES
-        @test hc.Monodromy._PARTITION_OPTIONS.regular == hc.HCCore._STRICT_RULES
+        @test hc.Monodromy._partition_options().regular == hc.HCCore._STRICT_RULES
         @test hc.HCCore._use_det(hc.HCCore.RegularPathOptions(; triggered_probe = true))
         for options in (hc.HCCore.first_pass_options(:default), TrackerOptions()), forcing in (true, false)
             eg = hc.Endgame(

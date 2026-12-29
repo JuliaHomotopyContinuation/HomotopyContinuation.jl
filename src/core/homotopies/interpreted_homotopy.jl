@@ -96,11 +96,15 @@ end
 
 @inline function homotopy_taylor_t!(
         u::Vector{E}, ::Val{K}, W::InterpretedHomotopyWrapper,
-        tx, c::E, ::E, dc::E, p; incremental::Bool = false
+        tx, c::E, ::E, dc::E, p, incremental::Bool
     ) where {K, E}
-    ModelKit.taylor!(u, Val(K), W.H, tx, (c, dc), p; incremental)
+    ModelKit.taylor!(u, Val(K), W.H, tx, (c, dc), p, incremental, true)
     return nothing
 end
+@inline homotopy_taylor_t!(
+    u::Vector{E}, V::Val{K}, W::InterpretedHomotopyWrapper,
+    tx, c::E, omc::E, dc::E, p; incremental::Bool = false
+) where {K, E} = homotopy_taylor_t!(u, V, W, tx, c, omc, dc, p, incremental)
 
 # Target system, boundary slice, and projective chart hooks
 target_system_and_params(W::InterpretedHomotopyWrapper) = (W.F_target, W.q_target)

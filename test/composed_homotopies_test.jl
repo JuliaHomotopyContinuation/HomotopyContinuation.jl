@@ -453,10 +453,13 @@ end # _ComposedHomotopyTestHelpers
         F_od = MK.System([x^2 - a, y^2 - b, x^2 + y^2 - a - b], [x, y], [a, b])
         S_sq = HC.square_up(F_od)
         @test HC.LA.symbolic_system(S_sq) == S_sq.squared.system
-        H_sq = ParameterHomotopy(HC.HCCore.OpaqueSystem(S_sq), p_s, q_t)
         starts_sq = [ComplexF64[sx, sy] for sx in (-1.0, 1.0) for sy in (-1.0, 1.0)]
-        R_sq = solve(H_sq, starts_sq; certify = :full)
-        @test nregular(R_sq) == 4 && ndistinct_certified(R_sq.certification) == 4
+        for H_sq in (ParameterHomotopy(S_sq, p_s, q_t), ParameterHomotopy(HC.HCCore.OpaqueSystem(S_sq), p_s, q_t))
+            W_sq = HC.HCCore.BatchWorkspace(H_sq, Val(4))
+            @test HLP.homotopy_batch_allocs(W_sq) == (0, 0, 0, 0, 0, 0)
+            R_sq = solve(H_sq, starts_sq; certify = :full)
+            @test nregular(R_sq) == 4 && ndistinct_certified(R_sq.certification) == 4
+        end
     end
 
     @testset "LinearBlendHomotopy, ScaledHomotopy, PatchedHomotopy, SlicedHomotopy" begin

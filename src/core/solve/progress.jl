@@ -73,12 +73,12 @@ function _outcome_counts(records, indices)
 end
 
 # The counts a stage reports. Other stages keep their values.
-const _STAGE_COUNTS = Dict(
-    :tracking => (:regular, :real_regular, :singular, :real_singular),
-    :endgame => (:regular, :real_regular, :singular, :real_singular),
-    :certification => (:certified, :real_certified, :failed, :paths),
-    :parameters => (:paths, :results),
-)
+@inline function _stage_counts(phase::Symbol)
+    (phase === :tracking || phase === :endgame) && return (:regular, :real_regular, :singular, :real_singular)
+    phase === :certification && return (:certified, :real_certified, :failed, :paths)
+    phase === :parameters && return (:paths, :results)
+    return ()
+end
 
 _start_system_label(homotopy::AbstractString) = lowercase(homotopy)
 
@@ -105,7 +105,7 @@ function _update_solver_panel!(p, e, width)
         p.total = e.total
         p.phase === :tracking && (p.tracked = p.done)
         if k === :batch && haskey(e, :counts)
-            for key in get(_STAGE_COUNTS, p.phase, ())
+            for key in _stage_counts(p.phase)
                 p.counts[key] = getfield(e.counts, key)
             end
             haskey(e.counts, :iterator) && (p.counts[:iterator] = Int(e.counts.iterator))

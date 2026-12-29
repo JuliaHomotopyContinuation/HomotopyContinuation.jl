@@ -821,18 +821,18 @@ end
     if !WASM_BUILD && _is_curved_param(H) && H.F.cache.f64.eval.sequence.is_poly_ops
         ModelKit.arc_predict!(u, H.F.cache.f64, order, tx, S.tp)
     else
-        homotopy_taylor!(u, order, H, S, tx, at, nothing; incremental = K > 1)
+        homotopy_taylor!(u, order, H, S, tx, at, nothing, K > 1)
     end
     return nothing
 end
 
 @inline function homotopy_taylor!(
         u::Vector{ComplexF64}, ::Val{K}, H::ParameterHomotopy,
-        S::SegmentState, tx::ModelKit.TaylorVector{M, ComplexF64}, at, ::Nothing;
-        incremental::Bool = false
+        S::SegmentState, tx::ModelKit.TaylorVector{M, ComplexF64}, at, ::Nothing,
+        incremental::Bool
     ) where {K, M}
     if homotopy_is_linear_t(H)
-        ModelKit.taylor!(u, Val(K), H.F, tx, S.tp_lin; incremental)
+        ModelKit.taylor!(u, Val(K), H.F, tx, S.tp_lin, incremental, true)
     else
         @cold _param_taylor_curved!(
             u, Val(K), H.F, tx.data, Val(M),
@@ -841,13 +841,19 @@ end
     end
     return nothing
 end
+@inline homotopy_taylor!(
+    u::Vector{ComplexF64}, V::Val{K}, H::ParameterHomotopy,
+    S::SegmentState, tx::ModelKit.TaylorVector{M, ComplexF64}, at, ::Nothing;
+    incremental::Bool = false
+) where {K, M} = homotopy_taylor!(u, V, H, S, tx, at, nothing, incremental)
+
 @inline function homotopy_taylor!(
         u::Vector{E}, ::Val{K}, H::ParameterHomotopy,
-        S::SegmentState, tx::ModelKit.TaylorVector{M, E}, at, B::Extended{E};
-        incremental::Bool = false
+        S::SegmentState, tx::ModelKit.TaylorVector{M, E}, at, B::Extended{E},
+        incremental::Bool
     ) where {K, M, E}
     if homotopy_is_linear_t(H)
-        ModelKit.taylor!(u, Val(K), H.F, tx, B.tp_lin; incremental)
+        ModelKit.taylor!(u, Val(K), H.F, tx, B.tp_lin, incremental, true)
     else
         @cold _param_taylor_curved!(
             u, Val(K), H.F, tx.data, Val(M),
@@ -856,6 +862,11 @@ end
     end
     return nothing
 end
+@inline homotopy_taylor!(
+    u::Vector{E}, V::Val{K}, H::ParameterHomotopy,
+    S::SegmentState, tx::ModelKit.TaylorVector{M, E}, at, B::Extended{E};
+    incremental::Bool = false
+) where {K, M, E} = homotopy_taylor!(u, V, H, S, tx, at, B, incremental)
 
 """
     parameter_homotopy(F::System; start_parameters, target_parameters)

@@ -67,15 +67,22 @@ end
 
 function taylor!(
         u::AbstractVector, Order::Val{M}, H::InterpretedHomotopy, x, t_,
-        p::Union{Nothing, AbstractVector} = nothing;
-        incremental::Bool = false, assign_highest_order_only = u isa Vector
+        p::Union{Nothing, AbstractVector},
+        incremental::Bool, assign_highest_order_only::Bool
     ) where {M}
     tt = taylor_tape(tapes(H.cache, x, t_, p))
     execute_taylor!(
-        u, Order, tt, x, _coerce_t_jet(eltype(tt.tape), _normalize_t_jet(t_)), p;
+        u, Order, tt, x, _coerce_t_jet(eltype(tt.tape), _normalize_t_jet(t_)), p,
         incremental, assign_highest_order_only
     )
     return u
+end
+@inline function taylor!(
+        u::AbstractVector, Order::Val{M}, H::InterpretedHomotopy, x, t_,
+        p::Union{Nothing, AbstractVector} = nothing;
+        incremental::Bool = false, assign_highest_order_only::Bool = u isa Vector
+    ) where {M}
+    return taylor!(u, Order, H, x, t_, p, incremental, assign_highest_order_only)
 end
 
 # Acb precision-adjusted evaluation

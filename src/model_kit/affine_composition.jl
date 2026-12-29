@@ -13,12 +13,12 @@ function _row_programs(exprs, vars, defs)
     J = _colored_jacobian_ir(exprs, vars; defs, primal_ir = f)
     # Discard the construction dictionaries. Callers never mutate these programs.
     return map((f, J)) do ir
-        IntermediateRepresentation(ir.statements, ir.assignments, length(exprs), nothing)
+        IntermediateRepresentation(ir.statements, ir.assignments, length(exprs), _IRVN(), false)
     end
 end
 
 function _extend_rows(base, rows)
-    ir = IntermediateRepresentation(copy(base.statements), Tuple{Int, IRStatementArg}[], rows, nothing)
+    ir = IntermediateRepresentation(copy(base.statements), Tuple{Int, IRArg}[], rows, _IRVN(), false)
     for (i, ref) in base.assignments
         col, row = divrem(i - 1, base.output_dim)
         _assign_ir_output!(ir, col * rows + row + 1, ref)
@@ -32,12 +32,17 @@ end
 function _append_row(base, tail)
     rows = base.output_dim + 1
     ir = _extend_rows(base, rows)
-    shift(x) = x isa IRStatementRef ? IRStatementRef(x.i + length(base)) : x
+    offset = length(base)
+    offset32 = Int32(offset)
+    shift_arg(x::IRArg) = x.kind === IR_REF ? _ir_ref(x.ref + offset32) : x
     for st in tail
-        push!(ir.statements, IRStatement(st.op, shift(st.target), map(shift, st.args)))
+        push!(
+            ir.statements,
+            IRStatement(st.op, IRStatementRef(st.target.i + offset), map(shift_arg, st.args))
+        )
     end
     for (i, ref) in tail.assignments
-        _assign_ir_output!(ir, i * rows, shift(ref))
+        _assign_ir_output!(ir, i * rows, shift_arg(ref))
     end
     return ir
 end
@@ -64,29 +69,30 @@ function _affine_rows(base::IntermediateRepresentation, x, A, b, R, jacobian)
     if isnothing(R)
         ir = _extend_rows(base, rows)
     else
-        ir = IntermediateRepresentation(copy(base.statements), Tuple{Int, IRStatementArg}[], rows, nothing)
+        ir = IntermediateRepresentation(copy(base.statements), Tuple{Int, IRArg}[], rows, _IRVN(), false)
         nz = [findall(!iszero, col) for col in eachcol(R)]
         cols = jacobian ? length(x) + 1 : 1
-        values = Matrix{IRStatementArg}(nothing, k, cols)
+        values = fill(IR_EMPTY, k, cols)
         for (i, ref) in base.assignments
             col, row = divrem(i - 1, m)
             for h in nz[row + 1]
-                a = R[h, row + 1]
+                a = _as_ir_arg(R[h, row + 1])
                 values[h, col + 1] = muladd!(ir, a, ref, values[h, col + 1])
             end
         end
         for j in 1:cols, i in 1:k
             v = values[i, j]
-            isnothing(v) || _assign_ir_output!(ir, (j - 1) * rows + i, v)
+            _ir_is_none(v) || _assign_ir_output!(ir, (j - 1) * rows + i, v)
         end
     end
     for i in eachindex(b)
-        v = neg!(ir, b[i])
+        v = neg!(ir, _as_ir_arg(b[i]))
         for j in eachindex(x)
-            v = muladd!(ir, A[i, j], x[j], v)
-            jacobian && !_ir_is_zero(A[i, j]) && _assign_ir_output!(ir, j * rows + k + i, A[i, j])
+            aij = _as_ir_arg(A[i, j])
+            v = muladd!(ir, aij, _ir_sym(x[j]), v)
+            jacobian && !_ir_is_zero(aij) && _assign_ir_output!(ir, j * rows + k + i, aij)
         end
-        isnothing(v) || _assign_ir_output!(ir, k + i, v)
+        _ir_is_none(v) || _assign_ir_output!(ir, k + i, v)
     end
     return ir
 end

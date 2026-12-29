@@ -82,16 +82,23 @@ end
 # Even a complete permutation can contain a path swap. Use a smaller
 # trust region for numerical partition loops and their trace samples.
 # The first retry increases the work budget without relaxing the cap.
-const _PARTITION_OPTIONS = with_options(
+_partition_options() = with_options(
     first_pass_options(:thorough);
     β_τ = 0.2, regular = STRICT_RULES
 )
-const _PARTITION_RETRACK = map(default_retrack(:thorough)) do o
-    with_options(o; β_τ = min(o.β_τ, _PARTITION_OPTIONS.β_τ))
+function _partition_retrack()
+    po = _partition_options()
+    base = default_retrack(:thorough)
+    out = Vector{TrackerOptions{Nothing}}(undef, length(base))
+    for i in eachindex(base)
+        o = base[i]
+        out[i] = with_options(o; β_τ = min(o.β_τ, po.β_τ))
+    end
+    return out
 end
 
 _partition_translate(F, points, p, q, workers) = _trace_translate(
-    F, points, p, q, workers, :thorough; options = _PARTITION_OPTIONS, retrack = _PARTITION_RETRACK
+    F, points, p, q, workers, :thorough; options = _partition_options(), retrack = _partition_retrack()
 )
 
 # A loop permutes all active labels. One path jump can displace an entire

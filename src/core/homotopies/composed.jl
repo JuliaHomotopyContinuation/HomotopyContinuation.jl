@@ -1487,17 +1487,11 @@ else # !WASM_BUILD
 
     function homotopy_taylor_t!(
             u::Vector{E}, ::Val{K}, H::LinearBlendHomotopy,
-            tx, c0::E, omc0::E, c1::E, w::_LinearBlendWork{E};
-            incremental::Bool = false
+            tx, c0::E, omc0::E, c1::E, w::_LinearBlendWork{E},
+            incremental::Bool
         ) where {K, E}
-        ModelKit.taylor!(
-            w.tf, Val(K), H.F, tx, nothing;
-            incremental, assign_highest_order_only = false
-        )
-        ModelKit.taylor!(
-            w.tg, Val(K), H.G, tx, nothing;
-            incremental, assign_highest_order_only = false
-        )
+        ModelKit.taylor!(w.tf, Val(K), H.F, tx, nothing, incremental, false)
+        ModelKit.taylor!(w.tg, Val(K), H.G, tx, nothing, incremental, false)
         gc0 = w.γ * c0
         gc1 = w.γ * c1
         tf, tg = w.tf.data, w.tg.data
@@ -1506,6 +1500,11 @@ else # !WASM_BUILD
         end
         nothing
     end
+    @inline homotopy_taylor_t!(
+        u::Vector{E}, V::Val{K}, H::LinearBlendHomotopy,
+        tx, c0::E, omc0::E, c1::E, w::_LinearBlendWork{E};
+        incremental::Bool = false
+    ) where {K, E} = homotopy_taylor_t!(u, V, H, tx, c0, omc0, c1, w, incremental)
 
     # ---------------------------------------------------------------------------
     # Shared inner batch-evaluation eligibility & extended-aux helpers for
@@ -1839,8 +1838,8 @@ else # !WASM_BUILD
 
     function homotopy_taylor!(
             u::Vector{ComplexF64}, ::Val{K}, H::ScaledHomotopy,
-            S::_ScaledHomotopySeg, ty::ModelKit.TaylorVector{M, ComplexF64}, at, ::Nothing = nothing;
-            incremental::Bool = false
+            S::_ScaledHomotopySeg, ty::ModelKit.TaylorVector{M, ComplexF64}, at, ::Nothing,
+            incremental::Bool
         ) where {K, M}
         c, d = H.c, H.d
         tx = _pick_tx(S, Val(M))
@@ -1851,17 +1850,22 @@ else # !WASM_BUILD
                 txd[r, j] = dj * tyd[r, j]
             end
         end
-        homotopy_taylor!(u, Val(K), H.inner, S.inner_seg, tx, at, nothing; incremental)
+        homotopy_taylor!(u, Val(K), H.inner, S.inner_seg, tx, at, nothing, incremental)
         @inbounds for i in eachindex(u)
             u[i] = c[i] * u[i]
         end
         nothing
     end
+    @inline homotopy_taylor!(
+        u::Vector{ComplexF64}, V::Val{K}, H::ScaledHomotopy,
+        S::_ScaledHomotopySeg, ty::ModelKit.TaylorVector{M, ComplexF64}, at, ::Nothing = nothing;
+        incremental::Bool = false
+    ) where {K, M} = homotopy_taylor!(u, V, H, S, ty, at, nothing, incremental)
 
     function homotopy_taylor!(
             u::Vector{E}, ::Val{K}, H::ScaledHomotopy, S::_ScaledHomotopySeg,
-            ty::ModelKit.TaylorVector{M, E}, at, B::Extended{E};
-            incremental::Bool = false
+            ty::ModelKit.TaylorVector{M, E}, at, B::Extended{E},
+            incremental::Bool
         ) where {K, M, E}
         aux = B.aux::_ScaledHomotopyExt{E, _ext_buf_type(E)}
         ib = _get_inner_ext!(aux, H.inner, E)
@@ -1874,12 +1878,17 @@ else # !WASM_BUILD
                 txd[r, j] = dj * tyd[r, j]
             end
         end
-        homotopy_taylor!(u, Val(K), H.inner, S.inner_seg, tx, at, ib; incremental)
+        homotopy_taylor!(u, Val(K), H.inner, S.inner_seg, tx, at, ib, incremental)
         @inbounds for i in eachindex(u)
             u[i] = c[i] * u[i]
         end
         nothing
     end
+    @inline homotopy_taylor!(
+        u::Vector{E}, V::Val{K}, H::ScaledHomotopy, S::_ScaledHomotopySeg,
+        ty::ModelKit.TaylorVector{M, E}, at, B::Extended{E};
+        incremental::Bool = false
+    ) where {K, M, E} = homotopy_taylor!(u, V, H, S, ty, at, B, incremental)
 
     # SIMD batch bridge for `ScaledHomotopy`
     _can_batch_eval_inner_custom(H::ScaledHomotopy, options::TrackerOptions) =
@@ -1973,8 +1982,8 @@ else # !WASM_BUILD
 
     function batch_taylor!(
             W::BatchWorkspace{N}, H::ScaledHomotopy, ::Val{K},
-            ty::ModelKit.TaylorVector{K, ModelKit.ComplexVec{N}};
-            incremental::Bool = false
+            ty::ModelKit.TaylorVector{K, ModelKit.ComplexVec{N}},
+            incremental::Bool
         ) where {N, K}
         bw = W.batch_work::_ScaledBatchWork{N}
         W_in, c, d = bw.W_in, bw.c, bw.d
@@ -1986,7 +1995,7 @@ else # !WASM_BUILD
                 txd[r, j] = dj * tyd[r, j]
             end
         end
-        batch_taylor!(W_in, H.inner, Val(K), tx_in; incremental)
+        batch_taylor!(W_in, H.inner, Val(K), tx_in, incremental)
         W_in.scale_c === nothing || _scale_u!(W_in)
         u_in, u_out = W_in.u8, W.u8
         @inbounds for i in eachindex(u_out)
@@ -1994,6 +2003,11 @@ else # !WASM_BUILD
         end
         nothing
     end
+    @inline batch_taylor!(
+        W::BatchWorkspace{N}, H::ScaledHomotopy, V::Val{K},
+        ty::ModelKit.TaylorVector{K, ModelKit.ComplexVec{N}};
+        incremental::Bool = false
+    ) where {N, K} = batch_taylor!(W, H, V, ty, incremental)
 
     # ---------------------------------------------------------------------------
     # 7. `PatchedHomotopy`: H̃(x, c) = [H(x, c); A x - b] with in-place `set_patches!`
@@ -2364,23 +2378,33 @@ else # !WASM_BUILD
 
     function homotopy_taylor!(
             u::Vector{ComplexF64}, ::Val{K}, H::PatchedHomotopy,
-            S::_PatchedHomotopySeg, tx::ModelKit.TaylorVector{M, ComplexF64}, at, ::Nothing = nothing;
-            incremental::Bool = false
+            S::_PatchedHomotopySeg, tx::ModelKit.TaylorVector{M, ComplexF64}, at, ::Nothing,
+            incremental::Bool
         ) where {K, M}
-        homotopy_taylor!(S.u_in, Val(K), H.inner, S.inner_seg, tx, at, nothing; incremental)
+        homotopy_taylor!(S.u_in, Val(K), H.inner, S.inner_seg, tx, at, nothing, incremental)
         _append_patch_taylor!(u, S.u_in, H.A, tx, Val(K), length(S.u_in))
     end
+    @inline homotopy_taylor!(
+        u::Vector{ComplexF64}, V::Val{K}, H::PatchedHomotopy,
+        S::_PatchedHomotopySeg, tx::ModelKit.TaylorVector{M, ComplexF64}, at, ::Nothing = nothing;
+        incremental::Bool = false
+    ) where {K, M} = homotopy_taylor!(u, V, H, S, tx, at, nothing, incremental)
 
     function homotopy_taylor!(
             u::Vector{E}, ::Val{K}, H::PatchedHomotopy, S::_PatchedHomotopySeg,
-            tx::ModelKit.TaylorVector{M, E}, at, B::Extended{E};
-            incremental::Bool = false
+            tx::ModelKit.TaylorVector{M, E}, at, B::Extended{E},
+            incremental::Bool
         ) where {K, M, E}
         aux = _ensure_patched_synced!(B.aux::_PatchedHomotopyExt{E, _ext_buf_type(E)}, H)
         ib = _get_inner_ext!(aux, H.inner, E)
-        homotopy_taylor!(aux.u_in, Val(K), H.inner, S.inner_seg, tx, at, ib; incremental)
+        homotopy_taylor!(aux.u_in, Val(K), H.inner, S.inner_seg, tx, at, ib, incremental)
         _append_patch_taylor!(u, aux.u_in, aux.A, tx, Val(K), length(aux.u_in))
     end
+    @inline homotopy_taylor!(
+        u::Vector{E}, V::Val{K}, H::PatchedHomotopy, S::_PatchedHomotopySeg,
+        tx::ModelKit.TaylorVector{M, E}, at, B::Extended{E};
+        incremental::Bool = false
+    ) where {K, M, E} = homotopy_taylor!(u, V, H, S, tx, at, B, incremental)
 
     # SIMD batch bridge for `PatchedHomotopy`
     _can_batch_eval_inner_custom(H::PatchedHomotopy, options::TrackerOptions) =
@@ -2452,16 +2476,22 @@ else # !WASM_BUILD
         _append_patch_eval!(u, W_in.u8, bw.A, bw.b, x, length(W_in.u8))
     end
 
+    @inline batch_taylor!(
+        W::BatchWorkspace{N}, H::PatchedHomotopy, V::Val{K},
+        tx::ModelKit.TaylorVector{K, ModelKit.ComplexVec{N}};
+        incremental::Bool = false
+    ) where {N, K} = batch_taylor!(W, H, V, tx, incremental)
+
     function batch_taylor!(
             W::BatchWorkspace{N}, H::PatchedHomotopy, ::Val{K},
-            tx::ModelKit.TaylorVector{K, ModelKit.ComplexVec{N}};
-            incremental::Bool = false
+            tx::ModelKit.TaylorVector{K, ModelKit.ComplexVec{N}},
+            incremental::Bool
         ) where {N, K}
         bw = W.batch_work::_PatchedBatchWork{N}
         W_in = bw.W_in
         tx_in = _batch_tx(W_in, Val(K))
         copyto!(tx_in.data, tx.data)
-        batch_taylor!(W_in, H.inner, Val(K), tx_in; incremental)
+        batch_taylor!(W_in, H.inner, Val(K), tx_in, incremental)
         W_in.scale_c === nothing || _scale_u!(W_in)
         m_in = length(W_in.u8)
         u_in, u_out = W_in.u8, W.u8
@@ -2898,33 +2928,43 @@ else # !WASM_BUILD
 
     function homotopy_taylor!(
             u::Vector{ComplexF64}, ::Val{K}, H::SlicedHomotopy,
-            S::_SlicedHomotopySeg, tz::ModelKit.TaylorVector{M, ComplexF64}, at, ::Nothing = nothing;
-            incremental::Bool = false
+            S::_SlicedHomotopySeg, tz::ModelKit.TaylorVector{M, ComplexF64}, at, ::Nothing,
+            incremental::Bool
         ) where {K, M}
         if H.intrinsic
             tx = _lift_taylor!(_pick_tx(S, Val(M)), H.Y, H.u0, tz)
-            homotopy_taylor!(u, Val(K), H.inner, S.inner_seg, tx, at, nothing; incremental)
+            homotopy_taylor!(u, Val(K), H.inner, S.inner_seg, tx, at, nothing, incremental)
         else
-            homotopy_taylor!(S.u_in, Val(K), H.inner, S.inner_seg, tz, at, nothing; incremental)
+            homotopy_taylor!(S.u_in, Val(K), H.inner, S.inner_seg, tz, at, nothing, incremental)
             _append_patch_taylor!(u, S.u_in, H.A, tz, Val(K), length(S.u_in))
         end
     end
+    @inline homotopy_taylor!(
+        u::Vector{ComplexF64}, V::Val{K}, H::SlicedHomotopy,
+        S::_SlicedHomotopySeg, tz::ModelKit.TaylorVector{M, ComplexF64}, at, ::Nothing = nothing;
+        incremental::Bool = false
+    ) where {K, M} = homotopy_taylor!(u, V, H, S, tz, at, nothing, incremental)
 
     function homotopy_taylor!(
             u::Vector{E}, ::Val{K}, H::SlicedHomotopy, S::_SlicedHomotopySeg,
-            tz::ModelKit.TaylorVector{M, E}, at, B::Extended{E};
-            incremental::Bool = false
+            tz::ModelKit.TaylorVector{M, E}, at, B::Extended{E},
+            incremental::Bool
         ) where {K, M, E}
         aux = _ensure_sliced_synced!(B.aux::_SlicedHomotopyExt{E, _ext_buf_type(E)}, H)
         ib = _get_inner_ext!(aux, H.inner, E)
         if H.intrinsic
             tx = _lift_taylor!(_pick_tx(aux, Val(M)), aux.Y, aux.u0, tz)
-            homotopy_taylor!(u, Val(K), H.inner, S.inner_seg, tx, at, ib; incremental)
+            homotopy_taylor!(u, Val(K), H.inner, S.inner_seg, tx, at, ib, incremental)
         else
-            homotopy_taylor!(aux.u_in, Val(K), H.inner, S.inner_seg, tz, at, ib; incremental)
+            homotopy_taylor!(aux.u_in, Val(K), H.inner, S.inner_seg, tz, at, ib, incremental)
             _append_patch_taylor!(u, aux.u_in, aux.A, tz, Val(K), length(aux.u_in))
         end
     end
+    @inline homotopy_taylor!(
+        u::Vector{E}, V::Val{K}, H::SlicedHomotopy, S::_SlicedHomotopySeg,
+        tz::ModelKit.TaylorVector{M, E}, at, B::Extended{E};
+        incremental::Bool = false
+    ) where {K, M, E} = homotopy_taylor!(u, V, H, S, tz, at, B, incremental)
 
     # SIMD batch bridge for `SlicedHomotopy`
     _can_batch_eval_inner_custom(H::SlicedHomotopy, options::TrackerOptions) =
@@ -3012,22 +3052,28 @@ else # !WASM_BUILD
         end
     end
 
+    @inline batch_taylor!(
+        W::BatchWorkspace{N}, H::SlicedHomotopy, V::Val{K},
+        tz::ModelKit.TaylorVector{K, ModelKit.ComplexVec{N}};
+        incremental::Bool = false
+    ) where {N, K} = batch_taylor!(W, H, V, tz, incremental)
+
     function batch_taylor!(
             W::BatchWorkspace{N}, H::SlicedHomotopy, ::Val{K},
-            tz::ModelKit.TaylorVector{K, ModelKit.ComplexVec{N}};
-            incremental::Bool = false
+            tz::ModelKit.TaylorVector{K, ModelKit.ComplexVec{N}},
+            incremental::Bool
         ) where {N, K}
         bw = _ensure_sliced_synced!(W.batch_work::_SlicedBatchWork{N}, H)
         W_in = bw.W_in
         tx_in = _batch_tx(W_in, Val(K))
         if H.intrinsic
             _lift_taylor!(tx_in, bw.Y, bw.u0, tz)
-            batch_taylor!(W_in, H.inner, Val(K), tx_in; incremental)
+            batch_taylor!(W_in, H.inner, Val(K), tx_in, incremental)
             W_in.scale_c === nothing || _scale_u!(W_in)
             copyto!(W.u8, W_in.u8)
         else
             copyto!(tx_in.data, tz.data)
-            batch_taylor!(W_in, H.inner, Val(K), tx_in; incremental)
+            batch_taylor!(W_in, H.inner, Val(K), tx_in, incremental)
             W_in.scale_c === nothing || _scale_u!(W_in)
             m_in = length(W_in.u8)
             u_in, u_out = W_in.u8, W.u8

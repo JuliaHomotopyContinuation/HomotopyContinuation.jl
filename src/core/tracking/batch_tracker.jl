@@ -826,7 +826,7 @@ function _run_immediate_taylor!(
 
     dy1, dy2 = W.dy1, W.dy2
     # k = 1
-    batch_taylor!(W, H, Val(1), W.tx1)
+    batch_taylor!(W, H, Val(1), W.tx1, false)
     _scale_u!(W)
     batch_ldiv!(Δx8, lu8, u8)
     @inbounds for i in 1:n
@@ -837,7 +837,7 @@ function _run_immediate_taylor!(
         incremental_rows || (tx3_d[2, i] = vs)
     end
     # k = 2
-    batch_taylor!(W, H, Val(2), W.tx2; incremental = true)
+    batch_taylor!(W, H, Val(2), W.tx2, true)
     _scale_u!(W)
     batch_ldiv!(Δx8, lu8, u8)
     @inbounds for i in 1:n
@@ -846,7 +846,7 @@ function _run_immediate_taylor!(
         tx3_d[3, i] = d === nothing ? v : d[i] * v
     end
     # k = 3
-    batch_taylor!(W, H, Val(3), W.tx3; incremental = true)
+    batch_taylor!(W, H, Val(3), W.tx3, true)
     _scale_u!(W)
     batch_ldiv!(Δx8, lu8, u8)
 
@@ -912,7 +912,7 @@ end
         W::_BatchBuffers, ::Val{K}, tx_k,
         raw_dy, raw_dst, raw_dst2, m::Int, copy_dst2::Bool
     ) where {K}
-    batch_taylor!(W, W.homotopy, Val(K), tx_k; incremental = (K > 1))
+    batch_taylor!(W, W.homotopy, Val(K), tx_k, K > 1)
     _scale_u!(W)
     raw_u = reinterpret(reshape, Float64, W.u8)
     slots, batch_ids, d = W.slots, W.batch_ids, W.scale_d
@@ -986,7 +986,7 @@ function _run_decoupled_taylor!(
     _decoupled_taylor_step!(W, Val(1), W.tx1, raw_dy1, raw_tx2, raw_tx3, m, !incremental_rows)
     _decoupled_taylor_step!(W, Val(2), W.tx2, raw_dy2, raw_tx3, raw_tx3, m, false)
 
-    batch_taylor!(W, H, Val(3), W.tx3; incremental = true)
+    batch_taylor!(W, H, Val(3), W.tx3, true)
     _scale_u!(W)
     ok_mask = 0
     @inbounds for w in 1:m

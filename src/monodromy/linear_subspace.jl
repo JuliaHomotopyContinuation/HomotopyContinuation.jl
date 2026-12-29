@@ -849,7 +849,7 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
     strategy = !isnothing(anchor) ? :conjugate_loops :
         !isnothing(partners) ? :conjugate_trace : :independent_trace
     mode = (
-        :numerical, :permutations, strategy, certify, _PARTITION_OPTIONS, _PARTITION_RETRACK,
+        :numerical, :permutations, strategy, certify, _partition_options(), _partition_retrack(),
         isnothing(base_square) || isnothing(checkpoints) ? nothing : Checkpoints.content_hash(base_square.system),
     )
     family_key = _slice_key(fam)
@@ -949,7 +949,7 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
     # Use the same linear interpolation of slice coefficients as the trace
     # translations on square systems. Keep geodesics for excess equations.
     H_loop_tmpl = _slice_loop_template(fam, F_orig, F_slice, p0, rng)
-    opts_loop = regular_tracking_options(_PARTITION_OPTIONS)
+    opts_loop = regular_tracking_options(_partition_options())
     loop_workers = _make_monodromy_workers(
         F_slice, p0, opts_loop, opts_loop, false,
         eff_workers, nothing, false; H_template = H_loop_tmpl, seed = UInt64(seed)

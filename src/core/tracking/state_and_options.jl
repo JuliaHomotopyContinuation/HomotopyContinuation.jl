@@ -722,12 +722,16 @@ function homotopy_eval!(
 end
 function homotopy_taylor!(
         u::Vector{E}, ::Val{K}, H::AbstractHomotopy, S::ChordSegment,
-        tx, at, B::Extended{E}; incremental::Bool = false
+        tx, at, B::Extended{E}, incremental::Bool
     ) where {K, E}
     cE, omcE, dcE = _chord_c_omc_dc(E, S, at)
-    homotopy_taylor_t!(u, Val(K), H, tx, cE, omcE, dcE, _as_work(E, H, B.aux); incremental)
+    homotopy_taylor_t!(u, Val(K), H, tx, cE, omcE, dcE, _as_work(E, H, B.aux), incremental)
     return nothing
 end
+@inline homotopy_taylor!(
+    u::Vector{E}, V::Val{K}, H::AbstractHomotopy, S::ChordSegment,
+    tx, at, B::Extended{E}; incremental::Bool = false
+) where {K, E} = homotopy_taylor!(u, V, H, S, tx, at, B, incremental)
 
 # Rungs of the precision ladder: Float64 (Jacobian, residual, LU, Taylor coefficients);
 # Float64 with the residual H(x, t) in double-double (mixed-precision iterative

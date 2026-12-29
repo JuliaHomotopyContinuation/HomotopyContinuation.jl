@@ -475,15 +475,23 @@ end
 
 homotopy_taylor!(
     u::Vector{ComplexF64}, ::Val{K}, H::AbstractSubspaceHomotopy,
-    ::ChordSegment, tx, at, ::Nothing; incremental::Bool = false
+    ::ChordSegment, tx, at, ::Nothing, incremental::Bool
 ) where {K} =
     _subspace_taylor!(u, Val(K), H, tx, H.work; incremental)
+@inline homotopy_taylor!(
+    u::Vector{ComplexF64}, V::Val{K}, H::AbstractSubspaceHomotopy,
+    S::ChordSegment, tx, at, ::Nothing; incremental::Bool = false
+) where {K} = homotopy_taylor!(u, V, H, S, tx, at, nothing, incremental)
 
 homotopy_taylor!(
     u::Vector{E}, ::Val{K}, H::AbstractSubspaceHomotopy,
-    ::ChordSegment, tx, at, B::Extended{E}; incremental::Bool = false
+    ::ChordSegment, tx, at, B::Extended{E}, incremental::Bool
 ) where {K, E} =
     _subspace_taylor!(u, Val(K), H, tx, (B.aux::_SubspaceExtAux{E}).work; incremental)
+@inline homotopy_taylor!(
+    u::Vector{E}, V::Val{K}, H::AbstractSubspaceHomotopy,
+    S::ChordSegment, tx, at, B::Extended{E}; incremental::Bool = false
+) where {K, E} = homotopy_taylor!(u, V, H, S, tx, at, B, incremental)
 
 function init_batch_homotopy!(W::BatchWorkspace, H::AbstractSubspaceHomotopy)
     return _init_batch_work!(W, H, _SubspaceWork) do T
@@ -507,10 +515,13 @@ batch_eval_and_jac!(W::BatchWorkspace, H::AbstractSubspaceHomotopy) =
     _subspace_eval_and_jac!(W.u8, W.U8, H, W.x8, _batch_work(W, H))
 
 batch_taylor!(
-    W::BatchWorkspace, H::AbstractSubspaceHomotopy, ::Val{K}, tx;
-    incremental::Bool = false
+    W::BatchWorkspace, H::AbstractSubspaceHomotopy, ::Val{K}, tx, incremental::Bool
 ) where {K} =
     _subspace_taylor!(W.u8, Val(K), H, tx, _batch_work(W, H); incremental)
+@inline batch_taylor!(
+    W::BatchWorkspace, H::AbstractSubspaceHomotopy, V::Val{K}, tx;
+    incremental::Bool = false
+) where {K} = batch_taylor!(W, H, V, tx, incremental)
 
 function homotopy_params_and_deriv!(
         p_out::Vector{ComplexF64}, dp_dc::Vector{ComplexF64},

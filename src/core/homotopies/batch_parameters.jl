@@ -66,12 +66,14 @@ function init_batch_homotopy!(W::BatchWorkspace, H::ParameterHomotopy)
 end
 
 function batch_taylor!(
-        A::_ArcBatch, H::ParameterHomotopy, order::Val, tx;
-        incremental::Bool = false
+        A::_ArcBatch, H::ParameterHomotopy, order::Val, tx,
+        incremental::Bool
     )
     ModelKit.arc_predict!(A.u8, A.tapes, order, tx, A.tp_arc)
     return nothing
 end
+@inline batch_taylor!(A::_ArcBatch, H::ParameterHomotopy, order::Val, tx; incremental::Bool = false) =
+    batch_taylor!(A, H, order, tx, incremental)
 
 @inline function pack_batch_homotopy!(
         A::_ArcBatch, H::ParameterHomotopy,
@@ -373,36 +375,46 @@ end
     return nothing
 end
 
+# Non-polynomial curved-arc fallback for `InterpretedSystem` isolated behind `@cold` so
+# polynomial curved-arc batch tracking never compiles `execute_taylor_tape_poly!` for SIMD.
+@noinline function _batch_taylor_arc_fallback!(
+        W::BatchWorkspace, F_sys::ModelKit.InterpretedSystem, K::Int, incremental::Bool
+    )
+    if K == 1
+        ModelKit.taylor!(W.u8, Val(1), F_sys, W.tx1, W.tp_arc, incremental, true)
+    elseif K == 2
+        ModelKit.taylor!(W.u8, Val(2), F_sys, W.tx2, W.tp_arc, incremental, true)
+    else
+        ModelKit.taylor!(W.u8, Val(3), F_sys, W.tx3, W.tp_arc, incremental, true)
+    end
+    return nothing
+end
+
 # Separate curved-arc SIMD Taylor evaluation behind a runtime barrier so straight-line
-# parameter batch tracking does not eagerly compile generic `execute_taylor_tape!` for
-# each SIMD width during precompilation (compiled lazily on first curved-arc track).
+# parameter batch tracking does not eagerly compile curved-arc kernels during precompile.
 @noinline function _batch_taylor_arc!(W::BatchWorkspace, K::Int, incremental::Bool)
     F_sys = W.F_sys
-    if F_sys !== nothing && F_sys.cache.f64.eval.sequence.is_poly_ops
-        t = ModelKit.tapes(F_sys.cache, typeof(W.p8))
-        if K == 1
-            ModelKit.arc_predict!(W.u8, t, Val(1), W.tx1, W.tp_arc)
-        elseif K == 2
-            ModelKit.arc_predict!(W.u8, t, Val(2), W.tx2, W.tp_arc)
+    if F_sys !== nothing
+        if F_sys.cache.f64.eval.sequence.is_poly_ops
+            t = ModelKit.tapes(F_sys.cache, typeof(W.p8))
+            if K == 1
+                ModelKit.arc_predict!(W.u8, t, Val(1), W.tx1, W.tp_arc)
+            elseif K == 2
+                ModelKit.arc_predict!(W.u8, t, Val(2), W.tx2, W.tp_arc)
+            else
+                ModelKit.arc_predict!(W.u8, t, Val(3), W.tx3, W.tp_arc)
+            end
         else
-            ModelKit.arc_predict!(W.u8, t, Val(3), W.tx3, W.tp_arc)
-        end
-    elseif F_sys !== nothing
-        if K == 1
-            ModelKit.taylor!(W.u8, Val(1), F_sys, W.tx1, W.tp_arc; incremental)
-        elseif K == 2
-            ModelKit.taylor!(W.u8, Val(2), F_sys, W.tx2, W.tp_arc; incremental)
-        else
-            ModelKit.taylor!(W.u8, Val(3), F_sys, W.tx3, W.tp_arc; incremental)
+            @cold _batch_taylor_arc_fallback!(W, F_sys, K, incremental)::Nothing
         end
     elseif !WASM_BUILD && W.F_int isa OpaqueSystem
         F_op = W.F_int::OpaqueSystem
         if K == 1
-            ModelKit.taylor!(W.u8, Val(1), F_op, W.tx1, W.tp_arc; incremental)
+            ModelKit.taylor!(W.u8, Val(1), F_op, W.tx1, W.tp_arc, incremental, true)
         elseif K == 2
-            ModelKit.taylor!(W.u8, Val(2), F_op, W.tx2, W.tp_arc; incremental)
+            ModelKit.taylor!(W.u8, Val(2), F_op, W.tx2, W.tp_arc, incremental, true)
         else
-            ModelKit.taylor!(W.u8, Val(3), F_op, W.tx3, W.tp_arc; incremental)
+            ModelKit.taylor!(W.u8, Val(3), F_op, W.tx3, W.tp_arc, incremental, true)
         end
     else
         F_ev = W.F_int
@@ -417,14 +429,20 @@ end
     return nothing
 end
 
-@inline function batch_taylor!(
-        W::BatchWorkspace, H::ParameterHomotopy, ::Val{K}, tx;
-        incremental::Bool = false
+@noinline function _batch_taylor_lin_fallback!(
+        W::BatchWorkspace, F_sys::ModelKit.InterpretedSystem, ::Val{K}, tx, incremental::Bool
     ) where {K}
-    F_sys = W.F_sys
+    ModelKit.taylor!(W.u8, Val(K), F_sys, tx, W.tp_lin, incremental, true)
+    return nothing
+end
+
+@inline function _batch_taylor_param!(
+        W::BatchWorkspace, H::ParameterHomotopy, F_sys::ModelKit.InterpretedSystem,
+        ::Val{K}, tx, incremental::Bool
+    ) where {K}
     if _curved(H) || H.path === :geometric
-        Base.inferencebarrier(_batch_taylor_arc!)(W, K, incremental)
-    elseif F_sys !== nothing
+        @cold _batch_taylor_arc!(W, K, incremental)::Nothing
+    else
         tape = ModelKit.predictor_tape(F_sys.cache, eltype(W.p8))
         if W.slope_gen > 0 && (tape.sequence.is_poly_ops || tape.sequence.is_rat_ops)
             if W.p_in_jac
@@ -441,13 +459,26 @@ end
                 )
             end
         else
-            ModelKit.taylor!(W.u8, Val(K), F_sys, tx, W.tp_lin; incremental)
+            @cold _batch_taylor_lin_fallback!(W, F_sys, Val(K), tx, incremental)::Nothing
         end
-    else
-        ModelKit.taylor!(W.u8, Val(K), batch_eval_system(H.F), tx, W.tp_lin; incremental)
     end
     return nothing
 end
+@inline function _batch_taylor_param!(
+        W::BatchWorkspace, H::ParameterHomotopy, F_ev,
+        ::Val{K}, tx, incremental::Bool
+    ) where {K}
+    if _curved(H) || H.path === :geometric
+        ModelKit.taylor!(W.u8, Val(K), F_ev, tx, W.tp_arc, incremental, true)
+    else
+        ModelKit.taylor!(W.u8, Val(K), F_ev, tx, W.tp_lin, incremental, true)
+    end
+    return nothing
+end
+@inline batch_taylor!(W::BatchWorkspace, H::ParameterHomotopy, V::Val{K}, tx, incremental::Bool) where {K} =
+    _batch_taylor_param!(W, H, batch_eval_system(H.F), V, tx, incremental)
+@inline batch_taylor!(W::BatchWorkspace, H::ParameterHomotopy, V::Val{K}, tx; incremental::Bool = false) where {K} =
+    batch_taylor!(W, H, V, tx, incremental)
 
 # The Jacobian tape can own the only copy of the current parameters.
 # Repeated chord corrections may reuse the previous transfer to the value tape.

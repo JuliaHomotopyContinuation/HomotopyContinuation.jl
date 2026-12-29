@@ -654,7 +654,7 @@
         @test tape !== ModelKit.taylor_tape(ModelKit.tapes(f.cache, Vector{V}))
         for (k, pass) in enumerate((tape.lin_k1_mixed, tape.lin_k2, tape.lin_k3))
             n = length(ModelKit._LIN_PASS_SPECS[k])
-            @test any(i -> n < i.code <= 2n, pass)
+            @test any(i -> i.code == ModelKit._LIN_DOT, pass)
             @test any(i -> i.code <= n, pass)
         end
     end
