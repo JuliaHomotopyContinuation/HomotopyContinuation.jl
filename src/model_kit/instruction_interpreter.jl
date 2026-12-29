@@ -3900,12 +3900,7 @@ let
             (:(c == $(UInt8(i))), emit_run_loop(emit_case(K, op, b, false, TAYLOR_MAX_ORDER + 1, true)))
                 for (i, (op, b)) in enumerate(specs)
         ]
-        high = [
-            (:(c == $(UInt8(i + n))), emit_run_loop(emit_case(K, op, b, true, TAYLOR_MAX_ORDER + 1, false)))
-                for (i, (op, b)) in enumerate(specs)
-        ]
         fb = emit_run_loop(:(_exec_lin_poly_fallback!(tape, instr.op, a₁, a₂, a₃, a₄, o, Val($K), $(K - 1))))
-        fallback = :(T <: _BatchScalar ? $(nested_ifs(high, fb)) : $fb)
         @eval @noinline function $fname(
                 tape::Matrix{T}, instructions::Vector{LinTaylorInstr},
                 runs::Vector{Tuple{Int32, UInt8}}
@@ -3914,7 +3909,7 @@ let
             lo = 1
             @inbounds for (stop, c) in runs
                 hi = Int(stop)
-                $(nested_ifs(branches, fallback))
+                $(nested_ifs(branches, fb))
                 lo = hi + 1
             end
             return tape
@@ -4151,7 +4146,7 @@ end
     return nothing
 end
 
-@inline function _run_linear_taylor!(
+@noinline function _run_linear_taylor!(
         ::Val{K},
         I::TaylorTape{T},
         x::TaylorVector{K},

@@ -1415,6 +1415,8 @@ Base.@nospecializeinfer function reverse_check!(
     )
 end
 
+@noinline _reverse_boundary_segment(r_e::Float64) = _line_segment(1 - Float64x4(r_e), 0.0)
+
 Base.@nospecializeinfer @noinline function _reverse_check_active!(
         check::Vector{PathResult}, @nospecialize(Hs),
         @nospecialize(starts), from_boundary::Bool, r_e::Float64, rtol::Float64, seconds,
@@ -1478,7 +1480,7 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(
     can_rev_reanchor = (from_boundary || use_reversed) &&
         H_back isa ParameterHomotopy && H_back.path === :linear
     can_rev_reanchor && from_boundary && (H_back = reverse(H_back))
-    back = from_boundary ? _line_segment(1 - Float64x4(r_e), 0.0) : _line_segment(1.0, 0.0)
+    back = from_boundary ? @cold(_reverse_boundary_segment(r_e)) : _line_segment(1.0, 0.0)
     if !check_has_ext && !has_detours && _batch_group(first(Hs), ncheck) &&
             _can_batch_track(Tbs)
         pinched = can_rev_reanchor ? Vector{Union{Nothing, TrackerResult}}(nothing, ncheck) : nothing

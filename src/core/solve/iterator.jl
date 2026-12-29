@@ -105,7 +105,7 @@ function bitmask_filter(f, it::ResultIterator)
     return with_fields(it; mask)
 end
 
-function _next_path(it, i)
+function _next_path(it::ResultIterator, i::Int)
     n = length(it.starts)
     if !isnothing(it.mask)
         j = findnext(it.mask, i)
@@ -113,7 +113,7 @@ function _next_path(it, i)
         i = j
     end
     i > n && return nothing
-    R = it.run(i)
+    R = (it.run(i))::Result
     rec = only(R.records)
     rec.start = i
     if !isnothing(it.projective_groups)
@@ -122,7 +122,7 @@ function _next_path(it, i)
     return R, i + 1
 end
 
-function Base.iterate(it::ResultIterator, i = 1)
+function Base.iterate(it::ResultIterator, i::Int = 1)::Union{Nothing, Tuple{PathResult, Int}}
     item = _next_path(it, i)
     isnothing(item) && return nothing
     R, next = item
@@ -350,7 +350,7 @@ for f in (
     @eval Certification.$f(R::IteratorCertificationResult) = Certification.$f(R.result)
 end
 function certify(
-        F::InterpretedSystem, it::ResultIterator, p = nothing;
+        F::InterpretedSystem, it::ResultIterator, p::Union{Nothing, AbstractVector} = nothing;
         leaf_size_bound = 256, batch_size = leaf_size_bound, boundaries = nothing,
         coordinate = nothing, max_depth = nothing, certify_oversized_leaves = nothing, kwargs...
     )

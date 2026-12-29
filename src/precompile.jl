@@ -1,15 +1,15 @@
 # PrecompileTools workload (respects local `"precompile_workload" => false` and
 # global `PrecompileTools` `"precompile_workloads" => false` preferences).
 #
-# Because `OpaqueHomotopy`, `SolverLU`, and `BatchSolverLU` unify built-in and custom homotopies and
-# factorizations across `Tracker`, `BatchWorkspace`, `Endgame`, `CertifyCache`, and the
-# de-specialized `solve` pipeline, a compact workload warms the hot solver stack
-# (`InterpretedSystem`, scalar and SIMD tracking, `BatchSplitLU`/`BatchSchurLU`/`BatchQR`,
-# `Endgame`, `certify`, `Solver`, `monodromy_solve`, DD precision escalation, and ab-initio
-# start systems) without eagerly serializing cold-path kernels (`ComplexQD`, `CDisk`
-# certified path tracking, or linear subspace homotopies) into the pkgimage.
-#
-# The pure-Julia `ModelKit` DAG arena is precompile-native (zero C++ pointers, zero `__init__`).
+# Hybrid strategy:
+# 1. Run a minimal runtime workload inside `ModelKit.with_arena()` (so zero
+#    temporary DAG nodes serialize into `ModelKit.ARENA`) covering only the core
+#    paths that cross `OpaqueHomotopy` / `BatchWorkspace` cfunction vtables and
+#    `MixedSubdivisions` (`ParameterHomotopy`, `Polyhedral`, `TotalDegree`,
+#    tearing, and 2-root `Monodromy`).
+# 2. Use static `precompile(route, ())` for `@polyvar` lowering, top-level
+#    `certify`/`certify_summary`, `result_iterator`, `solve_many`, `Solver`, and
+#    thin legacy keyword entries without executing extra runtime paths.
 import PrecompileTools
 
 PrecompileTools.@setup_workload begin
@@ -22,117 +22,93 @@ PrecompileTools.@setup_workload begin
         ComplexF64[r1 * ω^i, r2 * ω^j] for i in 0:2 for j in 0:2
     ][1:8]
 
-    q0 = ComplexF64[1.0, 1.0]
-    q1 = ComplexF64[1.05 + 0.02im, 0.96 - 0.03im]
-    z0 = ones(ComplexF64, 6)
-    starts6 = Vector{ComplexF64}[copy(z0) for _ in 1:8]
-
-    p3_0 = ComplexF64[1.0 + 0.1im, 1.0 - 0.1im, 1.2 + 0.05im]
-    p3_1 = ComplexF64[1.2 - 0.2im, 0.8 + 0.15im, 0.9 - 0.1im]
-    starts8_od = Vector{ComplexF64}[
-        ComplexF64[s1 * sqrt(p3_0[1]), s2 * sqrt(p3_0[2]), s3 * sqrt(p3_0[3])]
-            for s1 in (-1, 1) for s2 in (-1, 1) for s3 in (-1, 1)
-    ]
-
     PrecompileTools.@compile_workload begin
-        ModelKit.@var _px _py _pa _pb
-        S2 = ModelKit.System(
-            [_px^3 - _pa, _py^3 - _pb];
-            variables = [_px, _py], parameters = [_pa, _pb],
-        )
-        F2 = ModelKit.InterpretedSystem(S2)
-        H2 = ParameterHomotopy(F2, p0, p1)
-        T2 = set_scale!(Tracker(H2), starts8)
-        track(T2, starts8[1])
-        R2 = solve(H2, starts8; certify = :mild, workers = 1)
-        solutions(R2)
-        real_solutions(R2)
-        show(devnull, MIME"text/plain"(), R2)
-        # Warm `solve(System, starts; start_parameters, target_parameters)` with real Float64 inputs
-        # and default `duplicates!` (certify = :none) so parameter continuation has zero cold misses.
-        solve(
-            S2, [[1.0, 1.0]]; start_parameters = [1.0, 1.0], target_parameters = [2.0, 4.0],
-            seed = UInt32(1), threading = false, show_progress = false
-        )
-        S2_iso = Solver(H2; certify = :mild, workers = 1)
-        solve(S2_iso, starts8; start_parameters = p0, target_parameters = p1)
-        M2 = monodromy_solve(F2; expected = 9, seed = 1, workers = 1)
-        show(devnull, MIME"text/plain"(), M2)
+        ModelKit.with_arena() do
+            ModelKit.@var _px _py _pa _pb
+            S2 = ModelKit.System(
+                [_px^3 - _pa, _py^3 - _pb];
+                variables = [_px, _py], parameters = [_pa, _pb],
+            )
+            F2 = ModelKit.InterpretedSystem(S2)
+            H2 = ParameterHomotopy(F2, p0, p1)
 
-        # Tiny 6×6 (3,2)-Schur system (2 blocks + 2 globals) to precompile BatchSchurLU{8}
-        ModelKit.@var _u1 _v1 _u2 _v2 _g1 _g2 _c1 _c2
-        S6 = ModelKit.System(
-            [
-                _u1^2 + _v1 + _g1 + _g2 - 4 * _c1,
-                _u1 + _v1^2 + 2 * _g1 - _g2 - 3 * _c2,
-                _u1 * _v1 + _g1 - 2 * _g2,
-                _u2^2 + _v2 - _g1 + 2 * _g2 - 3 * _c1,
-                _u2 + _v2^2 + _g1 + _g2 - 4 * _c2,
-                _u2 * _v2 - 2 * _g1 + _g2,
-            ];
-            variables = [_u1, _v1, _u2, _v2, _g1, _g2],
-            parameters = [_c1, _c2],
-        )
-        F6 = ModelKit.InterpretedSystem(S6)
-        H6 = ParameterHomotopy(F6, q0, q1)
-        solve(H6, starts6; endgame = nothing, certify = :none, verify = :none, retrack = (), workers = 1, tearing = :none)
+            opts_pc = SolveOptions(; seed = UInt32(1), threading = false, progress = ProgressMode.OFF)
+            opts_mild = SolveOptions(;
+                seed = UInt32(1), threading = false, progress = ProgressMode.OFF,
+                certify = CertifyMode.MILD,
+            )
 
-        # Tiny 5×5 dense polynomial with Float64 coeff so `_ir_bicolor_sparsity` and
-        # vector `@var` / `System(eqs, vars, params)` are precompiled in the pkgimage.
-        ModelKit.@var _dx[1:5] _dp[1:5]
-        S5 = ModelKit.System(
-            ModelKit.Expression[
-                _dp[i] * _dx[i] * _dx[mod1(i + 1, 5)]^2 - 1.1 * _dx[i] +
-                    sum(_dx[j] for j in 1:5) for i in 1:5
-            ],
-            _dx,
-            _dp,
-        )
-        ModelKit.InterpretedSystem(S5)
+            R2 = solve(H2, starts8, opts_mild)
+            solutions(R2)
+            real_solutions(R2)
+            io = IOContext(IOBuffer(), :color => false)
+            show(io, MIME"text/plain"(), R2)
 
-        # Tiny 4×3 overdetermined system (8 roots >= BATCH_MIN_PATHS) to precompile
-        # BatchQR{8} tracking and SplitQR overdetermined tracking/endgame.
-        ModelKit.@var _pz _pc
-        S_od = ModelKit.System(
-            [_px^2 - _pa, _py^2 - _pb, _pz^2 - _pc, (_px^2 - _pa) + 2 * (_py^2 - _pb)];
-            variables = [_px, _py, _pz], parameters = [_pa, _pb, _pc],
-        )
-        F_od = ModelKit.InterpretedSystem(S_od)
-        H_od = ParameterHomotopy(F_od, p3_0, p3_1)
-        solve(H_od, starts8_od; certify = :none, workers = 1)
+            # Tiny 2×2 sparse polynomial (8 roots >= BATCH_W): warms 8-wide SIMD,
+            # TorusScaling, AutoStartSystem, and Polyhedral/ToricHomotopy vtables.
+            S_ss = ModelKit.System(
+                [0.1 * _px^4 + _px * _py - 12.0, _py^2 + 0.2 * _px - 8.5],
+                [_px, _py],
+            )
+            solve(S_ss, AutoStartSystem(), opts_pc)
 
-        # Warm up DD precision-ladder rung and ill-conditioning / cold-tau probes
-        # (ComplexQD compiles lazily on rare escalation; max_level = 1 keeps it out)
-        HCCore.precompile_warm_dd!(H2, starts8[1])
+            # Tiny 2×2 system with 3 finite roots and 1 path at infinity: warms
+            # TotalDegree, default threading=true, tearing, and `_endgame_nonregular!`
+            # / projective chart confirmation for paths at infinity.
+            S_inf = ModelKit.System([_px^2 + _py - 1.0, _px * _py - 0.5], [_px, _py])
+            solve(S_inf)
+            solve(S_inf, TotalDegree(), SolveOptions(; seed = UInt32(1), progress = ProgressMode.OFF))
 
-        # Tiny 2×2 sparse polynomial (8 roots >= BATCH_W) with >4-bit coefficient spread
-        # so precompile exercises tearing check, non-identity TorusScaling unscaling,
-        # Archimedean `fine_refinement`, cell-gauged ToricHomotopy Stage 1, and 8-wide SIMD
-        # across TotalDegreeHomotopy, MultiHomogeneousHomotopy, and polyhedral solve.
-        S_ss = ModelKit.System(
-            [0.1 * _px^4 + _px * _py - 12.0, _py^2 + 0.2 * _px - 8.5],
-            [_px, _py],
-        )
-        solve(S_ss; start_system = :total_degree, seed = UInt32(1), threading = false, show_progress = false)
-        solve(S_ss; start_system = :multihomogeneous, certify = :mild, workers = 1, seed = 1)
-        solve(S_ss; start_system = :polyhedral, seed = UInt32(1), threading = false, show_progress = false)
+            # Tiny 2-root monodromy system (default heuristic stopping): warms Monodromy vtables & FiberPool.
+            Fm = ModelKit.System(
+                [_px^2 + _py^2 - _pa, _px - _py - _pb];
+                variables = [_px, _py], parameters = [_pa, _pb],
+            )
+            M = monodromy_solve(Fm, [[1.0, 0.0]], [1.0, 1.0])
+            show(io, MIME"text/plain"(), M)
+            nothing
+        end
 
-        # Warm the DD scalar vtable for ToricHomotopy so Stage-1 DD escalation stays cold-free.
-        H_t_w, starts_t_w = polyhedral_start_system(S_ss; seed = 1)
-        HCCore.precompile_warm_homotopy_dd!(H_t_w, starts_t_w[1])
+        let
+            polyvar_route = () -> begin
+                @polyvar u v a b
+                System([u^2 + v - 1, u * v - 0.5])
+                System([u^2 - a, u * v - a + b]; variables = [u, v], parameters = [a, b])
+                nothing
+            end
 
-        # Tiny 2×2 system with 4 finite regular roots and 4 paths at infinity (8 paths total)
-        # to precompile `_endgame_nonregular!`, projective chart confirmation, Arb boundary
-        # certification, 8-wide SIMD early retirement, and CoefficientHomotopy/TotalDegree chart vtables.
-        S_inf = ModelKit.System(
-            [
-                (_px - _py)^2 * (_px^2 + 2.0 * _py^2) - 2.0,
-                (_px - _py)^2 + 0.7 * (_px - _py) - 3.0,
-            ],
-            [_px, _py],
-        )
-        solve(S_inf; start_system = :total_degree, workers = 1, seed = 1)
-        solve(S_inf; start_system = :polyhedral, certify = :mild, workers = 1, seed = 1)
-        nothing
+            wrappers_and_certify_route = () -> begin
+                ModelKit.@var _x[1:2] _a _b
+                S = ModelKit.System(ModelKit.Expression[_x[1]^2 + _x[2]^2 - 1.0, _x[1] - _x[2]], _x)
+                Sp = ModelKit.System(ModelKit.Expression[_x[1]^2 - _a, _x[1] * _x[2] - _a + _b], _x, [_a, _b])
+                opts_pc = SolveOptions(; seed = UInt32(1), threading = false, progress = ProgressMode.OFF)
+                R = solve(S, AutoStartSystem(), opts_pc)
+                solve(S; start_system = :total_degree)
+                solve(S, Polyhedral(), SolveOptions(; seed = UInt32(1), threading = false, progress = ProgressMode.OFF, only_torus = true))
+                collect(result_iterator(S, AutoStartSystem(), opts_pc))
+
+                solve(Sp, [[1.0, 1.0]], opts_pc; start_parameters = [1.0, 0.0], target_parameters = [2.0, 4.0])
+                solve_many(Sp, [[1.0, 1.0]], [[2.0, 4.0], [3.0, 1.0]], opts_pc; start_parameters = [1.0, 0.0])
+                S_iso = Solver(Sp, opts_pc; start_parameters = [1.0, 0.0], target_parameters = [2.0, 4.0])
+                solve(S_iso, [[1.0, 1.0]])
+
+                solve(Sp, [[1.0, 1.0]]; start_parameters = [1.0, 0.0], target_parameters = [2.0, 4.0])
+                solve(Sp, [[1.0, 1.0]]; start_parameters = [1.0, 0.0], target_parameters = [[2.0, 4.0], [3.0, 1.0]])
+                S_kw = Solver(Sp; start_parameters = [1.0, 0.0], target_parameters = [2.0, 4.0])
+                solve(S_kw, [[1.0, 1.0]])
+
+                cert_opts = CertifyOptions(; threading = false, progress = ProgressMode.OFF)
+                C = certify(S, R, cert_opts)
+                io = IOContext(IOBuffer(), :color => false)
+                show(io, MIME"text/plain"(), C)
+                certify_summary(S, R, cert_opts)
+                certify(S, R)
+                monodromy_solve(Sp, [[1.0, 0.0]], [1.0, 1.0])
+                nothing
+            end
+
+            precompile(polyvar_route, ())
+            precompile(wrappers_and_certify_route, ())
+        end
     end
 end

@@ -38,7 +38,7 @@ import ..CertifiedPathTracking: certify_monodromy_group
 
 using ..HCCore: HCCore,
     AbstractBatchSink, AbstractSubspaceHomotopy, BATCH_CHUNK, BATCH_W,
-    BatchWorkspace, ExtPoint,
+    BatchWorkspace, CertifyOptions, ExtPoint,
     ExtrinsicSubspaceHomotopy, LinearSubspace, MAX_LEVEL,
     ParameterHomotopy, PathResult,
     SegmentState, SymmetryGroup, Tracker,
@@ -70,7 +70,7 @@ using ..HCCore: HCCore,
     unwrap_homotopy, unwrap_segment, with_options, worker_homotopy
 
 import ..HCCore:
-    Solver, emit_done!, endpoint_copy!, slice_system,
+    Solver, certify_summary, emit_done!, endpoint_copy!, slice_system,
     with_projective_groups, certification,
     is_complete, is_success, nreal, nresults, nsolutions,
     orbits, real_solutions, results, seed, solve, trace, with_fields

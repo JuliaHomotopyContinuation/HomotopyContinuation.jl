@@ -80,6 +80,7 @@ const TEST_SHARDS = Pair{String, Vector{String}}[
         "compatibility/shared.jl",
         "compatibility/regressions.jl",
         "submodule_boundaries_test.jl",
+        "typed_api_test.jl",
     ],
     "certification" => [
         "certification_test.jl",

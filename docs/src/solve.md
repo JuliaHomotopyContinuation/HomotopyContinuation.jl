@@ -5,8 +5,22 @@ For the mathematical background take a look at our [introduction](https://www.ju
 
 ```@docs
 solve
+solve_many
+result_iterator
 solver_startsolutions
 Solver
+SolveOptions
+AbstractAlgorithm
+AbstractStartSystem
+AbstractStartSystemAlgorithm
+ProfileMode
+TargetMode
+CertifyMode
+VerifyMode
+ScalingMode
+TearingMode
+ProjectiveMode
+ProgressMode
 FiniteException
 DeflationOptions
 DetourOptions

@@ -116,9 +116,9 @@ function _insert_certificate!(
         if relation === :undecided && level === :full
             cc = isnothing(cache) ? (d.cache = certify_cache(d.system)) : cache
             real_sys === nothing && (real_sys = is_real_cert_system(d.system, d.parameters))
-            relation, c_ref, _ = _resolve_undecided_pair!(
+            relation, c_ref, _ = @cold _resolve_undecided_pair!(
                 cc, c, other, d.parameters, real_sys::Bool, max_precision
-            )
+            )::Tuple{Symbol, SolutionCertificate, SolutionCertificate}
             c = c_ref
         end
         if relation === :same

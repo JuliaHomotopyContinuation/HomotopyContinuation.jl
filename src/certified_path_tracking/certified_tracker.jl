@@ -2857,6 +2857,447 @@ Base.@nospecializeinfer function _track_certified_path!(
     )
 end
 
+mutable struct _CertifiedTrackState
+    cur_chart::Int
+    tier::Symbol
+    max_tier::Symbol
+    max_bits::Int
+    arb_st::Union{Nothing, _ArbTrackState}
+    x0_f64::Vector{ComplexF64}
+    x0_dd::Vector{ComplexDF64}
+    total_steps::Int
+    total_rejections::Int
+    chart_switches::Int
+    cooldown::Int
+    d0_prev::Float64
+    cd_just_refined::Bool
+    consec_rejects::Int
+    t_dd::Float64x2
+    h::Float64
+    tubes::Union{Nothing, Vector{Vector{CertifiedTubeSegment}}}
+    x_abs_buf::Vector{Float64}
+end
+
+@noinline function _ct_load_box_into_state!(
+        ws::CertifiedTrackerWorkspace, cst::_CertifiedTrackState,
+        box::CertifiedBox, cur_t_dd::Float64x2, cur_h::Float64
+    )
+    n = ws.n
+    prev_chart = cst.cur_chart
+    cst.cur_chart = box.chart
+    copyto!(cst.x0_f64, box.center)
+    @inbounds for i in 1:n
+        cst.x0_dd[i] = ComplexDF64(cst.x0_f64[i])
+        ws.r_core[i] = box.radius[i]
+        ws.r_uniq[i] = box.uniqueness_radius[i]
+        ws.r_vec[i] = max(8.0 * box.radius[i], 0.5 * box.uniqueness_radius[i])
+    end
+    if cst.tier === :arb || (
+            box.center_arb !== nothing &&
+                (!all(isfinite, box.center) || any(i -> box.uniqueness_radius[i] <= box.radius[i], 1:n))
+        )
+        arb_st = cst.arb_st
+        prec_b = box.center_arb !== nothing ? max(128, precision(box.center_arb[1])) :
+            (arb_st !== nothing ? arb_st.prec : 128)
+        t_a = arb_st !== nothing ? copy(arb_st.t_arb) : ModelKit.arb_from_dd_exact(cur_t_dd, prec_b)
+        h_a = arb_st !== nothing ? copy(arb_st.h_arb) : (
+                let a = Arblib.Arb(prec = prec_b)
+                    Arblib.set!(a, cur_h); a
+            end
+            )
+        cst.arb_st = _arb_state_from_box(box, prec_b, t_a, h_a, arb_st, box.chart == prev_chart)
+        cst.tier = :arb
+        _tier_rank(:arb) > _tier_rank(cst.max_tier) && (cst.max_tier = :arb)
+        prec_b > cst.max_bits && (cst.max_bits = prec_b)
+    end
+    return nothing
+end
+
+@noinline function _ct_retighten_arb_at!(
+        ws::CertifiedTrackerWorkspace, cst::_CertifiedTrackState,
+        seg::_ExactSegment, cw::_ChartWorkspace, t_dd::Float64x2, h_cur::Float64,
+        max_p::Int, start_p::Int
+    )
+    n = ws.n
+    st_a = cst.arb_st::_ArbTrackState
+    p_v = AcbRefVector(ws.k; prec = start_p)
+    _fill_param_pt_arb!(p_v, seg, st_a.t_arb, start_p)
+    p_ex = Any[copy(p_v[j]) for j in 1:ws.k]
+    ok_r, box_r, _, _ = _certify_point_box!(ws, cst.cur_chart, st_a.x_mid, p_ex; max_precision = max_p, start_precision = start_p)
+    if ok_r && box_r.center_arb !== nothing
+        old_u = Acb[_make_inner_uniq_acb(st_a.x_mid[i], st_a.r_uniq[i]) for i in 1:n]
+        new_e, _ = _box_as_arb(box_r, start_p)
+        all(i -> _acb_contains_interior(old_u[i], new_e[i]), 1:n) &&
+            _ct_load_box_into_state!(ws, cst, box_r, t_dd, h_cur)
+    end
+    cst.arb_st !== nothing && _fallback_refine_arb!(ws, cw, seg, cst.arb_st::_ArbTrackState)
+    return nothing
+end
+
+@noinline function _ct_polish_dd_at!(
+        ws::CertifiedTrackerWorkspace, cst::_CertifiedTrackState,
+        seg::_ExactSegment, t_dd::Float64x2
+    )
+    n = ws.n
+    cw = ws.chart_ws[cst.cur_chart + 1]
+    dd = _ensure_dd_work!(ws)
+    _fill_param_cdf!(dd.p_tmp, seg, t_dd)
+    copyto!(dd.x_tmp, cst.x0_dd)
+    _newton_polish_vec!(cw.sys_w, dd.u, dd.J0, dd.lu, dd.rhs, dd.x_tmp, dd.p_tmp, 4, 1.0e-30)
+    ok_shift = true
+    @inbounds for i in 1:n
+        shift = dddisk_mag(DDDisk(dd.x_tmp[i]) - DDDisk(cst.x0_dd[i]))
+        rc_s = up(ws.r_core[i] + shift); ru_s = down(ws.r_uniq[i] - shift)
+        (isfinite(rc_s) && isfinite(ru_s) && rc_s < ru_s) || (ok_shift = false; break)
+    end
+    if ok_shift
+        @inbounds for i in 1:n
+            shift = dddisk_mag(DDDisk(dd.x_tmp[i]) - DDDisk(cst.x0_dd[i]))
+            cst.x0_dd[i] = dd.x_tmp[i]; cst.x0_f64[i] = ComplexF64(dd.x_tmp[i])
+            ws.r_core[i] = up(ws.r_core[i] + shift); ws.r_uniq[i] = down(ws.r_uniq[i] - shift)
+        end
+    end
+    return nothing
+end
+
+@noinline function _ct_escalate_to_arb!(
+        ws::CertifiedTrackerWorkspace, cst::_CertifiedTrackState,
+        seg::_ExactSegment, t_dd::Float64x2, h_cur::Float64,
+        target_prec::Int, max_precision::Int
+    )
+    n = ws.n
+    prec_a = max(128, target_prec)
+    t_a = ModelKit.arb_from_dd_exact(t_dd, prec_a)
+    h_a = Arblib.Arb(prec = prec_a); Arblib.set!(h_a, max(h_cur, 1.0e-12))
+    xm = Vector{Acb}(undef, n); rc = Vector{Arblib.Arb}(undef, n)
+    ru = Vector{Arblib.Arb}(undef, n); rt = Vector{Arblib.Arb}(undef, n)
+    r_mid_m = Arblib.Mag()
+    for i in 1:n
+        xm_raw = cst.tier === :cdisk ? ModelKit.acb_from_exact(cst.x0_f64[i], prec_a) :
+            ModelKit.acb_from_exact(DDDisk(cst.x0_dd[i]), prec_a)
+        _acb_max_rad_mag!(r_mid_m, xm_raw)
+        r_mid_f = Float64(r_mid_m, Arblib.ArbRoundUp)
+        xm[i] = copy(xm_raw); Arblib.get_mid!(xm[i], xm[i])
+        a_c = Arblib.Arb(prec = prec_a); Arblib.set!(a_c, up(ws.r_core[i] + ModelKit.SQRT2_UP * r_mid_f)); rc[i] = a_c
+        a_u = Arblib.Arb(prec = prec_a); Arblib.set!(a_u, max(0.0, down(down(ws.r_uniq[i] / ModelKit.SQRT2_UP) - r_mid_f))); ru[i] = a_u
+        a_t = Arblib.Arb(prec = prec_a); Arblib.set!(a_t, max(ws.r_vec[i], 4.0 * ws.r_core[i])); rt[i] = a_t
+    end
+    cst.arb_st = _ArbTrackState(prec_a, t_a, h_a, xm, rc, ru, rt)
+    cst.tier = :arb
+    _tier_rank(:arb) > _tier_rank(cst.max_tier) && (cst.max_tier = :arb)
+    prec_a > cst.max_bits && (cst.max_bits = prec_a)
+    cst.cooldown = 8
+    _ct_retighten_arb_at!(ws, cst, seg, ws.chart_ws[cst.cur_chart + 1], t_dd, h_cur, min(max_precision, prec_a * 2), prec_a)
+    return nothing
+end
+
+@noinline function _ct_escalate_disk_tier!(
+        ws::CertifiedTrackerWorkspace, cst::_CertifiedTrackState,
+        seg::_ExactSegment, t_cur::Float64x2, h_cur::Float64,
+        max_precision::Int, allow_arb::Bool
+    )
+    n = ws.n
+    if cst.tier === :cdisk
+        @inbounds for i in 1:n
+            cst.x0_dd[i] = ComplexDF64(cst.x0_f64[i])
+        end
+        _ct_polish_dd_at!(ws, cst, seg, t_cur)
+        cst.tier = :mixed_dd
+        _tier_rank(:mixed_dd) > _tier_rank(cst.max_tier) && (cst.max_tier = :mixed_dd)
+        106 > cst.max_bits && (cst.max_bits = 106)
+        cst.cooldown = 8; cst.consec_rejects = 0
+    elseif cst.tier === :mixed_dd
+        _ct_polish_dd_at!(ws, cst, seg, t_cur)
+        cst.tier = :dddisk
+        _tier_rank(:dddisk) > _tier_rank(cst.max_tier) && (cst.max_tier = :dddisk)
+        cst.cooldown = 8; cst.consec_rejects = 0
+    elseif allow_arb
+        _ct_escalate_to_arb!(ws, cst, seg, t_cur, h_cur, 128, max_precision)
+        cst.consec_rejects = 0
+    end
+    return nothing
+end
+
+@noinline function _ct_current_state_box_arb(
+        cst::_CertifiedTrackState, n::Int
+    )::CertifiedBox
+    st_d = cst.arb_st::_ArbTrackState
+    return _disk_box_from_arb_vec(
+        Acb[
+            let e = copy(st_d.x_mid[i])
+                Arblib.add_error!(e, st_d.r_core[i]); e
+            end for i in 1:n
+        ],
+        Acb[_make_inner_uniq_acb(st_d.x_mid[i], st_d.r_uniq[i]) for i in 1:n], cst.cur_chart
+    )
+end
+
+function _ct_current_state_box(
+        ws::CertifiedTrackerWorkspace, cst::_CertifiedTrackState
+    )::CertifiedBox
+    if cst.tier === :arb && cst.arb_st !== nothing
+        return Base.inferencebarrier(_ct_current_state_box_arb)(cst, ws.n)::CertifiedBox
+    end
+    return _make_disk_or_dd_box(cst.tier, cst.x0_f64, cst.x0_dd, ws.r_core, ws.r_uniq, cst.cur_chart)
+end
+
+@noinline function _ct_fail(
+        ws::CertifiedTrackerWorkspace, cst::_CertifiedTrackState,
+        start_box::CertifiedBox, code::Symbol
+    )::CertifiedPathResult
+    return CertifiedPathResult(
+        false, code, start_box, _ct_current_state_box(ws, cst),
+        cst.total_steps, cst.total_rejections, cst.max_tier, cst.max_bits,
+        cst.chart_switches, cst.tubes
+    )
+end
+
+@noinline function _ct_maybe_projective_switch!(
+        ws::CertifiedTrackerWorkspace, cst::_CertifiedTrackState,
+        seg::_ExactSegment, t_dd::Float64x2, h_cur::Float64, max_precision::Int
+    )::Bool
+    n = ws.n
+    if cst.tier === :arb && cst.arb_st !== nothing
+        st_a = cst.arb_st::_ArbTrackState
+        mag = Arblib.Mag()
+        for i in 1:n
+            Arblib.get!(mag, st_a.x_mid[i]); cst.x_abs_buf[i] = Arblib.get(mag)
+        end
+    else
+        @inbounds for i in 1:n
+            cst.x_abs_buf[i] = cst.tier === :cdisk ? abs(cst.x0_f64[i]) : Float64(abs(cst.x0_dd[i]))
+        end
+    end
+    new_c = _choose_best_chart(cst.x_abs_buf, cst.cur_chart)
+    new_c == cst.cur_chart && return true
+    ok_sw, new_box = _switch_chart_certified!(
+        ws, seg, cst.cur_chart, new_c, cst.x0_f64, cst.x0_dd, t_dd,
+        cst.tier, cst.arb_st, max_precision
+    )
+    if ok_sw && new_box !== nothing
+        _ct_load_box_into_state!(ws, cst, new_box, t_dd, h_cur)
+        if cst.tier === :arb && cst.arb_st !== nothing
+            _fallback_refine_arb!(ws, ws.chart_ws[cst.cur_chart + 1], seg, cst.arb_st::_ArbTrackState)
+        elseif cst.tier === :cdisk
+            _fallback_refine_cd!(ws, ws.chart_ws[cst.cur_chart + 1], seg, cst.x0_f64, t_dd)
+            cst.d0_prev = 0.16; cst.cd_just_refined = true
+        end
+        cst.chart_switches += 1
+        return true
+    end
+    return false
+end
+
+@noinline function _ct_init_arb_start!(
+        ws::CertifiedTrackerWorkspace, cst::_CertifiedTrackState,
+        start_box::CertifiedBox, seg1::_ExactSegment, initial_step::Float64
+    )
+    prec0 = max(128, precision(start_box.center_arb[1]))
+    cst.tier = :arb; cst.max_tier = :arb; cst.max_bits = prec0
+    h0 = Arblib.Arb(prec = prec0); Arblib.set!(h0, initial_step)
+    cst.arb_st = _arb_state_from_box(start_box, prec0, Arblib.Arb(prec = prec0), h0)
+    _fallback_refine_arb!(ws, ws.chart_ws[cst.cur_chart + 1], seg1, cst.arb_st::_ArbTrackState)
+    return nothing
+end
+
+@noinline function _ct_arb_seg_done(st::_ArbTrackState)::Bool
+    one_a = Arblib.Arb(prec = st.prec); Arblib.one!(one_a)
+    return Bool(Arblib.ge(st.t_arb, one_a))
+end
+
+@noinline function _ct_arb_reset_seg!(st::_ArbTrackState, initial_step::Float64)
+    Arblib.zero!(st.t_arb)
+    Arblib.set!(st.h_arb, initial_step)
+    return nothing
+end
+
+@noinline function _ct_step_arb_branch!(
+        ws::CertifiedTrackerWorkspace, cst::_CertifiedTrackState,
+        cw::_ChartWorkspace, seg::_ExactSegment, seg_idx::Int,
+        save_tubes::Bool, max_precision::Int, min_step::Float64
+    )::Symbol
+    n = ws.n
+    st = cst.arb_st::_ArbTrackState
+    status, α_acc, κ_acc, ρ_acc, tube_seg = _try_step_arb!(ws, cw, seg, st, save_tubes)
+    if status === :accepted
+        cst.total_steps += 1; cst.consec_rejects = 0
+        if save_tubes && tube_seg !== nothing && cst.tubes !== nothing
+            push!(cst.tubes[seg_idx], tube_seg)
+        end
+        if cst.cooldown > 0
+            cst.cooldown -= 1
+        elseif α_acc == 1.0 && κ_acc < 0.25 && st.prec <= 128 &&
+                Float64(st.h_arb) > 1.0e-4 && all(
+                i -> begin
+                    m = Arblib.Mag(); Arblib.get!(m, st.x_mid[i]); xm = Arblib.get(m)
+                    rc = Float64(st.r_core[i]); ru = Float64(st.r_uniq[i])
+                    isfinite(xm) && xm < 1.0e50 && isfinite(rc) && isfinite(ru) &&
+                        up(ModelKit.SQRT2_UP * rc) * 16.0 < down(ru) && down(ru) > 1.0e-12 * max(1.0, xm)
+                end, 1:n
+            ) && all(isfinite, seg.p0_dd) && all(isfinite, seg.dp_dd)
+            t_hi = Float64(st.t_arb)
+            tmp_a = Arblib.Arb(prec = st.prec); Arblib.set!(tmp_a, t_hi)
+            t_rem = Arblib.Arb(prec = st.prec); Arblib.sub!(t_rem, st.t_arb, tmp_a)
+            t_lo = Float64(t_rem)
+            t_check = Arblib.Arb(prec = st.prec); ModelKit.set_acb_dd!(t_check, t_hi, t_lo, st.prec)
+            if Bool(Arblib.equal(t_check, st.t_arb))
+                m_up = Arblib.Mag(); m_lo = Arblib.Mag()
+                cand_dd = Vector{ComplexDF64}(undef, n); cand_f64 = Vector{ComplexF64}(undef, n)
+                cand_rc = Vector{Float64}(undef, n); cand_ru = Vector{Float64}(undef, n); cand_rv = Vector{Float64}(undef, n)
+                ok_deesc = true
+                for i in 1:n
+                    re_hi = Float64(Arblib.midref(Arblib.realref(st.x_mid[i])))
+                    im_hi = Float64(Arblib.midref(Arblib.imagref(st.x_mid[i])))
+                    Arblib.set!(tmp_a, re_hi); re_rem = Arblib.Arb(prec = st.prec); Arblib.sub!(re_rem, Arblib.realref(st.x_mid[i]), tmp_a)
+                    Arblib.set!(tmp_a, im_hi); im_rem = Arblib.Arb(prec = st.prec); Arblib.sub!(im_rem, Arblib.imagref(st.x_mid[i]), tmp_a)
+                    cand_dd[i] = ComplexDF64(_dd_hl(re_hi, Float64(re_rem)), _dd_hl(im_hi, Float64(im_rem)))
+                    cand_f64[i] = ComplexF64(re_hi, im_hi)
+                    diff_a = ModelKit.acb_sub(st.x_mid[i], ModelKit.acb_from_exact(DDDisk(cand_dd[i]), st.prec))
+                    Arblib.get!(m_up, diff_a); dd_err = Float64(m_up, Arblib.ArbRoundUp)
+                    Arblib.get!(m_up, st.r_core[i]); rc_f = Float64(m_up, Arblib.ArbRoundUp)
+                    Arblib.get_mag_lower!(m_lo, st.r_uniq[i]); ru_f = Float64(Arblib.Arf(m_lo), RoundDown)
+                    rc_n = up(ModelKit.SQRT2_UP * rc_f + dd_err); ru_n = down(ru_f - dd_err)
+                    (isfinite(rc_n) && isfinite(ru_n) && rc_n * 16.0 < ru_n) || (ok_deesc = false; break)
+                    cand_rc[i] = rc_n; cand_ru[i] = ru_n
+                    cand_rv[i] = clamp(Float64(st.r_tube[i]), 8.0 * rc_n, 0.8 * ru_n)
+                end
+                if ok_deesc
+                    cst.t_dd = _dd_hl(t_hi, t_lo); cst.h = Float64(st.h_arb)
+                    copyto!(cst.x0_dd, cand_dd); copyto!(cst.x0_f64, cand_f64)
+                    copyto!(ws.r_core, cand_rc); copyto!(ws.r_uniq, cand_ru); copyto!(ws.r_vec, cand_rv)
+                    cst.tier = :dddisk; cst.arb_st = nothing; cst.cooldown = 8
+                end
+            end
+        end
+        return :ok
+    elseif status === :grow_r
+        cst.total_rejections += 1; cst.consec_rejects += 1
+        if cst.consec_rejects == 1 && _fallback_refine_arb!(ws, cw, seg, st)
+        elseif cst.consec_rejects > 8
+            Arblib.mul_2exp!(st.h_arb, st.h_arb, -1)
+            if _arb_h_below_floor(st.h_arb, st.prec)
+                st.prec * 2 <= max_precision || return :singular
+                _arb_state_setprec!(st, st.prec * 2)
+                st.prec > cst.max_bits && (cst.max_bits = st.prec)
+                _fallback_refine_arb!(ws, cw, seg, st); cst.consec_rejects = 0
+            end
+        else
+            jump = ρ_acc > 1.0e-300 ? clamp(0.16 / ρ_acc, 4.0, 1.0e8) : 1.0e8
+            j_arb = Arblib.Arb(prec = st.prec); Arblib.set!(j_arb, jump)
+            for i in 1:n
+                Arblib.mul!(st.r_tube[i], st.r_tube[i], j_arb); Arblib.get_mid!(st.r_tube[i], st.r_tube[i])
+            end
+        end
+        return :ok
+    elseif status === :shrink_h
+        cst.total_rejections += 1; cst.consec_rejects += 1
+        Arblib.mul_2exp!(st.h_arb, st.h_arb, cst.consec_rejects > 4 ? -2 : -1)
+        if _arb_h_below_floor(st.h_arb, st.prec) || cst.consec_rejects > 40
+            if st.prec * 2 <= max_precision
+                _arb_state_setprec!(st, st.prec * 2)
+                st.prec > cst.max_bits && (cst.max_bits = st.prec)
+                _ct_retighten_arb_at!(ws, cst, seg, cw, cst.t_dd, cst.h, st.prec, st.prec)
+                cst.consec_rejects = 0
+            else
+                h_min_a = Arblib.Arb(prec = st.prec); Arblib.set!(h_min_a, min_step)
+                return (_arb_h_below_floor(st.h_arb, st.prec) || Bool(Arblib.lt(st.h_arb, h_min_a))) ?
+                    :singular : :precision_exhausted
+            end
+        end
+        return :ok
+    elseif status === :adjust_r
+        cst.total_rejections += 1; cst.consec_rejects += 1
+        if cst.consec_rejects == 1 && _fallback_refine_arb!(ws, cw, seg, st)
+        elseif cst.consec_rejects > 12
+            st.prec * 2 <= max_precision || return :precision_exhausted
+            _arb_state_setprec!(st, st.prec * 2)
+            st.prec > cst.max_bits && (cst.max_bits = st.prec)
+            _fallback_refine_arb!(ws, cw, seg, st); cst.consec_rejects = 0
+        else
+            for i in 1:n
+                if ρ_acc >= 0.65
+                    Arblib.mul_2exp!(st.r_tube[i], st.r_tube[i], -2)
+                else
+                    j_arb = Arblib.Arb(prec = st.prec)
+                    Arblib.set!(j_arb, ρ_acc > 1.0e-300 ? clamp(0.16 / ρ_acc, 4.0, 1.0e8) : 1.0e6)
+                    Arblib.mul!(st.r_tube[i], st.r_tube[i], j_arb)
+                end
+                Arblib.get_mid!(st.r_tube[i], st.r_tube[i])
+            end
+        end
+        return :ok
+    else # :escalate
+        cst.total_rejections += 1
+        st.prec * 2 <= max_precision || return :singular
+        _arb_state_setprec!(st, st.prec * 2)
+        st.prec > cst.max_bits && (cst.max_bits = st.prec)
+        _ct_retighten_arb_at!(ws, cst, seg, cw, cst.t_dd, cst.h, st.prec, st.prec)
+        cst.consec_rejects = 0
+        return :ok
+    end
+end
+
+@noinline function _ct_try_step_dd_tier!(
+        ws::CertifiedTrackerWorkspace, cst::_CertifiedTrackState,
+        cw::_ChartWorkspace, seg::_ExactSegment, h_try::Float64, preconditioner::Symbol
+    )::Tuple{Symbol, Float64, Float64, Float64, Float64}
+    return cst.tier === :mixed_dd ?
+        _try_step_mixed_dd!(ws, cw, seg, cst.x0_f64, cst.x0_dd, cst.t_dd, h_try, preconditioner) :
+        _try_step_dddisk!(ws, cw, seg, cst.x0_dd, cst.t_dd, h_try)
+end
+
+@noinline function _ct_save_tube_segment!(
+        ws::CertifiedTrackerWorkspace, cst::_CertifiedTrackState,
+        seg_idx::Int, t_old::Float64x2, t_next::Float64x2, h_used::Float64, α_acc::Float64
+    )
+    n = ws.n
+    tm_save = if cst.tier === :cdisk || cst.tier === :mixed_dd
+        copy(ws.X_pt_cd)
+    else
+        dd = _ensure_dd_work!(ws)
+        TaylorModel3{CDisk}[
+            TaylorModel3{CDisk}(
+                CDisk(dd.X_pt[i].c0), CDisk(dd.X_pt[i].c1),
+                CDisk(dd.X_pt[i].c2), CDisk(dd.X_pt[i].c3), CDisk(dd.X_pt[i].c4)
+            )
+                for i in 1:n
+        ]
+    end
+    tubes = cst.tubes::Vector{Vector{CertifiedTubeSegment}}
+    push!(
+        tubes[seg_idx], CertifiedTubeSegment(
+            t_old, t_next, h_used, α_acc, cst.cur_chart, tm_save, nothing,
+            copy(ws.r_vec), nothing, nothing, nothing, nothing
+        )
+    )
+    return nothing
+end
+
+@noinline function _ct_pullback_projective_endpoint!(
+        ws::CertifiedTrackerWorkspace, end_box::CertifiedBox,
+        p_end_ex, max_precision::Int
+    )::CertifiedBox
+    n = ws.n
+    if end_box.center_arb === nothing
+        de0 = _map_chart_disks(CDisk[CDisk(end_box.center[i], end_box.radius[i]) for i in 1:n], end_box.chart, 0)
+        if all(d -> isfinite(d) && disk_mag(d) < 1.0e12, de0)
+            ok_a, box0, _, _ = _certify_point_box!(ws, 0, ComplexF64[d.m for d in de0], p_end_ex; max_precision)
+            ok_a && enclosure_in_uniqueness(end_box, box0) && return box0
+        end
+    else
+        ea, _ = _box_as_arb(end_box, precision(end_box.center_arb[1]))
+        ea0 = _map_chart_arb(ea, end_box.chart, 0)
+        if all(z -> Bool(Arblib.isfinite(z)), ea0)
+            ok_a, box0, _, _ = _certify_point_box!(
+                ws, 0, ea0, p_end_ex;
+                max_precision, start_precision = precision(end_box.center_arb[1])
+            )
+            ok_a && enclosure_in_uniqueness(end_box, box0) && return box0
+        end
+    end
+    return end_box
+end
+
 Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
         ws::CertifiedTrackerWorkspace,
         @nospecialize(x_start::AbstractVector),
@@ -2870,7 +3311,7 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
         @nospecialize(start_box_pre::Union{Nothing, CertifiedBox}),
         @nospecialize(cancel::Union{Nothing, Threads.Atomic{Bool}}),
         report_steps::Bool = false,
-    )
+    )::CertifiedPathResult
     prob = ws.prob; n = ws.n; nseg = length(segments)
     nseg >= 1 || throw(ArgumentError("at least one path segment is required"))
 
@@ -2888,7 +3329,8 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
     else
         ok0, b0, _, _ = _certify_point_box!(ws, 0, x_start, segments[1].p0_exact; max_precision)
         ok0 || return CertifiedPathResult(false, :start_uncertified, b0, b0, 0, 0, :arb, max_precision, 0, nothing)
-        if prob.is_overdetermined && _verify_overdetermined_box!(ws, b0, segments[1].p0_exact) === :excess
+        if prob.is_overdetermined &&
+                Base.inferencebarrier(_verify_overdetermined_box!)(ws, b0, segments[1].p0_exact) === :excess
             return CertifiedPathResult(false, :excess_solution, b0, b0, 0, 0, :cdisk, 53, 0, nothing)
         end
         if !prob.rows_proven && !_proves_path_rows(prob, b0)
@@ -2897,9 +3339,6 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
         b0
     end
 
-    cur_chart = start_box.chart
-    tier::Symbol = :cdisk; max_tier::Symbol = :cdisk; max_bits::Int = 53
-    arb_st::Union{Nothing, _ArbTrackState} = nothing
     x0_f64 = copy(start_box.center)
     x0_dd = ComplexDF64[ComplexDF64(z) for z in x0_f64]
     @inbounds for i in 1:n
@@ -2910,6 +3349,11 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
             1.0e-13 * max(1.0, abs(x0_f64[i])), 1.0e-2 * max(1.0, abs(x0_f64[i]))
         )
     end
+    tubes = save_tubes ? [CertifiedTubeSegment[] for _ in 1:nseg] : nothing
+    cst = _CertifiedTrackState(
+        start_box.chart, :cdisk, :cdisk, 53, nothing, x0_f64, x0_dd,
+        0, 0, 0, 0, 0.16, true, 0, Float64x2(0.0), initial_step, tubes, zeros(Float64, n)
+    )
 
     if start_box.center_arb !== nothing &&
             (
@@ -2917,396 +3361,105 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
                 any(i -> start_box.uniqueness_radius[i] <= start_box.radius[i], 1:n) ||
                 any(i -> start_box.uniqueness_radius[i] < 1.0e-14 * max(1.0, abs(start_box.center[i])), 1:n)
         )
-        prec0 = max(128, precision(start_box.center_arb[1]))
-        tier = :arb; max_tier = :arb; max_bits = prec0
-        h0 = Arblib.Arb(prec = prec0); Arblib.set!(h0, initial_step)
-        arb_st = _arb_state_from_box(start_box, prec0, Arblib.Arb(prec = prec0), h0)
-        _fallback_refine_arb!(ws, ws.chart_ws[cur_chart + 1], segments[1], arb_st)
+        Base.inferencebarrier(_ct_init_arb_start!)(ws, cst, start_box, segments[1], initial_step)
     else
-        _fallback_refine_cd!(ws, ws.chart_ws[cur_chart + 1], segments[1], x0_f64, Float64x2(0.0))
+        _fallback_refine_cd!(ws, ws.chart_ws[cst.cur_chart + 1], segments[1], cst.x0_f64, Float64x2(0.0))
         @inbounds for i in 1:n
-            x0_dd[i] = ComplexDF64(x0_f64[i])
+            cst.x0_dd[i] = ComplexDF64(cst.x0_f64[i])
         end
-    end
-
-    total_steps = 0; total_rejections = 0; chart_switches = 0
-    cooldown = 0; d0_prev = 0.16; cd_just_refined = true
-    tubes = save_tubes ? [CertifiedTubeSegment[] for _ in 1:nseg] : nothing
-    x_abs_buf = zeros(Float64, n)
-
-    function _load_box_into_state!(box::CertifiedBox, cur_t_dd::Float64x2, cur_h::Float64)
-        prev_chart = cur_chart; cur_chart = box.chart
-        copyto!(x0_f64, box.center)
-        @inbounds for i in 1:n
-            x0_dd[i] = ComplexDF64(x0_f64[i])
-            ws.r_core[i] = box.radius[i]; ws.r_uniq[i] = box.uniqueness_radius[i]
-            ws.r_vec[i] = max(8.0 * box.radius[i], 0.5 * box.uniqueness_radius[i])
-        end
-        if tier === :arb || (
-                box.center_arb !== nothing &&
-                    (!all(isfinite, box.center) || any(i -> box.uniqueness_radius[i] <= box.radius[i], 1:n))
-            )
-            prec_b = box.center_arb !== nothing ? max(128, precision(box.center_arb[1])) :
-                (arb_st !== nothing ? arb_st.prec : 128)
-            t_a = arb_st !== nothing ? copy(arb_st.t_arb) : ModelKit.arb_from_dd_exact(cur_t_dd, prec_b)
-            h_a = arb_st !== nothing ? copy(arb_st.h_arb) : (
-                    let a = Arblib.Arb(prec = prec_b)
-                        Arblib.set!(a, cur_h); a
-                end
-                )
-            arb_st = _arb_state_from_box(box, prec_b, t_a, h_a, arb_st, box.chart == prev_chart)
-            tier = :arb
-            _tier_rank(:arb) > _tier_rank(max_tier) && (max_tier = :arb)
-            prec_b > max_bits && (max_bits = prec_b)
-        end
-    end
-
-    function _retighten_arb_at!(
-            seg::_ExactSegment, cw::_ChartWorkspace, t_dd::Float64x2, h_cur::Float64,
-            max_p::Int, start_p::Int
-        )
-        st_a = arb_st::_ArbTrackState
-        p_v = AcbRefVector(ws.k; prec = start_p); _fill_param_pt_arb!(p_v, seg, st_a.t_arb, start_p)
-        p_ex = Any[copy(p_v[j]) for j in 1:ws.k]
-        ok_r, box_r, _, _ = _certify_point_box!(ws, cur_chart, st_a.x_mid, p_ex; max_precision = max_p, start_precision = start_p)
-        if ok_r && box_r.center_arb !== nothing
-            old_u = Acb[_make_inner_uniq_acb(st_a.x_mid[i], st_a.r_uniq[i]) for i in 1:n]
-            new_e, _ = _box_as_arb(box_r, start_p)
-            all(i -> _acb_contains_interior(old_u[i], new_e[i]), 1:n) && _load_box_into_state!(box_r, t_dd, h_cur)
-        end
-        arb_st !== nothing && _fallback_refine_arb!(ws, cw, seg, arb_st::_ArbTrackState)
-        nothing
-    end
-
-    function _polish_dd_at!(seg::_ExactSegment, t_dd::Float64x2)
-        cw = ws.chart_ws[cur_chart + 1]
-        dd = _ensure_dd_work!(ws)
-        _fill_param_cdf!(dd.p_tmp, seg, t_dd)
-        copyto!(dd.x_tmp, x0_dd)
-        _newton_polish_vec!(cw.sys_w, dd.u, dd.J0, dd.lu, dd.rhs, dd.x_tmp, dd.p_tmp, 4, 1.0e-30)
-        ok_shift = true
-        @inbounds for i in 1:n
-            shift = dddisk_mag(DDDisk(dd.x_tmp[i]) - DDDisk(x0_dd[i]))
-            rc_s = up(ws.r_core[i] + shift); ru_s = down(ws.r_uniq[i] - shift)
-            (isfinite(rc_s) && isfinite(ru_s) && rc_s < ru_s) || (ok_shift = false; break)
-        end
-        if ok_shift
-            @inbounds for i in 1:n
-                shift = dddisk_mag(DDDisk(dd.x_tmp[i]) - DDDisk(x0_dd[i]))
-                x0_dd[i] = dd.x_tmp[i]; x0_f64[i] = ComplexF64(dd.x_tmp[i])
-                ws.r_core[i] = up(ws.r_core[i] + shift); ws.r_uniq[i] = down(ws.r_uniq[i] - shift)
-            end
-        end
-        nothing
-    end
-
-    function _escalate_to_arb!(seg::_ExactSegment, t_dd::Float64x2, h_cur::Float64, target_prec::Int)
-        prec_a = max(128, target_prec)
-        t_a = ModelKit.arb_from_dd_exact(t_dd, prec_a)
-        h_a = Arblib.Arb(prec = prec_a); Arblib.set!(h_a, max(h_cur, 1.0e-12))
-        xm = Vector{Acb}(undef, n); rc = Vector{Arblib.Arb}(undef, n)
-        ru = Vector{Arblib.Arb}(undef, n); rt = Vector{Arblib.Arb}(undef, n)
-        r_mid_m = Arblib.Mag()
-        for i in 1:n
-            xm_raw = tier === :cdisk ? ModelKit.acb_from_exact(x0_f64[i], prec_a) :
-                ModelKit.acb_from_exact(DDDisk(x0_dd[i]), prec_a)
-            _acb_max_rad_mag!(r_mid_m, xm_raw)
-            r_mid_f = Float64(r_mid_m, Arblib.ArbRoundUp)
-            xm[i] = copy(xm_raw); Arblib.get_mid!(xm[i], xm[i])
-            a_c = Arblib.Arb(prec = prec_a); Arblib.set!(a_c, up(ws.r_core[i] + ModelKit.SQRT2_UP * r_mid_f)); rc[i] = a_c
-            a_u = Arblib.Arb(prec = prec_a); Arblib.set!(a_u, max(0.0, down(down(ws.r_uniq[i] / ModelKit.SQRT2_UP) - r_mid_f))); ru[i] = a_u
-            a_t = Arblib.Arb(prec = prec_a); Arblib.set!(a_t, max(ws.r_vec[i], 4.0 * ws.r_core[i])); rt[i] = a_t
-        end
-        arb_st = _ArbTrackState(prec_a, t_a, h_a, xm, rc, ru, rt)
-        tier = :arb
-        _tier_rank(:arb) > _tier_rank(max_tier) && (max_tier = :arb)
-        prec_a > max_bits && (max_bits = prec_a)
-        cooldown = 8
-        _retighten_arb_at!(seg, ws.chart_ws[cur_chart + 1], t_dd, h_cur, min(max_precision, prec_a * 2), prec_a)
-    end
-
-    function _escalate_disk_tier!(seg::_ExactSegment, t_cur::Float64x2, h_cur::Float64; allow_arb::Bool = true)
-        if tier === :cdisk
-            @inbounds for i in 1:n
-                x0_dd[i] = ComplexDF64(x0_f64[i])
-            end
-            _polish_dd_at!(seg, t_cur)
-            tier = :mixed_dd
-            _tier_rank(:mixed_dd) > _tier_rank(max_tier) && (max_tier = :mixed_dd)
-            106 > max_bits && (max_bits = 106)
-            cooldown = 8; consec_rejects = 0
-        elseif tier === :mixed_dd
-            _polish_dd_at!(seg, t_cur)
-            tier = :dddisk
-            _tier_rank(:dddisk) > _tier_rank(max_tier) && (max_tier = :dddisk)
-            cooldown = 8; consec_rejects = 0
-        elseif allow_arb
-            _escalate_to_arb!(seg, t_cur, h_cur, 128)
-            consec_rejects = 0
-        end
-        nothing
-    end
-
-    function _current_state_box()
-        if tier === :arb && arb_st !== nothing
-            st_d = arb_st::_ArbTrackState
-            return _disk_box_from_arb_vec(
-                Acb[
-                    let e = copy(st_d.x_mid[i])
-                        Arblib.add_error!(e, st_d.r_core[i]); e
-                    end for i in 1:n
-                ],
-                Acb[_make_inner_uniq_acb(st_d.x_mid[i], st_d.r_uniq[i]) for i in 1:n], cur_chart
-            )
-        end
-        _make_disk_or_dd_box(tier, x0_f64, x0_dd, ws.r_core, ws.r_uniq, cur_chart)
-    end
-    _fail(code::Symbol) = CertifiedPathResult(
-        false, code, start_box, _current_state_box(),
-        total_steps, total_rejections, max_tier, max_bits, chart_switches, tubes
-    )
-
-    function _maybe_projective_switch!(seg::_ExactSegment, t_dd::Float64x2, h_cur::Float64)
-        prob.projective || return true
-        if tier === :arb && arb_st !== nothing
-            mag = Arblib.Mag()
-            for i in 1:n
-                Arblib.get!(mag, arb_st.x_mid[i]); x_abs_buf[i] = Arblib.get(mag)
-            end
-        else
-            @inbounds for i in 1:n
-                x_abs_buf[i] = tier === :cdisk ? abs(x0_f64[i]) : Float64(abs(x0_dd[i]))
-            end
-        end
-        new_c = _choose_best_chart(x_abs_buf, cur_chart)
-        new_c == cur_chart && return true
-        ok_sw, new_box = _switch_chart_certified!(ws, seg, cur_chart, new_c, x0_f64, x0_dd, t_dd, tier, arb_st, max_precision)
-        if ok_sw && new_box !== nothing
-            _load_box_into_state!(new_box, t_dd, h_cur)
-            if tier === :arb && arb_st !== nothing
-                _fallback_refine_arb!(ws, ws.chart_ws[cur_chart + 1], seg, arb_st::_ArbTrackState)
-            elseif tier === :cdisk
-                _fallback_refine_cd!(ws, ws.chart_ws[cur_chart + 1], seg, x0_f64, t_dd)
-                d0_prev = 0.16; cd_just_refined = true
-            end
-            chart_switches += 1; return true
-        end
-        false
     end
 
     # 2. Loop over piecewise-linear parameter segments
     for seg_idx in 1:nseg
         seg = segments[seg_idx]
-        t_dd = Float64x2(0.0); h = initial_step
-        if tier === :arb && arb_st !== nothing
-            Arblib.zero!(arb_st.t_arb); Arblib.set!(arb_st.h_arb, initial_step)
+        cst.t_dd = Float64x2(0.0); cst.h = initial_step
+        if cst.tier === :arb && cst.arb_st !== nothing
+            Base.inferencebarrier(_ct_arb_reset_seg!)(cst.arb_st::_ArbTrackState, initial_step)
         end
-        consec_rejects = 0
+        cst.consec_rejects = 0
 
         while true
             if report_steps
-                position = tier === :arb ? Float64(arb_st.t_arb) : Float64(t_dd)
+                position = cst.tier === :arb ? Float64((cst.arb_st::_ArbTrackState).t_arb) : Float64(cst.t_dd)
                 Progress.emit(
                     :step; leg = seg_idx, legs = nseg, position,
-                    steps = total_steps, rejections = total_rejections
+                    steps = cst.total_steps, rejections = cst.total_rejections
                 )
             end
-            cancel !== nothing && cancel[] && return _fail(:cancelled)
-            if total_steps >= max_steps || total_rejections >= max(1000, 4 * max_steps)
-                return _fail(total_steps >= max_steps ? :step_limit : :singular)
+            cancel !== nothing && cancel[] && return _ct_fail(ws, cst, start_box, :cancelled)
+            if cst.total_steps >= max_steps || cst.total_rejections >= max(1000, 4 * max_steps)
+                return _ct_fail(ws, cst, start_box, cst.total_steps >= max_steps ? :step_limit : :singular)
             end
-            if tier === :arb
-                st = arb_st::_ArbTrackState
-                one_a = Arblib.Arb(prec = st.prec); Arblib.one!(one_a)
-                Bool(Arblib.ge(st.t_arb, one_a)) && break
+            if cst.tier === :arb
+                _ct_arb_seg_done(cst.arb_st::_ArbTrackState) && break
             else
-                t_dd >= Float64x2(1.0) && break
+                cst.t_dd >= Float64x2(1.0) && break
             end
 
-            _maybe_projective_switch!(seg, t_dd, h)
-            cw = ws.chart_ws[cur_chart + 1]
+            if prob.projective
+                _ct_maybe_projective_switch!(ws, cst, seg, cst.t_dd, cst.h, max_precision)
+            end
+            cw = ws.chart_ws[cst.cur_chart + 1]
 
-            if tier === :arb
-                st = arb_st::_ArbTrackState
-                status, α_acc, κ_acc, ρ_acc, tube_seg = _try_step_arb!(ws, cw, seg, st, save_tubes)
-                if status === :accepted
-                    total_steps += 1; consec_rejects = 0
-                    save_tubes && tube_seg !== nothing && push!(tubes[seg_idx], tube_seg)
-                    if cooldown > 0
-                        cooldown -= 1
-                    elseif α_acc == 1.0 && κ_acc < 0.25 && st.prec <= 128 &&
-                            Float64(st.h_arb) > 1.0e-4 && all(
-                            i -> begin
-                                m = Arblib.Mag(); Arblib.get!(m, st.x_mid[i]); xm = Arblib.get(m)
-                                rc = Float64(st.r_core[i]); ru = Float64(st.r_uniq[i])
-                                isfinite(xm) && xm < 1.0e50 && isfinite(rc) && isfinite(ru) &&
-                                    up(ModelKit.SQRT2_UP * rc) * 16.0 < down(ru) && down(ru) > 1.0e-12 * max(1.0, xm)
-                            end, 1:n
-                        ) && all(isfinite, seg.p0_dd) && all(isfinite, seg.dp_dd)
-                        t_hi = Float64(st.t_arb)
-                        tmp_a = Arblib.Arb(prec = st.prec); Arblib.set!(tmp_a, t_hi)
-                        t_rem = Arblib.Arb(prec = st.prec); Arblib.sub!(t_rem, st.t_arb, tmp_a)
-                        t_lo = Float64(t_rem)
-                        t_check = Arblib.Arb(prec = st.prec); ModelKit.set_acb_dd!(t_check, t_hi, t_lo, st.prec)
-                        if Bool(Arblib.equal(t_check, st.t_arb))
-                            m_up = Arblib.Mag(); m_lo = Arblib.Mag()
-                            cand_dd = Vector{ComplexDF64}(undef, n); cand_f64 = Vector{ComplexF64}(undef, n)
-                            cand_rc = Vector{Float64}(undef, n); cand_ru = Vector{Float64}(undef, n); cand_rv = Vector{Float64}(undef, n)
-                            ok_deesc = true
-                            for i in 1:n
-                                re_hi = Float64(Arblib.midref(Arblib.realref(st.x_mid[i])))
-                                im_hi = Float64(Arblib.midref(Arblib.imagref(st.x_mid[i])))
-                                Arblib.set!(tmp_a, re_hi); re_rem = Arblib.Arb(prec = st.prec); Arblib.sub!(re_rem, Arblib.realref(st.x_mid[i]), tmp_a)
-                                Arblib.set!(tmp_a, im_hi); im_rem = Arblib.Arb(prec = st.prec); Arblib.sub!(im_rem, Arblib.imagref(st.x_mid[i]), tmp_a)
-                                cand_dd[i] = ComplexDF64(_dd_hl(re_hi, Float64(re_rem)), _dd_hl(im_hi, Float64(im_rem)))
-                                cand_f64[i] = ComplexF64(re_hi, im_hi)
-                                diff_a = ModelKit.acb_sub(st.x_mid[i], ModelKit.acb_from_exact(DDDisk(cand_dd[i]), st.prec))
-                                Arblib.get!(m_up, diff_a); dd_err = Float64(m_up, Arblib.ArbRoundUp)
-                                Arblib.get!(m_up, st.r_core[i]); rc_f = Float64(m_up, Arblib.ArbRoundUp)
-                                Arblib.get_mag_lower!(m_lo, st.r_uniq[i]); ru_f = Float64(Arblib.Arf(m_lo), RoundDown)
-                                rc_n = up(ModelKit.SQRT2_UP * rc_f + dd_err); ru_n = down(ru_f - dd_err)
-                                (isfinite(rc_n) && isfinite(ru_n) && rc_n * 16.0 < ru_n) || (ok_deesc = false; break)
-                                cand_rc[i] = rc_n; cand_ru[i] = ru_n
-                                cand_rv[i] = clamp(Float64(st.r_tube[i]), 8.0 * rc_n, 0.8 * ru_n)
-                            end
-                            if ok_deesc
-                                t_dd = _dd_hl(t_hi, t_lo); h = Float64(st.h_arb)
-                                copyto!(x0_dd, cand_dd); copyto!(x0_f64, cand_f64)
-                                copyto!(ws.r_core, cand_rc); copyto!(ws.r_uniq, cand_ru); copyto!(ws.r_vec, cand_rv)
-                                tier = :dddisk; arb_st = nothing; cooldown = 8
-                            end
-                        end
-                    end
-                elseif status === :grow_r
-                    total_rejections += 1; consec_rejects += 1
-                    if consec_rejects == 1 && _fallback_refine_arb!(ws, cw, seg, st)
-                    elseif consec_rejects > 8
-                        Arblib.mul_2exp!(st.h_arb, st.h_arb, -1)
-                        if _arb_h_below_floor(st.h_arb, st.prec)
-                            st.prec * 2 <= max_precision || return _fail(:singular)
-                            _arb_state_setprec!(st, st.prec * 2)
-                            st.prec > max_bits && (max_bits = st.prec)
-                            _fallback_refine_arb!(ws, cw, seg, st); consec_rejects = 0
-                        end
-                    else
-                        jump = ρ_acc > 1.0e-300 ? clamp(0.16 / ρ_acc, 4.0, 1.0e8) : 1.0e8
-                        j_arb = Arblib.Arb(prec = st.prec); Arblib.set!(j_arb, jump)
-                        for i in 1:n
-                            Arblib.mul!(st.r_tube[i], st.r_tube[i], j_arb); Arblib.get_mid!(st.r_tube[i], st.r_tube[i])
-                        end
-                    end
-                elseif status === :shrink_h
-                    total_rejections += 1; consec_rejects += 1
-                    Arblib.mul_2exp!(st.h_arb, st.h_arb, consec_rejects > 4 ? -2 : -1)
-                    if _arb_h_below_floor(st.h_arb, st.prec) || consec_rejects > 40
-                        if st.prec * 2 <= max_precision
-                            _arb_state_setprec!(st, st.prec * 2)
-                            st.prec > max_bits && (max_bits = st.prec)
-                            _retighten_arb_at!(seg, cw, t_dd, h, st.prec, st.prec)
-                            consec_rejects = 0
-                        else
-                            h_min_a = Arblib.Arb(prec = st.prec); Arblib.set!(h_min_a, min_step)
-                            code = (_arb_h_below_floor(st.h_arb, st.prec) || Bool(Arblib.lt(st.h_arb, h_min_a))) ?
-                                :singular : :precision_exhausted
-                            return _fail(code)
-                        end
-                    end
-                elseif status === :adjust_r
-                    total_rejections += 1; consec_rejects += 1
-                    if consec_rejects == 1 && _fallback_refine_arb!(ws, cw, seg, st)
-                    elseif consec_rejects > 12
-                        st.prec * 2 <= max_precision || return _fail(:precision_exhausted)
-                        _arb_state_setprec!(st, st.prec * 2)
-                        st.prec > max_bits && (max_bits = st.prec)
-                        _fallback_refine_arb!(ws, cw, seg, st); consec_rejects = 0
-                    else
-                        for i in 1:n
-                            if ρ_acc >= 0.65
-                                Arblib.mul_2exp!(st.r_tube[i], st.r_tube[i], -2)
-                            else
-                                j_arb = Arblib.Arb(prec = st.prec)
-                                Arblib.set!(j_arb, ρ_acc > 1.0e-300 ? clamp(0.16 / ρ_acc, 4.0, 1.0e8) : 1.0e6)
-                                Arblib.mul!(st.r_tube[i], st.r_tube[i], j_arb)
-                            end
-                            Arblib.get_mid!(st.r_tube[i], st.r_tube[i])
-                        end
-                    end
-                else # :escalate
-                    total_rejections += 1
-                    st.prec * 2 <= max_precision || return _fail(:singular)
-                    _arb_state_setprec!(st, st.prec * 2)
-                    st.prec > max_bits && (max_bits = st.prec)
-                    _retighten_arb_at!(seg, cw, t_dd, h, st.prec, st.prec)
-                    consec_rejects = 0
-                end
+            if cst.tier === :arb
+                arb_code = _ct_step_arb_branch!(
+                    ws, cst, cw, seg, seg_idx, save_tubes, max_precision, min_step
+                )
+                arb_code === :ok || return _ct_fail(ws, cst, start_box, arb_code)
                 continue
             end
 
             # --- Disk tiers: :cdisk, :mixed_dd, :dddisk ---
-            rem_dd = DDDisk(1.0) - DDDisk(t_dd)
+            rem_dd = DDDisk(1.0) - DDDisk(cst.t_dd)
             h_rem = up(up(rem_dd.rh + rem_dd.rl) + rem_dd.r)
-            if tier === :cdisk
+            if cst.tier === :cdisk
                 status, α_acc, h_used, κ_acc, ρ_acc, inner_rej, aiming_end = _try_step_cd_fast!(
-                    ws, cw, seg, x0_f64, t_dd, h, h_rem, d0_prev, preconditioner, !cd_just_refined
+                    ws, cw, seg, cst.x0_f64, cst.t_dd, cst.h, h_rem, cst.d0_prev, preconditioner, !cst.cd_just_refined
                 )
             else
-                aiming_end = h >= h_rem
-                h_try = aiming_end ? h_rem : h
-                status, α_acc, h_used, κ_acc, ρ_acc = tier === :mixed_dd ?
-                    _try_step_mixed_dd!(ws, cw, seg, x0_f64, x0_dd, t_dd, h_try, preconditioner) :
-                    _try_step_dddisk!(ws, cw, seg, x0_dd, t_dd, h_try)
+                aiming_end = cst.h >= h_rem
+                h_try = aiming_end ? h_rem : cst.h
+                status, α_acc, h_used, κ_acc, ρ_acc = _ct_try_step_dd_tier!(
+                    ws, cst, cw, seg, h_try, preconditioner
+                )
                 inner_rej = 0
             end
-            total_rejections += inner_rej
+            cst.total_rejections += inner_rej
 
             if status === :accepted
-                t_old = t_dd
+                t_old = cst.t_dd
                 t_sum_dd = DDDisk(t_old) + DDDisk(α_acc) * DDDisk(h_used)
                 δ_lb = up(2.0 * t_sum_dd.r + 4.0 * 0x1p-105 * max(abs(t_sum_dd.rh), 1.0) + floatmin(Float64))
                 t_lb = _dd_hl(t_sum_dd.rh, t_sum_dd.rl) - Float64x2(δ_lb)
                 t_next = ((aiming_end && h_used == h_rem && α_acc == 1.0) || t_lb >= Float64x2(1.0)) ? Float64x2(1.0) : t_lb
                 if !(t_next > t_old)
-                    _escalate_disk_tier!(seg, t_dd, h); continue
+                    Base.inferencebarrier(_ct_escalate_disk_tier!)(ws, cst, seg, cst.t_dd, cst.h, max_precision, true)
+                    continue
                 end
                 α_dd_ball = (DDDisk(t_next) - DDDisk(t_old)) / DDDisk(h_used)
-                if !_endpoint_krawczyk_shift_disk!(ws, tier, α_dd_ball, n)
-                    total_rejections += 1; consec_rejects += 1; h = 0.35 * h_used
-                    (h < 1.0e-7 || consec_rejects > 6) && _escalate_disk_tier!(seg, t_dd, h)
+                if !_endpoint_krawczyk_shift_disk!(ws, cst.tier, α_dd_ball, n)
+                    cst.total_rejections += 1; cst.consec_rejects += 1; cst.h = 0.35 * h_used
+                    if cst.h < 1.0e-7 || cst.consec_rejects > 6
+                        Base.inferencebarrier(_ct_escalate_disk_tier!)(ws, cst, seg, cst.t_dd, cst.h, max_precision, true)
+                    end
                     continue
                 end
                 if save_tubes
-                    tm_save = if tier === :cdisk || tier === :mixed_dd
-                        copy(ws.X_pt_cd)
-                    else
-                        dd = _ensure_dd_work!(ws)
-                        TaylorModel3{CDisk}[
-                            TaylorModel3{CDisk}(
-                                CDisk(dd.X_pt[i].c0), CDisk(dd.X_pt[i].c1),
-                                CDisk(dd.X_pt[i].c2), CDisk(dd.X_pt[i].c3), CDisk(dd.X_pt[i].c4)
-                            )
-                                for i in 1:n
-                        ]
-                    end
-                    push!(
-                        tubes[seg_idx], CertifiedTubeSegment(
-                            t_old, t_next, h_used, α_acc, cur_chart, tm_save, nothing,
-                            copy(ws.r_vec), nothing, nothing, nothing, nothing
-                        )
-                    )
+                    Base.inferencebarrier(_ct_save_tube_segment!)(ws, cst, seg_idx, t_old, t_next, h_used, α_acc)
                 end
 
-                t_dd = t_next
-                copyto!(x0_f64, ws.x_tmp_f64)
-                if tier !== :cdisk
-                    copyto!(x0_dd, _ensure_dd_work!(ws).x_tmp)
+                cst.t_dd = t_next
+                copyto!(cst.x0_f64, ws.x_tmp_f64)
+                if cst.tier !== :cdisk
+                    copyto!(cst.x0_dd, _ensure_dd_work!(ws).x_tmp)
                 end
                 copyto!(ws.r_core, ws.r_core_next); copyto!(ws.r_uniq, ws.r_uniq_next)
-                total_steps += 1; consec_rejects = 0
+                cst.total_steps += 1; cst.consec_rejects = 0
 
-                if tier === :cdisk
-                    h = α_acc * h_used; d0_prev = max(ρ_acc, 1.0e-10); cd_just_refined = false
+                if cst.tier === :cdisk
+                    cst.h = α_acc * h_used; cst.d0_prev = max(ρ_acc, 1.0e-10); cst.cd_just_refined = false
                 else
-                    h = α_acc == 1.0 ? h_used * clamp((0.55 / max(κ_acc, 0.05))^0.25, 1.0, 1.5) : 0.9 * α_acc * h_used
+                    cst.h = α_acc == 1.0 ? h_used * clamp((0.55 / max(κ_acc, 0.05))^0.25, 1.0, 1.5) : 0.9 * α_acc * h_used
                     max_ρ0_dd = 0.0
                     @inbounds for i in 1:n
                         ρi = ws.q0_vec[i] / ws.r_vec[i]
@@ -3314,44 +3467,47 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
                     end
                     scale_dd = clamp(0.16 / max(max_ρ0_dd, 1.0e-10), 0.25, 4.0)
                     @inbounds for i in 1:n
-                        fl_i = max(20.0 * ws.y0_vec[i], 1.0e-28 * max(abs(x0_f64[i]), 1.0e-15))
+                        fl_i = max(20.0 * ws.y0_vec[i], 1.0e-28 * max(abs(cst.x0_f64[i]), 1.0e-15))
                         ws.r_vec[i] = max(ws.r_vec[i] * scale_dd, fl_i)
                     end
                 end
 
-                if cooldown > 0
-                    cooldown -= 1
-                elseif tier !== :cdisk && α_acc == 1.0 && κ_acc < 0.25 && h > 1.0e-3
-                    if tier === :dddisk && all(i -> ws.r_vec[i] > 1.0e-11 * max(1.0, abs(x0_f64[i])), 1:n)
-                        tier = :mixed_dd; cooldown = 8
-                    elseif tier === :mixed_dd && all(i -> ws.r_vec[i] > 1.0e-9 * max(1.0, abs(x0_f64[i])), 1:n)
+                if cst.cooldown > 0
+                    cst.cooldown -= 1
+                elseif cst.tier !== :cdisk && α_acc == 1.0 && κ_acc < 0.25 && cst.h > 1.0e-3
+                    if cst.tier === :dddisk && all(i -> ws.r_vec[i] > 1.0e-11 * max(1.0, abs(cst.x0_f64[i])), 1:n)
+                        cst.tier = :mixed_dd; cst.cooldown = 8
+                    elseif cst.tier === :mixed_dd && all(i -> ws.r_vec[i] > 1.0e-9 * max(1.0, abs(cst.x0_f64[i])), 1:n)
                         ok_down = true
                         @inbounds for i in 1:n
-                            err_f = abs_up(ComplexF64(real(x0_dd[i])._limbs[2], imag(x0_dd[i])._limbs[2]))
+                            err_f = abs_up(ComplexF64(real(cst.x0_dd[i])._limbs[2], imag(cst.x0_dd[i])._limbs[2]))
                             up(ws.r_core[i] + err_f) * 8.0 < down(ws.r_uniq[i] - err_f) || (ok_down = false; break)
                         end
                         if ok_down
                             @inbounds for i in 1:n
-                                err_f = abs_up(ComplexF64(real(x0_dd[i])._limbs[2], imag(x0_dd[i])._limbs[2]))
+                                err_f = abs_up(ComplexF64(real(cst.x0_dd[i])._limbs[2], imag(cst.x0_dd[i])._limbs[2]))
                                 ws.r_core[i] = up(ws.r_core[i] + err_f)
                                 ws.r_uniq[i] = down(ws.r_uniq[i] - err_f)
                                 ws.r_vec[i] = max(ws.r_vec[i], 8.0 * ws.r_core[i])
                             end
-                            tier = :cdisk; d0_prev = 0.16; cd_just_refined = true; cooldown = 8
+                            cst.tier = :cdisk; cst.d0_prev = 0.16; cst.cd_just_refined = true; cst.cooldown = 8
                         end
                     end
                 end
             elseif status === :shrink_h
-                total_rejections += 1; consec_rejects += 1; h = 0.35 * h_used
-                if h < 1.0e-7 || consec_rejects > 15
-                    _escalate_disk_tier!(seg, t_dd, h; allow_arb = (h < 1.0e-11 || consec_rejects > 25))
+                cst.total_rejections += 1; cst.consec_rejects += 1; cst.h = 0.35 * h_used
+                if cst.h < 1.0e-7 || cst.consec_rejects > 15
+                    Base.inferencebarrier(_ct_escalate_disk_tier!)(
+                        ws, cst, seg, cst.t_dd, cst.h, max_precision,
+                        cst.h < 1.0e-11 || cst.consec_rejects > 25
+                    )
                 end
             elseif status === :adjust_r
-                total_rejections += 1; consec_rejects += 1
-                if tier === :cdisk && consec_rejects == 1 && _fallback_refine_cd!(ws, cw, seg, x0_f64, t_dd)
-                    d0_prev = 0.16; cd_just_refined = true
-                elseif consec_rejects > 6 || tier === :cdisk
-                    _escalate_disk_tier!(seg, t_dd, h)
+                cst.total_rejections += 1; cst.consec_rejects += 1
+                if cst.tier === :cdisk && cst.consec_rejects == 1 && _fallback_refine_cd!(ws, cw, seg, cst.x0_f64, cst.t_dd)
+                    cst.d0_prev = 0.16; cst.cd_just_refined = true
+                elseif cst.consec_rejects > 6 || cst.tier === :cdisk
+                    Base.inferencebarrier(_ct_escalate_disk_tier!)(ws, cst, seg, cst.t_dd, cst.h, max_precision, true)
                 else
                     @inbounds for i in 1:n
                         ρ0_i = ws.q0_vec[i] / ws.r_vec[i]; yr_i = ws.y0_vec[i] / ws.r_vec[i]
@@ -3361,13 +3517,14 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
                     end
                 end
             else # :escalate
-                total_rejections += 1; _escalate_disk_tier!(seg, t_dd, h)
+                cst.total_rejections += 1
+                Base.inferencebarrier(_ct_escalate_disk_tier!)(ws, cst, seg, cst.t_dd, cst.h, max_precision, true)
             end
         end
     end
 
     # 3. Final certified endpoint box, optional affine pullback, and overdetermined check
-    end_box::CertifiedBox = _current_state_box()
+    end_box::CertifiedBox = _ct_current_state_box(ws, cst)
     p_end_ex = segments[end].p1_exact
     let x_end_guess = end_box.center_arb === nothing ? end_box.center : end_box.center_arb,
             p_hint = end_box.center_arb === nothing ? 128 : precision(end_box.center_arb[1])
@@ -3380,32 +3537,19 @@ Base.@nospecializeinfer @noinline function _track_certified_path_impl!(
         end
     end
     if prob.projective && end_box.chart != 0
-        if end_box.center_arb === nothing
-            de0 = _map_chart_disks(CDisk[CDisk(end_box.center[i], end_box.radius[i]) for i in 1:n], end_box.chart, 0)
-            if all(d -> isfinite(d) && disk_mag(d) < 1.0e12, de0)
-                ok_a, box0, _, _ = _certify_point_box!(ws, 0, ComplexF64[d.m for d in de0], p_end_ex; max_precision)
-                ok_a && enclosure_in_uniqueness(end_box, box0) && (end_box = box0)
-            end
-        else
-            ea, _ = _box_as_arb(end_box, precision(end_box.center_arb[1]))
-            ea0 = _map_chart_arb(ea, end_box.chart, 0)
-            if all(z -> Bool(Arblib.isfinite(z)), ea0)
-                ok_a, box0, _, _ = _certify_point_box!(
-                    ws, 0, ea0, p_end_ex;
-                    max_precision, start_precision = precision(end_box.center_arb[1])
-                )
-                ok_a && enclosure_in_uniqueness(end_box, box0) && (end_box = box0)
-            end
-        end
+        end_box = Base.inferencebarrier(_ct_pullback_projective_endpoint!)(ws, end_box, p_end_ex, max_precision)::CertifiedBox
     end
-    if prob.is_overdetermined && _verify_overdetermined_box!(ws, end_box, p_end_ex) === :excess
+    if prob.is_overdetermined &&
+            Base.inferencebarrier(_verify_overdetermined_box!)(ws, end_box, p_end_ex) === :excess
         return CertifiedPathResult(
             false, :excess_solution, start_box, end_box,
-            total_steps, total_rejections, max_tier, max_bits, chart_switches, tubes
+            cst.total_steps, cst.total_rejections, cst.max_tier, cst.max_bits,
+            cst.chart_switches, cst.tubes
         )
     end
-    CertifiedPathResult(
+    return CertifiedPathResult(
         true, :certified, start_box, end_box,
-        total_steps, total_rejections, max_tier, max_bits, chart_switches, tubes
+        cst.total_steps, cst.total_rejections, cst.max_tier, cst.max_bits,
+        cst.chart_switches, cst.tubes
     )
 end

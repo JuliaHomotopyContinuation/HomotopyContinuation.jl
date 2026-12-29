@@ -841,8 +841,8 @@ Base.@nospecializeinfer @noinline function _regenerate_entry(
         certified_tracking::Bool, retry::Bool, batch_size::Int, @nospecialize(order),
         certify_overdetermined::Bool, max_codim::Int, recover::Bool, trace_tol::Float64,
         max_loops_no_progress::Int, fixed_rows::Int, max_trials::Int, warning::Bool
-    )
-    with_single_blas_thread() do
+    )::NumericalIrreducibleDecomposition
+    return with_single_blas_thread() do
         Progress.with(progress, method, original, seed) do
             # Apply the same domain checks as nid before returning any witness sets.
             polynomial = _numerator_system(original)
@@ -853,9 +853,9 @@ Base.@nospecializeinfer @noinline function _regenerate_entry(
                 certify_overdetermined || rational, max_codim, recover, trace_tol,
                 max_loops_no_progress, fixed_rows, max_trials, warning; check_final = true
             )
-            rational ? _restrict_rational_domain(D, original) : D
+            rational ? Base.inferencebarrier(_restrict_rational_domain)(D, original)::NumericalIrreducibleDecomposition : D
         end
-    end
+    end::NumericalIrreducibleDecomposition
 end
 
 """Return a vector of witness sets. Use `regenerate` to retain the path reports."""
@@ -1041,7 +1041,7 @@ Base.@nospecializeinfer function intersect_hypersurface(
         @nospecialize(progress = nothing), @nospecialize(show_progress = nothing)
     )
     progress = Progress.option(progress, show_progress)
-    Progress.with(progress, :intersection, W.system, seed; mode = :intersect) do
+    Progress.with(progress, :intersection, W.system, seed, :intersect) do
         _intersect_hypersurface_impl(
             W, Expression(h), UInt64(seed), method, workers, checkpoints,
             checkpoint_revision, Int(max_paths), certified_tracking, retry, batch_size,

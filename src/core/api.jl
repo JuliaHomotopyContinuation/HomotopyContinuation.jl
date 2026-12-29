@@ -128,6 +128,7 @@ const stream_requested = _stream_requested
 const stream_solve = _stream_solve
 const stream_pool = _stream_pool
 const with_interrupt_recovery = _with_interrupt_recovery
+const InterruptTask = _InterruptTask
 const ambient_result = _ambient_result
 const is_unconfirmed_infinity = _is_unconfirmed_infinity
 const regular_tracking_options = _regular_tracking_options

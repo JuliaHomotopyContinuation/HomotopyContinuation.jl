@@ -14,18 +14,21 @@ using ..Certification: probe_phases, probe_phase, wnorm, NewtonEstimate,
     is_converged, uf_find, uf_union!, square_up
 
 using ..HCCore:
-    AbstractHomotopy, ChordSegment, make_chord_segment, chord_c_omc_dc,
+    AbstractHomotopy, AbstractStartSystem, ChordSegment, make_chord_segment, chord_c_omc_dc,
     set_remaining!, Extended, DDResidualBuf, BatchWorkspace, HomotopyBatch,
     init_batch_work!, batch_work, batch_lanes, BATCH_MAX_DENSE_N,
     HomotopySliceSystem, worker_system,
     Tracker, TrackerOptions, track_segment, try_local_bypass,
     DeflationOptions, DetourOptions, EndgameOptions, PathResult, Result,
-    SingularCluster, Solver, is_nonsingular, is_success,
+    SingularCluster, SolveOptions, Solver, is_nonsingular, is_success,
     StartSystemInput, check_polynomial_and_dims, unwrap_modelkit_system,
     specialize_parameters, CoefficientHomotopy,
     SOLVE_HOMOTOPY_GENERIC_KWS, build_solver_pool, check_known_kwargs,
     default_workers, each_path, empty_solve_result, first_pass,
     recertify_on_original, resolve_solve_options, solve_core,
+    solve_options_certify_sym, solve_options_deflation_arg, solve_options_detours_arg,
+    solve_options_endgame_arg, solve_options_profile_sym, solve_options_targets_sym,
+    solve_options_tracker_arg, solve_options_verify_sym, solve_options_workers,
     solver_homotopy, solver_startsolutions, stopped_result,
     unwrap_homotopy, worker_count
 
@@ -37,11 +40,11 @@ import ..HCCore: compute_scale!,
     homotopy_prepare_taylor!, homotopy_taylor!, can_batch_track, batch_eval_target,
     batch_scaling, init_batch_homotopy!, set_batch_chord!, pack_batch_homotopy!,
     batch_eval_and_jac!, batch_taylor!, has_reuse_homotopy_eval,
-    supports_extended_precision, dispatch_solve_homotopy, checkpoint_start_data,
-    homotopy_progress_label
+    supports_extended_precision, dispatch_solve_homotopy, dispatch_solve_homotopy_typed,
+    checkpoint_start_data, homotopy_progress_label
 
 using ..StartSystems: StartSystems,
-    AbstractStartBundle, AbstractStartSystem, MultiHomogeneousAlg, TotalDegreeAlg,
+    AbstractStartBundle, MultiHomogeneousAlg, TotalDegreeAlg,
     TorusScaling, auto_core_short_circuit, build_scaled_system,
     build_single_stage_start, check_degree_zero, checked_bezout_product,
     compute_torus_scaling, extract_polynomial_support, group_degree_matrix,
@@ -51,7 +54,7 @@ using ..StartSystems: StartSystems,
 
 import ..StartSystems:
     needs_unlimited_support, choose_start_strategy, count_strategy_paths,
-    build_start, bundle_name, build_bundle_pools, solve_bundle
+    build_start, bundle_name, build_bundle_pools, solve_bundle, start_system_symbol
 
 include("polyhedral/binomial_hnf.jl")
 include("polyhedral/toric_homotopy.jl")

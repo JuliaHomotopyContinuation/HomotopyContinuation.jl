@@ -2385,7 +2385,7 @@ Base.@nospecializeinfer @noinline function _pseudo_witness_from_witness_entry(
         method
     end
     meta = (; source_dim = source_dim(π), target_dim = target_dim(π), workers = max(1, workers))
-    Progress.with(progress, :pseudo_witness_set, meta, seed; mode = :pseudo_witness) do
+    Progress.with(progress, :pseudo_witness_set, meta, seed, :pseudo_witness) do
         if eff_method === :specialization
             π isa LinearProjection || throw(
                 ArgumentError(
@@ -2432,13 +2432,34 @@ Base.@nospecializeinfer function pseudo_witness_set(
     )
 end
 
+@noinline function _pseudo_witness_from_nid_fallback(
+        sys::System, π, rng, seed::UInt64, tol::Float64, workers::Int,
+        do_trace::Bool, trace_orientations::Int, trace_tol::Float64,
+        certify_overdetermined::Bool, max_loops_no_progress::Int, max_loops::Int,
+        max_points::Int, max_attempts::Int
+    )
+    D = nid(sys; projective = false, seed = rand(rng, UInt64), workers)
+    comps = components(D)
+    isempty(comps) && throw(ArgumentError("source variety V(F) is empty"))
+    length(comps) == 1 || throw(
+        ArgumentError(
+            "source variety V(F) has $(length(comps)) components; supply `seed_point` for one component or call `project_decomposition(nid(F), map)`"
+        )
+    )
+    return _pseudo_witness_from_witness_entry(
+        only(comps), π, :auto, seed, tol, workers,
+        do_trace, trace_orientations, trace_tol, true, certify_overdetermined,
+        max_loops_no_progress, max_loops, max_points, max_attempts, nothing, nothing, 1
+    )
+end
+
 Base.@nospecializeinfer @noinline function _pseudo_witness_from_system_entry(
         @nospecialize(F::Union{Nothing, System}), @nospecialize(map),
         @nospecialize(seed_point), @nospecialize(seed_points), @nospecialize(target_parameters),
         seed::UInt64, workers::Int, max_loops_no_progress::Int, max_loops::Int, max_points::Int,
         max_attempts::Int, do_trace::Bool, trace_orientations::Int, trace_tol::Float64,
         tol::Float64, certify_overdetermined::Bool, @nospecialize(progress)
-    )
+    )::PseudoWitnessSet
     rng = Random.Xoshiro(seed)
     if isnothing(F)
         # Unconstrained X = ℂⁿ: infer variables from `map`
@@ -2456,7 +2477,7 @@ Base.@nospecializeinfer @noinline function _pseudo_witness_from_system_entry(
     end
     n = source_dim(π)
     meta = (; source_dim = n, target_dim = target_dim(π), workers = max(1, workers))
-    Progress.with(progress, :pseudo_witness_set, meta, seed; mode = :pseudo_witness) do
+    return Progress.with(progress, :pseudo_witness_set, meta, seed, :pseudo_witness) do
         seeds = if !isnothing(seed_points)
             _Point[_Point(p) for p in seed_points]
         elseif !isnothing(seed_point)
@@ -2470,26 +2491,17 @@ Base.@nospecializeinfer @noinline function _pseudo_witness_from_system_entry(
             end
             _Point[x0]
         else
-            D = nid(sys; projective = false, seed = rand(rng, UInt64), workers)
-            comps = components(D)
-            isempty(comps) && throw(ArgumentError("source variety V(F) is empty"))
-            length(comps) == 1 || throw(
-                ArgumentError(
-                    "source variety V(F) has $(length(comps)) components; supply `seed_point` for one component or call `project_decomposition(nid(F), map)`"
-                )
-            )
-            return _pseudo_witness_from_witness_entry(
-                only(comps), π, :auto, seed, tol, workers,
-                do_trace, trace_orientations, trace_tol, true, certify_overdetermined,
-                max_loops_no_progress, max_loops, max_points, max_attempts, nothing, nothing, 1
-            )
+            return Base.inferencebarrier(_pseudo_witness_from_nid_fallback)(
+                sys, π, rng, seed, tol, workers, do_trace, trace_orientations, trace_tol,
+                certify_overdetermined, max_loops_no_progress, max_loops, max_points, max_attempts
+            )::PseudoWitnessSet
         end
         _monodromy_pseudo_witness_impl(
             sys, support, π, seeds, -1, seed, workers,
             max_loops_no_progress, max_loops, max_points, max_attempts, do_trace,
             trace_orientations, trace_tol, tol, certify_overdetermined
         )
-    end
+    end::PseudoWitnessSet
 end
 
 # Convenience overload for unconstrained parametric map `pseudo_witness_set(π::AbstractProjectionMap; ...)`

@@ -684,7 +684,7 @@ function newton(
         previous = step
         y .-= c.Δ
     end
-    return
+    return NewtonResult(:max_iters, y, max_iters, Inf)
 end
 
 export compose, fix_parameters, FixedParameterSystem

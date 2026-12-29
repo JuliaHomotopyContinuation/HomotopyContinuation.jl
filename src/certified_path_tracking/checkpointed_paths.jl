@@ -106,7 +106,7 @@ function checkpointed_certify_paths(
         progress = :auto, show_progress = nothing,
     )
     option = Progress.option(progress, show_progress)
-    return Progress.with(option, :certified_tracking, F, nothing; mode = :certified_tracking) do
+    return Progress.with(option, :certified_tracking, F, nothing, :certified_tracking) do
         _checkpointed_certify_paths(
             store, F, starts, waypoints; batch_size, restart_from,
             workers, revision, leg_options, retry, preconditioner, max_steps,

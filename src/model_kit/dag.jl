@@ -151,10 +151,10 @@ function _make_arena(
         base_nnodes::Int32 = Int32(0), base_nvars::Int32 = Int32(0),
         base_add_off::Int64 = Int64(0), base_mul_off::Int64 = Int64(0),
         base_add_ov::Int = 0, base_mul_ov::Int = 0,
-        init_unique::Int64 = Int64(0), init_cap::Int = 1024,
+        init_unique::Int64 = Int64(0), init_cap::Int = 256,
     )
-    node_cap = parent === nothing ? ARENA_MAX_CHUNKS : ARENA_SCRATCH_INIT_CHUNKS
-    pool_cap = parent === nothing ? POOL_MAX_CHUNKS : POOL_SCRATCH_INIT_CHUNKS
+    node_cap = ARENA_SCRATCH_INIT_CHUNKS
+    pool_cap = POOL_SCRATCH_INIT_CHUNKS
     first_capacity = parent === nothing ? POOL_CHUNK_SIZE : SCRATCH_FIRST_CHUNK
     return DAGArena(
         ReentrantLock(), parent, base_nnodes, base_nvars,

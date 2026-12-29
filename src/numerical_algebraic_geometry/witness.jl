@@ -755,6 +755,11 @@ function _try_hypersurface_line_slice(
     return W, report
 end
 
+@noinline _confirm_overdet_dispatch(
+    support::System, L::LinearSubspace, pts::Vector{_Point},
+    seed::UInt64, workers::Int, fixed_rows::Int
+) = _confirm_overdetermined_roots(support, L, pts; seed, workers, fixed_rows)
+
 Base.@nospecializeinfer @noinline function _direct_slice_impl(
         sys::System, support::System,
         L::LinearSubspace, @nospecialize(rng), start_system::Symbol, seed::UInt64, workers::Int,
@@ -762,12 +767,27 @@ Base.@nospecializeinfer @noinline function _direct_slice_impl(
         profile::Symbol, tracking::System, scaling::Symbol, @nospecialize(endgame),
         certify_overdetermined::Bool, fixed_rows::Int
     )
-    d, k = codim(L), dim(L)
+    k = dim(L)
     if tracking === support && length(support) == 1 && k == 1 &&
             isnothing(checkpoints) && endgame === :auto && profile === :default
         fast = _try_hypersurface_line_slice(sys, support, L, start_system, workers, max_paths)
         isnothing(fast) || return fast
     end
+    return Base.inferencebarrier(_direct_slice_general_impl)(
+        sys, support, L, rng, start_system, seed, workers, checkpoints, checkpoint_revision,
+        max_paths, batch_size, profile, tracking, scaling, endgame, certify_overdetermined,
+        fixed_rows
+    )
+end
+
+Base.@nospecializeinfer @noinline function _direct_slice_general_impl(
+        sys::System, support::System,
+        L::LinearSubspace, @nospecialize(rng), start_system::Symbol, seed::UInt64, workers::Int,
+        @nospecialize(checkpoints), checkpoint_revision::Int, max_paths::Int, batch_size::Int,
+        profile::Symbol, tracking::System, scaling::Symbol, @nospecialize(endgame),
+        certify_overdetermined::Bool, fixed_rows::Int
+    )
+    d, k = codim(L), dim(L)
     vars = variables(support)
     eff_fixed = tracking === support ? fixed_rows : 0
     target = _square_rows(tracking, k, rng; fixed = eff_fixed)
@@ -791,7 +811,7 @@ Base.@nospecializeinfer @noinline function _direct_slice_impl(
             targets = :all, certify = :full, tearing = :none,
             checkpoints, batch_size, checkpoint_revision
         )
-    end
+    end::Result
     full = HCCore.sliced_system(support, L)
     original = HCCore.evaluator(full)
     chk_full = _OnSystemChecker(support, L)
@@ -838,9 +858,8 @@ Base.@nospecializeinfer @noinline function _direct_slice_impl(
     projected = length(support) > k && !certify_overdetermined
     overdet_confirmation = nothing
     if projected && !isempty(undecided_idx)
-        od_conf = _confirm_overdetermined_roots(
-            support, L, P[undecided_idx];
-            seed = UInt64(seed), workers, fixed_rows = eff_fixed
+        od_conf = Base.inferencebarrier(_confirm_overdet_dispatch)(
+            support, L, P[undecided_idx], UInt64(seed), workers, eff_fixed
         )
         overdet_confirmation = (;
             indices = ids[undecided_idx], od_conf.verdicts,
@@ -933,26 +952,19 @@ function _slice_retry_plan(statuses, has_cofactors::Bool, endgame_options)
     return action, scaling, endgame
 end
 
-Base.@nospecializeinfer @noinline function _slice_with_retry_impl(
-        sys::System, support::System,
-        L::LinearSubspace, seed::UInt64, retry::Bool, start_system::Symbol, workers::Int,
+@inline _slice_unresolved_count(r) = count(
+    s -> s in (
+        :failed, :unresolved, :duplicate, :inconsistent_cycle,
+        :unconfirmed_infinity,
+    ), r.statuses
+)
+
+Base.@nospecializeinfer @noinline function _slice_retry_active_impl(
+        W, first, sys::System, support::System,
+        L::LinearSubspace, seed::UInt64, start_system::Symbol, workers::Int,
         @nospecialize(checkpoints), checkpoint_revision::Int, max_paths::Int, batch_size::Int,
         certify_overdetermined::Bool, @nospecialize(endgame_options), fixed_rows::Int
     )
-    W, first = _direct_slice_impl(
-        sys, support, L, Random.Xoshiro(seed), start_system, seed,
-        workers, checkpoints, checkpoint_revision, max_paths, batch_size, :default, support,
-        :auto, endgame_options, certify_overdetermined, fixed_rows
-    )
-    # Singular solutions can belong to a higher-dimensional component.
-    # An expected nonregular endgame alone must not trigger a costly replay.
-    unresolved(r) = count(
-        s -> s in (
-            :failed, :unresolved, :duplicate, :inconsistent_cycle,
-            :unconfirmed_infinity,
-        ), r.statuses
-    )
-    retry && unresolved(first) > 0 || return W, first
     cofactors = dim(L) > 1 && :failed in first.statuses ? _cofactor_system(support) : nothing
     action, scaling, endgame = _slice_retry_plan(first.statuses, !isnothing(cofactors), endgame_options)
     Progress.emit(:retry; action)
@@ -962,14 +974,12 @@ Base.@nospecializeinfer @noinline function _slice_with_retry_impl(
         workers, checkpoints, checkpoint_revision, max_paths, batch_size, :thorough,
         something(cofactors, support), scaling, endgame, certify_overdetermined, fixed_rows
     )
-    accepted = unresolved(second) < unresolved(first) &&
+    accepted = _slice_unresolved_count(second) < _slice_unresolved_count(first) &&
         _retains_witnesses(W, V; workers) &&
         _retains_clusters(W, first, second)
     best_W = accepted ? V : W
     best_r = accepted ? second : first
-    # If an overdetermined slice still has unresolved paths on the same squaring
-    # matrix, try a fresh squaring matrix on the SAME slice L (so witnesses stay comparable).
-    if length(support) > dim(L) && unresolved(best_r) > 0 && isnothing(cofactors)
+    if length(support) > dim(L) && _slice_unresolved_count(best_r) > 0 && isnothing(cofactors)
         sq_seed = xor(seed, 0x4f1bbcdcbfa54001)
         Progress.emit(:retry; action = :fresh_squaring)
         V3, third = _direct_slice_impl(
@@ -977,7 +987,7 @@ Base.@nospecializeinfer @noinline function _slice_with_retry_impl(
             workers, checkpoints, checkpoint_revision, max_paths, batch_size, :thorough,
             support, :none, endgame, certify_overdetermined, fixed_rows
         )
-        accepted3 = unresolved(third) < unresolved(best_r) &&
+        accepted3 = _slice_unresolved_count(third) < _slice_unresolved_count(best_r) &&
             _retains_witnesses(best_W, V3; workers) &&
             _retains_clusters(best_W, best_r, third)
         if accepted3
@@ -993,7 +1003,26 @@ Base.@nospecializeinfer @noinline function _slice_with_retry_impl(
     end
     attempts = (; first, second, retry_seed, action, scaling, endgame, accepted)
     report = merge(best_r, (; retry = attempts))
-    best_W, report
+    return best_W, report
+end
+
+Base.@nospecializeinfer @noinline function _slice_with_retry_impl(
+        sys::System, support::System,
+        L::LinearSubspace, seed::UInt64, retry::Bool, start_system::Symbol, workers::Int,
+        @nospecialize(checkpoints), checkpoint_revision::Int, max_paths::Int, batch_size::Int,
+        certify_overdetermined::Bool, @nospecialize(endgame_options), fixed_rows::Int
+    )
+    W, first = _direct_slice_impl(
+        sys, support, L, Random.Xoshiro(seed), start_system, seed,
+        workers, checkpoints, checkpoint_revision, max_paths, batch_size, :default, support,
+        :auto, endgame_options, certify_overdetermined, fixed_rows
+    )
+    retry && _slice_unresolved_count(first) > 0 || return W, first
+    return Base.inferencebarrier(_slice_retry_active_impl)(
+        W, first, sys, support, L, seed, start_system, workers, checkpoints,
+        checkpoint_revision, max_paths, batch_size, certify_overdetermined,
+        endgame_options, fixed_rows
+    )
 end
 
 Base.@nospecializeinfer function _slice_with_retry(
@@ -1057,12 +1086,12 @@ Base.@nospecializeinfer @noinline function _witness_superset_entry(
         max_paths::Int, @nospecialize(dimensions::Union{Nothing, Vector{Int}}), batch_size::Int,
         retry::Bool, certify_overdetermined::Bool, max_codim::Int,
         @nospecialize(endgame_options), fixed_rows::Int, slice::Union{Nothing, LinearSubspace}
-    )
+    )::NumericalIrreducibleDecomposition
     sys = _numerator_system(original)
     rational = sys !== original
     # The exclusion of poles needs boxes for all equations.
     cert_od = certify_overdetermined || rational
-    with_single_blas_thread() do
+    return with_single_blas_thread() do
         Progress.with(progress, :slices, original, seed) do
             D = if isnothing(slice)
                 _witness_superset_impl(
@@ -1072,15 +1101,15 @@ Base.@nospecializeinfer @noinline function _witness_superset_entry(
                 )
             else
                 isnothing(dimensions) || throw(ArgumentError("specify dimensions or slice"))
-                _witness_superset_on_slice(
+                Base.inferencebarrier(_witness_superset_on_slice)(
                     sys, slice, seed, start_system, workers, checkpoints,
                     checkpoint_revision, max_paths, batch_size, retry, cert_od,
                     endgame_options, fixed_rows
-                )
+                )::NumericalIrreducibleDecomposition
             end
-            rational ? _restrict_rational_domain(D, original) : D
+            rational ? Base.inferencebarrier(_restrict_rational_domain)(D, original)::NumericalIrreducibleDecomposition : D
         end
-    end
+    end::NumericalIrreducibleDecomposition
 end
 
 Base.@nospecializeinfer function _witness_superset(
@@ -1160,7 +1189,9 @@ function _slice_layer!(
                 (!isempty(sets) && !isempty(report.result.unsure))
         )
         Progress.emit(:singular; dimension = codim(L), count = length(report.result.clusters))
-        _resolve_slice_impl(W, report, sets, seed, workers, checkpoints, checkpoint_revision)
+        Base.inferencebarrier(_resolve_slice_impl)(
+            W, report, sets, seed, workers, checkpoints, checkpoint_revision
+        )
     else
         (isempty(W.points) ? WitnessSet[] : [W]), report
     end

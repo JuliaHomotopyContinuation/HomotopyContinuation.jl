@@ -247,23 +247,25 @@ Base.@nospecializeinfer Result(
     records, conflicts, unsure, expected, retracked, seconds, certification,
     endgame, clusters, normalized, targets, stopped, nothing, nothing
 )
-function with_fields(
+Base.@nospecializeinfer function with_fields(
         R::Result;
-        records = R.records, conflicts = R.conflicts, unsure = R.unsure,
-        expected = R.expected, retracked = R.retracked, seconds = R.seconds,
-        certification = R.certification, endgame = R.endgame, clusters = R.clusters,
-        normalized = R.normalized, targets = R.targets, stopped = R.stopped, seed = R.seed,
-        projective_groups = R.projective_groups, start_system = R.start_system,
-        seed_from_solver = R.seed_from_solver
-    )
+        @nospecialize(records = R.records), @nospecialize(conflicts = R.conflicts),
+        @nospecialize(unsure = R.unsure), @nospecialize(expected = R.expected),
+        @nospecialize(retracked = R.retracked), @nospecialize(seconds = R.seconds),
+        @nospecialize(certification = R.certification), @nospecialize(endgame = R.endgame),
+        @nospecialize(clusters = R.clusters), normalized::Symbol = R.normalized,
+        targets::Symbol = R.targets, stopped::Bool = R.stopped,
+        @nospecialize(seed = R.seed), @nospecialize(projective_groups = R.projective_groups),
+        start_system::Symbol = R.start_system, seed_from_solver::Bool = R.seed_from_solver
+    )::Result
     return Result(
         records, conflicts, unsure, expected, retracked, seconds,
         certification, endgame, clusters, normalized, targets, stopped, seed, projective_groups,
         start_system, seed_from_solver
     )
 end
-_with_seed(R::Result, @nospecialize(seed)) = with_fields(R; seed, seed_from_solver = false)
-function _with_projective_groups(R::Result, groups::Union{Nothing, Vector{Vector{Int}}})
+_with_seed(R::Result, @nospecialize(seed))::Result = with_fields(R; seed, seed_from_solver = false)
+function _with_projective_groups(R::Result, groups::Union{Nothing, Vector{Vector{Int}}})::Result
     isnothing(groups) && return R
     for r in R.records
         r.projective_groups = groups

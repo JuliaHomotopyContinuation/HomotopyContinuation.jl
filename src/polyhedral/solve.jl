@@ -2,11 +2,29 @@
 # direct `solve(H::ToricHomotopy, starts; ...)` hook, and public `polyhedral`/`PolyhedralTracker`.
 
 ##############################################################################
-# 1. StartSystems Protocol Integration (`PolyhedralAlg` & `AutoPolyhedralAlg`)
+# 1. StartSystems Protocol Integration (`Polyhedral` & `AutoPolyhedralAlg`)
 ##############################################################################
 
-struct PolyhedralAlg <: AbstractStartSystem end
+"""
+    Polyhedral()
+
+Typed polyhedral start-system algorithm (`start_system = :polyhedral`).
+Pass to [`solve`](@ref HomotopyContinuation.HCCore.solve),
+[`result_iterator`](@ref HomotopyContinuation.HCCore.result_iterator),
+[`solve_many`](@ref HomotopyContinuation.HCCore.solve_many), or
+[`paths_to_track`](@ref HomotopyContinuation.StartSystems.paths_to_track).
+"""
+struct Polyhedral <: AbstractStartSystem end
+Base.show(io::IO, ::Polyhedral) = print(io, "Polyhedral()")
+Base.show(io::IO, ::MIME"text/plain", x::Polyhedral) = show(io, x)
+
+const PolyhedralAlg = Polyhedral
 struct AutoPolyhedralAlg <: AbstractStartSystem end
+
+start_system_symbol(::Polyhedral) = :polyhedral
+start_system_symbol(::AutoPolyhedralAlg) = :auto
+
+export Polyhedral
 
 needs_unlimited_support(::PolyhedralAlg) = true
 
@@ -273,6 +291,30 @@ Base.@nospecializeinfer @noinline function dispatch_solve_homotopy(
         Float64(get(d, :rtol, 1.0e-6)),
         Int(get(() -> default_workers(H), d, :workers))
     )
+end
+
+Base.@nospecializeinfer @noinline function dispatch_solve_homotopy_typed(
+        H::ToricHomotopy,
+        @nospecialize(starts::AbstractVector),
+        opts::SolveOptions,
+    )::Result
+    eg = solve_options_endgame_arg(opts)
+    exp_arg = opts.has_expected ? opts.expected : length(starts)
+    return Base.inferencebarrier(_solve_homotopy_toric_impl)(
+        H, starts,
+        solve_options_targets_sym(opts),
+        solve_options_profile_sym(opts),
+        solve_options_tracker_arg(opts),
+        nothing,
+        solve_options_verify_sym(opts),
+        solve_options_certify_sym(opts),
+        eg,
+        solve_options_deflation_arg(opts),
+        solve_options_detours_arg(opts),
+        exp_arg,
+        opts.rtol,
+        solve_options_workers(opts, H),
+    )::Result
 end
 
 checkpoint_start_data(H::ToricHomotopy) = (

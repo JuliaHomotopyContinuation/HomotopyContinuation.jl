@@ -346,7 +346,7 @@ end
 function _compute_lu_plan(F, sys::ModelKit.System, n_int::Int)
     p = schur_layout(F)
     !isnothing(p) && return (:schur, p)
-    n_int < 6 && return (:dense, nothing)
+    n_int < 8 && return (:dense, nothing)
 
     sa = ModelKit.analyze_system(sys)
     dense_ldiv = n_int <= 12 ? 1.4 * n_int^2 : 2.0 * n_int^2
@@ -365,14 +365,14 @@ function _compute_lu_plan(F, sys::ModelKit.System, n_int::Int)
         best_kind = :band; best_cost = band.cost; best_spec = band
     end
 
-    if best_kind === :dense
+    if best_kind === :dense && n_int >= 16
         cr = @cold _detect_const_row_schur(F, n_int)
         if cr !== nothing && cr.cost < 0.75 * dense_cost && cr.cost < best_cost
             best_kind = :const_row; best_cost = cr.cost; best_spec = cr
         end
     end
 
-    if best_kind === :dense
+    if best_kind === :dense && n_int >= 10
         tri = @cold _detect_tri_schur(sa.row_vars, sa.col_rows, n_int)
         if tri !== nothing && tri.cost < 0.72 * dense_cost && tri.cost < best_cost
             best_kind = :tri_schur; best_cost = tri.cost; best_spec = tri

@@ -16,6 +16,8 @@ passes the batch to the certification workers.
 
 ```@docs
 certify
+certify_summary
+CertifyOptions
 ```
 
 ## CertificationResult

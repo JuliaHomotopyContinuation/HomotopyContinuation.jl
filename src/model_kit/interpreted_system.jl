@@ -145,12 +145,33 @@ input_eltype(::LinearAlgebra.UniformScaling{T}) where {T} = T
 
 has_acb() = false
 has_acb(T::Type, Ts::Type...) = T <: AcbLike || has_acb(Ts...)
+@inline function _tape_vec_type(::Type{T1}) where {T1}
+    T1 <: AcbLike && return AcbRefVector
+    E = promote_type(ComplexF64, T1)
+    isconcretetype(E) || throw(ArgumentError("no evaluation with element type $E"))
+    return Vector{E}
+end
+@inline function _tape_vec_type(::Type{T1}, ::Type{T2}) where {T1, T2}
+    (T1 <: AcbLike || T2 <: AcbLike) && return AcbRefVector
+    E = promote_type(ComplexF64, T1, T2)
+    isconcretetype(E) || throw(ArgumentError("no evaluation with element type $E"))
+    return Vector{E}
+end
+@inline function _tape_vec_type(::Type{T1}, ::Type{T2}, ::Type{T3}) where {T1, T2, T3}
+    (T1 <: AcbLike || T2 <: AcbLike || T3 <: AcbLike) && return AcbRefVector
+    E = promote_type(ComplexF64, T1, T2, T3)
+    isconcretetype(E) || throw(ArgumentError("no evaluation with element type $E"))
+    return Vector{E}
+end
 function tape_vector_type(Ts::Type...)
     has_acb(Ts...) && return AcbRefVector
     E = promote_type(ComplexF64, Ts...)
     isconcretetype(E) || throw(ArgumentError("no evaluation with element type $E"))
     return Vector{E}
 end
+@inline tape_vector_type(a) = _tape_vec_type(input_eltype(a))
+@inline tape_vector_type(a, b) = _tape_vec_type(input_eltype(a), input_eltype(b))
+@inline tape_vector_type(a, b, c) = _tape_vec_type(input_eltype(a), input_eltype(b), input_eltype(c))
 tape_vector_type(args...) = tape_vector_type(map(input_eltype, args)...)
 tapes(C::TapeCache, args...) = tapes(C, tape_vector_type(args...))
 

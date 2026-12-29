@@ -331,7 +331,7 @@ Base.@nospecializeinfer @noinline function _monodromy_solve_subspace_entry(
         @nospecialize(progress), @nospecialize(intrinsic), @nospecialize(projective)
     )
     with_single_blas_thread() do
-        Progress.with(progress, :monodromy, F, opts.seed; mode = :monodromy) do
+        Progress.with(progress, :monodromy, F, opts.seed, :monodromy) do
             _is_projective_slice(F, L₀) &&
                 return _monodromy_solve_projective_subspace(F, starts, L₀, opts, intrinsic)
             _monodromy_solve_subspace(F, starts, L₀; opts, intrinsic, projective)

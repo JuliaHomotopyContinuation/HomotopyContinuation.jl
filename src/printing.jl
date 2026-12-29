@@ -9,13 +9,13 @@ _plural(word::AbstractString, n::Integer) = n == 1 ? word :
     any(e -> endswith(word, e), ("ch", "sh", "s", "x")) ? word * "es" : word * "s"
 
 # Print `title` and a line of `=` of the same width.
-function _print_header(io::IO, title::AbstractString)
+Base.@nospecializeinfer @noinline function _print_header(@nospecialize(io::IO), title::AbstractString)
     println(io, title)
     return println(io, repeat("=", textwidth(title)))
 end
 
 # Keep the warning legible on a light background. Color only its marker.
-function _print_warning(io::IO, s::AbstractString)
+Base.@nospecializeinfer @noinline function _print_warning(@nospecialize(io::IO), s::AbstractString)
     if get(io, :color, false)
         marker = findfirst('•', s)
         if !isnothing(marker)
@@ -27,26 +27,27 @@ function _print_warning(io::IO, s::AbstractString)
     end
     return print(io, s)
 end
-function _println_warning(io::IO, s::AbstractString)
+Base.@nospecializeinfer @noinline function _println_warning(@nospecialize(io::IO), s::AbstractString)
     _print_warning(io, s)
     return println(io)
 end
 
 _field_value_string(val::AbstractFloat) = string(round(val; sigdigits = 5))
-_field_value_string(val) = string(val)
+_field_value_string(@nospecialize(val)) = string(val)
 
 # ` • name → value` for one field. Skip fields whose value is `nothing`.
-function _print_fieldname(io::IO, name, val)
+Base.@nospecializeinfer @noinline function _print_fieldname(@nospecialize(io::IO), @nospecialize(name), @nospecialize(val))
     val === nothing && return
     return println(io, " • ", name, " → ", _field_value_string(val))
 end
-_print_field(io::IO, obj, name::Symbol) = _print_fieldname(io, name, getfield(obj, name))
+Base.@nospecializeinfer _print_field(@nospecialize(io::IO), @nospecialize(obj), name::Symbol) =
+    _print_fieldname(io, name, getfield(obj, name))
 
-_print_steps(io, accepted, rejected) =
+Base.@nospecializeinfer _print_steps(@nospecialize(io::IO), accepted, rejected) =
     println(io, " • steps (accepted / rejected) → ", accepted, " / ", rejected)
 
 # A `TypeName:` header followed by one line per field.
-function _print_fieldnames(io::IO, obj; title = string(typeof(obj)))
+Base.@nospecializeinfer @noinline function _print_fieldnames(@nospecialize(io::IO), @nospecialize(obj); title = string(typeof(obj)))
     println(io, title, ":")
     for name in fieldnames(typeof(obj))
         _print_field(io, obj, name)
@@ -71,8 +72,8 @@ Print a table with rounded corners in the layout of v2's PrettyTables output.
 column. `highlight(i, j)` can return a color symbol for the cell in row `i`,
 column `j`; colors are used only if `io` supports them.
 """
-function _box_table(
-        io::IO, headers::AbstractVector, rows::AbstractVector;
+@noinline function _box_table(
+        @nospecialize(io::IO), headers::AbstractVector, rows::AbstractVector;
         align = :center, highlight = nothing
     )
     ncols = length(headers)
@@ -118,8 +119,11 @@ end
 
 # Render a multi-line block with `f(io)` and print it without a trailing
 # newline, so that the REPL does not show an empty line after it.
-function _print_block(f, io::IO)
-    s = sprint(f; context = io)
+Base.@nospecializeinfer @noinline function _print_block(@nospecialize(f), @nospecialize(io::IO))
+    buf = IOBuffer()
+    ctx = IOContext(buf, io)
+    f(ctx)
+    s = String(take!(buf))
     return print(io, rstrip(s, '\n'))
 end
 
@@ -192,7 +196,10 @@ function _preview_number(z::Complex, digits)
 end
 
 # Fit whole coordinates on one line. Count the prefix in the available width.
-function _point_preview(io::IO, x::AbstractVector; prefix = "", suffix = "", digits::Int = 7, maxlen::Int = 3)
+Base.@nospecializeinfer @noinline function _point_preview(
+        @nospecialize(io::IO), @nospecialize(x::AbstractVector);
+        prefix = "", suffix = "", digits::Int = 7, maxlen::Int = 3
+    )
     width = displaysize(io)[2]
     items = [_preview_number(z, digits) for z in Iterators.take(x, maxlen)]
     while true
@@ -207,7 +214,9 @@ function _point_preview(io::IO, x::AbstractVector; prefix = "", suffix = "", dig
     return width >= 3 ? "[…]" : "…"
 end
 
-function _print_coordinates(io::IO, label, x, accessor)
+Base.@nospecializeinfer @noinline function _print_coordinates(
+        @nospecialize(io::IO), @nospecialize(label), @nospecialize(x), @nospecialize(accessor)
+    )
     n = length(x)
     prefix = " • $label → "
     if n <= 3
@@ -228,7 +237,10 @@ function _print_coordinates(io::IO, label, x, accessor)
 end
 
 # Up to `max` points, one per line, then "⋮ (n more)".
-function _print_points(io::IO, xs; indent = "   ", max::Int = 5, digits::Int = 4, maxlen::Int = 6)
+Base.@nospecializeinfer @noinline function _print_points(
+        @nospecialize(io::IO), @nospecialize(xs);
+        indent = "   ", max::Int = 5, digits::Int = 4, maxlen::Int = 6
+    )
     for x in Iterators.take(xs, max)
         println(io, _point_preview(io, x; prefix = indent, digits, maxlen))
     end

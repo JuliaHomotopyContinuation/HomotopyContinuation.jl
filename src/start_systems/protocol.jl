@@ -1,14 +1,51 @@
 # Open start-system extension protocol & pkgimage-safe registry.
 #
-# Built-in algorithms (`TotalDegreeAlg`, `MultiHomogeneousAlg`, `AutoStartAlg`) and
-# upper-layer start systems (such as `PolyhedralHomotopy`) plug into the shared ab-initio
-# `solve` / `paths_to_track` / `Solver` pipeline through this protocol with zero method
-# overwrites and zero closed dispatch tables.
+# Built-in algorithms (`TotalDegree`, `MultiHomogeneous`, `AutoStartSystem`) and
+# upper-layer start systems (such as `Polyhedral` in `PolyhedralHomotopy`) plug into the
+# shared ab-initio `solve` / `result_iterator` / `solve_many` / `paths_to_track` / `Solver`
+# pipeline through this protocol with zero method overwrites and zero closed dispatch tables.
 
-abstract type AbstractStartSystem end
-struct TotalDegreeAlg <: AbstractStartSystem end
-struct MultiHomogeneousAlg <: AbstractStartSystem end
-struct AutoStartAlg <: AbstractStartSystem end
+"""
+    TotalDegree()
+
+Typed total-degree start-system algorithm (`start_system = :total_degree`).
+Pass to [`solve`](@ref), [`result_iterator`](@ref), [`solve_many`](@ref), or
+[`paths_to_track`](@ref).
+"""
+struct TotalDegree <: AbstractStartSystem end
+
+"""
+    MultiHomogeneous()
+
+Typed multi-homogeneous start-system algorithm (`start_system = :multihomogeneous`).
+Pass to [`solve`](@ref), [`result_iterator`](@ref), [`solve_many`](@ref), or
+[`paths_to_track`](@ref).
+"""
+struct MultiHomogeneous <: AbstractStartSystem end
+
+"""
+    AutoStartSystem()
+
+Typed automatic start-system selector (`start_system = :auto`).
+Pass to [`solve`](@ref), [`result_iterator`](@ref), [`solve_many`](@ref), or
+[`paths_to_track`](@ref).
+"""
+struct AutoStartSystem <: AbstractStartSystem end
+
+Base.show(io::IO, ::TotalDegree) = print(io, "TotalDegree()")
+Base.show(io::IO, ::MIME"text/plain", x::TotalDegree) = show(io, x)
+Base.show(io::IO, ::MultiHomogeneous) = print(io, "MultiHomogeneous()")
+Base.show(io::IO, ::MIME"text/plain", x::MultiHomogeneous) = show(io, x)
+Base.show(io::IO, ::AutoStartSystem) = print(io, "AutoStartSystem()")
+Base.show(io::IO, ::MIME"text/plain", x::AutoStartSystem) = show(io, x)
+
+const TotalDegreeAlg = TotalDegree
+const MultiHomogeneousAlg = MultiHomogeneous
+const AutoStartAlg = AutoStartSystem
+
+start_system_symbol(::TotalDegree) = :total_degree
+start_system_symbol(::MultiHomogeneous) = :multihomogeneous
+start_system_symbol(::AutoStartSystem) = :auto
 
 abstract type AbstractStartBundle end
 

@@ -681,7 +681,7 @@ else # !WASM_BUILD
     end
     @inline function _vtable(S::OpaqueSegment, H::OpaqueHomotopy, B::_QDBuffer)::_ScalarVTable{ComplexQD, _QDBuffer}
         vt = S.qd
-        vt === nothing ? _init_qd_vtable!(S, H, B) : vt
+        vt === nothing ? @cold(_init_qd_vtable!(S, H, B))::_ScalarVTable{ComplexQD, _QDBuffer} : vt
     end
 
     @noinline function _init_mixed_res!(S::OpaqueSegment, H::OpaqueHomotopy, B::DDResidualBuf)::Ptr{Cvoid}
