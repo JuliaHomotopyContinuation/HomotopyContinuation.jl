@@ -1,5 +1,7 @@
 module Progress
 
+Base.Experimental.@optlevel 1
+
 using ..Printing: Printing
 
 export TerminalProgress

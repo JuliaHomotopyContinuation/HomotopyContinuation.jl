@@ -1,5 +1,7 @@
 module Printing
 
+Base.Experimental.@optlevel 1
+
 # Shared text layout for results and progress displays. The layout follows
 # HomotopyContinuation v2: an underlined header, `•` bullets, `name → value`
 # field lists, rounded box tables and right-aligned `label: value` blocks.

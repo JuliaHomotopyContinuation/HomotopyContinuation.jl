@@ -1,5 +1,7 @@
 module HomotopyContinuationSemialgebraicSetsExt
 
+Base.Experimental.@optlevel 1
+
 import HomotopyContinuation
 import SemialgebraicSets as SAS
 

@@ -518,6 +518,8 @@ end
 
 module _LUCodegen
 
+    Base.Experimental.@optlevel 0
+
     # Static unrolled in-place kernels for small n.
     function factorize_unrolled_expr(N::Int)
         r(i, j) = Symbol(:r_, i, :_, j)

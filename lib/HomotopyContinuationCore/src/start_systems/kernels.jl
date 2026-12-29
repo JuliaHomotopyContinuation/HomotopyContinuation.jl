@@ -1,5 +1,7 @@
 module Kernels
 
+Base.Experimental.@optlevel 2
+
 import ...HCCore: blend_eval_and_jac!, blend_taylor!
 using ..StartSystems:
     LinearProductStartSystem, MultiHomogeneousHomotopy, TotalDegreeHomotopy, _MHWork

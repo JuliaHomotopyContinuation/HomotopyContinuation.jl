@@ -1,5 +1,7 @@
 module Checkpoints
 
+Base.Experimental.@optlevel 1
+
 # A checkpoint is a completed mathematical stage, independent of tracker workspaces.
 import Arblib
 import Mmap

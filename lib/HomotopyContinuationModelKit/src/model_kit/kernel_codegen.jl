@@ -1,5 +1,7 @@
 module _KernelCodegen
 
+Base.Experimental.@optlevel 0
+
 using ..ModelKit:
     ModelKit,
     HOT_OPS,

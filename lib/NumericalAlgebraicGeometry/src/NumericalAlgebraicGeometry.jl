@@ -1,5 +1,7 @@
 module NumericalAlgebraicGeometry
 
+Base.Experimental.@optlevel 1
+
 using MultiFloats: Float64x2
 import Arblib
 using Arblib: Acb, AcbRefVector

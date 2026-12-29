@@ -1,5 +1,7 @@
 module SolveFrontend
 
+Base.Experimental.@optlevel 1
+
 import LinearAlgebra
 using ...ModelKit:
     ModelKit, CDisk, ComplexDF64, ComplexQD, WASM_BUILD, @cold,

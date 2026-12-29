@@ -1,5 +1,7 @@
 module Kernels
 
+Base.Experimental.@optlevel 2
+
 import LinearAlgebra
 using ...ModelKit: ModelKit, ComplexDF64, ComplexQD
 using ...LA: factorize!

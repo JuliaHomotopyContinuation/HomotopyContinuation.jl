@@ -1,5 +1,7 @@
 module PolyhedralSubdivision
 
+Base.Experimental.@optlevel 1
+
 import LinearAlgebra
 import MixedSubdivisions
 import Random
