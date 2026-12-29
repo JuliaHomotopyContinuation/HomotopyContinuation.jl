@@ -597,8 +597,8 @@ Base.@nospecializeinfer function _emit_endpoint!(
 end
 
 # Only pass the two chord bounds through the dynamic tracker dispatch.
-Base.@nospecializeinfer @noinline function _retire_at_end!(
-        W::BatchWorkspace, @nospecialize(T_sc::Tracker), @nospecialize(sink),
+@noinline function _retire_at_end!(
+        W::BatchWorkspace, T_sc::Tracker, @nospecialize(sink),
         ca::Float64, cb::Float64, sid::Int
     )
     slot = W.slots[sid]
@@ -616,7 +616,7 @@ Base.@nospecializeinfer @noinline function _retire_at_end!(
     else
         _emit_endpoint!(sink, k, st, status, accuracy, T_sc.s, T_sc.options, τ)
     end
-    nothing
+    return nothing
 end
 
 Base.@nospecializeinfer @noinline function _retire_early!(
@@ -700,8 +700,8 @@ Base.@nospecializeinfer @noinline function _handoff_tau_collapse!(
     true
 end
 
-Base.@nospecializeinfer function _enqueue_or_retire!(
-        W::BatchWorkspace, @nospecialize(T_sc), @nospecialize(sink),
+function _enqueue_or_retire!(
+        W::BatchWorkspace, T_sc::Tracker, @nospecialize(sink),
         cfg::BatchCfg, sid::Int
     )
     slot = W.slots[sid]
@@ -746,11 +746,11 @@ Base.@nospecializeinfer function _enqueue_or_retire!(
         _batch_predict!(slot, opts, h)
     end
     push!(W.q_iter1, sid)
-    nothing
+    return nothing
 end
 
-Base.@nospecializeinfer function _handle_rejected!(
-        W::BatchWorkspace, @nospecialize(T_sc), @nospecialize(sink),
+function _handle_rejected!(
+        W::BatchWorkspace, T_sc::Tracker, @nospecialize(sink),
         cfg::BatchCfg, sid::Int, nrm::Float64, Θ::Float64
     )
     slot = W.slots[sid]
@@ -766,7 +766,7 @@ Base.@nospecializeinfer function _handle_rejected!(
     else
         Base.inferencebarrier(_retire_early!)(W, T_sc, sink, cfg, sid, :accuracy_limit)
     end
-    nothing
+    return nothing
 end
 
 # Run the Taylor passes (k=1,2,3) + 3× `batch_ldiv!` directly on `W.lu8`.
@@ -1019,8 +1019,8 @@ function _run_decoupled_taylor!(
     return ok_mask
 end
 
-Base.@nospecializeinfer @inline function _batch_accept_and_advance!(
-        W::BatchWorkspace, @nospecialize(T_sc),
+@inline function _batch_accept_and_advance!(
+        W::BatchWorkspace, T_sc::Tracker,
         @nospecialize(sink), cfg::BatchCfg, sid::Int, qr_F = nothing, qr_w::Int = 1
     )
     opts = cfg.opts
@@ -1043,7 +1043,7 @@ Base.@nospecializeinfer @inline function _batch_accept_and_advance!(
         slot.conv_Θ, F64, slot.h, cfg.regular, opts.mode !== :main, 0.0
     )
     _enqueue_or_retire!(W, T_sc, sink, cfg, sid)
-    nothing
+    return nothing
 end
 
 # Read one lane directly into the scalar factorization. The block solver
@@ -1125,8 +1125,8 @@ end
     return reused
 end
 
-Base.@nospecializeinfer function _fire_init!(
-        W::BatchWorkspace, @nospecialize(T_sc), @nospecialize(sink),
+function _fire_init!(
+        W::BatchWorkspace, T_sc::Tracker, @nospecialize(sink),
         cfg::BatchCfg, m::Int
     )
     opts = cfg.opts
@@ -1234,7 +1234,7 @@ Base.@nospecializeinfer function _fire_init!(
             _retire_result!(W, sink, sid, res)
         end
     end
-    nothing
+    return nothing
 end
 
 @inline function _batch_overdet_consistent(
@@ -1346,9 +1346,9 @@ end
 
 # Both Newton loops finish a converged lane here. Only lanes that still
 # need Taylor coefficients remain in the returned mask.
-Base.@nospecializeinfer @inline function _finish_newton_lane!(
+@inline function _finish_newton_lane!(
         A::_BatchBuffers, W::BatchWorkspace,
-        @nospecialize(T_sc), @nospecialize(sink), cfg::BatchCfg, sid, w, k, nrm, Θ
+        T_sc::Tracker, @nospecialize(sink), cfg::BatchCfg, sid, w, k, nrm, Θ
     )
     slot = W.slots[sid]
     opts = cfg.opts
@@ -1373,14 +1373,14 @@ Base.@nospecializeinfer @inline function _finish_newton_lane!(
     slot.last_nrm = nrm
     slot.conv_iters = k
     slot.conv_Θ = Θ
-    1 << (w - 1)
+    return 1 << (w - 1)
 end
 
 # Immediate in-place batch chord Newton reusing the hot LU factors in `A.lu8`
 # and the already-packed parameters in `A.p8` (outlined so `_fire_newton!` stays lean).
-Base.@nospecializeinfer @noinline function _fire_chord_loop!(
+@noinline function _fire_chord_loop!(
         A::_BatchBuffers, W::BatchWorkspace,
-        @nospecialize(T_sc), @nospecialize(sink), cfg::BatchCfg, m::Int,
+        T_sc::Tracker, @nospecialize(sink), cfg::BatchCfg, m::Int,
         chord_mask::Int, conv_mask::Int
     )::Tuple{Int, Bool}
     opts = cfg.opts
@@ -1477,12 +1477,12 @@ Base.@nospecializeinfer @noinline function _fire_chord_loop!(
         end
         chord_mask = next_chord_mask
     end
-    conv_mask, x8_valid
+    return conv_mask, x8_valid
 end
 
-Base.@nospecializeinfer function _fire_newton!(
+function _fire_newton!(
         A::_BatchBuffers, W::BatchWorkspace,
-        @nospecialize(T_sc), @nospecialize(sink), cfg::BatchCfg, m::Int, is_draining::Bool
+        T_sc::Tracker, @nospecialize(sink), cfg::BatchCfg, m::Int, is_draining::Bool
     )
     opts = cfg.opts
     slots = W.slots
@@ -1679,11 +1679,11 @@ Base.@nospecializeinfer function _fire_newton!(
             push!(W.q_taylor, sid)
         end
     end
-    nothing
+    return nothing
 end
 
-Base.@nospecializeinfer function _fire_taylor!(
-        W::BatchWorkspace, @nospecialize(T_sc), @nospecialize(sink),
+function _fire_taylor!(
+        W::BatchWorkspace, T_sc::Tracker, @nospecialize(sink),
         cfg::BatchCfg, m::Int
     )
     slots = W.slots
@@ -1701,21 +1701,21 @@ Base.@nospecializeinfer function _fire_taylor!(
             _handle_rejected!(W, T_sc, sink, cfg, sid, slot.last_nrm, slot.last_Θ)
         end
     end
-    nothing
+    return nothing
 end
 
 # Core unified batch driver over a chunk of start vectors `starts[idx_range[p]]`.
-Base.@nospecializeinfer function batch_track_chunk!(
-        W::BatchWorkspace, @nospecialize(T_sc), @nospecialize(sink),
-        @nospecialize(starts::AbstractVector), @nospecialize(idx_range::AbstractVector{Int}),
+function batch_track_chunk!(
+        W::BatchWorkspace, T_sc::Tracker, @nospecialize(sink),
+        starts::AbstractVector, idx_range::AbstractVector{Int},
         from::Float64, to::Float64, limit::Int, pause::Bool,
-        @nospecialize(blowup_σ::Union{Nothing, Vector{Float64}} = nothing),
+        blowup_σ::Union{Nothing, Vector{Float64}} = nothing,
         blowup_thresh::Float64 = Inf,
         dd_limit::Int = T_sc.options.max_dd_steps
     )
-    opts = T_sc.options::TrackerOptions
-    s = T_sc.s::Vector{Float64}
-    forcing = T_sc.boundary_forcing::Bool
+    opts = T_sc.options
+    s = T_sc.s
+    forcing = T_sc.boundary_forcing
     opts.floor === :start_set && all(iszero, s) &&
         throw(ArgumentError("floor = :start_set needs set_scale!(tracker, starts)"))
 
@@ -1821,5 +1821,5 @@ Base.@nospecializeinfer function batch_track_chunk!(
             _fire_taylor!(W, T_sc, sink, cfg, length(q_taylor))
         end
     end
-    nothing
+    return nothing
 end

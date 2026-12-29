@@ -72,6 +72,49 @@ function group_degree_matrix(supports::Vector{Matrix{Int32}}, groups::Vector{Vec
     return group_degree_matrix!(D, supports, groups)
 end
 
+function _dag_eval_deg!(
+        memo::Dict{Int32, Vector{Int}},
+        group_of_id::Dict{Int32, Int},
+        zero_d::Vector{Int},
+        k::Int,
+        id::Int32,
+    )::Vector{Int}
+    cached = get(memo, id, nothing)
+    cached !== nothing && return cached
+    nd = ModelKit.dag_node(id)
+    d = if nd.kind === ModelKit.NK_VAR
+        g = get(group_of_id, id, 0)
+        v = copy(zero_d)
+        g > 0 && (v[g] = 1)
+        v
+    elseif nd.kind === ModelKit.NK_NUM || nd.kind === ModelKit.NK_CONST
+        copy(zero_d)
+    elseif nd.kind === ModelKit.NK_ADD
+        v = copy(zero_d)
+        for (tid, _) in nd.add_terms
+            dt = _dag_eval_deg!(memo, group_of_id, zero_d, k, tid)
+            for g in 1:k
+                dt[g] > v[g] && (v[g] = dt[g])
+            end
+        end
+        v
+    elseif nd.kind === ModelKit.NK_MUL
+        v = copy(zero_d)
+        for (bid, bexp) in nd.mul_factors
+            db = _dag_eval_deg!(memo, group_of_id, zero_d, k, bid)
+            be = Int(bexp)
+            for g in 1:k
+                v[g] += db[g] * be
+            end
+        end
+        v
+    else
+        throw(ArgumentError("Non-polynomial node $(nd.kind) encountered in multidegree analysis."))
+    end
+    memo[id] = d
+    return d
+end
+
 # O(|DAG| * k) bottom-up multidegree traversal (zero polynomial expansion, preserves `defs`).
 function dag_group_degree_matrix(sys::ModelKit.System, groups::Vector{Vector{Int}})
     vars = ModelKit.variables(sys)
@@ -85,50 +128,13 @@ function dag_group_degree_matrix(sys::ModelKit.System, groups::Vector{Vector{Int
     end
     memo = Dict{Int32, Vector{Int}}()
     zero_d = zeros(Int, k)
-
-    function eval_deg(id::Int32)::Vector{Int}
-        haskey(memo, id) && return memo[id]
-        nd = ModelKit.dag_node(id)
-        d = if nd.kind === ModelKit.NK_VAR
-            g = get(group_of_id, id, 0)
-            v = copy(zero_d)
-            g > 0 && (v[g] = 1)
-            v
-        elseif nd.kind === ModelKit.NK_NUM || nd.kind === ModelKit.NK_CONST
-            copy(zero_d)
-        elseif nd.kind === ModelKit.NK_ADD
-            v = copy(zero_d)
-            for (tid, _) in nd.add_terms
-                dt = eval_deg(tid)
-                for g in 1:k
-                    dt[g] > v[g] && (v[g] = dt[g])
-                end
-            end
-            v
-        elseif nd.kind === ModelKit.NK_MUL
-            v = copy(zero_d)
-            for (bid, bexp) in nd.mul_factors
-                db = eval_deg(bid)
-                be = Int(bexp)
-                for g in 1:k
-                    v[g] += db[g] * be
-                end
-            end
-            v
-        else
-            throw(ArgumentError("Non-polynomial node $(nd.kind) encountered in multidegree analysis."))
-        end
-        memo[id] = d
-        return d
-    end
-
     for (lhs, rhs) in ModelKit.definitions(sys)
-        memo[lhs.expr_id] = eval_deg(rhs.id)
+        memo[lhs.expr_id] = _dag_eval_deg!(memo, group_of_id, zero_d, k, rhs.id)
     end
     D = Matrix{Int}(undef, m_eq, k)
     eqs = ModelKit.expressions(sys)
     for i in 1:m_eq
-        di = eval_deg(eqs[i].id)
+        di = _dag_eval_deg!(memo, group_of_id, zero_d, k, eqs[i].id)
         for g in 1:k
             D[i, g] = di[g]
         end
@@ -277,7 +283,7 @@ function mbezout_dp(
             end
             return p
         catch
-            return Base.inferencebarrier(_mbezout_dp_bigint)(D, m, rem_pos)
+            return Base.inferencebarrier(_mbezout_dp_bigint)(D, m, rem_pos)::BigInt
         end
     end
 
@@ -289,7 +295,7 @@ function mbezout_dp(
             total_states = Base.checked_mul(total_states, Int(m[g]) + 1)
         end
     catch
-        return Base.inferencebarrier(_mbezout_dp_bigint)(D, m, rem_pos)
+        return Base.inferencebarrier(_mbezout_dp_bigint)(D, m, rem_pos)::BigInt
     end
 
     e_digits = scratch !== nothing && length(scratch.e_digits) >= k ? scratch.e_digits : Vector{Int}(undef, k)
@@ -374,7 +380,7 @@ function mbezout_dp(
                 @inbounds for idx in act_nxt
                     nxt[idx + 1] = Int128(0)
                 end
-                return Base.inferencebarrier(_mbezout_dp_bigint)(D, m, rem_pos, e_digits)
+                return Base.inferencebarrier(_mbezout_dp_bigint)(D, m, rem_pos, e_digits)::BigInt
             end
             rethrow()
         end
@@ -382,9 +388,9 @@ function mbezout_dp(
 
     # Sparse Dict path for large state spaces (> 16,384)
     try
-        return Base.inferencebarrier(_mbezout_dp_sparse)(Int, Int128, D, m, rem_pos, view(strides, 1:k), total_states, e_digits)
+        return Base.inferencebarrier(_mbezout_dp_sparse)(Int, Int128, D, m, rem_pos, view(strides, 1:k), total_states, e_digits)::Int128
     catch err
-        err isa OverflowError && return Base.inferencebarrier(_mbezout_dp_bigint)(D, m, rem_pos, e_digits)
+        err isa OverflowError && return Base.inferencebarrier(_mbezout_dp_bigint)(D, m, rem_pos, e_digits)::BigInt
         rethrow()
     end
 end
@@ -568,6 +574,35 @@ Base.@nospecializeinfer @noinline function _find_optimal_partition_large(
     return best_groups, best_bound
 end
 
+mutable struct _PartitionSearchState{F}
+    const n::Int
+    const eval_part::F
+    const cur_groups::Vector{Vector{Int}}
+    best_groups::Vector{Vector{Int}}
+    best_bound::Union{Int128, BigInt}
+end
+
+function _partition_dfs!(st::_PartitionSearchState, v::Int)
+    cur = st.cur_groups
+    if v > st.n
+        b = st.eval_part(cur)::Union{Int128, BigInt}
+        if b < st.best_bound || (b == st.best_bound && length(cur) < length(st.best_groups))
+            st.best_bound = b
+            st.best_groups = Vector{Int}[copy(g) for g in cur]
+        end
+        return nothing
+    end
+    for g in cur
+        push!(g, v)
+        _partition_dfs!(st, v + 1)
+        pop!(g)
+    end
+    push!(cur, Int[v])
+    _partition_dfs!(st, v + 1)
+    pop!(cur)
+    return nothing
+end
+
 Base.@nospecializeinfer function _find_optimal_partition_core(
         n::Int,
         @nospecialize(eval_part);
@@ -579,37 +614,19 @@ Base.@nospecializeinfer function _find_optimal_partition_core(
         return g1, eval_part(g1)
     end
     best_groups = [collect(1:n)]
-    best_bound = eval_part(best_groups)
+    best_bound = eval_part(best_groups)::Union{Int128, BigInt}
 
     if n <= exact_max_n
-        cur_groups = Vector{Int}[Int[1]]
-        function dfs(v::Int)
-            if v > n
-                b = eval_part(cur_groups)
-                if b < best_bound || (b == best_bound && length(cur_groups) < length(best_groups))
-                    best_bound = b
-                    best_groups = [copy(g) for g in cur_groups]
-                end
-                return
-            end
-            for g in cur_groups
-                push!(g, v)
-                dfs(v + 1)
-                pop!(g)
-            end
-            push!(cur_groups, Int[v])
-            dfs(v + 1)
-            pop!(cur_groups)
-        end
-        dfs(2)
-        for g in best_groups
+        st = _PartitionSearchState(n, eval_part, Vector{Int}[Int[1]], best_groups, best_bound)
+        _partition_dfs!(st, 2)
+        for g in st.best_groups
             sort!(g)
         end
-        sort!(best_groups; by = first)
-        return best_groups, best_bound
+        sort!(st.best_groups; by = first)
+        return st.best_groups, st.best_bound
     end
 
-    Base.inferencebarrier(_find_optimal_partition_large)(n, eval_part, best_groups, best_bound, initial_large_groups)
+    return Base.inferencebarrier(_find_optimal_partition_large)(n, eval_part, best_groups, best_bound, initial_large_groups)
 end
 
 """

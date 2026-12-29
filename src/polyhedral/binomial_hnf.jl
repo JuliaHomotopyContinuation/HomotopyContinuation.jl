@@ -135,7 +135,8 @@ function column_hnf(V_in::AbstractMatrix{<:Integer})
     try
         return _column_hnf_typed(Int128, V_in)
     catch err
-        err isa OverflowError && return Base.inferencebarrier(_column_hnf_typed)(BigInt, V_in)
+        err isa OverflowError &&
+            return Base.inferencebarrier(_column_hnf_typed)(BigInt, V_in)::Tuple{Matrix{BigInt}, Matrix{BigInt}}
         rethrow()
     end
 end
@@ -144,13 +145,13 @@ end
 # 2. Exact Rational Cell Normal & Per-Cell Minimum-Gap Normalized Exponents
 ##############################################################################
 
-Base.@nospecializeinfer function _exact_cell_exponents_typed(
+function _exact_cell_exponents_typed(
         ::Type{TI},
         supports::Vector{Matrix{Int32}},
-        @nospecialize(lifting::AbstractVector{<:AbstractVector{<:Integer}}),
+        lifting::AbstractVector{<:AbstractVector{<:Integer}},
         cell::MixedSubdivisions.MixedCell,
-        @nospecialize(L::AbstractMatrix),
-        @nospecialize(U::AbstractMatrix),
+        L::AbstractMatrix{<:Integer},
+        U::AbstractMatrix{<:Integer},
         eq_ptr::Vector{Int32},
     ) where {TI <: Integer}
     n = length(supports)
@@ -219,7 +220,7 @@ Base.@nospecializeinfer function _exact_cell_exponents_typed(
         m_hat[t] = v
         v > m_max && (m_max = v)
     end
-    m_hat, m_max
+    return m_hat, m_max
 end
 
 Base.@nospecializeinfer function exact_cell_exponents(

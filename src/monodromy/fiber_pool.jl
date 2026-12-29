@@ -187,8 +187,19 @@ end
 
 # The next batch on this worker can overwrite both the start and the endpoint.
 # Copy only a new representative, before releasing the pool lock.
+function _copy_tracker_result(r::TrackerResult)::TrackerResult
+    return TrackerResult(
+        r.status, copy(r.x), r.t, r.accuracy, r.accepted_steps, r.rejected_steps,
+        r.factorizations, r.solves,
+        r.x_ext === nothing ? nothing : copy(r.x_ext),
+        r.reason, r.cost_units, r.chk_t,
+        r.chk_x === nothing ? nothing : copy(r.chk_x),
+        r.r
+    )
+end
+
 function _save_arrival!(pool::FiberPool, oid::Int, start, r::TrackerResult)
-    pool.arrivals[pool.orbit_rep_point[oid]] = (copy(start), deepcopy(r))
+    pool.arrivals[pool.orbit_rep_point[oid]] = (copy(start), _copy_tracker_result(r))
     return nothing
 end
 

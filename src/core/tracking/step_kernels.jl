@@ -85,7 +85,7 @@ predict!(T::Tracker, h::Real) = predict!(T, Float64(h))
 function predict!(T::Tracker, h::Float64)
     rung = T.rung[]
     rung == DOUBLE_DOUBLE && return predict_extended!(T, dd_buffer(T), h)
-    rung == QUAD_DOUBLE && return @cold predict_extended!(T, qd_buffer(T), h)
+    rung == QUAD_DOUBLE && return (@cold predict_extended!(T, qd_buffer(T), h))::Vector{ComplexF64}
     return _predict_vec!(
         T.x̂, nothing, T.tx.data, T.options.predictor_order,
         _pade_predictor(T.options), h

@@ -42,18 +42,18 @@ end
         @nospecialize(blowup_σ::Union{Nothing, Vector{Float64}} = nothing),
         blowup_thresh::Float64 = Inf,
         dd_limit::Int = T.options.max_dd_steps,
-        @nospecialize(extension::Union{Nothing, RetryExtension{Tag}} = nothing);
+        extension::Union{Nothing, RetryExtension{Tag}} = nothing;
         @nospecialize(workspace::Union{Nothing, TrackState} = nothing), check_start::Bool = false
     ) where {H, Seg, L, Tag}
     _track_line_impl(T, x₀, limit, pause, blowup_σ, blowup_thresh, dd_limit, extension, workspace, check_start)
 end
 
 @native_nospecializeinfer @noinline function _track_line_impl(
-        T::Tracker,
+        T::Tracker{H, Seg, L, Tag},
         @nospecialize(x₀::AbstractVector), limit::Int, pause::Bool,
         @nospecialize(blowup_σ), blowup_thresh::Float64, dd_limit::Int,
-        @nospecialize(extension), @nospecialize(workspace), check_start::Bool
-    )
+        extension::Union{Nothing, RetryExtension{Tag}}, @nospecialize(workspace), check_start::Bool
+    ) where {H, Seg, L, Tag}
     set_active_start!(T.homotopy, x₀)
     opts = T.options
     st = if workspace === nothing
@@ -292,12 +292,12 @@ end
 end
 
 @native_nospecializeinfer @noinline function _drive_line_core!(
-        T::Tracker, st::TrackState, opts::TrackerOptions,
+        T::Tracker{H, Seg, L, Tag}, st::TrackState, opts::TrackerOptions{Tag},
         limit::Int, pause::Bool, @nospecialize(blowup_σ::Union{Nothing, Vector{Float64}}),
-        blowup_thresh::Float64, dd_limit::Int, @nospecialize(extension::Union{Nothing, RetryExtension}),
+        blowup_thresh::Float64, dd_limit::Int, extension::Union{Nothing, RetryExtension{Tag}},
         steps_entry::Int,
         ::Val{SC}
-    ) where {SC}
+    ) where {H, Seg, L, Tag, SC}
     status = :success
     max_level = max(MAX_LEVEL[opts.max_precision], precision_level(T))
     x = st.x

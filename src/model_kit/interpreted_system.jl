@@ -178,14 +178,39 @@ mutable struct InterpretedSystem <: AbstractSystem
     end
 end
 
+struct _InterpretedProgram
+    eval_seq::InstructionSequence
+    eval_fused::Union{Nothing, _FusedProgram}
+    jac_seq::InstructionSequence
+    jac_fused::Union{Nothing, _FusedProgram}
+    variables::Vector{Symbol}
+    parameters::Vector{Symbol}
+end
+
+function _cached_interpreted_program(F::System, optimize::Bool)::_InterpretedProgram
+    key = optimize ? :_interpreted_program_opt : :_interpreted_program_raw
+    return lock(F._cache_lock) do
+        cached = get(F.solver_cache, key, nothing)
+        cached isa _InterpretedProgram && return cached
+        vars = Symbol.(variables(F))
+        params = Symbol.(parameters(F))
+        eval_seq = instruction_sequence(F; output_dim = length(F))
+        jac_seq = jacobian_instruction_sequence(F; optimize)
+        eval_fused = !WASM_BUILD ? _fused_program(eval_seq) : nothing
+        jac_fused = !WASM_BUILD ? _fused_program(jac_seq) : nothing
+        prog = _InterpretedProgram(eval_seq, eval_fused, jac_seq, jac_fused, vars, params)
+        F.solver_cache[key] = prog
+        return prog
+    end
+end
+
 # `optimize = false` builds the program of the Jacobian faster. It can be slightly longer.
-InterpretedSystem(F::System; optimize::Bool = true) =
-    InterpretedSystem(
-    F, TapeCache(
-        interpreter(ComplexF64, F),
-        jacobian_interpreter(ComplexF64, F; optimize)
-    )
-)
+function InterpretedSystem(F::System; optimize::Bool = true)
+    prog = _cached_interpreted_program(F, optimize)
+    ev = _interpreter(Vector{ComplexF64}, prog.eval_seq, prog.variables, prog.parameters, prog.eval_fused)
+    jac = _interpreter(Vector{ComplexF64}, prog.jac_seq, prog.variables, prog.parameters, prog.jac_fused)
+    return InterpretedSystem(F, TapeCache(ev, jac))
+end
 
 @static if WASM_BUILD
     InterpretedSystem(seq::InstructionSequence) =

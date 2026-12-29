@@ -304,11 +304,13 @@ Base.@nospecializeinfer function _solve_polyhedral_core(
         @nospecialize(pool2 = nothing),
         @nospecialize(batches = nothing),
         @nospecialize(starts = bundle.starts),
+        fill_residuals::Bool = true,
     )
     with_single_blas_thread() do
         _solve_polyhedral_core_impl(
             bundle, targets, profile, options, retrack, verify, certify,
-            endgame, deflation, detours, expected, rtol, workers, pool1, pool2, batches, starts
+            endgame, deflation, detours, expected, rtol, workers, pool1, pool2, batches, starts,
+            fill_residuals
         )
     end
 end
@@ -331,6 +333,7 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_core_impl(
         @nospecialize(pool2),
         @nospecialize(batches),
         @nospecialize(starts),
+        fill_residuals::Bool = true,
     )
     t0 = time()
     H1 = (pool1 === nothing ? bundle.H_toric : unwrap_homotopy(pool1.Hs[1]))::ToricHomotopy
@@ -385,7 +388,8 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_core_impl(
         H_stage2 = pool2 === nothing ? CoefficientHomotopy(bundle.F_target_scaled, bundle.F_generic) : pool2.Hs[1]
         R2 = solve_core(
             H_stage2, s1_starts; targets, profile, options, retrack,
-            verify, certify, endgame, deflation, detours, expected, rtol, workers, pool = pool2, batches
+            verify, certify, endgame, deflation, detours, expected, rtol, workers, pool = pool2,
+            batches, fill_residuals
         )
 
         records = Vector{PathResult}(undef, length(starts))
@@ -420,8 +424,68 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_core_impl(
     Base.inferencebarrier(_solve_polyhedral_extreme)(
         bundle, H1, R1, idx1, path_cids,
         extreme_cells, n_sys, t_toric, targets, profile, options, retrack, verify, certify,
-        endgame, deflation, detours, expected, rtol, workers, pool2, batches, starts
+        endgame, deflation, detours, expected, rtol, workers, pool2, batches, starts,
+        fill_residuals
     )::Result
+end
+
+mutable struct _PolyExtremeAcc
+    const records::Vector{PathResult}
+    const merged_conflicts::Vector{Vector{Int}}
+    const merged_unsure::Vector{Int}
+    const merged_clusters::Vector{SingularCluster}
+    const merged_retracked::Vector{Int}
+    const seconds::Dict{Symbol, Float64}
+    merged_targets::Symbol
+    merged_eg::Union{Nothing, EndgameOptions}
+end
+
+function _absorb_extreme_group!(
+        acc::_PolyExtremeAcc, R_grp::Result, grp_idx::Vector{Int},
+        e_vec::Union{Nothing, Vector{Int}}
+    )
+    recs, cls = e_vec === nothing ? (R_grp.records, R_grp.clusters) :
+        unscale_records_and_clusters(R_grp, e_vec)
+    for r in recs
+        r.start = grp_idx[r.start]
+        r.cluster = 0
+        acc.records[r.start] = r
+    end
+    for c in R_grp.conflicts
+        push!(acc.merged_conflicts, grp_idx[c])
+    end
+    for u in R_grp.unsure
+        push!(acc.merged_unsure, grp_idx[u])
+    end
+    for cl in cls
+        gm = grp_idx[cl.members]
+        push!(
+            acc.merged_clusters, SingularCluster(
+                gm, cl.point, cl.multiplicity, cl.windings,
+                cl.consistent, cl.dim, cl.isolated
+            )
+        )
+        cid_new = length(acc.merged_clusters)
+        for m in gm
+            acc.records[m].cluster = cid_new
+        end
+    end
+    if length(R_grp.retracked) > length(acc.merged_retracked)
+        old_len = length(acc.merged_retracked)
+        resize!(acc.merged_retracked, length(R_grp.retracked))
+        for k in (old_len + 1):length(acc.merged_retracked)
+            acc.merged_retracked[k] = 0
+        end
+    end
+    for k in eachindex(R_grp.retracked)
+        acc.merged_retracked[k] += R_grp.retracked[k]
+    end
+    for (sym, dt) in R_grp.seconds
+        acc.seconds[sym] = get(acc.seconds, sym, 0.0) + dt
+    end
+    acc.merged_targets = R_grp.targets
+    acc.merged_eg = R_grp.endgame
+    return nothing
 end
 
 Base.@nospecializeinfer @noinline function _solve_polyhedral_extreme(
@@ -431,7 +495,7 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_extreme(
         @nospecialize(retrack), verify::Symbol, certify::Symbol, @nospecialize(endgame),
         deflation::DeflationOptions, detours::DetourOptions, @nospecialize(expected),
         rtol::Float64, workers::Int, @nospecialize(pool2), @nospecialize(batches),
-        @nospecialize(starts),
+        @nospecialize(starts), fill_residuals::Bool = true,
     )
     normal_idx = Int[]
     extreme_map = Dict{Vector{Int}, Tuple{Int, Vector{Int}}}()
@@ -457,60 +521,14 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_extreme(
         endgame === nothing || (r.kind = :failed)
         records[r.start] = r
     end
-    merged_conflicts = Vector{Int}[]
-    merged_unsure = Int[]
-    merged_clusters = SingularCluster[]
-    merged_retracked = copy(R1.retracked)
-    seconds = Dict{Symbol, Float64}(
-        :toric => t_toric, :first => 0.0, :retrack => 0.0,
-        :verify => 0.0, :endgame => 0.0, :certify => 0.0
+    acc = _PolyExtremeAcc(
+        records, Vector{Int}[], Int[], SingularCluster[], copy(R1.retracked),
+        Dict{Symbol, Float64}(
+            :toric => t_toric, :first => 0.0, :retrack => 0.0,
+            :verify => 0.0, :endgame => 0.0, :certify => 0.0
+        ),
+        targets, endgame
     )
-    merged_targets = targets
-    merged_eg = endgame
-
-    function _absorb_group!(R_grp::Result, grp_idx::Vector{Int}, e_vec::Union{Nothing, Vector{Int}})
-        recs, cls = e_vec === nothing ? (R_grp.records, R_grp.clusters) :
-            unscale_records_and_clusters(R_grp, e_vec)
-        for r in recs
-            r.start = grp_idx[r.start]
-            r.cluster = 0
-            records[r.start] = r
-        end
-        for c in R_grp.conflicts
-            push!(merged_conflicts, grp_idx[c])
-        end
-        for u in R_grp.unsure
-            push!(merged_unsure, grp_idx[u])
-        end
-        for cl in cls
-            gm = grp_idx[cl.members]
-            push!(
-                merged_clusters, SingularCluster(
-                    gm, cl.point, cl.multiplicity, cl.windings,
-                    cl.consistent, cl.dim, cl.isolated
-                )
-            )
-            cid_new = length(merged_clusters)
-            for m in gm
-                records[m].cluster = cid_new
-            end
-        end
-        if length(R_grp.retracked) > length(merged_retracked)
-            old_len = length(merged_retracked)
-            resize!(merged_retracked, length(R_grp.retracked))
-            for k in (old_len + 1):length(merged_retracked)
-                merged_retracked[k] = 0
-            end
-        end
-        for k in eachindex(R_grp.retracked)
-            merged_retracked[k] += R_grp.retracked[k]
-        end
-        for (sym, dt) in R_grp.seconds
-            seconds[sym] = get(seconds, sym, 0.0) + dt
-        end
-        merged_targets = R_grp.targets
-        merged_eg = R_grp.endgame
-    end
 
     if !isempty(normal_idx)
         n_starts = any(i -> R1.records[i].x_ext !== nothing, normal_idx) ?
@@ -520,10 +538,10 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_extreme(
         R_norm = solve_core(
             H_norm, n_starts; targets, profile, options, retrack,
             verify, certify = :none, endgame, deflation, detours, expected = nothing,
-            rtol, workers, pool = pool2, batches
+            rtol, workers, pool = pool2, batches, fill_residuals
         )
         R_norm.stopped && return stopped_result(empty_solve_result(targets, certify, endgame; expected))
-        _absorb_group!(R_norm, normal_idx, nothing)
+        _absorb_extreme_group!(acc, R_norm, normal_idx, nothing)
     end
     for e_vec in extreme_keys
         ref_cid, grp_idx = extreme_map[e_vec]
@@ -534,17 +552,18 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_extreme(
         R_e = solve_core(
             H_e, g_starts; targets, profile, options, retrack,
             verify, certify = :none, endgame, deflation, detours, expected = nothing,
-            rtol, workers, pool = nothing, batches
+            rtol, workers, pool = nothing, batches, fill_residuals = false
         )
         R_e.stopped && return stopped_result(empty_solve_result(targets, certify, endgame; expected))
-        _absorb_group!(R_e, grp_idx, e_vec)
+        _absorb_extreme_group!(acc, R_e, grp_idx, e_vec)
     end
 
-    sort!(merged_conflicts; by = first)
-    sort!(merged_unsure)
+    sort!(acc.merged_conflicts; by = first)
+    sort!(acc.merged_unsure)
     R_merged = Result(
-        records, merged_conflicts, merged_unsure, expected,
-        merged_retracked, seconds, nothing, merged_eg, merged_clusters, :two_stage, merged_targets
+        acc.records, acc.merged_conflicts, acc.merged_unsure, expected,
+        acc.merged_retracked, acc.seconds, nothing, acc.merged_eg, acc.merged_clusters,
+        :two_stage, acc.merged_targets
     )
     certify === :none && return R_merged
     recertify_on_original(R_merged, bundle.F_target_scaled, nothing; certify, workers, rtol)

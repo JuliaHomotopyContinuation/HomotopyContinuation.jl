@@ -131,6 +131,80 @@ function Base.getproperty(L::LinearSubspace, s::Symbol)
     end
 end
 
+@noinline function _upper_tri_cond1_ok(R::Matrix{T}) where {T <: Union{Float64, ComplexF64}}
+    c = size(R, 1)
+    anorm = 0.0
+    @inbounds for j in 1:c
+        col = 0.0
+        for i in 1:j
+            col += abs(R[i, j])
+        end
+        col > anorm && (anorm = col)
+    end
+    (anorm > 0.0 && isfinite(anorm)) || return false
+    # Solve R * v = x and R' * y = sign(v) (Hager-Higham 1-norm condition estimate)
+    x = fill(T(1 / c), c)
+    v = Vector{T}(undef, c)
+    ξ = Vector{T}(undef, c)
+    _solve_upper_inplace!(v, R, x)
+    all(isfinite, v) || return false
+    est = sum(abs, v)
+    for _ in 1:4
+        @inbounds for i in 1:c
+            a = abs(v[i])
+            ξ[i] = a > 0 ? v[i] / a : one(T)
+        end
+        _solve_adjoint_upper_inplace!(x, R, ξ)
+        all(isfinite, x) || return false
+        jmax = 1
+        xmax = abs(x[1])
+        @inbounds for i in 2:c
+            a = abs(x[i])
+            if a > xmax
+                xmax = a
+                jmax = i
+            end
+        end
+        fill!(x, zero(T))
+        x[jmax] = one(T)
+        _solve_upper_inplace!(v, R, x)
+        all(isfinite, v) || return false
+        est_new = sum(abs, v)
+        est_new <= est && break
+        est = est_new
+    end
+    return anorm * est < 1.0e13
+end
+
+function _solve_upper_inplace!(v::Vector{T}, R::Matrix{T}, b::Vector{T}) where {T}
+    c = size(R, 1)
+    @inbounds for i in c:-1:1
+        s = b[i]
+        for j in (i + 1):c
+            s -= R[i, j] * v[j]
+        end
+        v[i] = s / R[i, i]
+    end
+    return v
+end
+
+function _solve_adjoint_upper_inplace!(v::Vector{T}, R::Matrix{T}, b::Vector{T}) where {T}
+    c = size(R, 1)
+    @inbounds for i in 1:c
+        s = b[i]
+        for j in 1:(i - 1)
+            s -= conj(R[j, i]) * v[j]
+        end
+        v[i] = s / conj(R[i, i])
+    end
+    return v
+end
+
+@noinline function _subspace_svd_rank_ok(Ac::Matrix{T})::Bool where {T}
+    sv = LinearAlgebra.svdvals(Ac)
+    return !isempty(sv) && isfinite(sv[1]) && sv[1] > 0.0 && sv[end] > 1.0e-13 * sv[1]
+end
+
 function LinearSubspace(A::AbstractMatrix{<:Number}, b::AbstractVector{<:Number})
     c, n = size(A)
     length(b) == c || throw(
@@ -166,10 +240,8 @@ function LinearSubspace(A::AbstractMatrix{<:Number}, b::AbstractVector{<:Number}
     # Unpivoted QR diagonal can look benign on ill-conditioned Kahan-like matrices:
     # check 1-norm condition of R and verify via SVD only if R appears near-singular.
     if rank_ok && c >= 2
-        Rc = LinearAlgebra.UpperTriangular(R)
-        if !(LinearAlgebra.cond(Rc, 1) < 1.0e13)
-            sv = LinearAlgebra.svdvals(Ac)
-            rank_ok = !isempty(sv) && isfinite(sv[1]) && sv[1] > 0.0 && sv[end] > 1.0e-13 * sv[1]
+        if !_upper_tri_cond1_ok(R)
+            rank_ok = Base.inferencebarrier(_subspace_svd_rank_ok)(Ac)::Bool
         end
     end
     rank_ok || throw(ArgumentError("LinearSubspace matrix A is rank-deficient"))

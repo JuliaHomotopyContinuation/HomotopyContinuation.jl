@@ -774,7 +774,9 @@ mutable struct _MonodromyWorker{H <: AbstractHomotopy, T <: Tracker, DC}
     H::H
     T_fast::T
     T_strict::T
-    workspaces::Vector{Any} # Lazy per-worker buffers for widths 2, 4 and 8.
+    ws2::Union{Nothing, BatchWorkspace{2}}
+    ws4::Union{Nothing, BatchWorkspace{4}}
+    ws8::Union{Nothing, BatchWorkspace{8}}
     can_batch_fast::Bool
     can_batch_strict::Bool
     cc::Union{Nothing, CertifyCache}
@@ -821,14 +823,13 @@ end
         Tf = Tracker(Hk, opts_fast, false)
         Ts = Tracker(Hk, opts_strict, false)
         bfast, bstrict = can_batch_track(Tf), can_batch_track(Ts)
-        Wk = Vector{Any}(nothing, 3)
         cck = need_cert ? certify_cache(certifiable(Fk)) : nothing
         dck = DuplicateCache(Fk)
         sink = MonodromyBatchSink(Vector{TrackerResult}(undef, BATCH_CHUNK))
         lctx = _make_lift_ctx(plan, need_sym, comparison, k)
         wrk_rng = Random.Xoshiro(seed ⊻ (UInt64(k) * 0x9e3779b97f4a7c15))
         return _MonodromyWorker(
-            k, Hk, Tf, Ts, Wk, bfast, bstrict, cck, dck, sink,
+            k, Hk, Tf, Ts, nothing, nothing, nothing, bfast, bstrict, cck, dck, sink,
             ones(Float64, n_H), Int[], lctx, wrk_rng, 0.0, 0.0
         )
     end
@@ -929,6 +930,30 @@ end
     return is_success(retry) ? retry : failed
 end
 
+@noinline function _track_monodromy_narrow_batch!(
+        w::_MonodromyWorker, T::Tracker, starts::Vector{Vector{ComplexF64}},
+        width::Int, m::Int, init_batch::Bool
+    )
+    if width == 4
+        W = w.ws4
+        if W === nothing
+            W = w.ws4 = BatchWorkspace(w.H, Val(4))
+        elseif init_batch
+            init_batch_homotopy!(W, W.homotopy)
+        end
+        batch_track_chunk!(W, T, w.sink, starts, 1:m, 1.0, 0.0, T.options.max_steps, false)
+    else
+        W = w.ws2
+        if W === nothing
+            W = w.ws2 = BatchWorkspace(w.H, Val(2))
+        elseif init_batch
+            init_batch_homotopy!(W, W.homotopy)
+        end
+        batch_track_chunk!(W, T, w.sink, starts, 1:m, 1.0, 0.0, T.options.max_steps, false)
+    end
+    return nothing
+end
+
 function _track_prepared_chunk!(
         w::_MonodromyWorker,
         starts::Vector{Vector{ComplexF64}},
@@ -945,14 +970,17 @@ function _track_prepared_chunk!(
         batch_group(w.H, m)
     if use_batch
         width = batch_width(w.H, m)
-        index = trailing_zeros(width)
-        W = w.workspaces[index]
-        if W === nothing
-            W = w.workspaces[index] = BatchWorkspace(w.H, Val(width))
-        elseif init_batch
-            init_batch_homotopy!(W, W.homotopy)
+        if width == 8
+            W = w.ws8
+            if W === nothing
+                W = w.ws8 = BatchWorkspace(w.H, Val(8))
+            elseif init_batch
+                init_batch_homotopy!(W, W.homotopy)
+            end
+            batch_track_chunk!(W, T, w.sink, starts, 1:m, 1.0, 0.0, T.options.max_steps, false)
+        else
+            Base.inferencebarrier(_track_monodromy_narrow_batch!)(w, T, starts, width, m, init_batch)
         end
-        batch_track_chunk!(W, T, w.sink, starts, 1:m, 1.0, 0.0, T.options.max_steps, false)
     else
         @inbounds for k in 1:m
             w.sink.results[k] = track_segment(T, starts[k])

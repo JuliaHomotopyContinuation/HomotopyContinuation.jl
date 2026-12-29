@@ -296,7 +296,7 @@ mutable struct Endgame{H <: AbstractHomotopy, T <: Tracker, Sym}
     suspect::Bool
     # the system and task-private cache for certificates in `check_regular`
     certsys::Any
-    cert_cache::Any
+    cert_cache::Union{Nothing, CertifyCache}
     real_system::Bool
     cert_level::Symbol
     last_cert::Union{Nothing, SolutionCertificate}

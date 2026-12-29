@@ -148,13 +148,27 @@ function _fill_residuals!(records::AbstractVector{PathResult}, @nospecialize(F),
     m, n = size(F)
     u = Vector{ComplexF64}(undef, m)
     U = Matrix{ComplexF64}(undef, m, n)
+    is_sq = m == n
+    lu_ws = is_sq ? SplitLU(n) : nothing
+    c_v = is_sq ? Vector{ComplexF64}(undef, n) : ComplexF64[]
+    c_ξ = is_sq ? Vector{ComplexF64}(undef, n) : ComplexF64[]
+    c_x = is_sq ? Vector{ComplexF64}(undef, n) : ComplexF64[]
     for r in records
         (r.status === :success || r.kind === :singular) || continue
         length(r.x) == n && all(isfinite, r.x) || continue
         try
             ModelKit.evaluate_and_jacobian!(u, U, F, r.x, q)
             r.residual = maximum(abs, u; init = 0.0)
-            r.cond = all(isfinite, U) ? max(1.0, LinearAlgebra.cond(U, m == n ? 1 : 2)) : NaN
+            if all(isfinite, U)
+                if lu_ws !== nothing
+                    factorize!(lu_ws, U)
+                    r.cond = max(1.0, condest_1norm!(lu_ws, U, c_v, c_ξ, c_x))
+                else
+                    r.cond = max(1.0, LinearAlgebra.cond(U, 2))
+                end
+            else
+                r.cond = NaN
+            end
         catch err
             err isa InterruptException && rethrow()
         end

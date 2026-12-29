@@ -5,14 +5,15 @@ worker_homotopy(H::ParameterHomotopy) =
 # Dynamic atomic work-stealing balances uneven path costs (singular / ill-conditioned /
 # high-curvature paths) while each index writes strictly to its own output slot.
 Base.@nospecializeinfer function each_path(@nospecialize(f), @nospecialize(work), n::Int)
+    if length(work) == 1
+        w1 = work[1]
+        for i in 1:n
+            f(w1, i)
+        end
+        return nothing
+    end
     LA.blas_guard_enter!()
     try
-        if length(work) == 1
-            for i in 1:n
-                f(work[1], i)
-            end
-            return nothing
-        end
         next = Threads.Atomic{Int}(1)
         jobs = Task[]
         try

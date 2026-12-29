@@ -569,6 +569,9 @@ end
     return true
 end
 
+@noinline _had_fill_qd!(dst::Vector{Float64}, T::Tracker, m_eq::Int, n_var::Int)::Bool =
+    _had_fill_from_ext!(dst, qd_buffer(T).U, m_eq, n_var)
+
 @inline function _had_record_scalar!(st, T, is_init::Bool = false)
     m_eq, n_var = size(T.U)
     n_var >= 5 || return nothing
@@ -577,9 +580,10 @@ end
     rung = T.rung[]
     ok = if rung <= F64_DD_RESIDUAL
         _had_fill_from_matrix!(dst, T.U, m_eq, n_var)
+    elseif rung == DOUBLE_DOUBLE
+        _had_fill_from_ext!(dst, dd_buffer(T).U, m_eq, n_var)
     else
-        B = rung == DOUBLE_DOUBLE ? dd_buffer(T) : qd_buffer(T)
-        _had_fill_from_ext!(dst, B.U, m_eq, n_var)
+        @cold _had_fill_qd!(dst, T, m_eq, n_var)::Bool
     end
     if is_init
         p.had_has_curr = ok
