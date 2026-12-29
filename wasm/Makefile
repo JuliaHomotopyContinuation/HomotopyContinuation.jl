@@ -5,7 +5,7 @@ RUN = $(JL) --compiled-modules=existing -O0
 INIT = -e 'using Pkg; Pkg.instantiate(allow_autoprecomp=false)'
 BROWSERS ?=
 
-.PHONY: all wasm build setup test check test-julia test-node test-standalone test-native
+.PHONY: all wasm build setup test check test-julia test-node test-standalone test-native-profile test-native
 
 all: wasm
 build: wasm
@@ -41,8 +41,10 @@ test-node:
 test-standalone:
 	uv run test/gc-standalone.py
 
-test-native:
+test-native-profile:
 	$(JL) --project=.. $(INIT)
 	$(RUN) --project=.. test/native-profile.jl
+
+test-native: test-native-profile
 	$(JL) --project=lapackfree $(INIT)
 	$(RUN) --project=lapackfree test/no-lapack.jl

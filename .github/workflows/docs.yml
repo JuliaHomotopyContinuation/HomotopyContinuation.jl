@@ -6,8 +6,13 @@ on:
   push:
     branches: [main]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
+
 permissions:
   contents: read
+  actions: write
 
 jobs:
   docs:
@@ -16,10 +21,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: git fetch --depth=1 origin tag v2.24.1
-      - uses: julia-actions/setup-julia@latest
+      - uses: julia-actions/setup-julia@v3
         with:
-          version: '1'
+          version: '1.13'
       - uses: julia-actions/cache@v3
+        with:
+          cache-name: julia-docs-1.13
       - run: julia --project=docs -e 'using Pkg; Pkg.instantiate()'
       - run: julia --project=docs docs/check_v2.jl
       - run: julia --project=docs docs/make.jl

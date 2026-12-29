@@ -12,7 +12,29 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
 
+permissions:
+  contents: read
+  actions: write
+
 jobs:
+  aqua-imports-invalidations:
+    name: Aqua, ExplicitImports & Invalidations
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+          arch: x64
+      - uses: julia-actions/cache@v3
+        with:
+          cache-name: julia-quality-aqua-1.13
+      - name: Instantiate
+        run: julia --project=test/quality --color=yes -e 'using Pkg; Pkg.instantiate()'
+      - name: Aqua, ExplicitImports, and load-invalidation checks
+        run: julia --project=test/quality --color=yes test/quality/runtests.jl
+
   jet-inference:
     name: JET & Inference
     runs-on: ubuntu-latest
@@ -24,6 +46,8 @@ jobs:
           version: '1.13'
           arch: x64
       - uses: julia-actions/cache@v3
+        with:
+          cache-name: julia-quality-jet-1.13
       - name: Instantiate
         run: julia --project=test/quality/jet -e 'using Pkg; Pkg.instantiate()'
       - name: Inference contracts
@@ -42,6 +66,8 @@ jobs:
           version: '1.13'
           arch: x64
       - uses: julia-actions/cache@v3
+        with:
+          cache-name: julia-quality-alloc-1.13
       - name: Instantiate
         run: julia --project=test/quality/allocations -e 'using Pkg; Pkg.instantiate()'
       - name: AllocCheck zero-allocation proofs
@@ -60,6 +86,8 @@ jobs:
           version: '1.13'
           arch: x64
       - uses: julia-actions/cache@v3
+        with:
+          cache-name: julia-quality-strict-1.13
       - name: Instantiate
         run: julia --project=test/quality/strict_mode -e 'using Pkg; Pkg.instantiate()'
       - name: StrictMode kernel proofs
