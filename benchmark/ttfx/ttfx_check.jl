@@ -6,6 +6,9 @@
 # parameter continuation, reusable `Solver`, solution certification, monodromy
 # solving, and a positive-dimensional witness set.
 using HomotopyContinuation
+using Random: Random
+
+Random.seed!(1)
 
 function _ttfx_katsura(n::Int)
     @var x[1:(n + 1)]
