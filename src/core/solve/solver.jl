@@ -14,7 +14,7 @@ mutable struct _SolverPool{T <: Tracker, R, V}
     Ws_rev_ref::Base.RefValue{Any}
     Es::Any
     chart_templates::Union{Nothing, ChartTemplateDict}
-    ccs::Any
+    ccs::Union{Nothing, Vector{CertifyCache}}
     dcs::Any
     scale_buf::Vector{Float64}
 end
@@ -398,7 +398,7 @@ Base.@nospecializeinfer @noinline function _solve_reusing_starts_entry(
     # A cached start system does not describe independently supplied starts.
     own_starts = starts === S.base_starts &&
         something(get(d, :start_parameters, nothing), S.base_H.p) == S.base_p0
-    R = Progress.with(iterator_only ? false : progress, :solve, S.base_H, S.construction_seed; mode = :solve) do
+    R = Progress.with(iterator_only ? false : progress, :solve, S.base_H, S.construction_seed, :solve) do
         _with_interrupt_recovery(catch_interrupt, S.targets, expected) do
             stream && return Base.inferencebarrier(_stream_parameters_dict)(S, starts, stop_early_cb, bitmask, d)
             _check_known_kwargs(_solve_reusing, d, _SOLVE_REUSING_STARTS_KWS)
@@ -491,7 +491,7 @@ Base.@nospecializeinfer @noinline function _solve_reusing_noparam_entry(
     stream = _stream_requested(iterator_only, bitmask, stop_early_cb, catch_interrupt)
     F = isnothing(S.ab_initio) ? S.base_H : ab_initio_system(S.ab_initio)
     expected = get(d, :expected, nothing)
-    R = Progress.with(iterator_only ? false : progress, :solve, F, S.construction_seed; mode = :solve) do
+    R = Progress.with(iterator_only ? false : progress, :solve, F, S.construction_seed, :solve) do
         _with_interrupt_recovery(catch_interrupt, S.targets, expected) do
             if stream && !isnothing(S.ab_initio)
                 return Base.inferencebarrier(_stream_auto_dict)(S, stop_early_cb, bitmask, d)

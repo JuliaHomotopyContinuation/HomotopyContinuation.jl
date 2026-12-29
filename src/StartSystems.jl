@@ -14,10 +14,11 @@ using ..Certification: CertificationResult, SolutionCertificate, SquaredSystem,
     certifiable, is_certified, square_up
 
 using ..HCCore:
-    AbstractAbInitioPlan, AbstractLinearBlendHomotopy,
+    AbstractAbInitioPlan, AbstractLinearBlendHomotopy, AbstractStartSystem,
     ChartSpec, CHART_VALUATION_MIN, DEFAULT_FIRST_PASS,
     DeflationOptions, DetourOptions, EndgameOptions, EndgameResult,
-    ParameterHomotopy, PathResult, Result, SingularCluster, Solver,
+    InterruptTask, ParameterHomotopy, PathResult, Result, ResultIterator,
+    SingularCluster, SolveOptions, Solver,
     StartPaths, StartSystemInput, TrackerOptions, TrackerResult,
     SOLVE_ENTRY_KWS,
     box_excludes_zero, build_chart_system_with_degs, build_solver_pool,
@@ -30,7 +31,12 @@ using ..HCCore:
     prune_dropped_records!, recertify_on_original,
     reconcile_cert_conflicts!, resolve_solve_options,
     resolve_variable_groups, sliced_system, solutions, solve_core, solve_options,
-    solve_options_dict, solve_seed, specialize_parameters,
+    solve_options_certify_sym, solve_options_deflation_arg, solve_options_detours_arg,
+    solve_options_dict, solve_options_endgame_arg, solve_options_expected_arg,
+    solve_options_profile_sym, solve_options_progress_opt, solve_options_projective_arg,
+    solve_options_scaling_sym, solve_options_seed, solve_options_targets_sym,
+    solve_options_tearing_sym, solve_options_tracker_arg, solve_options_verify_sym,
+    solve_options_workers, solve_seed, specialize_parameters,
     stream_pool, stream_requested, stream_solve, throw_underdetermined,
     torn_plan, unwrap_interpreted_system, unwrap_modelkit_system,
     with_fields, with_interrupt_recovery, with_run_info
@@ -41,10 +47,11 @@ import ..HCCore:
     bootstrap_generic_fiber, build_ab_initio_solver,
     chart_homotopy, checkpoint_start_data, compute_scale!,
     filter_torus_boundary!, homotopy_chart_spec, homotopy_work_type,
-    is_chart_homotopy, make_homotopy_work, solve, solve_ab_initio_plan,
-    solver_startsolutions, worker_homotopy
+    is_chart_homotopy, make_homotopy_work, result_iterator, solve,
+    solve_ab_initio_plan, solve_many, solver_startsolutions, worker_homotopy
 
-export bezout_number, multihomogeneous_bezout_number, paths_to_track,
+export AutoStartSystem, MultiHomogeneous, TotalDegree,
+    bezout_number, multihomogeneous_bezout_number, paths_to_track,
     total_degree, total_degree_start_solutions
 
 include("start_systems/protocol.jl")

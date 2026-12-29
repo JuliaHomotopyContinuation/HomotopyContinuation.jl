@@ -105,6 +105,31 @@ end
     return is_converged(est) ? x_ref : nothing
 end
 
+@noinline function _validate_starts_parallel(
+        F_sys,
+        csys,
+        starts::AbstractVector{<:AbstractVector{<:Number}},
+        p0::Vector{ComplexF64},
+        nw::Int,
+        ns::Int,
+    )::Vector{Vector{ComplexF64}}
+    Fs = [k == 1 ? F_sys : worker_system(F_sys) for k in 1:nw]
+    ccs = csys === nothing ? fill(nothing, nw) :
+        make_certify_caches([certifiable(Fw) for Fw in Fs], nw)
+    dcs = [DuplicateCache(Fw) for Fw in Fs]
+    work = [(ccs[k], dcs[k]) for k in 1:nw]
+    slots = Vector{Union{Nothing, Vector{ComplexF64}}}(nothing, ns)
+    each_path(work, ns) do wd, i
+        slots[i] = _validate_one_start(wd[1], wd[2], starts[i], p0)
+    end
+    valid = Vector{ComplexF64}[]
+    sizehint!(valid, ns)
+    for v in slots
+        v === nothing || push!(valid, v)
+    end
+    return valid
+end
+
 # Validate and refine user-supplied starts at `p0` before entering monodromy.
 function _validate_and_refine_starts(
         F_sys,
@@ -139,21 +164,9 @@ function _validate_and_refine_starts(
     csys = certifiable(F_sys)
     nw = max(1, min(workers, Threads.nthreads(:default), ns))
     if nw > 1 && ns >= 256
-        Fs = [k == 1 ? F_sys : worker_system(F_sys) for k in 1:nw]
-        ccs = csys === nothing ? fill(nothing, nw) :
-            make_certify_caches([certifiable(Fw) for Fw in Fs], nw)
-        dcs = [DuplicateCache(Fw) for Fw in Fs]
-        work = [(ccs[k], dcs[k]) for k in 1:nw]
-        slots = Vector{Union{Nothing, Vector{ComplexF64}}}(nothing, ns)
-        each_path(work, ns) do wd, i
-            slots[i] = _validate_one_start(wd[1], wd[2], starts[i], p0)
-        end
-        valid = Vector{ComplexF64}[]
-        sizehint!(valid, ns)
-        for v in slots
-            v === nothing || push!(valid, v)
-        end
-        return valid
+        return Base.inferencebarrier(_validate_starts_parallel)(
+            F_sys, csys, starts, p0, nw, ns
+        )::Vector{Vector{ComplexF64}}
     end
     cc = csys === nothing ? nothing : certify_cache(csys)
     dc = DuplicateCache(F_sys)
@@ -342,7 +355,7 @@ Base.@nospecializeinfer @noinline function _finalize_monodromy_result(
         seeded::Bool,
         p0_target::Union{Nothing, Vector{ComplexF64}},
         trace_err::Float64 = NaN,
-    )
+    )::MonodromyResult
     win_pool = G.nodes[win_nid].pool
     p_win = copy(win_pool.p)
     need_transport = seeded && p0_target !== nothing && p_win != p0_target
@@ -725,13 +738,51 @@ Base.@nospecializeinfer @noinline function _monodromy_solve_entry(
         @nospecialize(intrinsic), @nospecialize(projective)
     )
     with_single_blas_thread() do
-        Progress.with(progress, :monodromy, F, opts.seed; mode = :monodromy) do
+        Progress.with(progress, :monodromy, F, opts.seed, :monodromy) do
             if slice
                 return Base.inferencebarrier(_monodromy_slice_dispatch)(F, dim, codim, intrinsic, projective, opts)
             end
             _monodromy_solve_core(F, starts, p₀, opts)
         end
     end
+end
+
+function monodromy_solve(
+        F::Union{ModelKit.System, ModelKit.InterpretedSystem},
+        opts::MonodromyOptions;
+        progress = :auto,
+        show_progress = nothing,
+        projective = :auto,
+    )::MonodromyResult
+    F_sys = _to_monodromy_system(F)
+    F_eff, _, opts_eff, groups = _monodromy_projective_input(F_sys, nothing, opts, projective)
+    prog = Progress.option(progress, show_progress)
+    R = with_single_blas_thread() do
+        Progress.with(prog, :monodromy, F_eff, opts_eff.seed, :monodromy) do
+            _monodromy_solve_core(F_eff, nothing, nothing, opts_eff)
+        end
+    end::MonodromyResult
+    return isnothing(groups) ? R : _with_projective_groups(R, groups)
+end
+
+function monodromy_solve(
+        F::Union{ModelKit.System, ModelKit.InterpretedSystem},
+        starts::AbstractVector{<:AbstractVector{<:Number}},
+        p0::AbstractVector,
+        opts::MonodromyOptions;
+        progress = :auto,
+        show_progress = nothing,
+        projective = :auto,
+    )::MonodromyResult
+    F_sys = _to_monodromy_system(F)
+    F_eff, starts_eff, opts_eff, groups = _monodromy_projective_input(F_sys, starts, opts, projective)
+    prog = Progress.option(progress, show_progress)
+    R = with_single_blas_thread() do
+        Progress.with(prog, :monodromy, F_eff, opts_eff.seed, :monodromy) do
+            _monodromy_solve_core(F_eff, starts_eff, p0, opts_eff)
+        end
+    end::MonodromyResult
+    return isnothing(groups) ? R : _with_projective_groups(R, groups)
 end
 
 """
@@ -982,7 +1033,7 @@ function certify(
     if N > 0 && (isnothing(C) || length(C.certificates) != N || summary || !isempty(kwargs))
         return certify(csys, sols, p; level, max_precision, progress = option, summary, kwargs...)
     end
-    return Progress.with(option, :certification, csys, nothing; mode = :solve) do
+    return Progress.with(option, :certification, csys, nothing, :solve) do
         Progress.solve_stage(:certification, N)
         if N == 0
             summary && return CertificationSummary(0, 0, 0, 0, 0, 0, 0, false, 0, 0)

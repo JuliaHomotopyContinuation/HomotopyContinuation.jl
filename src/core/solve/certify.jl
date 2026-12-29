@@ -1,18 +1,36 @@
 # High-level multi-threaded, projective, and ResultIterator orchestration for `certify`.
 # The core Krawczyk/Arb/KD-tree certification engine lives in `HomotopyContinuation.Certification`.
 
-function certify(F::System, xs, p = nothing; cache::Union{Nothing, CertifyCache} = nothing, kwargs...)
-    isnothing(cache) && return certify(InterpretedSystem(F), xs, p; kwargs...)
-    return certify(Certification.checked_cache_system(F, cache), xs, p; cache, kwargs...)
+Base.@constprop :aggressive function certify(
+        F::System, xs, p::Union{Nothing, AbstractVector} = nothing;
+        summary::Bool = false, cache::Union{Nothing, CertifyCache} = nothing, kwargs...
+    )
+    G = isnothing(cache) ? InterpretedSystem(F) : Certification.checked_cache_system(F, cache)
+    if summary
+        return isnothing(cache) ?
+            certify(G, xs, p; summary = true, kwargs...)::CertificationSummary :
+            certify(G, xs, p; summary = true, cache, kwargs...)::CertificationSummary
+    end
+    return isnothing(cache) ?
+        certify(G, xs, p; summary = false, kwargs...) :
+        certify(G, xs, p; summary = false, cache, kwargs...)
 end
-certify(F::InterpretedSystem, xs::AbstractVector{<:AbstractVector}, p = nothing; kwargs...) =
-    _certify_inputs(F, xs, p; kwargs...)
-certify(F::InterpretedSystem, x::AbstractVector{<:Number}, p = nothing; kwargs...) =
-    _certify_inputs(F, [x], p; kwargs...)
-certify(F::Union{System, InterpretedSystem}, xs, p, cache::CertifyCache; kwargs...) =
-    certify(F, xs, p; cache, kwargs...)
+Base.@constprop :aggressive certify(
+    F::InterpretedSystem, xs::AbstractVector{<:AbstractVector},
+    p::Union{Nothing, AbstractVector} = nothing;
+    summary::Bool = false, kwargs...
+) = _certify_inputs(F, xs, p; summary, kwargs...)
+Base.@constprop :aggressive certify(
+    F::InterpretedSystem, x::AbstractVector{<:Number},
+    p::Union{Nothing, AbstractVector} = nothing;
+    summary::Bool = false, kwargs...
+) = _certify_inputs(F, [x], p; summary, kwargs...)
+Base.@constprop :aggressive certify(
+    F::Union{System, InterpretedSystem}, xs, p::Union{Nothing, AbstractVector}, cache::CertifyCache;
+    summary::Bool = false, kwargs...
+) = certify(F, xs, p; summary, cache, kwargs...)
 
-Base.@nospecializeinfer function _certify_inputs(
+Base.@constprop :aggressive function _certify_inputs(
         @nospecialize(F), @nospecialize(xs), @nospecialize(p);
         level::Symbol = :full, max_precision::Int = CERTIFY_MAX_PRECISION,
         @nospecialize(workers = nothing), @nospecialize(threading = nothing),
@@ -24,6 +42,28 @@ Base.@nospecializeinfer function _certify_inputs(
         @nospecialize(variable_groups = nothing), kwargs...
     )
     _no_more_keywords(:certify, _certify_inputs, kwargs)
+    if summary
+        return _certify_inputs_run(
+            F, xs, p, level, max_precision, workers, threading, progress, show_progress,
+            target_parameters, default_workers, true, batch_size, cache, refine_solution,
+            projective, variable_groups
+        )::CertificationSummary
+    end
+    return _certify_inputs_run(
+        F, xs, p, level, max_precision, workers, threading, progress, show_progress,
+        target_parameters, default_workers, false, batch_size, cache, refine_solution,
+        projective, variable_groups
+    )::CertificationResult
+end
+
+Base.@nospecializeinfer @noinline function _certify_inputs_run(
+        @nospecialize(F), @nospecialize(xs), @nospecialize(p),
+        level::Symbol, max_precision::Int, @nospecialize(workers), @nospecialize(threading),
+        @nospecialize(progress), @nospecialize(show_progress),
+        @nospecialize(target_parameters), default_workers::Int,
+        summary::Bool, batch_size::Int, @nospecialize(cache),
+        refine_solution::Bool, projective::Bool, @nospecialize(variable_groups)
+    )
     F, chart = projective ? _certify_on_chart(F, variable_groups) : (F, nothing)
     # As in v2, show progress by default, but only on a live terminal and
     # never inside another computation with its own progress display.
@@ -61,7 +101,7 @@ Base.@nospecializeinfer @noinline function _certify_inputs_impl(
         F, xs, q, level, max_precision, nw,
         summary, batch_size, false, cache, refine_solution, chart
     )
-    Progress.with(show_progress, :certification, F, nothing; mode = :solve) do
+    Progress.with(show_progress, :certification, F, nothing, :solve) do
         Progress.solve_stage(:certification, length(xs))
         _certify_points_impl(
             F, xs, q, level, max_precision, nw, summary, batch_size,

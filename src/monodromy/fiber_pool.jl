@@ -336,6 +336,12 @@ end
     return certify_endpoint!(cc, xin, p, 0; level = :full, max_precision = 512, real_system)
 end
 
+@noinline function _certify_ext_candidate(
+        cc::CertifyCache, @nospecialize(xin::AbstractVector), p::Vector{ComplexF64}, real_system::Bool
+    )::SolutionCertificate
+    return certify_endpoint!(cc, xin, p, 0; level = :full, real_system, pre_refined = false)
+end
+
 function _prepare_candidate(
         mode::Symbol,
         cert_level::Symbol,
@@ -352,16 +358,16 @@ function _prepare_candidate(
     )
     all(isfinite, x) || return _PreparedCandidate(false, x, nothing, NewtonEstimate(Inf, Inf, Inf, 0.0), 0, 0)
     if mode === :certified && cc !== nothing
-        xin = x_ext !== nothing ? x_ext : x
+        cert = if x_ext === nothing
+            certify_endpoint!(cc, x, p, 0; level = cert_level, real_system, pre_refined)
+        else
+            Base.inferencebarrier(_certify_ext_candidate)(cc, x_ext, p, real_system)::SolutionCertificate
+        end
         lvl = x_ext !== nothing ? :full : cert_level
-        cert = certify_endpoint!(
-            cc, xin, p, 0;
-            level = lvl, real_system, pre_refined = pre_refined && x_ext === nothing
-        )
         kc = 1
         ac = lvl === :full ? 1 : 0
         if !is_certified(cert) && lvl === :mild && auto_escalate_arb
-            cert = Base.inferencebarrier(_escalate_candidate_arb)(cc, xin, p, real_system)::SolutionCertificate
+            cert = Base.inferencebarrier(_escalate_candidate_arb)(cc, x, p, real_system)::SolutionCertificate
             ac += 1
         end
         if is_certified(cert)

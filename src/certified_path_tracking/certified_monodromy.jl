@@ -80,6 +80,151 @@ function _cert_workers(prob::_CertifiedProblem, workers::Int, d::Int)
     return [CertifiedTrackerWorkspace(prob) for _ in 1:nw]
 end
 
+module PreconditionerMode
+    @enum T::UInt8 TAYLOR1 SECANT1
+    Base.show(io::IO, v::T) = print(io, "PreconditionerMode.", Symbol(v))
+end
+
+@inline _as_preconditioner_mode(v::PreconditionerMode.T)::PreconditionerMode.T = v
+function _as_preconditioner_mode(s::Symbol)::PreconditionerMode.T
+    s === :taylor1 && return PreconditionerMode.TAYLOR1
+    s === :secant1 && return PreconditionerMode.SECANT1
+    throw(ArgumentError("preconditioner must be :taylor1 or :secant1, got :$s"))
+end
+@inline _preconditioner_sym(m::PreconditionerMode.T)::Symbol =
+    m === PreconditionerMode.SECANT1 ? :secant1 : :taylor1
+
+@inline _as_ct_progress_mode(v::ProgressMode.T)::ProgressMode.T = v
+@inline _as_ct_progress_mode(b::Bool)::ProgressMode.T = b ? ProgressMode.ON : ProgressMode.OFF
+function _as_ct_progress_mode(s::Symbol)::ProgressMode.T
+    s === :auto && return ProgressMode.AUTO
+    throw(ArgumentError("progress must be :auto or a Bool, got :$s"))
+end
+
+export CertifiedTrackOptions
+
+"""
+    CertifiedTrackOptions(; workers = 0, threading = nothing, projective = false,
+        preconditioner = :taylor1, max_steps = 50_000, max_precision = 1024,
+        min_step = 1e-14, initial_step = 0.25, save_tubes = false, progress = ProgressMode.AUTO)
+
+Zero-parameter, concrete configuration struct for typed [`certify_path`](@ref)
+and [`certify_paths`](@ref) calls.
+"""
+struct CertifiedTrackOptions
+    workers::Int
+    projective::Bool
+    preconditioner::PreconditionerMode.T
+    max_steps::Int
+    max_precision::Int
+    min_step::Float64
+    initial_step::Float64
+    save_tubes::Bool
+    progress::ProgressMode.T
+end
+
+function Base.show(io::IO, opts::CertifiedTrackOptions)
+    return print(
+        io, "CertifiedTrackOptions(workers=", opts.workers,
+        ", preconditioner=", opts.preconditioner,
+        ", max_steps=", opts.max_steps, ", max_precision=", opts.max_precision, ")"
+    )
+end
+
+const _CERTIFIED_TRACK_KWS = (
+    :workers, :threading, :projective, :preconditioner, :max_steps,
+    :max_precision, :min_step, :initial_step, :save_tubes, :progress, :show_progress,
+)
+
+@inline _default_certified_track_options() =
+    CertifiedTrackOptions(
+    0, false, PreconditionerMode.TAYLOR1, 50_000, 1024, 1.0e-14, 0.25, false, ProgressMode.AUTO
+)
+
+Base.@nospecializeinfer function CertifiedTrackOptions(; kw...)::CertifiedTrackOptions
+    isempty(kw) && return _default_certified_track_options()
+    return _build_certified_track_options(kw)
+end
+
+Base.@nospecializeinfer @noinline function _build_certified_track_options(@nospecialize(kw))::CertifiedTrackOptions
+    workers = 0
+    threading = nothing
+    projective = false
+    preconditioner = PreconditionerMode.TAYLOR1
+    max_steps = 50_000
+    max_precision = 1024
+    min_step = 1.0e-14
+    initial_step = 0.25
+    save_tubes = false
+    progress = ProgressMode.AUTO
+    show_progress = nothing
+    for (k, v) in pairs(kw)
+        if k === :workers
+            workers = Int(v)
+        elseif k === :threading
+            threading = Bool(v)
+        elseif k === :projective
+            projective = Bool(v)
+        elseif k === :preconditioner
+            preconditioner = _as_preconditioner_mode(v)
+        elseif k === :max_steps
+            max_steps = Int(v)
+        elseif k === :max_precision
+            max_precision = Int(v)
+        elseif k === :min_step
+            min_step = Float64(v)
+        elseif k === :initial_step
+            initial_step = Float64(v)
+        elseif k === :save_tubes
+            save_tubes = Bool(v)
+        elseif k === :progress
+            progress = _as_ct_progress_mode(v)
+        elseif k === :show_progress
+            show_progress = v
+        else
+            throw(ArgumentError("unknown keyword argument :$k for CertifiedTrackOptions"))
+        end
+    end
+    w = workers > 0 ? workers : (threading === nothing ? 0 : default_workers(threading))
+    prog = show_progress === nothing ? progress : _as_ct_progress_mode(show_progress)
+    return CertifiedTrackOptions(
+        w, projective, preconditioner, max_steps, max_precision, min_step, initial_step,
+        save_tubes, prog
+    )
+end
+
+@inline _ct_progress_opt(opts::CertifiedTrackOptions) =
+    opts.progress === ProgressMode.OFF ? false : opts.progress === ProgressMode.ON ? true : :auto
+
+function certify_path(
+        F,
+        x0::AbstractVector,
+        waypoints::AbstractVector,
+        opts::CertifiedTrackOptions,
+    )::CertifiedPathResult
+    return certify_path(
+        F, x0, waypoints;
+        projective = opts.projective,
+        preconditioner = _preconditioner_sym(opts.preconditioner),
+        max_steps = opts.max_steps,
+        max_precision = opts.max_precision,
+        min_step = opts.min_step,
+        initial_step = opts.initial_step,
+        save_tubes = opts.save_tubes,
+        progress = _ct_progress_opt(opts),
+    )
+end
+
+function certify_path(
+        F,
+        x0::AbstractVector,
+        p_start::Union{AbstractVector, Number},
+        p_end::Union{AbstractVector, Number},
+        opts::CertifiedTrackOptions,
+    )::CertifiedPathResult
+    return certify_path(F, x0, Any[p_start, p_end], opts)
+end
+
 function certify_path(
         F,
         x0::AbstractVector,
@@ -92,9 +237,9 @@ function certify_path(
         initial_step::Float64 = 0.25,
         save_tubes::Bool = false,
         progress = :auto, show_progress = nothing,
-    )
+    )::CertifiedPathResult
     option = Progress.option(progress, show_progress)
-    return Progress.with(option, :certified_tracking, F, nothing; mode = :certified_tracking) do
+    return Progress.with(option, :certified_tracking, F, nothing, :certified_tracking) do
         _check_preconditioner(preconditioner)
         prob = _prepare_certified_problem(F; projective = projective)
         length(x0) == prob.n || throw(
@@ -109,7 +254,7 @@ function certify_path(
             preconditioner, max_steps, max_precision, min_step, initial_step, save_tubes,
             report_steps = Progress.observing(:certified_tracking)
         )
-    end
+    end::CertifiedPathResult
 end
 
 """
@@ -128,8 +273,39 @@ function certify_paths(
         p_start::Union{AbstractVector, Number},
         p_end::Union{AbstractVector, Number};
         kwargs...,
-    )
+    )::Vector{CertifiedPathResult}
     return certify_paths(F, starts, Any[p_start, p_end]; kwargs...)
+end
+
+function certify_paths(
+        F,
+        starts::AbstractVector{<:AbstractVector},
+        waypoints::AbstractVector,
+        opts::CertifiedTrackOptions,
+    )::Vector{CertifiedPathResult}
+    w = opts.workers > 0 ? opts.workers : default_workers(true)
+    return certify_paths(
+        F, starts, waypoints;
+        workers = w,
+        projective = opts.projective,
+        preconditioner = _preconditioner_sym(opts.preconditioner),
+        max_steps = opts.max_steps,
+        max_precision = opts.max_precision,
+        min_step = opts.min_step,
+        initial_step = opts.initial_step,
+        save_tubes = opts.save_tubes,
+        progress = _ct_progress_opt(opts),
+    )
+end
+
+function certify_paths(
+        F,
+        starts::AbstractVector{<:AbstractVector},
+        p_start::Union{AbstractVector, Number},
+        p_end::Union{AbstractVector, Number},
+        opts::CertifiedTrackOptions,
+    )::Vector{CertifiedPathResult}
+    return certify_paths(F, starts, Any[p_start, p_end], opts)
 end
 
 function certify_paths(
@@ -145,9 +321,9 @@ function certify_paths(
         initial_step::Float64 = 0.25,
         save_tubes::Bool = false,
         progress = :auto, show_progress = nothing,
-    )
+    )::Vector{CertifiedPathResult}
     option = Progress.option(progress, show_progress)
-    return Progress.with(option, :certified_tracking, F, nothing; mode = :certified_tracking) do
+    return Progress.with(option, :certified_tracking, F, nothing, :certified_tracking) do
         _check_preconditioner(preconditioner)
         isempty(starts) && return CertifiedPathResult[]
         prob = _prepare_certified_problem(F; projective = projective)
@@ -158,7 +334,7 @@ function certify_paths(
             workers, preconditioner, max_steps, max_precision, min_step, initial_step, save_tubes,
             counter = _proof_counter(length(starts))
         )
-    end
+    end::Vector{CertifiedPathResult}
 end
 
 Base.@nospecializeinfer function _certify_paths_compiled(
@@ -440,7 +616,7 @@ function certify_monodromy_loop(
         progress = :auto, show_progress = nothing,
     )
     option = Progress.option(progress, show_progress)
-    return Progress.with(option, :certified_monodromy, F, nothing; mode = :certified_monodromy) do
+    return Progress.with(option, :certified_monodromy, F, nothing, :certified_monodromy) do
         _check_preconditioner(preconditioner)
         d = length(fiber)
         d >= 1 || throw(ArgumentError("fiber must contain at least one root"))
@@ -967,7 +1143,7 @@ function certify_monodromy_group(
         progress = :auto, show_progress = nothing,
     )
     option = Progress.option(progress, show_progress)
-    return Progress.with(option, :certified_monodromy, F, nothing; mode = :certified_monodromy) do
+    return Progress.with(option, :certified_monodromy, F, nothing, :certified_monodromy) do
         _certify_monodromy_group(
             F, fiber, loops; checkpoints, checkpoint_revision,
             complete_proper_fiber, workers, projective, preconditioner, max_steps,

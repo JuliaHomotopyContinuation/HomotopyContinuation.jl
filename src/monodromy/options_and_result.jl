@@ -824,3 +824,5 @@ certify(F::InterpretedSystem, R::MonodromyResult, ::Nothing = nothing; kwargs...
     certify(F, solutions(R), parameters(R); kwargs...)
 certify(F::InterpretedSystem, R::MonodromyResult, cache::CertifyCache; kwargs...) =
     certify(F, solutions(R), parameters(R); cache, kwargs...)
+certify(F::System, R::MonodromyResult, cache::CertifyCache; kwargs...) =
+    certify(Certification.checked_cache_system(F, cache), R, cache; kwargs...)

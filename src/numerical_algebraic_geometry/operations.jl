@@ -225,7 +225,7 @@ function intersect_witness_sets(
         seed::Integer = 0, kwargs...
     )
     progress = Progress.option(progress, show_progress, false)
-    return Progress.with(progress, :intersection, W.system, seed; mode = :intersect) do
+    return Progress.with(progress, :intersection, W.system, seed, :intersect) do
         components(decompose(intersect_hypersurface(W, h; seed, kwargs...)))
     end
 end
@@ -252,7 +252,7 @@ function _intersect_witness_sets_report(
     system_X = residual ? X.system : _component_system(X)
     F = System([HCCore.equation_rows(system_X); rows], vars)
     progress = Progress.option(progress, show_progress, false)
-    return Progress.with(progress, :intersection, F, seed; mode = :intersect) do
+    return Progress.with(progress, :intersection, F, seed, :intersect) do
         _with_slice_blas(checkpoints) do
             _intersect_witness_sets(X, Y, F, seed, checkpoints, workers, assume_complete; residual, kwargs...)
         end

@@ -82,19 +82,21 @@ using .StartSystems:
     MultiHomogeneousHomotopy, MultiHomogeneousStartSolutionsIterator,
     LinearProductStartSystem, total_degree_start_system,
     multihomogeneous_start_system, find_optimal_partition
-export bezout_number, multihomogeneous_bezout_number, paths_to_track,
+export AutoStartSystem, MultiHomogeneous, TotalDegree,
+    bezout_number, multihomogeneous_bezout_number, paths_to_track,
     total_degree, total_degree_start_solutions
 
 # Layer 8: Polyhedral start-system submodule (isolates MixedSubdivisions)
 include("PolyhedralHomotopy.jl")
 using .PolyhedralHomotopy
 using .PolyhedralHomotopy: ToricHomotopy, ToricStartPoint, polyhedral_start_system
-export PolyhedralStartSolutionsIterator, mixed_volume, polyhedral, PolyhedralTracker
+export Polyhedral, PolyhedralStartSolutionsIterator, mixed_volume, polyhedral, PolyhedralTracker
 
 # Layer 9: Certified polydisk path tracking, monodromy groups & honest trace verification
 include("CertifiedPathTracking.jl")
 using .CertifiedPathTracking
 export CertifiedBox, CertifiedTubeSegment, CertifiedPathResult, CertifiedPaths,
+    CertifiedTrackOptions,
     certify_path, certify_paths, CertifiedMonodromyLoop, certify_monodromy_loop,
     CertifiedMonodromyGroup, certify_monodromy_group, group_order, is_transitive,
     is_primitive, minimal_block_systems, StrandSeparation, separate_strands,

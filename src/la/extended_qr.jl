@@ -8,7 +8,7 @@
 @inline _ext_qr_mmax_bounds(::Type{ComplexDF64}) = (1.0e-130, 1.0e130)
 @inline _ext_qr_mmax_bounds(::Type) = (1.0e-110, 1.0e110)
 
-@inline function _ext_scale_row!(M::_PlainExtMat, i::Int, n::Int, sh::Int)
+@noinline function _ext_scale_row!(M::_PlainExtMat, i::Int, n::Int, sh::Int)
     A = M.A
     return @inbounds for j in 1:n
         z = A[i, j]
@@ -29,7 +29,7 @@ end
     end
 end
 
-@inline function _ext_qr_apply_col_diag!(M::_PlainExtMat, k::Int, j::Int, tk)
+@noinline function _ext_qr_apply_col_diag!(M::_PlainExtMat, k::Int, j::Int, tk)
     A = M.A
     @inbounds begin
         akj = A[k, j]
@@ -49,7 +49,7 @@ end
     return nothing
 end
 
-@inline function _ext_qr_apply_col_nz!(M::_PlainExtMat, k::Int, j::Int, nz::Vector{Int}, nnz::Int, tk)
+@noinline function _ext_qr_apply_col_nz!(M::_PlainExtMat, k::Int, j::Int, nz::Vector{Int}, nnz::Int, tk)
     A = M.A
     @inbounds begin
         acc = A[k, j]

@@ -178,9 +178,25 @@ Base.@nospecializeinfer @noinline function _with_progress_active(
     end
 end
 
+Base.@nospecializeinfer @noinline function _with_progress_suppressed(@nospecialize(f))
+    tls = task_local_storage()
+    had_key = haskey(tls, _ProgressObserver)
+    prev = had_key ? tls[_ProgressObserver] : nothing
+    tls[_ProgressObserver] = nothing
+    try
+        return f()
+    finally
+        if had_key
+            tls[_ProgressObserver] = prev
+        else
+            delete!(tls, _ProgressObserver)
+        end
+    end
+end
+
 Base.@nospecializeinfer function _with_progress(
         @nospecialize(f), @nospecialize(option), method::Symbol,
-        @nospecialize(F), @nospecialize(seed); mode::Symbol = :geometry
+        @nospecialize(F), @nospecialize(seed), mode::Symbol
     )
     option === nothing && return f()  # Nested stages inherit the active observer.
     automatic = option === :auto
@@ -190,8 +206,15 @@ Base.@nospecializeinfer function _with_progress(
         _live_terminal(stderr) || return f()
         option = true
     end
-    option === false && return task_local_storage(f, _ProgressObserver, nothing)
-    Base.inferencebarrier(_with_progress_active)(f, option, automatic, method, F, seed, mode)
+    option === false && return _with_progress_suppressed(f)
+    return Base.inferencebarrier(_with_progress_active)(f, option, automatic, method, F, seed, mode)
+end
+
+Base.@nospecializeinfer function _with_progress(
+        @nospecialize(f), @nospecialize(option), method::Symbol,
+        @nospecialize(F), @nospecialize(seed); mode::Symbol = :geometry
+    )
+    return _with_progress(f, option, method, F, seed, mode)
 end
 
 Base.@kwdef mutable struct _ProgressPanel

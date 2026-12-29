@@ -380,7 +380,7 @@ end
 # Count each query once, even when it needs several component tests.
 function _membership_one(f, W, progress, show_progress)
     option = Progress.option(progress, show_progress, false)
-    return Progress.with(option, :membership, W.system, nothing; mode = :membership) do
+    return Progress.with(option, :membership, W.system, nothing, :membership) do
         answer = f()
         Progress.batch(:membership, 1, 1)
         answer
@@ -556,7 +556,7 @@ function membership(
         progress = nothing, show_progress = nothing, kwargs...
     )
     option = Progress.option(progress, show_progress, false)
-    return Progress.with(option, :membership, W.system, nothing; mode = :membership) do
+    return Progress.with(option, :membership, W.system, nothing, :membership) do
         n = length(xs)
         with_single_blas_thread() do
             cache = n > 1 && isnothing(get(kwargs, :checkpoints, nothing)) &&
@@ -576,7 +576,7 @@ function _membership_statuses(
         W::WitnessSet, points, cache = _MembershipBatch(W);
         workers, seed = 0, tol = 1.0e-8, assume_complete = false
     )
-    return Progress.with(false, :membership, W.system, nothing; mode = :membership) do
+    return Progress.with(false, :membership, W.system, nothing, :membership) do
         with_single_blas_thread() do
             Symbol[_membership_status(W, p, cache; workers, seed, tol, assume_complete) for p in points]
         end
@@ -992,15 +992,15 @@ Base.@nospecializeinfer @noinline function _decompose_entry(
         @nospecialize(progress), workers::Int, @nospecialize(checkpoints), checkpoint_revision::Int,
         certified_tracking::Bool, retry::Bool, recover::Bool, conjugation::Bool, trace_tol::Float64,
         max_loops_no_progress::Int, certify_overdetermined::Bool
-    )
-    with_single_blas_thread() do
+    )::NumericalIrreducibleDecomposition
+    return with_single_blas_thread() do
         Progress.with(progress, :decomposition, D.system, D.seed) do
             _decompose_impl(
                 D, workers, checkpoints, checkpoint_revision, certified_tracking, retry,
                 recover, conjugation, trace_tol, max_loops_no_progress, certify_overdetermined
             )
         end
-    end
+    end::NumericalIrreducibleDecomposition
 end
 
 Base.@nospecializeinfer @noinline function _decompose_impl(
@@ -1232,8 +1232,17 @@ Base.@nospecializeinfer @noinline function _nid_entry(
                 batch_size, max_codim, endgame_options, order, max_trials, warning
             )
         end
-    end
+    end::NumericalIrreducibleDecomposition
 end
+
+@noinline _verify_decomposition_dispatch(
+    D_dec::NumericalIrreducibleDecomposition, verify::Symbol, workers::Int,
+    @nospecialize(checkpoints), checkpoint_revision::Int, trace_tol::Float64
+)::NumericalIrreducibleDecomposition =
+    verify_decomposition(
+    D_dec; level = verify, workers, checkpoints,
+    checkpoint_revision, trace_tol
+).decomposition
 
 Base.@nospecializeinfer @noinline function _nid_impl(
         original::System, method::Symbol,
@@ -1243,43 +1252,42 @@ Base.@nospecializeinfer @noinline function _nid_impl(
         conjugation::Bool, fixed_rows::Int, verify::Symbol, start_system::Symbol, max_paths::Int,
         @nospecialize(dimensions::Union{Nothing, Vector{Int}}), batch_size::Int, max_codim::Int,
         @nospecialize(endgame_options), @nospecialize(order), max_trials::Int, warning::Bool
-    )
+    )::NumericalIrreducibleDecomposition
     verify in (:none, :standard, :thorough, :paranoid) ||
         throw(ArgumentError("unknown verify level :$verify; expected :none, :standard, :thorough, or :paranoid"))
     F_num = _numerator_system(original)
     rational = F_num !== original
     # Certified paths and pole exclusion require full endpoint boxes.
     cert_od = certify_overdetermined || certified_tracking || rational
-    if method === :slices
+    D = if method === :slices
         isnothing(order) || throw(ArgumentError("order is only supported for regeneration methods"))
-        D = _witness_superset_impl(
+        Base.inferencebarrier(_witness_superset_impl)(
             F_num, nothing, seed, start_system, workers, checkpoints,
             checkpoint_revision, max_paths, dimensions, batch_size, retry, cert_od, max_codim,
             endgame_options, fixed_rows
-        )
+        )::NumericalIrreducibleDecomposition
     elseif method in (:u_regeneration, :regeneration)
         isnothing(dimensions) || throw(ArgumentError("dimensions is only supported for method = :slices"))
-        D = _regenerate_impl(
+        Base.inferencebarrier(_regenerate_impl)(
             F_num, method, seed, nothing, workers, checkpoints,
             checkpoint_revision, max_paths, certified_tracking, retry, batch_size, order,
             cert_od, max_codim, recover, trace_tol, max_loops_no_progress, fixed_rows,
             max_trials, warning
-        )
+        )::NumericalIrreducibleDecomposition
     else
         throw(ArgumentError("unknown decomposition method $method"))
     end
-    rational && (D = _restrict_rational_domain(D, original))
+    rational && (D = Base.inferencebarrier(_restrict_rational_domain)(D, original)::NumericalIrreducibleDecomposition)
     D_dec = _decompose_impl(
         D, workers, checkpoints, checkpoint_revision, certified_tracking,
         retry, recover, conjugation, trace_tol, max_loops_no_progress, cert_od
     )
     if verify !== :none
-        return verify_decomposition(
-            D_dec; level = verify, workers, checkpoints,
-            checkpoint_revision, trace_tol
-        ).decomposition
+        return Base.inferencebarrier(_verify_decomposition_dispatch)(
+            D_dec, verify, workers, checkpoints, checkpoint_revision, trace_tol
+        )::NumericalIrreducibleDecomposition
     end
-    D_dec
+    return D_dec
 end
 
 """Alias for `numerical_irreducible_decomposition`."""

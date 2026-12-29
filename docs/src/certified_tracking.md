@@ -30,6 +30,7 @@ For a box `b` with an Arb enclosure, `b.center` and `b.radius` give a
 ```@docs
 certify_path
 certify_paths
+CertifiedTrackOptions
 CertifiedPaths
 CertifiedPathResult
 CertifiedBox

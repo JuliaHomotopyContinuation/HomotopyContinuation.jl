@@ -570,6 +570,31 @@ function _verify_equations_on_points(
     return worst
 end
 
+@noinline function _extract_equations_lll(
+        T::NumericalInterpolationTable, vars::Vector{Variable},
+        clean_tol::Float64, verify_tol::Float64, scale_digits::Int, seed::Integer
+    )::ImplicitEquationsResult
+    rng = Random.Xoshiro(seed)
+    D_int = _lll_exact_kernel(T, rng; scale_digits, clean_tol)
+    C_f = ComplexF64.(D_int)
+    ver_pts = isempty(T.verification_points) ? T.sample_points[1:min(10, length(T.sample_points))] :
+        T.verification_points
+    max_res = _verify_equations_on_points(C_f, T.exponents, ver_pts; homogeneous = T.homogeneous)
+    if !isfinite(max_res) || max_res > verify_tol
+        D_int2 = _lll_exact_kernel(T, rng; scale_digits = scale_digits + 3, clean_tol)
+        C_f2 = ComplexF64.(D_int2)
+        res2 = _verify_equations_on_points(C_f2, T.exponents, ver_pts; homogeneous = T.homogeneous)
+        if res2 < max_res
+            D_int, C_f, max_res = D_int2, C_f2, res2
+        end
+    end
+    eqs = _coeffs_to_expressions(D_int, T.exponents, vars; clean_tol = 0.0)
+    return ImplicitEquationsResult(
+        eqs, C_f, D_int, T.exponents, vars, :lll,
+        isfinite(max_res) && max_res <= verify_tol, max_res, length(ver_pts)
+    )
+end
+
 """
     extract_image_equations(T::NumericalInterpolationTable, target_vars;
         exact=:none, clean_tol=1e-7, verify_tol=1e-6, seed=0)
@@ -619,28 +644,15 @@ function extract_image_equations(
             isfinite(max_res) && max_res <= verify_tol, max_res, length(ver_pts)
         )
     else
-        rng = Random.Xoshiro(seed)
-        D_int = _lll_exact_kernel(T, rng; scale_digits, clean_tol)
-        C_f = ComplexF64.(D_int)
-        ver_pts = isempty(T.verification_points) ? T.sample_points[1:min(10, length(T.sample_points))] :
-            T.verification_points
-        max_res = _verify_equations_on_points(C_f, T.exponents, ver_pts; homogeneous = T.homogeneous)
-        # If first LLL scale failed verification, retry with higher scale_digits
-        if !isfinite(max_res) || max_res > verify_tol
-            D_int2 = _lll_exact_kernel(T, rng; scale_digits = scale_digits + 3, clean_tol)
-            C_f2 = ComplexF64.(D_int2)
-            res2 = _verify_equations_on_points(C_f2, T.exponents, ver_pts; homogeneous = T.homogeneous)
-            if res2 < max_res
-                D_int, C_f, max_res = D_int2, C_f2, res2
-            end
-        end
-        eqs = _coeffs_to_expressions(D_int, T.exponents, vars; clean_tol = 0.0)
-        return ImplicitEquationsResult(
-            eqs, C_f, D_int, T.exponents, vars, :lll,
-            isfinite(max_res) && max_res <= verify_tol, max_res, length(ver_pts)
-        )
+        return Base.inferencebarrier(_extract_equations_lll)(
+            T, vars, clean_tol, verify_tol, scale_digits, seed
+        )::ImplicitEquationsResult
     end
 end
+
+@noinline _newton_polytope_dispatch(
+    PW::PseudoWitnessSet, @nospecialize(symmetries), seed::UInt64, workers::Int
+) = newton_polytope(PW; symmetries, seed, workers)
 
 """
     implicitize(PW::PseudoWitnessSet; target_vars=nothing, use_polytope=true,
@@ -671,7 +683,9 @@ function _implicitize_impl(
     vars = isnothing(target_vars) ? [Variable(Symbol(:y_, i)) for i in 1:m] : collect(Variable, target_vars)
     rng = Random.Xoshiro(seed)
 
-    NP = use_polytope ? newton_polytope(PW; symmetries, seed = rand(rng, UInt64), workers) : nothing
+    NP = use_polytope ?
+        Base.inferencebarrier(_newton_polytope_dispatch)(PW, symmetries, rand(rng, UInt64), workers) :
+        nothing
     T = numerical_hilbert_function(
         PW, d; homogeneous = false, polytope = NP,
         seed = rand(rng, UInt64), workers, kwargs...

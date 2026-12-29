@@ -705,7 +705,7 @@ function start_pair(
         prior_parameters::Union{Nothing, AbstractVector} = nothing,
         rng::Random.AbstractRNG = Random.Xoshiro(),
         max_tries::Int = 100,
-    )
+    )::Tuple{Vector{ComplexF64}, Vector{ComplexF64}}
     return start_pair(ModelKit.InterpretedSystem(F); prior_parameters, rng, max_tries)
 end
 
@@ -714,7 +714,7 @@ function start_pair(
         prior_parameters::Union{Nothing, AbstractVector} = nothing,
         rng::Random.AbstractRNG = Random.Xoshiro(),
         max_tries::Int = 100,
-    )
+    )::Tuple{Vector{ComplexF64}, Vector{ComplexF64}}
     m, n = size(F)
     m >= n || throw(
         ArgumentError(
@@ -744,9 +744,13 @@ function start_pair(
         res = _start_pair_tier1(F_int, I_0, I_p, scale_p, rng, cc, max_tries)
         res === nothing || return res
     end
-    res2 = Base.inferencebarrier(_start_pair_tier2)(F_int, I_0, scale_p, rng, cc, max_tries)
+    res2 = Base.inferencebarrier(_start_pair_tier2)(
+        F_int, I_0, scale_p, rng, cc, max_tries
+    )::Union{Nothing, Tuple{Vector{ComplexF64}, Vector{ComplexF64}}}
     res2 === nothing || return res2
-    return Base.inferencebarrier(_start_pair_tier3)(F_int, scale_p, rng, cc, max_tries)
+    return Base.inferencebarrier(_start_pair_tier3)(
+        F_int, scale_p, rng, cc, max_tries
+    )::Tuple{Vector{ComplexF64}, Vector{ComplexF64}}
 end
 
 # Check whether a user-supplied base parameter `p0` should be recentered to a generic

@@ -24,7 +24,7 @@ using ..Certification: outer_ball,
 
 using ..HCCore: HCCore,
     LinearSubspace, ambient_dim, codim,
-    each_path, default_workers
+    each_path, default_workers, ProgressMode
 
 import ..HCCore: orbits
 

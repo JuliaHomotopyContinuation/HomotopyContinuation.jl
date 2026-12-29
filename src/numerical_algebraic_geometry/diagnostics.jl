@@ -282,6 +282,41 @@ function _degree_table(io::IO, dd; title = "degrees of components")
     return Printing.box_table(io, ["dimension", title], rows)
 end
 
+function _nid_might_have_diagnostics(D::NumericalIrreducibleDecomposition)::Bool
+    any(W -> W.coverage === :partial, D.sets) && return true
+    any(W -> W.coverage === :partial, D.components) && return true
+    for r in D.reports
+        get(r, :coverage, nothing) === :partial && return true
+        st = get(r, :stage, :none)
+        if st === :restriction || st === :containment || st === :split ||
+                st === :cascade_starts_dropped || st === :merge
+            return true
+        elseif st === :partition
+            info = get(r, :result, nothing)
+            info !== nothing && (!all(info.verified) || haskey(info, :retry)) && return true
+        elseif st === :slice
+            sts = get(r, :statuses, nothing)
+            sts !== nothing && !all(_resolved_path, sts) && return true
+        elseif haskey(r, :result) && hasproperty(r.result, :history)
+            return true
+        end
+    end
+    return false
+end
+
+@noinline function _show_nid_diagnostics(@nospecialize(io::IO), D::NumericalIrreducibleDecomposition)
+    report = diagnose(D)
+    if report.status in (:partial, :blocked)
+        nunres = count(e -> e.outcome in (:unresolved, :blocked), report.events)
+        Printing.warnln(
+            io, "• status: $(report.status) ($nunres unresolved " *
+                "$(Printing.plural("event", nunres))), see diagnose(D)"
+        )
+        show(io, MIME"text/plain"(), report)
+    end
+    return nothing
+end
+
 function _show_decomposition(io::IO, D::NumericalIrreducibleDecomposition)
     comps = components(D)
     if _use_supersets(D)
@@ -310,15 +345,8 @@ function _show_decomposition(io::IO, D::NumericalIrreducibleDecomposition)
     end
     println(io, "• random_seed: ", sprint(show, seed(D)))
     # Information that v2 did not have.
-    report = diagnose(D)
-    return if report.status in (:partial, :blocked)
-        nunres = count(e -> e.outcome in (:unresolved, :blocked), report.events)
-        Printing.warnln(
-            io, "• status: $(report.status) ($nunres unresolved " *
-                "$(Printing.plural("event", nunres))), see diagnose(D)"
-        )
-        show(io, MIME"text/plain"(), report)
-    end
+    _nid_might_have_diagnostics(D) && Base.inferencebarrier(_show_nid_diagnostics)(io, D)
+    return nothing
 end
 
 function Base.show(io::IO, report::RecoveryReport)

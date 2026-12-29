@@ -3,6 +3,9 @@
 ## Total Degree
 
 ```@docs
+TotalDegree
+MultiHomogeneous
+AutoStartSystem
 total_degree
 total_degree_start_solutions
 bezout_number
@@ -24,6 +27,7 @@ collect(starts)
 ## Mixed Volume (Polyhedral Homotopy)
 
 ```@docs
+Polyhedral
 polyhedral
 PolyhedralTracker
 PolyhedralStartSolutionsIterator

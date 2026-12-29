@@ -424,14 +424,21 @@ Base.@nospecializeinfer @noinline function _validate_ab_initio_tearing(
     # For multi-variable coupled eliminations: only check path count when no expensive
     # high-dim mixed volume is needed (`n <= 8` or cheap start system).
     if is_cheap_path_count(resolve_start_system(start_system)) || size(sys_q, 2) <= 8
-        p_orig = _paths_count_untorn(sys_q; start_system, only_torus, variable_groups, workers)
-        p_torn = _paths_count_untorn(torn.system; start_system, only_torus, variable_groups = nothing, workers)
+        p_orig = Base.inferencebarrier(_paths_count_untorn_dispatch)(
+            sys_q, start_system, only_torus, variable_groups, workers
+        )::Int
+        p_torn = Base.inferencebarrier(_paths_count_untorn_dispatch)(
+            torn.system, start_system, only_torus, nothing, workers
+        )::Int
         return p_torn <= p_orig ? torn : nothing
     end
     nothing
 end
 
-# Accept Tier-1 tearing in ab-initio solving only when it preserves validity and does not
+@noinline _paths_count_untorn_dispatch(
+    sys::ModelKit.System, start_system::Symbol, only_torus::Bool,
+    @nospecialize(variable_groups), workers::Int
+)::Int = _paths_count_untorn(sys; start_system, only_torus, variable_groups, workers)
 # inflate path count, WITHOUT calling `MixedSubdivisions.mixed_volume` for `n > 8`.
 Base.@nospecializeinfer @noinline function _maybe_tear_ab_initio(
         sys_q::ModelKit.System;
@@ -777,13 +784,102 @@ Base.@nospecializeinfer @noinline function _solve_many_ab_initio(
     p0 = randn(rng, ComplexF64, ModelKit.nparameters(F))
     first_kws = Dict{Symbol, Any}(k => v for (k, v) in d if !(k in _SECOND_STEP_ONLY_KWS))
     second_kws = Dict{Symbol, Any}(k => v for (k, v) in d if !(k in _FIRST_STEP_ONLY_KWS))
-    Progress.with(iterator_only ? false : progress, :solve, F, seed; mode = :solve) do
+    Progress.with(iterator_only ? false : progress, :solve, F, seed, :solve) do
         R0 = solve(F; target_parameters = p0, projective, pairs(first_kws)...)
         solve(
             F, solutions(R0); start_parameters = p0, target_parameters = targets, projective,
             iterator_only, stop_early_cb, catch_interrupt, pairs(second_kws)...
         )
     end
+end
+
+struct _AbInitioStreamTask <: Function
+    F::Any
+    stop_early_cb::Any
+    bitmask::Any
+    n_fixed::Int
+    d::Dict{Symbol, Any}
+end
+(t::_AbInitioStreamTask)() =
+    Base.inferencebarrier(_stream_solve_dict)(t.F, t.stop_early_cb, t.bitmask, t.n_fixed, t.d)
+
+struct _AbInitioDictTask <: Function
+    F::Any
+    d::Dict{Symbol, Any}
+    seed::Any
+    expected::Any
+    n_fixed::Int
+end
+function (t::_AbInitioDictTask)()::Result
+    d = t.d
+    check_known_kwargs(_solve_ab_initio, d, _SOLVE_AB_INITIO_KWS)
+    return _solve_ab_initio_impl(
+        t.F,
+        get(d, :start_system, :auto)::Symbol,
+        Bool(get(d, :only_torus, false)),
+        Bool(get(d, :balance, false)),
+        get(d, :variable_groups, nothing),
+        get(d, :scaling, :auto)::Symbol,
+        get(d, :target_parameters, nothing),
+        t.seed,
+        get(d, :targets, :isolated)::Symbol,
+        get(d, :profile, :default)::Symbol,
+        get(d, :options, nothing),
+        get(d, :retrack, nothing),
+        get(d, :verify, :retracked)::Symbol,
+        get(d, :certify, nothing),
+        get(d, :endgame, :auto),
+        get(d, :deflation, nothing),
+        get(d, :detours, :default),
+        t.expected,
+        Float64(get(d, :rtol, 1.0e-6)),
+        Int(get(default_workers, d, :workers)),
+        get(d, :tearing, :safe)::Symbol,
+        get(d, :checkpoints, nothing),
+        Int(get(d, :batch_size, 64)),
+        Int(get(d, :checkpoint_revision, 1)),
+        Int(get(d, :fixed_rows, t.n_fixed))
+    )::Result
+end
+
+struct _AbInitioTypedTask <: Function
+    F::Any
+    start_sym::Symbol
+    opts::SolveOptions
+    variable_groups::Any
+    target_parameters::Any
+    seed::UInt64
+    n_fixed::Int
+end
+function (t::_AbInitioTypedTask)()::Result
+    opts = t.opts
+    return _solve_ab_initio_impl(
+        t.F,
+        t.start_sym,
+        opts.only_torus,
+        opts.balance,
+        t.variable_groups,
+        solve_options_scaling_sym(opts),
+        t.target_parameters,
+        t.seed,
+        solve_options_targets_sym(opts),
+        solve_options_profile_sym(opts),
+        solve_options_tracker_arg(opts),
+        nothing,
+        solve_options_verify_sym(opts),
+        solve_options_certify_sym(opts),
+        solve_options_endgame_arg(opts),
+        solve_options_deflation_arg(opts),
+        solve_options_detours_arg(opts),
+        solve_options_expected_arg(opts),
+        opts.rtol,
+        solve_options_workers(opts),
+        solve_options_tearing_sym(opts),
+        nothing,
+        opts.batch_size,
+        opts.checkpoint_revision,
+        t.n_fixed,
+    )::Result
 end
 
 Base.@nospecializeinfer @noinline function _solve_ab_initio_entry(
@@ -816,44 +912,128 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_entry(
     targets = get(d, :targets, :isolated)
     expected = get(d, :expected, nothing)
     if stream_requested(iterator_only, bitmask, stop_early_cb, catch_interrupt)
-        R = with_interrupt_recovery(catch_interrupt, targets, expected) do
-            Base.inferencebarrier(_stream_solve_dict)(F, stop_early_cb, bitmask, n_fixed, d)
-        end
+        stask = _AbInitioStreamTask(F, stop_early_cb, bitmask, n_fixed, d)
+        R = with_interrupt_recovery(stask, catch_interrupt, targets, expected)
         return with_run_info(R, seed, proj_groups)
     end
-    R = Progress.with(progress, :solve, F, seed; mode = :solve) do
-        with_interrupt_recovery(catch_interrupt, targets, expected) do
-            check_known_kwargs(_solve_ab_initio, d, _SOLVE_AB_INITIO_KWS)
-            _solve_ab_initio_impl(
-                F,
-                get(d, :start_system, :auto)::Symbol,
-                Bool(get(d, :only_torus, false)),
-                Bool(get(d, :balance, false)),
-                get(d, :variable_groups, nothing),
-                get(d, :scaling, :auto)::Symbol,
-                get(d, :target_parameters, nothing),
-                seed,
-                get(d, :targets, :isolated)::Symbol,
-                get(d, :profile, :default)::Symbol,
-                get(d, :options, nothing),
-                get(d, :retrack, nothing),
-                get(d, :verify, :retracked)::Symbol,
-                get(d, :certify, nothing),
-                get(d, :endgame, :auto),
-                get(d, :deflation, nothing),
-                get(d, :detours, :default),
-                expected,
-                Float64(get(d, :rtol, 1.0e-6)),
-                Int(get(default_workers, d, :workers)),
-                get(d, :tearing, :safe)::Symbol,
-                get(d, :checkpoints, nothing),
-                Int(get(d, :batch_size, 64)),
-                Int(get(d, :checkpoint_revision, 1)),
-                Int(get(d, :fixed_rows, n_fixed))
-            )
-        end
-    end
-    with_run_info(R, seed, proj_groups)
+    task = _AbInitioDictTask(F, d, seed, expected, n_fixed)
+    run_inner = InterruptTask(task, catch_interrupt, targets, expected)
+    R = Progress.with(run_inner, progress, :solve, F, seed, :solve)
+    return with_run_info(R, seed, proj_groups)
+end
+
+function _solve_ab_initio_typed(
+        @nospecialize(F_in::StartSystemInput),
+        alg::AbstractStartSystem,
+        opts::SolveOptions,
+        @nospecialize(variable_groups),
+        @nospecialize(target_parameters),
+    )::Result
+    seed = solve_options_seed(opts)
+    proj = solve_options_projective_arg(opts)
+    F, n_fixed, proj_groups = projective_patch_info(F_in, variable_groups, seed, proj)
+    size(F, 1) < size(F, 2) && throw_underdetermined(size(F)...)
+    targets = solve_options_targets_sym(opts)
+    exp_arg = solve_options_expected_arg(opts)
+    prog = solve_options_progress_opt(opts)
+    task = _AbInitioTypedTask(
+        F, start_system_symbol(alg), opts, variable_groups, target_parameters, seed, n_fixed
+    )
+    run_inner = InterruptTask(task, opts.catch_interrupt, targets, exp_arg)
+    R = Progress.with(run_inner, prog, :solve, F, seed, :solve)
+    return with_run_info(R::Result, seed, proj_groups)::Result
+end
+
+"""
+    solve(F, alg::AbstractStartSystem, opts::SolveOptions = SolveOptions(); variable_groups = nothing, target_parameters = nothing) -> Result
+
+Solve the polynomial system `F` using the typed start-system algorithm `alg`
+([`TotalDegree`](@ref), [`MultiHomogeneous`](@ref), [`Polyhedral`](@ref), or
+[`AutoStartSystem`](@ref)) and concrete [`SolveOptions`](@ref), returning a strictly
+inferred [`Result`](@ref).
+"""
+function solve(
+        F::StartSystemInput,
+        alg::AbstractStartSystem,
+        opts::SolveOptions = SolveOptions();
+        variable_groups::Union{Nothing, AbstractVector} = nothing,
+        target_parameters::Union{Nothing, AbstractVector} = nothing,
+    )::Result
+    return _solve_ab_initio_typed(F, alg, opts, variable_groups, target_parameters)
+end
+
+function result_iterator(
+        F::StartSystemInput,
+        alg::AbstractStartSystem,
+        opts::SolveOptions = SolveOptions();
+        variable_groups::Union{Nothing, AbstractVector} = nothing,
+        target_parameters::Union{Nothing, AbstractVector} = nothing,
+        bitmask::Union{Nothing, AbstractVector{Bool}} = nothing,
+    )::ResultIterator
+    seed = solve_options_seed(opts)
+    proj = solve_options_projective_arg(opts)
+    F_p, n_fixed, proj_groups = projective_patch_info(F, variable_groups, seed, proj)
+    size(F_p, 1) < size(F_p, 2) && throw_underdetermined(size(F_p)...)
+    it = stream_solve(
+        F_p, nothing;
+        bitmask,
+        fixed_rows = n_fixed,
+        start_system = start_system_symbol(alg),
+        only_torus = opts.only_torus,
+        balance = opts.balance,
+        variable_groups,
+        scaling = solve_options_scaling_sym(opts),
+        target_parameters,
+        seed,
+        targets = solve_options_targets_sym(opts),
+        profile = solve_options_profile_sym(opts),
+        options = solve_options_tracker_arg(opts),
+        verify = solve_options_verify_sym(opts),
+        certify = solve_options_certify_sym(opts),
+        endgame = solve_options_endgame_arg(opts),
+        deflation = solve_options_deflation_arg(opts),
+        detours = solve_options_detours_arg(opts),
+        expected = solve_options_expected_arg(opts),
+        rtol = opts.rtol,
+        workers = solve_options_workers(opts),
+        tearing = solve_options_tearing_sym(opts),
+    )
+    return with_run_info(it, seed, proj_groups)::ResultIterator
+end
+
+function solve_many(
+        F::StartSystemInput,
+        alg::AbstractStartSystem,
+        targets::AbstractVector,
+        opts::SolveOptions = SolveOptions();
+        variable_groups::Union{Nothing, AbstractVector} = nothing,
+    )::Vector{Result}
+    sys = unwrap_modelkit_system(F)
+    seed = solve_options_seed(opts)
+    rng = Random.Xoshiro(seed)
+    p0 = randn(rng, ComplexF64, ModelKit.nparameters(sys))
+    R0 = _solve_ab_initio_typed(F, alg, opts, variable_groups, p0)
+    return solve_many(F, solutions(R0), targets, opts; start_parameters = p0)
+end
+
+function paths_to_track(
+        F::StartSystemInput,
+        alg::AbstractStartSystem,
+        opts::SolveOptions = SolveOptions();
+        variable_groups::Union{Nothing, AbstractVector} = nothing,
+        target_parameters::Union{Nothing, AbstractVector} = nothing,
+    )::Int
+    return paths_to_track(
+        F;
+        start_system = start_system_symbol(alg),
+        projective = solve_options_projective_arg(opts),
+        only_torus = opts.only_torus,
+        variable_groups,
+        target_parameters,
+        tearing = solve_options_tearing_sym(opts),
+        workers = solve_options_workers(opts),
+        seed = opts.has_seed ? opts.seed : nothing,
+    )::Int
 end
 
 Base.@nospecializeinfer function _solve_ab_initio(

@@ -2151,7 +2151,13 @@ end
 
 One numerical solution for each distinct certified zero.
 """
-distinct_solutions(C::CertificationResult) = solution_approximation.(distinct_certificates(C))
+function distinct_solutions(C::CertificationResult)::Vector{Vector{ComplexF64}}
+    out = Vector{ComplexF64}[]
+    for c in distinct_certificates(C)
+        push!(out, solution_approximation(c)::Vector{ComplexF64})
+    end
+    return out
+end
 
 Base.show(io::IO, c::CertifyCache) = print(
     io, "CertificationCache(",

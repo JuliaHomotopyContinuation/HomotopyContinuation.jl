@@ -5,7 +5,20 @@
 # 1. Exact Overflow-Safe Power-of-2 Scaling (`ldexp`) across F64 / DD / QD
 ##############################################################################
 
-@inline function _ldexp_exact(x::Union{Float64, Float64x2, Float64x4}, sh::Int)
+@inline function _ldexp_exact(x::Union{Float64, Float64x2}, sh::Int)
+    sh == 0 && return x
+    while sh > 900
+        x = ldexp(x, 900)
+        sh -= 900
+    end
+    while sh < -900
+        x = ldexp(x, -900)
+        sh += 900
+    end
+    return ldexp(x, sh)
+end
+
+@noinline function _ldexp_exact(x::Float64x4, sh::Int)
     sh == 0 && return x
     while sh > 900
         x = ldexp(x, 900)
