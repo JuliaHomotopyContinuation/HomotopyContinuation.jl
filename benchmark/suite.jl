@@ -240,6 +240,30 @@ function add_modelkit_cases!(cases::Vector{BenchmarkCase}, rng::MersenneTwister)
             inner = 10_000,
         ),
     )
+
+    mk_mod = HomotopyContinuation.ModelKit
+    x8 = [mk_mod.ComplexVec8(ntuple(_ -> randn(rng), 8), ntuple(_ -> randn(rng), 8)) for _ in 1:n]
+    u8 = similar(x8)
+    U8 = [mk_mod.ComplexVec8(0.0) for _ in 1:n, _ in 1:n]
+    push!(
+        cases,
+        micro_case(
+            "modelkit", "katsura5_simd8_eval_and_jac!",
+            let u8 = u8, U8 = U8, F = F5, x8 = x8
+                () -> evaluate_and_jacobian!(u8, U8, F, x8)
+            end;
+            inner = 5_000,
+        ),
+    )
+
+    push!(
+        cases,
+        macro_case(
+            "modelkit", "katsura8_dag_and_compile",
+            () -> InterpretedSystem(katsura_system(8));
+            warmup = 2, reps = 5, time_floor_ns = 1.0e5,
+        ),
+    )
     return cases
 end
 
@@ -254,6 +278,12 @@ end
 function run_batch_lu!(blu, A8, X8, B8)
     HomotopyContinuation.LA.batch_factorize!(blu, A8)
     HomotopyContinuation.LA.batch_ldiv!(X8, blu, B8)
+    return nothing
+end
+
+function run_ext_lu!(elu, A, x, b)
+    HomotopyContinuation.LA.factorize!(elu, A)
+    ldiv!(x, elu, b)
     return nothing
 end
 
@@ -297,6 +327,116 @@ function add_la_cases!(cases::Vector{BenchmarkCase}, rng::MersenneTwister)
             ),
         )
     end
+
+    # Overdetermined QR (scalar + 8-wide SIMD)
+    A_qr = randn(rng, ComplexF64, 12, 8)
+    for i in 1:8
+        A_qr[i, i] += 3.0
+    end
+    b_qr = randn(rng, ComplexF64, 12)
+    x_qr = zeros(ComplexF64, 8)
+    qr_f = la_mod.SplitQR(12, 8)
+    push!(
+        cases,
+        micro_case(
+            "la", "split_qr_12x8",
+            let qr_f = qr_f, A = A_qr, x = x_qr, b = b_qr
+                () -> run_split_lu!(qr_f, A, x, b)
+            end;
+            inner = 5_000,
+        ),
+    )
+
+    A_qr8 = [mk_mod.ComplexVec8(ntuple(_ -> randn(rng), 8), ntuple(_ -> randn(rng), 8)) for _ in 1:8, _ in 1:6]
+    for i in 1:6
+        A_qr8[i, i] = A_qr8[i, i] + mk_mod.ComplexVec8(3.0)
+    end
+    B_qr8 = [mk_mod.ComplexVec8(ntuple(_ -> randn(rng), 8), ntuple(_ -> randn(rng), 8)) for _ in 1:8]
+    X_qr8 = [mk_mod.ComplexVec8(0.0) for _ in 1:6]
+    bqr8 = la_mod.BatchQR{8}(8, 6)
+    push!(
+        cases,
+        micro_case(
+            "la", "batch_qr8_8x6",
+            let bqr = bqr8, A8 = A_qr8, X8 = X_qr8, B8 = B_qr8
+                () -> run_batch_lu!(bqr, A8, X8, B8)
+            end;
+            inner = 3_000,
+        ),
+    )
+
+    # Structured SchurLU (scalar + 8-wide SIMD, 3 groups of 3 = 9x9)
+    @var sx[1:3] sy[1:3] sz[1:3] sp
+    svars = vcat(sx, sy, sz)
+    seqs = Expression[]
+    gsum = sum(sx) + sp
+    for i in 1:3
+        append!(
+            seqs,
+            [
+                sy[i]^2 + sz[i] + gsum,
+                sy[i] + 2 * sz[i]^2 - sx[i],
+                sy[i] * sz[i] + sx[i]^2 - sp,
+            ],
+        )
+    end
+    F_sc = InterpretedSystem(System(seqs, svars, [sp]))
+    layout_sc = la_mod.schur_layout(F_sc)
+    if layout_sc !== nothing
+        sc_lu = la_mod.SchurLU(layout_sc)
+        bsc_lu = la_mod.BatchSchurLU{8}(layout_sc)
+        As_sc = [zeros(ComplexF64, 9, 9) for _ in 1:8]
+        u_sc = zeros(ComplexF64, 9)
+        for w in 1:8
+            evaluate_and_jacobian!(u_sc, As_sc[w], F_sc, randn(rng, ComplexF64, 9) .+ 1.5, ComplexF64[1.2 + 0.1im * w])
+        end
+        b_sc = randn(rng, ComplexF64, 9)
+        x_sc = zeros(ComplexF64, 9)
+        push!(
+            cases,
+            micro_case(
+                "la", "schur_lu_9",
+                let sc_lu = sc_lu, A = As_sc[1], x = x_sc, b = b_sc
+                    () -> run_split_lu!(sc_lu, A, x, b)
+                end;
+                inner = 10_000,
+            ),
+        )
+        A_sc8 = [
+            mk_mod.ComplexVec8(
+                ntuple(w -> real(As_sc[w][i, j]), 8),
+                ntuple(w -> imag(As_sc[w][i, j]), 8),
+            ) for i in 1:9, j in 1:9
+        ]
+        B_sc8 = [mk_mod.ComplexVec8(ntuple(_ -> randn(rng), 8), ntuple(_ -> randn(rng), 8)) for _ in 1:9]
+        X_sc8 = similar(B_sc8)
+        push!(
+            cases,
+            micro_case(
+                "la", "batch_schur_lu8_9",
+                let bsc = bsc_lu, A8 = A_sc8, X8 = X_sc8, B8 = B_sc8
+                    () -> run_batch_lu!(bsc, A8, X8, B8)
+                end;
+                inner = 3_000,
+            ),
+        )
+    end
+
+    # Extended-precision Double-Double LU
+    A_dd = mk_mod.ComplexDF64.(randn(rng, ComplexF64, 6, 6) + 3.0 * I)
+    b_dd = mk_mod.ComplexDF64.(randn(rng, ComplexF64, 6))
+    x_dd = zeros(mk_mod.ComplexDF64, 6)
+    elu_dd = la_mod.ExtendedLU{mk_mod.ComplexDF64}(6)
+    push!(
+        cases,
+        micro_case(
+            "la", "extended_lu_df64_6",
+            let elu = elu_dd, A = A_dd, x = x_dd, b = b_dd
+                () -> run_ext_lu!(elu, A, x, b)
+            end;
+            inner = 5_000,
+        ),
+    )
     return cases
 end
 
@@ -553,6 +693,43 @@ function add_solving_cases!(cases::Vector{BenchmarkCase})
             warmup = 3, reps = 7, time_threshold = 0.1, time_floor_ns = 5.0e3,
         ),
     )
+
+    @var u[1:2] v[1:2]
+    F_mh = System(
+        [
+            u[1]^2 * v[1] + 2 * u[2]^2 * v[2] + u[1] + v[2] - 1,
+            u[1]^2 * v[2] - u[2]^2 * v[1] + 3 * u[2] - v[1] + 2,
+            u[1] * v[1]^2 + u[2] - v[1] - 1,
+            u[2] * v[2]^2 + v[2] - u[2] - 2,
+        ],
+        vcat(u, v);
+        variable_groups = [collect(u), collect(v)],
+    )
+    push!(
+        cases,
+        macro_case(
+            "solving", "multihomogeneous_4var",
+            let F = F_mh
+                () -> solve(F; start_system = :multihomogeneous, seed = UInt32(1), threading = false, show_progress = false)
+            end;
+            warmup = 2, reps = 5, time_floor_ns = 1.0e5,
+        ),
+    )
+
+    k5 = katsura_system(5)
+    push!(
+        cases,
+        macro_case(
+            "solving", "result_iterator_katsura5",
+            let F = k5
+                () -> begin
+                    it = solve(F; start_system = :total_degree, seed = UInt32(1), threading = false, show_progress = false, iterator_only = true)
+                    return collect(solutions(it))
+                end
+            end;
+            warmup = 2, reps = 5, time_floor_ns = 1.0e5,
+        ),
+    )
     return cases
 end
 
@@ -599,6 +776,20 @@ function add_certification_cases!(cases::Vector{BenchmarkCase})
                 () -> run_duplicates!(F, sols)
             end;
             warmup = 3, reps = 7, time_threshold = 0.1, time_floor_ns = 1.0e4,
+        ),
+    )
+
+    ex4 = expressions(k4)
+    k4_od = System(vcat(ex4, [ex4[1] + 2 * ex4[2], ex4[3] - ex4[4]]), variables(k4))
+    R4_od = solve(k4_od; start_system = :total_degree, seed = UInt32(1), threading = false, show_progress = false)
+    push!(
+        cases,
+        macro_case(
+            "certification", "overdetermined_certify_full",
+            let F = k4_od, R = R4_od
+                () -> certify(F, R; level = :full, threading = false, show_progress = false)
+            end;
+            warmup = 1, reps = 5, time_floor_ns = 1.0e5,
         ),
     )
 
@@ -684,6 +875,29 @@ function add_monodromy_cases!(cases::Vector{BenchmarkCase})
             ),
         )
     end
+
+    @var sx[1:3] sp[1:3]
+    F_sym = System(
+        [
+            sx[1]^2 + sx[2]^2 - sp[1],
+            sx[2]^2 + sx[3]^2 - sp[2],
+            sx[1] * sx[2] * sx[3] - sp[3],
+        ],
+        sx, sp,
+    )
+    push!(
+        cases,
+        macro_case(
+            "monodromy", "monodromy_symmetric_3var",
+            let F = F_sym
+                () -> monodromy_solve(
+                    F, [[1.0, 1.0, 1.0]], [2.0, 2.0, 1.0];
+                    group_action = x -> -x, seed = UInt32(1), workers = 1, show_progress = false,
+                )
+            end;
+            warmup = 2, reps = 5, time_floor_ns = 1.0e5,
+        ),
+    )
     return cases
 end
 
@@ -711,6 +925,37 @@ function add_nag_cases!(cases::Vector{BenchmarkCase})
             "nag", "nid_circle_plus_point",
             let F = F_mixed
                 () -> nid(F; seed = UInt32(1), threading = false, show_progress = false)
+            end;
+            warmup = 1, reps = 3,
+        ),
+    )
+
+    W_circle = witness_set(System([x^2 + y^2 - 9], [x, y]); seed = UInt32(1), threading = false, show_progress = false)
+    push!(
+        cases,
+        macro_case(
+            "nag", "nag_membership_and_trace",
+            let W = W_circle
+                () -> begin
+                    membership(W, [3.0, 0.0]; show_progress = false)
+                    membership(W, [1.0, 1.0]; show_progress = false)
+                    return trace_test(W; show_progress = false)
+                end
+            end;
+            warmup = 2, reps = 5, time_floor_ns = 1.0e5,
+        ),
+    )
+
+    W_pw = witness_set(System([y - x^2, z * (z - x^3)], [x, y, z]); dim = 1, seed = UInt32(7), threading = false, show_progress = false)
+    push!(
+        cases,
+        macro_case(
+            "nag", "pseudo_witness_decompose",
+            let W = W_pw, proj = [x, z]
+                () -> begin
+                    PW = pseudo_witness_set(W, proj; seed = 8)
+                    return decompose(PW; seed = 1)
+                end
             end;
             warmup = 1, reps = 3,
         ),
@@ -813,6 +1058,19 @@ function add_threaded_cases!(
             "threaded", "streaming_certify_cyclic7",
             let F = c7, sols = sols_c7
                 () -> certify(F, sols; threading = true, summary = true, show_progress = false)
+            end;
+            threaded = true, warmup = 1, reps = 3,
+        ),
+    )
+
+    _, F_wnt_sym = build_toml_system("tier_a/wnt_shuttle_19v_crn.toml")
+    F_wnt = InterpretedSystem(F_wnt_sym)
+    push!(
+        cases,
+        macro_case(
+            "threaded", "monodromy_wnt_shuttle_4t",
+            let F = F_wnt
+                () -> monodromy_solve(F; seed = UInt32(1), workers = 4, show_progress = false)
             end;
             threaded = true, warmup = 1, reps = 3,
         ),
