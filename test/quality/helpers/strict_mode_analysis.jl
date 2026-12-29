@@ -9,7 +9,7 @@
 function typestable_failures(
         f, types::Tuple, targets, exemptions;
         allow_bottom::Bool = false,
-        source_pattern::Regex = r"^(src|ext)/",
+        source_pattern::Regex = r"^(src|lib|ext)/",
     )
     findings = StrictModeTest.proof_findings(f, types; guarantees = (:typestable,))
     isempty(findings) && error("StrictMode returned no findings for $(f)$(types)")

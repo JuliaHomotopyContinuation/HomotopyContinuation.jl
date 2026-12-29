@@ -1,4 +1,8 @@
 using Documenter, HomotopyContinuation
+const HomotopyContinuationCore = parentmodule(HomotopyContinuation.HCCore)
+const CertifiedPathTracking = HomotopyContinuation.CertifiedPathTracking
+const MonodromyHomotopy = HomotopyContinuation.Monodromy
+const NumericalAlgebraicGeometry = HomotopyContinuation.NumericalAlgebraicGeometry
 
 # Documenter checks that exported docstrings appear in the manual. Also reject
 # exports with no docstring. DynamicPolynomials owns the re-exported @polyvar.
@@ -52,6 +56,13 @@ makedocs(
         prettyurls = get(ENV, "CI", nothing) == "true",
         edit_link = "main",
     ),
-    modules = [HomotopyContinuation, HomotopyContinuation.ModelKit],
+    modules = [
+        HomotopyContinuation,
+        HomotopyContinuation.ModelKit,
+        parentmodule(HomotopyContinuation.HCCore),
+        HomotopyContinuation.CertifiedPathTracking,
+        HomotopyContinuation.Monodromy,
+        HomotopyContinuation.NumericalAlgebraicGeometry,
+    ],
     checkdocs = :exports,
 )

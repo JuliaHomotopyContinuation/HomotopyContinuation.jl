@@ -1,0 +1,21 @@
+name = "CertifiedPathTracking"
+uuid = "b015b5ea-f9bd-5a94-a5b2-36e15746122a"
+version = "3.0.0-DEV"
+authors = ["Sascha Timme <me@saschatimme.com>", "Paul Breiding <pbrdng@gmail.com>"]
+
+[deps]
+Arblib = "fb37089c-8514-4489-9461-98f9c8763369"
+HomotopyContinuationCore = "21a2a009-ab28-5d38-8a4b-a5c63d26fd8c"
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+MultiFloats = "bdf0d083-296b-4888-a5b6-7498122e68a5"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+
+[sources]
+HomotopyContinuationCore = {path = "../HomotopyContinuationCore"}
+
+[compat]
+Arblib = "1.2"
+LinearAlgebra = "1"
+MultiFloats = "3.3"
+Random = "1"
+julia = "1.13"

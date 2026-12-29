@@ -1,0 +1,17 @@
+name = "HCPolySubdivWarmup"
+uuid = "7a1d4e92-3c85-5b61-9e0a-2f48c7d1e304"
+version = "3.0.0-DEV"
+authors = ["Sascha Timme <me@saschatimme.com>", "Paul Breiding <pbrdng@gmail.com>"]
+
+[deps]
+PolyhedralSubdivision = "7c1830cb-dad9-5233-b638-23491d123b87"
+PrecompileTools = "aea7be01-6a6a-4083-8856-8a6e6704d82a"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+
+[sources]
+PolyhedralSubdivision = {path = "../PolyhedralSubdivision"}
+
+[compat]
+PrecompileTools = "1"
+Random = "1"
+julia = "1.13"

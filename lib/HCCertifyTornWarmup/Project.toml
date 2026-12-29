@@ -1,0 +1,23 @@
+name = "HCCertifyTornWarmup"
+uuid = "21f010b1-a2b1-5693-a2e2-6c75d6f101f7"
+version = "3.0.0-DEV"
+authors = ["Sascha Timme <me@saschatimme.com>", "Paul Breiding <pbrdng@gmail.com>"]
+
+[deps]
+HCPolyhedralSetupWarmup = "c4f8a271-9b36-5e24-a1d8-7359e2f4b803"
+HCSolvePostWarmup = "9f050c19-61b6-5a67-9998-adb9e484adcf"
+HCTrackBatchWarmup = "e1a41a56-dc90-5cf7-b1db-49af3e6e92a6"
+HCTrackScalarWarmup = "42b76045-0458-53a7-b152-560eacb282e8"
+HomotopyContinuationCore = "21a2a009-ab28-5d38-8a4b-a5c63d26fd8c"
+PrecompileTools = "aea7be01-6a6a-4083-8856-8a6e6704d82a"
+
+[sources]
+HCPolyhedralSetupWarmup = {path = "../HCPolyhedralSetupWarmup"}
+HCSolvePostWarmup = {path = "../HCSolvePostWarmup"}
+HCTrackBatchWarmup = {path = "../HCTrackBatchWarmup"}
+HCTrackScalarWarmup = {path = "../HCTrackScalarWarmup"}
+HomotopyContinuationCore = {path = "../HomotopyContinuationCore"}
+
+[compat]
+PrecompileTools = "1"
+julia = "1.13"

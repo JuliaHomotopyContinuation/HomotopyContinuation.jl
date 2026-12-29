@@ -16,7 +16,7 @@
 const INFERENCE_BARRIER_EXEMPTIONS = Dict{Tuple{Symbol, String, String}, String}(
     (
         :_exec_stage!,
-        "src/model_kit/instruction_interpreter.jl",
+        "lib/HomotopyContinuationModelKit/src/model_kit/instruction_interpreter.jl",
         ":self",
     ) => "intentional Base.inferencebarrier isolating the non-polynomial transcendental interpreter from the polynomial hot path",
 )

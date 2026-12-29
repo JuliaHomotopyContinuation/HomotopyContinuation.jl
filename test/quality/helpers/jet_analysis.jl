@@ -13,7 +13,7 @@ const REPOSITORY = dirname(dirname(dirname(@__DIR__)))
 # function invoked by that frame (`"Module.name"`), `"Base"` for a function of
 # Base or Core, whose internal names change between Julia versions, or `":self"`
 # when the dispatch happens directly inside the package frame itself.
-function call_site(report, owners; source_pattern::Regex = r"^(src|ext)/")
+function call_site(report, owners; source_pattern::Regex = r"^(src|lib|ext)/")
     vst = report.vst
     for idx in length(vst):-1:1
         method = package_method(vst[idx], owners)
@@ -66,7 +66,7 @@ end
 # Runtime dispatch reachable from `tt` charged to a call site of `owners` outside `exemptions`.
 function unexempted_dispatch(
         tt, owners, exemptions, hit = Set{Tuple{Symbol, String, String}}();
-        source_pattern::Regex = r"^(src|ext)/",
+        source_pattern::Regex = r"^(src|lib|ext)/",
     )
     return filter(JET.get_reports(JET.report_opt(tt))) do r
         r isa JET.OptimizationFailureReport &&

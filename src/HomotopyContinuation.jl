@@ -3,12 +3,29 @@ module HomotopyContinuation
 import LinearAlgebra # Referenced by wasm/src/
 import Random        # Referenced by wasm/src/solve.jl
 using MultiFloats: Float64x2 # Referenced by wasm/src/systems.jl
-using DynamicPolynomials: @polyvar
+using HCPolyvar: @polyvar
 export @polyvar
 
+import HCModelKitWarmup
+import HCModelKitSimdWarmup
+import HCTrackScalarWarmup
+import HCTrackBatchWarmup
+import HCSolvePostWarmup
+import HCPolySubdivWarmup
+import HCPolyhedralSetupWarmup
+import HCPolyhedralWarmup
+import HCTotalDegreeWarmup
+import HCCertifyTornWarmup
+import HCMonodromyWarmup
+import HomotopyContinuationModelKit
+using HomotopyContinuationModelKit: ModelKit
+import HomotopyContinuationCore
+using HomotopyContinuationCore:
+    LA, Progress, Checkpoints, Certification, HCCore, StartSystems, PolyhedralHomotopy
+const Printing = HomotopyContinuationCore.Printing
+
 # Layer 0: Self-contained symbolic DAG & expression-evaluation kernel
-include("ModelKit.jl")
-using .ModelKit
+using HomotopyContinuationModelKit.ModelKit
 const _MODEL_KIT_ONLY = (
     :Symbolic, :DAGBuilder, :DirectionalEvaluator, Symbol("let_var!"), :definitions,
     :inline_defs, :SystemAnalysis, :TornSystem, :TornElimination, :MatroidSquaring,
@@ -20,29 +37,22 @@ const _MODEL_KIT_ONLY = (
 for name in names(ModelKit)
     name in _MODEL_KIT_ONLY || @eval export $name
 end
-using .ModelKit: WASM_PROFILE, WASM_BUILD, EXTENDED_TRACKING, USE_LAPACK,
+using HomotopyContinuationModelKit.ModelKit: WASM_PROFILE, WASM_BUILD, EXTENDED_TRACKING, USE_LAPACK,
     ComplexDF64, ComplexQD, worker_system
 
-# Layer 1: Self-contained linear algebra kernels (dense/structured/SIMD/extended LU, QR, SVD)
-include("LA.jl")
-using .LA: LA, SplitLU, ExtendedLU, factorize!
+# Layer 1: Linear algebra
+using HomotopyContinuationCore.LA: SplitLU, ExtendedLU, factorize!
 
-# Layers 2–4: Shared internal infrastructure (formatting, progress, checkpoints)
-include("printing.jl")
-using .Printing: Printing
-include("progress.jl")
-using .Progress
+# Layers 2–4: Infrastructure
+using HomotopyContinuationCore.Progress
 export TerminalProgress
-include("checkpoints.jl")
-using .Checkpoints
+using HomotopyContinuationCore.Checkpoints
 export CheckpointStore, MemoryCheckpoints, DirectoryCheckpoints, Checkpoint,
     CheckpointRejected, checkpoint!, checkpoint_value
 
-# Layer 5: Self-contained Krawczyk/Arb certification, point sets, row relations,
-# square-up, Kantorovich duplicate detection & PackedKDTree spatial index
-include("Certification.jl")
-using .Certification
-using .Certification: Certification, SquaredSystem, DuplicateCache,
+# Layer 5: Certification
+using HomotopyContinuationCore.Certification
+using HomotopyContinuationCore.Certification: SquaredSystem, DuplicateCache,
     NewtonEstimate, newton_estimate!, newton_estimates!, find_duplicates
 export CertificationCache, CertificationResult, CertificationSummary,
     DistinctCertifiedSolutions, DuplicateResult, SolutionCertificate,
@@ -59,25 +69,23 @@ export CertificationCache, CertificationResult, CertificationSummary,
     solution_approximation, solution_candidate, square_up, stats
 
 # Layer 6: Core — Homotopy protocol, tracking, endgames, and solve pipeline
-include("HCCore.jl")
-using .HCCore
-using .HCCore: HCCore,
+using HomotopyContinuationCore.HCCore
+using HomotopyContinuationCore.HCCore:
     OpaqueHomotopy, AnonymousHomotopy, set_scale!,
     FactorizationWorkspace, factorization_workspace, factorize_jacobian!,
     SliceSolver, SubspaceGeodesic, DeflationResult,
     TrackState, ExtPoint, DenseLUOnly, retarget_homotopy!, set_segment!, track_line
 @static if WASM_BUILD
-    using .HCCore: ENDGAME_ROUTES
+    using HomotopyContinuationCore.HCCore: ENDGAME_ROUTES
 end
 for name in names(HCCore)
     name === :HCCore && continue
     @eval export $name
 end
 
-# Layer 7: Start systems (MixedSubdivisions-free: scaling, total-degree, multi-homogeneous, ab-initio solve)
-include("StartSystems.jl")
-using .StartSystems
-using .StartSystems:
+# Layer 7: Start systems
+using HomotopyContinuationCore.StartSystems
+using HomotopyContinuationCore.StartSystems:
     TotalDegreeHomotopy, TotalDegreeStartSolutionsIterator,
     MultiHomogeneousHomotopy, MultiHomogeneousStartSolutionsIterator,
     LinearProductStartSystem, total_degree_start_system,
@@ -86,15 +94,14 @@ export AutoStartSystem, MultiHomogeneous, TotalDegree,
     bezout_number, multihomogeneous_bezout_number, paths_to_track,
     total_degree, total_degree_start_solutions
 
-# Layer 8: Polyhedral start-system submodule (isolates MixedSubdivisions)
-include("PolyhedralHomotopy.jl")
-using .PolyhedralHomotopy
-using .PolyhedralHomotopy: ToricHomotopy, ToricStartPoint, polyhedral_start_system
+# Layer 8: Polyhedral start-system module
+using HomotopyContinuationCore.PolyhedralHomotopy
+using HomotopyContinuationCore.PolyhedralHomotopy: ToricHomotopy, ToricStartPoint, polyhedral_start_system
 export Polyhedral, PolyhedralStartSolutionsIterator, mixed_volume, polyhedral, PolyhedralTracker
 
 # Layer 9: Certified polydisk path tracking, monodromy groups & honest trace verification
-include("CertifiedPathTracking.jl")
-using .CertifiedPathTracking
+import CertifiedPathTracking
+using CertifiedPathTracking
 export CertifiedBox, CertifiedTubeSegment, CertifiedPathResult, CertifiedPaths,
     CertifiedTrackOptions, PreconditionerMode,
     certify_path, certify_paths, CertifiedMonodromyLoop, certify_monodromy_loop,
@@ -103,9 +110,10 @@ export CertifiedBox, CertifiedTubeSegment, CertifiedPathResult, CertifiedPaths,
     CertifiedTraceResult, certify_parallel_trace, checkpointed_certify_paths
 
 # Layer 10: Parameterized & slice monodromy solver
-include("Monodromy.jl")
-using .Monodromy
-using .Monodromy: FiberPool # Used by wasm/src/workspace.jl
+import MonodromyHomotopy
+const Monodromy = MonodromyHomotopy
+using MonodromyHomotopy
+using MonodromyHomotopy: FiberPool # Used by wasm/src/workspace.jl
 export find_start_pair, verify_solution_completeness, monodromy_solve, start_pair,
     MonodromyOptions, MonodromyStatistics, MonodromyResult, MonodromyDecomposition,
     block_permutation_classes, nclasses, nsolutions, norbits, orbit_representatives,
@@ -114,9 +122,9 @@ export find_start_pair, verify_solution_completeness, monodromy_solve, start_pai
     SymmetricGroup, independent_normal, weighted_normal
 
 # Layer 11: Numerical algebraic geometry (witness sets, NID, projections, implicitization)
-include("NumericalAlgebraicGeometry.jl")
-using .NumericalAlgebraicGeometry
-using .NumericalAlgebraicGeometry: index_subsets # Used by wasm/src/deflation.jl
+import NumericalAlgebraicGeometry
+using NumericalAlgebraicGeometry
+using NumericalAlgebraicGeometry: index_subsets # Used by wasm/src/deflation.jl
 export AbstractProjectionMap, AuditFinding, AuditReport, CrossCheckResult,
     DecompositionComparison, DecompositionUpdate, DeflatedWitness, EDCriticalPoints,
     EvidenceCard, ImageDimension, ImplicitEquationsResult, Implicitization,
@@ -149,8 +157,5 @@ export AbstractProjectionMap, AuditFinding, AuditReport, CrossCheckResult,
     tangent_space, target_dim, trace_test, tropical_membership, verify_decomposition,
     verify_pseudo_witness, witness_set, witness_sets, witness_superset,
     witness_supersets
-
-# Pkgimage precompilation workload
-!WASM_BUILD && include("precompile.jl")
 
 end # module

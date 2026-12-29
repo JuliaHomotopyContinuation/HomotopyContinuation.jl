@@ -5,32 +5,48 @@ using HomotopyContinuation
 
 const ROOT = dirname(@__DIR__)
 const SRC_DIR = joinpath(ROOT, "src")
+const LIB_DIR = joinpath(ROOT, "lib")
 const WASM_SRC_DIR = joinpath(ROOT, "wasm", "src")
 
 # Ordered layer table (strict DAG: a submodule may only import from strictly earlier layers,
 # or from `HomotopyContinuation` Core if it sits above Core).
 const SUBMODULE_SPECS = [
-    # (name, entry_file, owned_prefixes, layer_rank)
-    ("ModelKit", "ModelKit.jl", ["model_kit/", "ModelKit.jl"], 0),
-    ("LA", "LA.jl", ["la/", "LA.jl"], 1),
-    ("Printing", "printing.jl", ["printing.jl"], 2),
-    ("Progress", "progress.jl", ["progress.jl"], 3),
-    ("Checkpoints", "checkpoints.jl", ["checkpoints.jl"], 4),
-    ("Certification", "Certification.jl", ["certification/", "Certification.jl"], 5),
-    ("HCCore", "HCCore.jl", ["core/", "HCCore.jl"], 6),
-    ("StartSystems", "StartSystems.jl", ["start_systems/", "StartSystems.jl"], 7),
-    ("PolyhedralHomotopy", "PolyhedralHomotopy.jl", ["polyhedral/", "PolyhedralHomotopy.jl"], 8),
-    ("CertifiedPathTracking", "CertifiedPathTracking.jl", ["certified_path_tracking/", "CertifiedPathTracking.jl"], 9),
-    ("Monodromy", "Monodromy.jl", ["monodromy/", "Monodromy.jl"], 10),
-    ("NumericalAlgebraicGeometry", "NumericalAlgebraicGeometry.jl", ["numerical_algebraic_geometry/", "NumericalAlgebraicGeometry.jl"], 11),
-    ("HomotopyContinuation", "HomotopyContinuation.jl", ["HomotopyContinuation.jl", "precompile.jl"], 12),
+    # (name, src_root, entry_file, owned_prefixes, layer_rank)
+    ("ModelKit", joinpath(LIB_DIR, "HomotopyContinuationModelKit", "src"), "ModelKit.jl", ["model_kit/", "ModelKit.jl"], 0),
+    ("LA", joinpath(LIB_DIR, "HomotopyContinuationCore", "src"), "LA.jl", ["la/", "LA.jl"], 1),
+    ("Printing", joinpath(LIB_DIR, "HomotopyContinuationCore", "src"), "printing.jl", ["printing.jl"], 2),
+    ("Progress", joinpath(LIB_DIR, "HomotopyContinuationCore", "src"), "progress.jl", ["progress.jl"], 3),
+    ("Checkpoints", joinpath(LIB_DIR, "HomotopyContinuationCore", "src"), "checkpoints.jl", ["checkpoints.jl"], 4),
+    ("Certification", joinpath(LIB_DIR, "HomotopyContinuationCore", "src"), "Certification.jl", ["certification/", "Certification.jl"], 5),
+    ("HCCore", joinpath(LIB_DIR, "HomotopyContinuationCore", "src"), "HCCore.jl", ["core/", "HCCore.jl"], 6),
+    ("StartSystems", joinpath(LIB_DIR, "HomotopyContinuationCore", "src"), "StartSystems.jl", ["start_systems/", "StartSystems.jl"], 7),
+    ("PolyhedralHomotopy", joinpath(LIB_DIR, "HomotopyContinuationCore", "src"), "PolyhedralHomotopy.jl", ["polyhedral/", "PolyhedralHomotopy.jl"], 8),
+    ("CertifiedPathTracking", joinpath(LIB_DIR, "CertifiedPathTracking", "src"), "CertifiedPathTracking.jl", ["certified_path_tracking/", "CertifiedPathTracking.jl"], 9),
+    ("Monodromy", joinpath(LIB_DIR, "MonodromyHomotopy", "src"), "MonodromyHomotopy.jl", ["monodromy/", "MonodromyHomotopy.jl"], 10),
+    ("NumericalAlgebraicGeometry", joinpath(LIB_DIR, "NumericalAlgebraicGeometry", "src"), "NumericalAlgebraicGeometry.jl", ["numerical_algebraic_geometry/", "NumericalAlgebraicGeometry.jl"], 11),
+    ("HomotopyContinuation", SRC_DIR, "HomotopyContinuation.jl", ["HomotopyContinuation.jl"], 12),
 ]
 
 function _active_submodules()
     return [
-        (name, file, prefixes, rank) for (name, file, prefixes, rank) in SUBMODULE_SPECS
-            if isfile(joinpath(SRC_DIR, file))
+        (name, src_root, file, prefixes, rank) for (name, src_root, file, prefixes, rank) in SUBMODULE_SPECS
+            if isfile(joinpath(src_root, file))
     ]
+end
+
+const _INTERNAL_PKG_PREFIXES = (
+    "HomotopyContinuationModelKit", "HomotopyContinuationCore",
+    "CertifiedPathTracking", "MonodromyHomotopy", "NumericalAlgebraicGeometry",
+)
+
+function _normalize_import_target(raw::AbstractString)
+    if startswith(raw, ".")
+        return lstrip(raw, '.')
+    end
+    parts = split(raw, '.')
+    parts[1] in _INTERNAL_PKG_PREFIXES || return nothing
+    last_part = parts[end]
+    return last_part == "MonodromyHomotopy" ? "Monodromy" : String(last_part)
 end
 
 function _parse_relative_imports_with_lines(path::String)
@@ -38,19 +54,21 @@ function _parse_relative_imports_with_lines(path::String)
     out = Tuple{String, String, Vector{String}, UnitRange{Int}}[]
     i = 1
     while i <= length(lines)
-        m = match(r"^\s*(using|import)\s+(\.+[A-Za-z0-9_]+)\s*:\s*(.*)", lines[i])
+        m = match(r"^\s*(using|import)\s+(\.+[A-Za-z0-9_]+|[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)\s*:\s*(.*)", lines[i])
         if m !== nothing
-            start_line = i
-            kind = String(m.captures[1])
-            target = lstrip(String(m.captures[2]), '.')
-            body = first(split(String(m.captures[3]), '#'; limit = 2))
-            while i < length(lines) && occursin(r"^\s+", lines[i + 1]) &&
-                    !occursin(r"^\s*(using|import|include|export|end|module|Base\.|const|function|struct)\b", lines[i + 1])
-                i += 1
-                body *= " " * first(split(lines[i], '#'; limit = 2))
+            target = _normalize_import_target(m.captures[2])
+            if target !== nothing
+                start_line = i
+                kind = String(m.captures[1])
+                body = first(split(String(m.captures[3]), '#'; limit = 2))
+                while i < length(lines) && occursin(r"^\s+", lines[i + 1]) &&
+                        !occursin(r"^\s*(using|import|include|export|end|module|Base\.|const|function|struct)\b", lines[i + 1])
+                    i += 1
+                    body *= " " * first(split(lines[i], '#'; limit = 2))
+                end
+                names = String[strip(first(split(strip(n), " as "; limit = 2))) for n in split(body, ',') if !isempty(strip(n))]
+                push!(out, (kind, target, names, start_line:i))
             end
-            names = String[strip(n) for n in split(body, ',') if !isempty(strip(n))]
-            push!(out, (kind, target, names, start_line:i))
         end
         i += 1
     end
@@ -61,15 +79,20 @@ function _parse_relative_imports(path::String)
     return [(kind, target, names) for (kind, target, names, _) in _parse_relative_imports_with_lines(path)]
 end
 
-function _owner_module(relpath_src::String, active)
-    for (name, _, prefixes, _) in active
+function _owner_module(src_root::String, relpath_src::String, active)
+    for (name, mod_root, _, prefixes, _) in active
+        mod_root == src_root || continue
         for p in prefixes
             if endswith(p, "/") ? startswith(relpath_src, p) : relpath_src == p
                 return name
             end
         end
     end
-    error("Unowned source file in src/: $relpath_src")
+    # Top-level package wrapper modules (e.g. HomotopyContinuationCore.jl, HomotopyContinuationModelKit.jl)
+    if relpath_src in ("HomotopyContinuationCore.jl", "HomotopyContinuationModelKit.jl")
+        return "HomotopyContinuation"
+    end
+    error("Unowned source file in $src_root: $relpath_src")
 end
 
 function _all_jl_files(dir::String)
@@ -83,15 +106,29 @@ function _all_jl_files(dir::String)
     return sort!(files)
 end
 
+function _all_source_files(active)
+    roots = unique(src_root for (_, src_root, _, _, _) in active)
+    out = Tuple{String, String, String}[]
+    for r in roots
+        for f in _all_jl_files(r)
+            rel = replace(relpath(f, r), '\\' => '/')
+            push!(out, (r, rel, f))
+        end
+    end
+    return out
+end
+
 @testset "Submodule Boundary Enforcement" begin
     active = _active_submodules()
-    rank_of = Dict(name => rank for (name, _, _, rank) in active)
-    mod_names = Set(name for (name, _, _, _) in active)
+    @test length(active) == length(SUBMODULE_SPECS)
+    rank_of = Dict(name => rank for (name, _, _, _, rank) in active)
+    mod_names = Set(name for (name, _, _, _, _) in active)
+    all_src = _all_source_files(active)
 
     @testset "1. Zero underscore-prefixed cross-submodule imports" begin
         violations = String[]
-        for (name, file, _, _) in active
-            path = joinpath(SRC_DIR, file)
+        for (name, src_root, file, _, _) in active
+            path = joinpath(src_root, file)
             for (kind, target, syms) in _parse_relative_imports(path)
                 for sym in syms
                     if startswith(sym, "_")
@@ -105,18 +142,18 @@ end
     end
 
     @testset "2. Zero qualified cross-module underscore calls in src/ and wasm/src/" begin
-        pat = Regex("\\b(" * join(sort!(collect(mod_names)), "|") * ")\\.(_[A-Za-z0-9_!]+)")
+        check_mods = union(mod_names, Set(["MonodromyHomotopy"]))
+        pat = Regex("\\b(" * join(sort!(collect(check_mods)), "|") * ")\\.(_[A-Za-z0-9_!]+)")
         violations = String[]
-        for f in _all_jl_files(SRC_DIR)
-            rel = replace(relpath(f, SRC_DIR), '\\' => '/')
-            owner = _owner_module(rel, active)
+        for (src_root, rel, f) in all_src
+            owner = _owner_module(src_root, rel, active)
             for (lineno, line) in enumerate(eachline(f))
                 code = first(split(line, '#'; limit = 2))
                 for m in eachmatch(pat, code)
                     target = String(m.captures[1])
                     sym = String(m.captures[2])
-                    target == owner && continue
-                    push!(violations, "src/$rel:$lineno: $target.$sym (owner=$owner)")
+                    (target == owner || (target == "MonodromyHomotopy" && owner == "Monodromy")) && continue
+                    push!(violations, "$rel:$lineno: $target.$sym (owner=$owner)")
                 end
             end
         end
@@ -137,9 +174,9 @@ end
 
     @testset "3. Acyclic DAG submodule layering" begin
         violations = String[]
-        for (name, file, _, my_rank) in active
+        for (name, src_root, file, _, my_rank) in active
             name == "HomotopyContinuation" && continue
-            path = joinpath(SRC_DIR, file)
+            path = joinpath(src_root, file)
             for (kind, target, _) in _parse_relative_imports(path)
                 haskey(rank_of, target) || continue
                 if rank_of[target] >= my_rank
@@ -159,11 +196,10 @@ end
     end
 
     @testset "5. Zero unused explicit cross-submodule imports" begin
-        all_src = _all_jl_files(SRC_DIR)
         violations = String[]
-        for (name, file, _, _) in active
+        for (name, src_root, file, _, _) in active
             name == "HomotopyContinuation" && continue
-            entry_path = joinpath(SRC_DIR, file)
+            entry_path = joinpath(src_root, file)
             imps = _parse_relative_imports_with_lines(entry_path)
             isempty(imps) && continue
             imp_lines = BitSet()
@@ -175,10 +211,9 @@ end
                 lineno in imp_lines && continue
                 println(io, first(split(line, '#'; limit = 2)))
             end
-            for f in all_src
+            for (r, rel, f) in all_src
                 f == entry_path && continue
-                rel = replace(relpath(f, SRC_DIR), '\\' => '/')
-                _owner_module(rel, active) == name || continue
+                _owner_module(r, rel, active) == name || continue
                 for line in eachline(f)
                     println(io, first(split(line, '#'; limit = 2)))
                 end
@@ -225,16 +260,15 @@ end
             )
             @test parentmodule(getfield(HomotopyContinuation, sym)) === PH
         end
-        @test !isdir(joinpath(SRC_DIR, "core", "start_systems"))
+        @test !isdir(joinpath(LIB_DIR, "HomotopyContinuationCore", "src", "core", "start_systems"))
         # Zero MixedSubdivisions imports outside PolyhedralHomotopy
         ms_violations = String[]
-        for f in _all_jl_files(SRC_DIR)
-            rel = replace(relpath(f, SRC_DIR), '\\' => '/')
-            _owner_module(rel, active) == "PolyhedralHomotopy" && continue
+        for (r, rel, f) in all_src
+            _owner_module(r, rel, active) == "PolyhedralHomotopy" && continue
             for (lineno, line) in enumerate(eachline(f))
                 code = first(split(line, '#'; limit = 2))
                 occursin(r"\bMixedSubdivisions\b", code) &&
-                    push!(ms_violations, "src/$rel:$lineno")
+                    push!(ms_violations, "$rel:$lineno")
             end
         end
         isempty(ms_violations) || @error "MixedSubdivisions referenced outside PolyhedralHomotopy" ms_violations

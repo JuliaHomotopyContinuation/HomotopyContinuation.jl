@@ -1455,7 +1455,7 @@ end
 @testset "LA submodule isolation" begin
     HC = HomotopyContinuation
     @test isdefined(HC, :LA) && HC.LA isa Module
-    @test parentmodule(HC.LA) === HC
+    @test parentmodule(HC.LA) === HC.HomotopyContinuationCore
     for T in (
             HC.SplitLU, HC.LA.SchurLU, HC.LA.BlockSchurLU, HC.LA.ConstRowSchurLU,
             HC.LA.TriSchurLU, HC.LA.BandedLU, HC.LA.SplitQR, HC.LA.SolverLU,

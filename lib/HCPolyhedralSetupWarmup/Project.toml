@@ -1,0 +1,23 @@
+name = "HCPolyhedralSetupWarmup"
+uuid = "c4f8a271-9b36-5e24-a1d8-7359e2f4b803"
+version = "3.0.0-DEV"
+authors = ["Sascha Timme <me@saschatimme.com>", "Paul Breiding <pbrdng@gmail.com>"]
+
+[deps]
+HCModelKitSimdWarmup = "e6b9c834-12a3-5f45-8c7b-4198a3d5f201"
+HCModelKitWarmup = "8d54b122-ded6-5771-a88f-2618f6855ebe"
+HCPolySubdivWarmup = "7a1d4e92-3c85-5b61-9e0a-2f48c7d1e304"
+HomotopyContinuationCore = "21a2a009-ab28-5d38-8a4b-a5c63d26fd8c"
+PrecompileTools = "aea7be01-6a6a-4083-8856-8a6e6704d82a"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+
+[sources]
+HCModelKitSimdWarmup = {path = "../HCModelKitSimdWarmup"}
+HCModelKitWarmup = {path = "../HCModelKitWarmup"}
+HCPolySubdivWarmup = {path = "../HCPolySubdivWarmup"}
+HomotopyContinuationCore = {path = "../HomotopyContinuationCore"}
+
+[compat]
+PrecompileTools = "1"
+Random = "1"
+julia = "1.13"

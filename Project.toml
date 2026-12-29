@@ -4,13 +4,31 @@ version = "3.0.0-DEV"
 authors = ["Sascha Timme <me@saschatimme.com>", "Paul Breiding <pbrdng@gmail.com>"]
 
 [deps]
-DynamicPolynomials = "7c1d4256-1411-5781-91ec-d7bc3513ac07"
 Arblib = "fb37089c-8514-4489-9461-98f9c8763369"
+CertifiedPathTracking = "b015b5ea-f9bd-5a94-a5b2-36e15746122a"
+DynamicPolynomials = "7c1d4256-1411-5781-91ec-d7bc3513ac07"
+HCCertifyTornWarmup = "21f010b1-a2b1-5693-a2e2-6c75d6f101f7"
+HCModelKitSimdWarmup = "e6b9c834-12a3-5f45-8c7b-4198a3d5f201"
+HCModelKitWarmup = "8d54b122-ded6-5771-a88f-2618f6855ebe"
+HCMonodromyWarmup = "ff393793-8e98-5b41-8671-3b72e32ce9f4"
+HCPolySubdivWarmup = "7a1d4e92-3c85-5b61-9e0a-2f48c7d1e304"
+HCPolyhedralSetupWarmup = "c4f8a271-9b36-5e24-a1d8-7359e2f4b803"
+HCPolyhedralWarmup = "f5534be3-ce42-5da9-89be-c8be1929fcc8"
+HCPolyvar = "1deae00a-d3bb-5589-ad39-17dfa4a88fb9"
+HCSolvePostWarmup = "9f050c19-61b6-5a67-9998-adb9e484adcf"
+HCTotalDegreeWarmup = "bd622754-9d1f-5df4-b8ad-c21b8ea0cf93"
+HCTrackBatchWarmup = "e1a41a56-dc90-5cf7-b1db-49af3e6e92a6"
+HCTrackScalarWarmup = "42b76045-0458-53a7-b152-560eacb282e8"
+HomotopyContinuationCore = "21a2a009-ab28-5d38-8a4b-a5c63d26fd8c"
+HomotopyContinuationModelKit = "16ab8c57-1e71-5780-95b5-666526a366af"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 MixedSubdivisions = "291d046c-3347-11e9-1e74-c3d251d406c6"
 Mmap = "a63ad114-7e13-5084-954f-fe012c677804"
+MonodromyHomotopy = "0c9eed09-4cc7-58dc-8574-ff2a8abfdcce"
 MultiFloats = "bdf0d083-296b-4888-a5b6-7498122e68a5"
 MultivariatePolynomials = "102ac46a-7ee4-5c85-9060-abc95bfdeaa3"
+NumericalAlgebraicGeometry = "75c82db1-6f87-5066-bd8e-90679f4c3f5e"
+PolyhedralSubdivision = "7c1830cb-dad9-5233-b638-23491d123b87"
 PrecompileTools = "aea7be01-6a6a-4083-8856-8a6e6704d82a"
 Preferences = "21216c6a-2e73-6563-6e65-726566657250"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
@@ -18,6 +36,24 @@ SHA = "ea8e919c-243c-51af-8825-aaa63cd721ce"
 Serialization = "9e88b42a-f829-5b0c-bbe9-9e923198166b"
 
 [sources]
+HomotopyContinuationModelKit = {path = "lib/HomotopyContinuationModelKit"}
+HCModelKitWarmup = {path = "lib/HCModelKitWarmup"}
+HCModelKitSimdWarmup = {path = "lib/HCModelKitSimdWarmup"}
+HomotopyContinuationCore = {path = "lib/HomotopyContinuationCore"}
+HCTrackScalarWarmup = {path = "lib/HCTrackScalarWarmup"}
+HCTrackBatchWarmup = {path = "lib/HCTrackBatchWarmup"}
+HCSolvePostWarmup = {path = "lib/HCSolvePostWarmup"}
+HCPolySubdivWarmup = {path = "lib/HCPolySubdivWarmup"}
+HCPolyhedralSetupWarmup = {path = "lib/HCPolyhedralSetupWarmup"}
+HCPolyhedralWarmup = {path = "lib/HCPolyhedralWarmup"}
+HCTotalDegreeWarmup = {path = "lib/HCTotalDegreeWarmup"}
+HCCertifyTornWarmup = {path = "lib/HCCertifyTornWarmup"}
+HCMonodromyWarmup = {path = "lib/HCMonodromyWarmup"}
+HCPolyvar = {path = "lib/HCPolyvar"}
+PolyhedralSubdivision = {path = "lib/PolyhedralSubdivision"}
+CertifiedPathTracking = {path = "lib/CertifiedPathTracking"}
+MonodromyHomotopy = {path = "lib/MonodromyHomotopy"}
+NumericalAlgebraicGeometry = {path = "lib/NumericalAlgebraicGeometry"}
 MixedSubdivisions = {url = "https://github.com/saschatimme/MixedSubdivisions.jl.git", rev = "67889741ede7d7c86cf53a35dec955cd8d067bb3"}
 
 [weakdeps]
@@ -27,18 +63,36 @@ SemialgebraicSets = "8e049039-38e8-557d-ae3a-bc521ccf6204"
 HomotopyContinuationSemialgebraicSetsExt = "SemialgebraicSets"
 
 [compat]
-DynamicPolynomials = "0.5, 0.6, 0.7"
-SemialgebraicSets = "0.3"
 Arblib = "1.2"
+CertifiedPathTracking = "3"
+DynamicPolynomials = "0.5, 0.6, 0.7"
+HCCertifyTornWarmup = "3"
+HCModelKitSimdWarmup = "3"
+HCModelKitWarmup = "3"
+HCMonodromyWarmup = "3"
+HCPolySubdivWarmup = "3"
+HCPolyhedralSetupWarmup = "3"
+HCPolyhedralWarmup = "3"
+HCPolyvar = "3"
+HCSolvePostWarmup = "3"
+HCTotalDegreeWarmup = "3"
+HCTrackBatchWarmup = "3"
+HCTrackScalarWarmup = "3"
+HomotopyContinuationCore = "3"
+HomotopyContinuationModelKit = "3"
 LinearAlgebra = "1"
 MixedSubdivisions = "2"
 Mmap = "1"
+MonodromyHomotopy = "3"
 MultiFloats = "3.3"
 MultivariatePolynomials = "0.5, 0.6"
+NumericalAlgebraicGeometry = "3"
+PolyhedralSubdivision = "3"
 PrecompileTools = "1"
 Preferences = "1"
 Random = "1"
 SHA = "0.7, 1"
+SemialgebraicSets = "0.3"
 Serialization = "1"
 TOML = "1"
 Test = "1"

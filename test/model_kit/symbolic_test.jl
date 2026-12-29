@@ -558,7 +558,7 @@ end
 
 @testset "ModelKit is self-contained (no parent back-imports)" begin
     M = HomotopyContinuation.ModelKit
-    src_dir = joinpath(@__DIR__, "..", "..", "src")
+    src_dir = joinpath(@__DIR__, "..", "..", "lib", "HomotopyContinuationModelKit", "src")
     mk_files = vcat(
         [joinpath(src_dir, "ModelKit.jl")],
         sort(filter(f -> endswith(f, ".jl"), readdir(joinpath(src_dir, "model_kit"); join = true)))

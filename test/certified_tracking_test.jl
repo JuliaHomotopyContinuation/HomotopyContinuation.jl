@@ -932,7 +932,7 @@ const ALGPATH_DATA_DIR = joinpath(@__DIR__, "data", "algpath")
     @testset "WP-CERT5: Zero Internal Method Ambiguities & Submodule Isolation" begin
         HC = HomotopyContinuation
         CPT = HC.CertifiedPathTracking
-        @test CPT isa Module && parentmodule(CPT) === HC
+        @test CPT isa Module && nameof(CPT) === :CertifiedPathTracking
         for T in (
                 CertifiedBox, CertifiedTubeSegment, CertifiedPathResult,
                 CertifiedMonodromyLoop, CertifiedMonodromyGroup,

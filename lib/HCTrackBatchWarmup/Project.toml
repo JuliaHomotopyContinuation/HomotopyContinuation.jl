@@ -1,0 +1,19 @@
+name = "HCTrackBatchWarmup"
+uuid = "e1a41a56-dc90-5cf7-b1db-49af3e6e92a6"
+version = "3.0.0-DEV"
+authors = ["Sascha Timme <me@saschatimme.com>", "Paul Breiding <pbrdng@gmail.com>"]
+
+[deps]
+HCModelKitSimdWarmup = "e6b9c834-12a3-5f45-8c7b-4198a3d5f201"
+HCModelKitWarmup = "8d54b122-ded6-5771-a88f-2618f6855ebe"
+HomotopyContinuationCore = "21a2a009-ab28-5d38-8a4b-a5c63d26fd8c"
+PrecompileTools = "aea7be01-6a6a-4083-8856-8a6e6704d82a"
+
+[sources]
+HCModelKitSimdWarmup = {path = "../HCModelKitSimdWarmup"}
+HCModelKitWarmup = {path = "../HCModelKitWarmup"}
+HomotopyContinuationCore = {path = "../HomotopyContinuationCore"}
+
+[compat]
+PrecompileTools = "1"
+julia = "1.13"

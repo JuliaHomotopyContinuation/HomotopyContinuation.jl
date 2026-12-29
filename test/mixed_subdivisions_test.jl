@@ -53,7 +53,7 @@ end
 
 @testset "PolyhedralHomotopy submodule boundary" begin
     PH = HomotopyContinuation.PolyhedralHomotopy
-    @test parentmodule(PH) === HomotopyContinuation
+    @test parentmodule(PH) === HomotopyContinuation.HomotopyContinuationCore
     @test !isdefined(HomotopyContinuation, :MixedSubdivisions)
     @test HomotopyContinuation.mixed_volume === PH.MixedSubdivisions.mixed_volume
     @test parentmodule(HomotopyContinuation.ToricHomotopy) === PH
