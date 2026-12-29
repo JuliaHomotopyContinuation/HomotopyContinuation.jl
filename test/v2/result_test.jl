@@ -183,7 +183,7 @@ end
 
         p₀ = randn(ComplexF64, 3)
         S₀ = solutions(solve(subs(F, [a, b, c] => p₀)))
-        # The parameters we are intersted in
+        # The parameters we are interested in
         params = [rand(3) for i in 1:100]
 
         result1 = solve(
@@ -246,7 +246,7 @@ end
         @test !isempty(r3)
 
         # The passed `params` do not directly need to be the target parameters.
-        # Instead they can be some more concrete informations (e.g. an index)
+        # Instead they can be some more concrete information (e.g. an index)
         result4 = solve(
             F,
             S₀,

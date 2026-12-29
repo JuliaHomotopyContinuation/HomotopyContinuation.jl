@@ -9,7 +9,9 @@ using Test
 using Random: MersenneTwister, randn
 using HomotopyContinuation
 using HomotopyContinuation.HCCore: retarget_homotopy!, set_segment!
-using HomotopyContinuation.StartSystems: TotalDegreeStartSolutionsIterator
+using HomotopyContinuation.StartSystems:
+    MultiHomogeneousStartSolutionsIterator, TotalDegreeStartSolutionsIterator
+using HomotopyContinuation.PolyhedralHomotopy: PolyhedralStartSolutionsIterator
 
 alloc_retarget(H, p, q) = @allocated retarget_homotopy!(H, p, q)
 alloc_segment(seg, H, t0, t1) = @allocated set_segment!(seg, H, t0, t1)
@@ -142,5 +144,55 @@ alloc_iterate_next(ri, st) = @allocated iterate(ri, st)
         @test first81 < 2 * first16
         @test next81 < 2 * next16
         @test step81 < 2 * step16
+
+        # Multi-homogeneous and polyhedral start iterators also stream lazily
+        # without scaling per-step allocations with the number of start paths.
+        alloc_ss_next(ss, st) = @allocated iterate(ss, st)
+        function lazy_start_costs(G; kw...)
+            ri = solve(
+                G;
+                seed = UInt32(1), threading = false, show_progress = false, iterator_only = true,
+                kw...,
+            )
+            ss = start_solutions(ri)
+            _, st = iterate(ss)
+            next_ss = alloc_ss_next(ss, st)
+            first_ri = alloc_iterate_first(ri)
+            return ss, length(ss), next_ss, first_ri
+        end
+
+        @var u[1:2] v[1:2]
+        mh_sys(d) = System(
+            [
+                u[1]^d * v[1] + 2 * u[2]^d * v[2] + u[1] + v[2] - 1,
+                u[1]^d * v[2] - u[2]^d * v[1] + 3 * u[2] - v[1] + 2,
+                u[1] * v[1]^d + u[2] - v[1] - 1,
+                u[2] * v[2]^d + v[2] - u[2] - 2,
+            ],
+            vcat(u, v),
+        )
+        lazy_start_costs(mh_sys(1); start_system = :auto, variable_groups = [collect(u), collect(v)])
+        lazy_start_costs(mh_sys(2); start_system = :auto, variable_groups = [collect(u), collect(v)])
+        ss_mh1, nmh1, mh_n1, mh_ri1 = lazy_start_costs(
+            mh_sys(1); start_system = :auto, variable_groups = [collect(u), collect(v)]
+        )
+        ss_mh2, nmh2, mh_n2, mh_ri2 = lazy_start_costs(
+            mh_sys(2); start_system = :auto, variable_groups = [collect(u), collect(v)]
+        )
+        @test ss_mh1 isa MultiHomogeneousStartSolutionsIterator
+        @test ss_mh2 isa MultiHomogeneousStartSolutionsIterator
+        @test nmh2 > 3 * nmh1
+        @test mh_n2 <= mh_n1 + 1024
+        @test mh_ri2 < 2 * mh_ri1
+
+        lazy_start_costs(chain(2); start_system = :polyhedral)
+        lazy_start_costs(chain(3); start_system = :polyhedral)
+        ss_p1, np1, p_n1, p_ri1 = lazy_start_costs(chain(2); start_system = :polyhedral)
+        ss_p2, np2, p_n2, p_ri2 = lazy_start_costs(chain(3); start_system = :polyhedral)
+        @test ss_p1 isa PolyhedralStartSolutionsIterator
+        @test ss_p2 isa PolyhedralStartSolutionsIterator
+        @test np2 > 3 * np1
+        @test p_n2 <= p_n1 + 1024
+        @test p_ri2 < 2 * p_ri1
     end
 end

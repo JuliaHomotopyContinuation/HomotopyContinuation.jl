@@ -1,5 +1,9 @@
 using Documenter, HomotopyContinuation
 
+DocMeta.setdocmeta!(
+    HomotopyContinuation, :DocTestSetup, :(using HomotopyContinuation); recursive = true
+)
+
 # Documenter checks that exported docstrings appear in the manual. Also reject
 # exports with no docstring. DynamicPolynomials owns the re-exported @polyvar.
 for mod in (HomotopyContinuation, HomotopyContinuation.ModelKit)

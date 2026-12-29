@@ -10,4 +10,5 @@ const QUALITY_DIR = @__DIR__
 
     include(joinpath(QUALITY_DIR, "aqua.jl"))
     include(joinpath(QUALITY_DIR, "explicit_imports.jl"))
+    include(joinpath(QUALITY_DIR, "concrete_types.jl"))
 end
