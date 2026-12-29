@@ -73,6 +73,22 @@ function lit_neg(x::Rational{Int64})
     n, d = numerator(x), denominator(x)
     return n == typemin(Int64) ? _canon_rat(Rational{BigInt}(-BigInt(n), BigInt(d))) : Rational{Int64}(-n, d)
 end
+@inline function lit_neg(z::Complex{Int64})
+    re, im_p = real(z), imag(z)
+    (re == typemin(Int64) || im_p == typemin(Int64)) &&
+        return canonical_lit(Complex{BigInt}(-BigInt(re), -BigInt(im_p)))
+    return Complex{Int64}(-re, -im_p)
+end
+function lit_neg(z::Complex{Rational{Int64}})
+    nr = lit_neg(real(z))
+    ni = lit_neg(imag(z))
+    if nr isa Rational{Int64} && ni isa Rational{Int64}
+        return Complex{Rational{Int64}}(nr, ni)
+    end
+    return canonical_lit(Complex{Rational{BigInt}}(Rational{BigInt}(nr), Rational{BigInt}(ni)))
+end
+@inline lit_neg(x::Float64) = iszero(x) ? 0.0 : -x
+@inline lit_neg(z::ComplexF64) = iszero(imag(z)) ? lit_neg(real(z)) : ComplexF64(-real(z), -imag(z))
 Base.@nospecializeinfer function lit_neg(@nospecialize(z::ExactComplex))
     ra, ia = _to_big_crat(z)
     canonical_lit(Complex{Rational{BigInt}}(-ra, -ia))
@@ -140,9 +156,63 @@ end
     return _rat64_canon(n, d)
 end
 
+@inline function _lit_rat64_sub(a::Union{Int64, Rational{Int64}}, b::Union{Int64, Rational{Int64}})
+    nb, db = _rat64_parts(b)
+    nb == typemin(Int64) && return nothing
+    b_neg = db == 1 ? -nb : Rational{Int64}(-nb, db)
+    return _lit_rat64_add(a, b_neg)
+end
+
+@inline function _canon_complex_rat64(re::Union{Int64, Rational{Int64}}, im_p::Union{Int64, Rational{Int64}})
+    iszero(im_p) && return re
+    if re isa Int64 && im_p isa Int64
+        return Complex{Int64}(re, im_p)
+    end
+    return Complex{Rational{Int64}}(Rational{Int64}(re), Rational{Int64}(im_p))
+end
+
+@inline function _lit_crat64_add(
+        ra::Union{Int64, Rational{Int64}}, ia::Union{Int64, Rational{Int64}},
+        rb::Union{Int64, Rational{Int64}}, ib::Union{Int64, Rational{Int64}}
+    )
+    sr = _lit_rat64_add(ra, rb)
+    sr === nothing && return nothing
+    si = _lit_rat64_add(ia, ib)
+    si === nothing && return nothing
+    return _canon_complex_rat64(sr, si)
+end
+
+@inline function _lit_crat64_mul(
+        ra::Union{Int64, Rational{Int64}}, ia::Union{Int64, Rational{Int64}},
+        rb::Union{Int64, Rational{Int64}}, ib::Union{Int64, Rational{Int64}}
+    )
+    p1 = _lit_rat64_mul(ra, rb)
+    p1 === nothing && return nothing
+    p2 = _lit_rat64_mul(ia, ib)
+    p2 === nothing && return nothing
+    sr = _lit_rat64_sub(p1, p2)
+    sr === nothing && return nothing
+    p3 = _lit_rat64_mul(ra, ib)
+    p3 === nothing && return nothing
+    p4 = _lit_rat64_mul(ia, rb)
+    p4 === nothing && return nothing
+    si = _lit_rat64_add(p3, p4)
+    si === nothing && return nothing
+    return _canon_complex_rat64(sr, si)
+end
+
+const _SmallExact = Union{Int64, Rational{Int64}, Complex{Int64}, Complex{Rational{Int64}}}
+@inline _small_exact_parts(x::Union{Int64, Rational{Int64}}) = (x, Int64(0))
+@inline _small_exact_parts(z::Union{Complex{Int64}, Complex{Rational{Int64}}}) = (real(z), imag(z))
+
 @inline function lit_add(a::Int64, b::Int64)
     r, ov = Base.Checked.add_with_overflow(a, b)
     return ov ? _canon_int(BigInt(a) + BigInt(b)) : r
+end
+@inline lit_add(a::Float64, b::Float64) = (r = a + b; iszero(r) ? 0.0 : r)
+@inline function lit_add(a::ComplexF64, b::ComplexF64)
+    r = a + b
+    return iszero(imag(r)) ? (iszero(real(r)) ? 0.0 : real(r)) : r
 end
 Base.@nospecializeinfer function lit_add(@nospecialize(a::ExactNum), @nospecialize(b::ExactNum))
     if a isa ExactReal && b isa ExactReal
@@ -151,6 +221,11 @@ Base.@nospecializeinfer function lit_add(@nospecialize(a::ExactNum), @nospeciali
             fast === nothing || return fast
         end
         return canonical_lit(_to_big_exact(a) + _to_big_exact(b))
+    elseif a isa _SmallExact && b isa _SmallExact
+        ra, ia = _small_exact_parts(a)
+        rb, ib = _small_exact_parts(b)
+        fast = _lit_crat64_add(ra, ia, rb, ib)
+        fast === nothing || return fast
     end
     (ra, ia), (rb, ib) = _to_big_crat(a), _to_big_crat(b)
     canonical_lit(Complex{Rational{BigInt}}(ra + rb, ia + ib))
@@ -158,6 +233,12 @@ end
 Base.@nospecializeinfer function lit_add(@nospecialize(a::LitNum), @nospecialize(b::LitNum))
     a === Int64(0) && return b
     b === Int64(0) && return a
+    if (a isa Float64 || a isa ComplexF64 || a isa Int64) &&
+            (b isa Float64 || b isa ComplexF64 || b isa Int64)
+        r = a + b
+        return r isa ComplexF64 ? (iszero(imag(r)) ? (iszero(real(r)) ? 0.0 : real(r)) : r) :
+            (iszero(r) ? 0.0 : Float64(r))
+    end
     _with_bf_prec(a, b) do;
         canonical_lit(a + b)
     end
@@ -173,6 +254,11 @@ Base.@nospecializeinfer lit_sub(@nospecialize(a::LitNum), @nospecialize(b::LitNu
     r, ov = Base.Checked.mul_with_overflow(a, b)
     return ov ? _canon_int(BigInt(a) * BigInt(b)) : r
 end
+@inline lit_mul(a::Float64, b::Float64) = (r = a * b; iszero(r) ? 0.0 : r)
+@inline function lit_mul(a::ComplexF64, b::ComplexF64)
+    r = a * b
+    return iszero(imag(r)) ? (iszero(real(r)) ? 0.0 : real(r)) : r
+end
 Base.@nospecializeinfer function lit_mul(@nospecialize(a::ExactNum), @nospecialize(b::ExactNum))
     if a isa ExactReal && b isa ExactReal
         if (a isa Int64 || a isa Rational{Int64}) && (b isa Int64 || b isa Rational{Int64})
@@ -180,6 +266,11 @@ Base.@nospecializeinfer function lit_mul(@nospecialize(a::ExactNum), @nospeciali
             fast === nothing || return fast
         end
         return canonical_lit(_to_big_exact(a) * _to_big_exact(b))
+    elseif a isa _SmallExact && b isa _SmallExact
+        ra, ia = _small_exact_parts(a)
+        rb, ib = _small_exact_parts(b)
+        fast = _lit_crat64_mul(ra, ia, rb, ib)
+        fast === nothing || return fast
     end
     (ra, ia), (rb, ib) = _to_big_crat(a), _to_big_crat(b)
     canonical_lit(Complex{Rational{BigInt}}(ra * rb - ia * ib, ra * ib + ia * rb))
@@ -189,6 +280,12 @@ Base.@nospecializeinfer function lit_mul(@nospecialize(a::LitNum), @nospecialize
     b === Int64(1) && return a
     a === Int64(-1) && return lit_neg(b)
     b === Int64(-1) && return lit_neg(a)
+    if (a isa Float64 || a isa ComplexF64 || a isa Int64) &&
+            (b isa Float64 || b isa ComplexF64 || b isa Int64)
+        r = a * b
+        return r isa ComplexF64 ? (iszero(imag(r)) ? (iszero(real(r)) ? 0.0 : real(r)) : r) :
+            (iszero(r) ? 0.0 : Float64(r))
+    end
     _with_bf_prec(a, b) do;
         canonical_lit(a * b)
     end

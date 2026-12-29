@@ -471,10 +471,7 @@ end
     starts_core = Vector{ComplexF64}[ComplexF64[s[j] for j in core_idx] for s in starts]
 
     R_core = if core_solver !== nothing
-        solve(
-            core_solver, starts_core; start_parameters = H.p, target_parameters = H.q,
-            expected, rtol
-        )
+        _solve_reusing_starts_impl(core_solver, starts_core, H.p, H.q, expected, rtol)
     else
         H_core = ParameterHomotopy(F_core, H.p, H.q; path = H.path, bend = H.bend[])
         _solve_homotopy(

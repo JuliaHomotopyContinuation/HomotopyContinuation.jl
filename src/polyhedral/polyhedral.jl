@@ -94,6 +94,9 @@ end
     return nothing, :failed
 end
 
+const _MixedCellsRes = Tuple{Vector{MixedSubdivisions.MixedCell}, Vector{Vector{Int64}}}
+const _MixedCellsAnyRes = Tuple{Vector{MixedSubdivisions.MixedCell}, AbstractVector{<:AbstractVector{<:Integer}}}
+
 function _compute_fine_mixed_cells(
         supp::Vector{Matrix{Int32}},
         rng::Random.AbstractRNG;
@@ -113,7 +116,9 @@ function _compute_fine_mixed_cells(
         isempty(res[1]) && return nothing, :zero_mv
         return res, :ok
     end
-    return Base.inferencebarrier(_compute_fine_mixed_cells_fallback)(supp, rng, use_threads, balance)
+    return Base.inferencebarrier(_compute_fine_mixed_cells_fallback)(
+        supp, rng, use_threads, balance
+    )::Tuple{Union{Nothing, _MixedCellsAnyRes}, Symbol}
 end
 
 @noinline function _run_fine_refinement(
@@ -208,7 +213,9 @@ function _unified_archimedean_subdivision(
 
     if !all_trivial
         use_threads = workers > 1 && Threads.nthreads(:default) > 1
-        res = Base.inferencebarrier(_run_fine_refinement)(supp, w_arch, use_threads, rng, balance)
+        res = Base.inferencebarrier(_run_fine_refinement)(
+            supp, w_arch, use_threads, rng, balance
+        )::Union{Nothing, _MixedCellsRes}
         if res !== nothing
             cells_r, lifting_r = res
             isempty(cells_r) && return nothing, nothing, virtual_log2, :zero_mv
@@ -252,6 +259,208 @@ function _empty_toric_homotopy_and_starts(sys_spec::ModelKit.System)
     )
     starts_empty = PolyhedralStartSolutionsIterator(n, _ToricCellSolver[], Int[], 0)
     return H_empty, starts_empty
+end
+
+struct _ToricCellSetupCtx{TL <: AbstractVector{<:AbstractVector{<:Integer}}}
+    n::Int
+    cells::Vector{MixedSubdivisions.MixedCell}
+    supp::Vector{Matrix{Int32}}
+    lifting::TL
+    virtual_log2::Vector{Vector{Float64}}
+    g_cfs::Vector{Vector{ComplexF64}}
+    tbl::_UniqueMonomialTable
+    inv_2pi_dd::Float64x2
+    cell_solvers::Vector{_ToricCellSolver}
+    cell_vols::Vector{Int128}
+    cell_c_hat::Matrix{ComplexF64}
+    cell_m_hat::Matrix{Float64}
+    cell_ρ::Vector{Float64}
+    cell_e::Matrix{Int}
+    cell_r::Matrix{Int}
+end
+
+function _setup_toric_cell_with_hnf!(
+        ctx::_ToricCellSetupCtx,
+        cid::Int,
+        cell::MixedSubdivisions.MixedCell,
+        V_buf::Matrix{Int32},
+        Δlg::Vector{Float64},
+        w_tmp::Vector{Float64},
+        e_cell::Vector{Int},
+        L::Matrix{TI},
+        U::Matrix{TI},
+    ) where {TI <: Integer}
+    n = ctx.n
+    supp = ctx.supp
+    virtual_log2 = ctx.virtual_log2
+    g_cfs = ctx.g_cfs
+    tbl = ctx.tbl
+    L_f64 = Float64.(L)
+    U_f64 = Float64.(U)
+    max_LU = max(
+        maximum(abs, U; init = zero(TI)),
+        maximum(abs, L; init = zero(TI))
+    )
+    max_V = maximum(abs, V_buf; init = Int32(0))
+    fast_phase = max_LU <= 64
+    need_big = max_LU > 10^14
+    L_big = need_big ? Matrix{BigInt}(L) : nothing
+    U_big = need_big ? Matrix{BigInt}(U) : nothing
+    L_dd = (fast_phase || need_big) ? Matrix{Float64x2}(undef, 0, 0) : Float64x2.(L)
+    U_dd = (fast_phase || need_big) ? Matrix{Float64x2}(undef, 0, 0) : Float64x2.(U)
+    diagL = Int[Int(L[k, k]) for k in 1:n]
+    inv_diagL_dd = (fast_phase || need_big) ? Float64x2[] : Float64x2[inv(Float64x2(d)) for d in diagL]
+    vol128 = Int128(1)
+    for d in diagL
+        vol128 = Base.checked_mul(vol128, Int128(d))
+    end
+    ctx.cell_vols[cid] = vol128
+    vol = Int(vol128)
+
+    # Per-cell exact power-of-2 tropical center gauge: V * η_log2 = Δlg
+    η_log2 = Vector{Float64}(undef, n)
+    if !fast_phase && !need_big
+        w_dd = Vector{Float64x2}(undef, n)
+        @inbounds for k in 1:n
+            acc = Float64x2(Δlg[k])
+            for q in 1:(k - 1)
+                lkq = L_dd[k, q]
+                iszero(lkq) && continue
+                acc -= lkq * w_dd[q]
+            end
+            w_dd[k] = diagL[k] == 1 ? acc : acc * inv_diagL_dd[k]
+        end
+        @inbounds for j in 1:n
+            acc = zero(Float64x2)
+            for k in 1:n
+                ujk = U_dd[j, k]
+                iszero(ujk) && continue
+                acc += ujk * w_dd[k]
+            end
+            η_log2[j] = Float64(acc)
+        end
+    else
+        @inbounds for k in 1:n
+            acc = Δlg[k]
+            for q in 1:(k - 1)
+                acc -= L_f64[k, q] * w_tmp[q]
+            end
+            w_tmp[k] = acc / L_f64[k, k]
+        end
+        mul_eta = U_f64 * w_tmp
+        copyto!(η_log2, mul_eta)
+    end
+    max_η = maximum(abs, η_log2; init = 0.0)
+    sf = max_η > 450.0 ? (450.0 / max_η) : 1.0
+    @inbounds for j in 1:n
+        e_cell[j] = round(Int, sf * η_log2[j])
+    end
+
+    # Populate cell_c_hat with unclamped row exponent r_i; shrink e_cell only on Float64 overflow
+    cell_c_hat = ctx.cell_c_hat
+    cell_r = ctx.cell_r
+    while true
+        all_fin = true
+        @inbounds for i in 1:n
+            t0 = Int(tbl.eq_ptr[i]) - 1
+            ai, bi = cell.indices[i]
+            A = supp[i]
+            gi = g_cfs[i]
+            dot_ae = 0
+            for j in 1:n
+                dot_ae += Int(A[j, ai]) * e_cell[j]
+            end
+            ri = -round(Int, virtual_log2[i][ai] + Float64(dot_ae))
+            cell_r[i, cid] = ri
+            for k in 1:size(A, 2)
+                dot_ke = 0
+                for j in 1:n
+                    dot_ke += Int(A[j, k]) * e_cell[j]
+                end
+                ck = ldexp_complex(gi[k], ri + dot_ke)
+                cell_c_hat[t0 + k, cid] = ck
+                (isfinite(ck) && (!iszero(ck) || iszero(gi[k]))) || (all_fin = false)
+            end
+        end
+        (all_fin || !any(!=(0), e_cell)) && break
+        @inbounds for j in 1:n
+            e_cell[j] = div(e_cell[j], 2)
+        end
+    end
+    cell_e = ctx.cell_e
+    @inbounds for j in 1:n
+        cell_e[j, cid] = e_cell[j]
+    end
+
+    # Exact V^{-1} cancellation identity: |z^{(0)}_j| = 2^{η_log2[j] - e_cell[j]} ∈ [1/√2, √2]
+    r0 = Vector{Float64}(undef, n)
+    @inbounds for j in 1:n
+        r0[j] = exp2(clamp(η_log2[j] - Float64(e_cell[j]), -900.0, 900.0))
+    end
+    φ_f64 = fast_phase ? Vector{Float64}(undef, n) : Float64[]
+    φ_turns = (fast_phase || need_big) ? Float64x2[] : Vector{Float64x2}(undef, n)
+    neg_gb_over_ga = Vector{ComplexF64}(undef, n)
+    inv_2pi_dd = ctx.inv_2pi_dd
+    @inbounds for i in 1:n
+        t0 = Int(tbl.eq_ptr[i]) - 1
+        ai, bi = cell.indices[i]
+        ca = cell_c_hat[t0 + ai, cid]
+        cb = cell_c_hat[t0 + bi, cid]
+        ratio = -cb / ca
+        if !isfinite(ratio) || iszero(ratio)
+            ve_i = 0
+            for j in 1:n
+                ve_i += Int(V_buf[i, j]) * e_cell[j]
+            end
+            ratio = -cis(angle(g_cfs[i][bi]) - angle(g_cfs[i][ai])) *
+                exp2(clamp(Δlg[i] - Float64(ve_i), -900.0, 900.0))
+        end
+        neg_gb_over_ga[i] = ratio
+        if fast_phase
+            φ_f64[i] = angle(ratio)
+        elseif !need_big
+            φ_turns[i] = ModelKit.xatan(Float64x2(imag(ratio)), Float64x2(real(ratio))) * inv_2pi_dd
+        end
+    end
+    ctx.cell_solvers[cid] = _ToricCellSolver(
+        L_f64, U_f64, L_dd, U_dd, inv_diagL_dd, diagL,
+        r0, φ_f64, φ_turns, copy(V_buf), neg_gb_over_ga, L_big, U_big, fast_phase, max_V,
+        vol, 0, Int32(cid)
+    )
+
+    mh, m_max = exact_cell_exponents(supp, ctx.lifting, cell, L, U, tbl.eq_ptr)
+    cell_m_hat = ctx.cell_m_hat
+    @inbounds for t in 1:tbl.M_tot
+        cell_m_hat[t, cid] = mh[t]
+    end
+    ctx.cell_ρ[cid] = clamp(sqrt(m_max), 1.0, 2048.0)
+    return nothing
+end
+
+function _setup_toric_cell!(
+        ctx::_ToricCellSetupCtx,
+        cid::Int,
+        V_buf::Matrix{Int32},
+        Δlg::Vector{Float64},
+        w_tmp::Vector{Float64},
+        e_cell::Vector{Int},
+    )
+    n = ctx.n
+    cell = ctx.cells[cid]
+    supp = ctx.supp
+    virtual_log2 = ctx.virtual_log2
+    @inbounds for i in 1:n
+        ai, bi = cell.indices[i]
+        A = supp[i]
+        for j in 1:n
+            V_buf[i, j] = A[j, ai] - A[j, bi]
+        end
+        # A random phase preserves the magnitude mathematically. Using
+        # abs after rotation can perturb even a unit radius by one ulp.
+        Δlg[i] = virtual_log2[i][bi] - virtual_log2[i][ai]
+    end
+    L, U = column_hnf(V_buf)
+    return _setup_toric_cell_with_hnf!(ctx, cid, cell, V_buf, Δlg, w_tmp, e_cell, L, U)
 end
 
 function _build_polyhedral_components(
@@ -324,158 +533,10 @@ function _build_polyhedral_components(
     cell_r = zeros(Int, n, n_cells)
     inv_2pi_dd = inv(2 * ModelKit.XCONSTS_DD.pi)
 
-    function _setup_cell!(
-            cid::Int, V_buf::Matrix{Int32}, Δlg::Vector{Float64},
-            w_tmp::Vector{Float64}, e_cell::Vector{Int}
-        )
-        cell = cells[cid]
-        @inbounds for i in 1:n
-            ai, bi = cell.indices[i]
-            A = supp[i]
-            for j in 1:n
-                V_buf[i, j] = A[j, ai] - A[j, bi]
-            end
-            # A random phase preserves the magnitude mathematically. Using
-            # abs after rotation can perturb even a unit radius by one ulp.
-            Δlg[i] = virtual_log2[i][bi] - virtual_log2[i][ai]
-        end
-        L, U = column_hnf(V_buf)
-        L_f64 = Float64.(L)
-        U_f64 = Float64.(U)
-        max_LU = max(
-            maximum(abs, U; init = zero(eltype(U))),
-            maximum(abs, L; init = zero(eltype(L)))
-        )
-        max_V = maximum(abs, V_buf; init = Int32(0))
-        fast_phase = max_LU <= 64
-        need_big = max_LU > 10^14
-        L_big = need_big ? Matrix{BigInt}(L) : nothing
-        U_big = need_big ? Matrix{BigInt}(U) : nothing
-        L_dd = (fast_phase || need_big) ? Matrix{Float64x2}(undef, 0, 0) : Float64x2.(L)
-        U_dd = (fast_phase || need_big) ? Matrix{Float64x2}(undef, 0, 0) : Float64x2.(U)
-        diagL = Int[Int(L[k, k]) for k in 1:n]
-        inv_diagL_dd = (fast_phase || need_big) ? Float64x2[] : Float64x2[inv(Float64x2(d)) for d in diagL]
-        vol128 = Int128(1)
-        for d in diagL
-            vol128 = Base.checked_mul(vol128, Int128(d))
-        end
-        cell_vols[cid] = vol128
-        vol = Int(vol128)
-
-        # Per-cell exact power-of-2 tropical center gauge: V * η_log2 = Δlg
-        η_log2 = Vector{Float64}(undef, n)
-        if !fast_phase && !need_big
-            w_dd = Vector{Float64x2}(undef, n)
-            @inbounds for k in 1:n
-                acc = Float64x2(Δlg[k])
-                for q in 1:(k - 1)
-                    lkq = L_dd[k, q]
-                    iszero(lkq) && continue
-                    acc -= lkq * w_dd[q]
-                end
-                w_dd[k] = diagL[k] == 1 ? acc : acc * inv_diagL_dd[k]
-            end
-            @inbounds for j in 1:n
-                acc = zero(Float64x2)
-                for k in 1:n
-                    ujk = U_dd[j, k]
-                    iszero(ujk) && continue
-                    acc += ujk * w_dd[k]
-                end
-                η_log2[j] = Float64(acc)
-            end
-        else
-            @inbounds for k in 1:n
-                acc = Δlg[k]
-                for q in 1:(k - 1)
-                    acc -= L_f64[k, q] * w_tmp[q]
-                end
-                w_tmp[k] = acc / L_f64[k, k]
-            end
-            mul_eta = U_f64 * w_tmp
-            copyto!(η_log2, mul_eta)
-        end
-        max_η = maximum(abs, η_log2; init = 0.0)
-        sf = max_η > 450.0 ? (450.0 / max_η) : 1.0
-        @inbounds for j in 1:n
-            e_cell[j] = round(Int, sf * η_log2[j])
-        end
-
-        # Populate cell_c_hat with unclamped row exponent r_i; shrink e_cell only on Float64 overflow
-        while true
-            all_fin = true
-            @inbounds for i in 1:n
-                t0 = Int(tbl.eq_ptr[i]) - 1
-                ai, bi = cell.indices[i]
-                A = supp[i]
-                gi = g_cfs[i]
-                dot_ae = 0
-                for j in 1:n
-                    dot_ae += Int(A[j, ai]) * e_cell[j]
-                end
-                ri = -round(Int, virtual_log2[i][ai] + Float64(dot_ae))
-                cell_r[i, cid] = ri
-                for k in 1:size(A, 2)
-                    dot_ke = 0
-                    for j in 1:n
-                        dot_ke += Int(A[j, k]) * e_cell[j]
-                    end
-                    ck = ldexp_complex(gi[k], ri + dot_ke)
-                    cell_c_hat[t0 + k, cid] = ck
-                    (isfinite(ck) && (!iszero(ck) || iszero(gi[k]))) || (all_fin = false)
-                end
-            end
-            (all_fin || !any(!=(0), e_cell)) && break
-            @inbounds for j in 1:n
-                e_cell[j] = div(e_cell[j], 2)
-            end
-        end
-        @inbounds for j in 1:n
-            cell_e[j, cid] = e_cell[j]
-        end
-
-        # Exact V^{-1} cancellation identity: |z^{(0)}_j| = 2^{η_log2[j] - e_cell[j]} ∈ [1/√2, √2]
-        r0 = Vector{Float64}(undef, n)
-        @inbounds for j in 1:n
-            r0[j] = exp2(clamp(η_log2[j] - Float64(e_cell[j]), -900.0, 900.0))
-        end
-        φ_f64 = fast_phase ? Vector{Float64}(undef, n) : Float64[]
-        φ_turns = (fast_phase || need_big) ? Float64x2[] : Vector{Float64x2}(undef, n)
-        neg_gb_over_ga = Vector{ComplexF64}(undef, n)
-        @inbounds for i in 1:n
-            t0 = Int(tbl.eq_ptr[i]) - 1
-            ai, bi = cell.indices[i]
-            ca = cell_c_hat[t0 + ai, cid]
-            cb = cell_c_hat[t0 + bi, cid]
-            ratio = -cb / ca
-            if !isfinite(ratio) || iszero(ratio)
-                ve_i = 0
-                for j in 1:n
-                    ve_i += Int(V_buf[i, j]) * e_cell[j]
-                end
-                ratio = -cis(angle(g_cfs[i][bi]) - angle(g_cfs[i][ai])) *
-                    exp2(clamp(Δlg[i] - Float64(ve_i), -900.0, 900.0))
-            end
-            neg_gb_over_ga[i] = ratio
-            if fast_phase
-                φ_f64[i] = angle(ratio)
-            elseif !need_big
-                φ_turns[i] = ModelKit.xatan(Float64x2(imag(ratio)), Float64x2(real(ratio))) * inv_2pi_dd
-            end
-        end
-        cell_solvers[cid] = _ToricCellSolver(
-            L_f64, U_f64, L_dd, U_dd, inv_diagL_dd, diagL,
-            r0, φ_f64, φ_turns, copy(V_buf), neg_gb_over_ga, L_big, U_big, fast_phase, max_V,
-            vol, 0, Int32(cid)
-        )
-
-        mh, m_max = exact_cell_exponents(supp, lifting, cell, L, U, tbl.eq_ptr)
-        @inbounds for t in 1:tbl.M_tot
-            cell_m_hat[t, cid] = mh[t]
-        end
-        cell_ρ[cid] = clamp(sqrt(m_max), 1.0, 2048.0)
-        return nothing
-    end
+    ctx = _ToricCellSetupCtx(
+        n, cells, supp, lifting, virtual_log2, g_cfs, tbl, inv_2pi_dd,
+        cell_solvers, cell_vols, cell_c_hat, cell_m_hat, cell_ρ, cell_e, cell_r
+    )
 
     nw_cell = max(1, min(workers, Threads.nthreads(:default), n_cells))
     if nw_cell > 1 && n_cells >= 16
@@ -486,7 +547,7 @@ function _build_polyhedral_components(
             ) for _ in 1:nw_cell
         ]
         each_path(cell_work, n_cells) do buf, cid
-            _setup_cell!(cid, buf[1], buf[2], buf[3], buf[4])
+            _setup_toric_cell!(ctx, cid, buf[1], buf[2], buf[3], buf[4])
         end
     else
         V_buf = Matrix{Int32}(undef, n, n)
@@ -494,7 +555,7 @@ function _build_polyhedral_components(
         w_tmp = Vector{Float64}(undef, n)
         e_cell = Vector{Int}(undef, n)
         for cid in 1:n_cells
-            _setup_cell!(cid, V_buf, Δlg, w_tmp, e_cell)
+            _setup_toric_cell!(ctx, cid, V_buf, Δlg, w_tmp, e_cell)
         end
     end
 

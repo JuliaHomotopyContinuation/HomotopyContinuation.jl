@@ -606,6 +606,7 @@ Base.@nospecializeinfer @noinline function _postprocess_ab_initio_result(
         certify::Symbol,
         workers::Int,
         rtol::Float64,
+        fill_residuals::Bool = true,
     )
     R = if !sc.is_identity
         Base.inferencebarrier(_unscale_solve_result_dispatch)(R_sc, sc, F_cert_core, q_cert, certify, workers, rtol)::Result
@@ -632,7 +633,7 @@ Base.@nospecializeinfer @noinline function _postprocess_ab_initio_result(
             q_cert, certify, workers, rtol
         )::Result
     end
-    torn === nothing && fill_residuals!(R.records, F_cert_core, q_cert)
+    fill_residuals && torn === nothing && fill_residuals!(R.records, F_cert_core, q_cert)
     R
 end
 
@@ -659,6 +660,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_square_impl(
         rtol::Float64,
         workers::Int,
         @nospecialize(batches),
+        fill_residuals::Bool = true,
     )
     with_single_blas_thread() do
         n = ModelKit.nvariables(sys_sq)
@@ -689,17 +691,20 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_square_impl(
             solve_bundle(
                 spec.bundle;
                 targets, profile, options, retrack, verify, certify = inner_cert,
-                endgame, deflation, detours, expected, rtol, workers, batches
+                endgame, deflation, detours, expected, rtol, workers, batches,
+                fill_residuals = false
             )
         else
             solve_core(
                 spec.H, spec.starts; targets, profile, options, retrack, verify,
-                certify = inner_cert, endgame, deflation, detours, expected, rtol, workers, batches
+                certify = inner_cert, endgame, deflation, detours, expected, rtol, workers, batches,
+                fill_residuals = false
             )
         end
         R = _postprocess_ab_initio_result(
             R_sc, sc, F_cert_orig, q_cert_orig;
-            only_torus, recertify = spec.shifted_torus, certify, workers, rtol
+            only_torus, recertify = spec.shifted_torus, certify, workers, rtol,
+            fill_residuals
         )
         with_fields(R; start_system = _start_system_name(spec))
     end
@@ -900,7 +905,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_torn(
         torn.system, start_system, false, balance, nothing,
         scaling, nothing, seed, targets, profile, opts_eff, retrack_eff, verify,
         cert_eff, eg_eff, def_eff, det_eff, expected, rtol, workers, :none,
-        checkpoints, batch_size, checkpoint_revision, 0
+        checkpoints, batch_size, checkpoint_revision, 0, false
     )
     _lift_ab_initio_torn_result(
         R_core, torn, F_sys_q, F_orig_interp, q_orig;
@@ -963,6 +968,7 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_impl(
         batch_size::Int,
         checkpoint_revision::Int,
         fixed_rows::Int,
+        fill_residuals::Bool = true,
     )
     batch_size > 0 || throw(ArgumentError("batch_size must be positive"))
     batches = isnothing(checkpoints) ? nothing :
@@ -1016,7 +1022,8 @@ Base.@nospecializeinfer @noinline function _solve_ab_initio_impl(
     _solve_ab_initio_square_impl(
         sys_q, F_orig_interp, q_orig, start_system, only_torus,
         balance, variable_groups, scaling, seed, targets, profile, opts_eff, retrack_eff,
-        verify, cert_eff, eg_eff, def_eff, det_eff, expected, rtol, workers, batches
+        verify, cert_eff, eg_eff, def_eff, det_eff, expected, rtol, workers, batches,
+        fill_residuals
     )
 end
 

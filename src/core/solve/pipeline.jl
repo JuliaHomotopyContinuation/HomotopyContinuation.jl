@@ -687,12 +687,14 @@ Base.@nospecializeinfer function _solve_core(
         detours::DetourOptions = DetourOptions(profile),
         @nospecialize(expected::Union{Nothing, Int}),
         rtol::Float64, workers::Int,
-        @nospecialize(pool = nothing), @nospecialize(batches = nothing)
+        @nospecialize(pool = nothing), @nospecialize(batches = nothing),
+        fill_residuals::Bool = true,
     )
     with_single_blas_thread() do
         _solve_core_impl(
             solver_homotopy(H), starts, targets, profile, options, retrack,
-            verify, certify, endgame, deflation, detours, expected, rtol, workers, pool, batches
+            verify, certify, endgame, deflation, detours, expected, rtol, workers, pool, batches,
+            fill_residuals
         )
     end
 end
@@ -710,7 +712,8 @@ Base.@nospecializeinfer @noinline function _solve_core_impl(
         deflation::DeflationOptions, detours::DetourOptions,
         @nospecialize(expected::Union{Nothing, Int}),
         rtol::Float64, workers::Int,
-        @nospecialize(pool), @nospecialize(batches)
+        @nospecialize(pool), @nospecialize(batches),
+        fill_residuals::Bool = true,
     )
     workers > 0 || throw(ArgumentError("workers must be positive"))
     workers == 1 || has_worker_homotopy(H) || throw(
@@ -848,7 +851,7 @@ Base.@nospecializeinfer @noinline function _solve_core_impl(
             records[i].start_solution = Vector{ComplexF64}(starts[i])
             records[i].boundary = r_e
         end
-        _fill_residuals!(records, csys, q_t)
+        fill_residuals && _fill_residuals!(records, csys, q_t)
         Result(
             records, conflicts, unsure, expected, retracked, seconds, cert, endgame,
             sclusters, :none, targets

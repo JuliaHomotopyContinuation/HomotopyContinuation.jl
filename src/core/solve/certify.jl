@@ -115,108 +115,165 @@ end
 Certification.cert_candidates(it::ResultIterator) =
     (isnothing(r.x_ext) ? r.x : r.x_ext for r in it if is_nonsingular(r))
 
-Base.@nospecializeinfer @noinline function _certify_batches(
-        @nospecialize(xs), @nospecialize(p),
-        @nospecialize(caches), @nospecialize(options), batch_size::Int, @nospecialize(d),
-        show_progress::Bool, @nospecialize(chart)
-    )
-    cs = SolutionCertificate[]
-    real_ids, nonreal_ids = BitSet(), BitSet()
-    ncert = nreal_cert = nnonreal_cert = nfailed = 0
-    done = 0
-    seen = 0
-    total = length(xs)
-    dim = size(first(caches).F, 2)
-    points = Any[]
-    sizehint!(points, batch_size)
-    function flush_batch!()
-        n = length(points)
-        n == 0 && return
-        all(x -> length(x) == dim, points) || throw(DimensionMismatch("invalid point dimension"))
-        base = isnothing(d) ? done : 0
-        resize!(cs, base + n)
-        each_path(view(caches, 1:min(n, length(caches))), n) do cc, j
-            c = certify_endpoint!(cc, points[j], p, done + j; options...)
-            cs[base + j] = isnothing(d) ? Certification.with_candidate(c, points[j]) : c
-        end
-        done += n
-        empty!(points)
-        isnothing(d) && !show_progress && return
-        for j in (base + 1):(base + n)
-            c = cs[j]
-            if !is_certified(c)
-                nfailed += 1
-                continue
-            end
-            ncert += 1
-            if !isnothing(d)
-                _, _, representative, _ = Certification.insert_certificate!(
-                    d, c;
-                    level = options.level, max_precision = options.max_precision, cache = first(caches)
+struct _CertBatchOpts
+    level::Symbol
+    max_precision::Int
+    refine_solution::Bool
+    real_system::Bool
+end
+
+mutable struct _CertBatchState
+    const cs::Vector{SolutionCertificate}
+    const real_ids::BitSet
+    const nonreal_ids::BitSet
+    const points::Vector{Any}
+    const dim::Int
+    const total::Int
+    const is_iterator::Bool
+    const show_progress::Bool
+    ncert::Int
+    nreal_cert::Int
+    nnonreal_cert::Int
+    nfailed::Int
+    done::Int
+    seen::Int
+end
+
+function _cert_batch_report(st::_CertBatchState, @nospecialize(d))
+    Progress.observing(:monodromy) && return
+    counts = (;
+        certified = st.ncert, real_certified = st.nreal_cert,
+        nonreal_certified = st.nnonreal_cert, failed = st.nfailed,
+        paths = st.seen, iterator = Int(st.is_iterator),
+        (
+            isnothing(d) ? (;) : (;
+                    distinct = length(d), distinct_real = length(st.real_ids),
+                    distinct_nonreal = length(st.nonreal_ids),
+                    spilled = length(d.roots.offsets), file_bytes = position(d.roots.io),
                 )
-            end
-            if is_real(c)
-                nreal_cert += 1
-                isnothing(d) || push!(real_ids, representative)
-            elseif Certification.proven_nonreal(c)
-                nnonreal_cert += 1
-                isnothing(d) || push!(nonreal_ids, representative)
-            end
-        end
-        show_progress && report()
+        )...,
+    )
+    Progress.emit(:batch; stage = :certification, done = st.seen, total = st.total, leg = 1, legs = 1, counts)
+    return nothing
+end
+
+struct _CertBatchTask{P}
+    cs::Vector{SolutionCertificate}
+    points::Vector{Any}
+    p::P
+    opts::_CertBatchOpts
+    base::Int
+    done::Int
+    keep_candidate::Bool
+end
+function (t::_CertBatchTask)(cc::CertifyCache, j::Int)
+    pt = t.points[j]
+    o = t.opts
+    c = certify_endpoint!(
+        cc, pt, t.p, t.done + j;
+        level = o.level, max_precision = o.max_precision,
+        refine_solution = o.refine_solution, real_system = o.real_system
+    )
+    t.cs[t.base + j] = t.keep_candidate ? Certification.with_candidate(c, pt) : c
+    return nothing
+end
+
+function _cert_batch_flush!(
+        st::_CertBatchState, @nospecialize(p), caches::Vector{CertifyCache},
+        opts::_CertBatchOpts, @nospecialize(d)
+    )
+    points = st.points
+    n = length(points)
+    n == 0 && return nothing
+    dim = st.dim
+    for x in points
+        length(x) == dim || throw(DimensionMismatch("invalid point dimension"))
     end
-    function report()
-        Progress.observing(:monodromy) && return
-        counts = (;
-            certified = ncert, real_certified = nreal_cert,
-            nonreal_certified = nnonreal_cert, failed = nfailed,
-            paths = seen, iterator = Int(xs isa ResultIterator),
-            (
-                isnothing(d) ? (;) : (;
-                        distinct = length(d), distinct_real = length(real_ids),
-                        distinct_nonreal = length(nonreal_ids),
-                        spilled = length(d.roots.offsets), file_bytes = position(d.roots.io),
-                    )
-            )...,
-        )
-        Progress.emit(:batch; stage = :certification, done = seen, total, leg = 1, legs = 1, counts)
-    end
-    # Normalize on the producer. Keep iterator order, skipped paths and memory bounds.
-    candidate(x) = isnothing(chart) ? x : _normalize_start(chart, x)
-    if xs isa ResultIterator
-        for r in xs
-            seen += 1
-            if is_nonsingular(r)
-                push!(points, candidate(isnothing(r.x_ext) ? r.x : r.x_ext))
-                length(points) == batch_size && flush_batch!()
-            elseif show_progress && seen % batch_size == 0
-                report()
-            end
+    cs = st.cs
+    base = isnothing(d) ? st.done : 0
+    resize!(cs, base + n)
+    task = _CertBatchTask(cs, points, p, opts, base, st.done, isnothing(d))
+    each_path(task, view(caches, 1:min(n, length(caches))), n)
+    st.done += n
+    empty!(points)
+    isnothing(d) && !st.show_progress && return nothing
+    first_cache = caches[1]
+    for j in (base + 1):(base + n)
+        c = cs[j]
+        if !is_certified(c)
+            st.nfailed += 1
+            continue
         end
-        flush_batch!()
-        show_progress && report()
-    else
-        for x in xs
-            seen += 1
-            push!(points, candidate(x))
-            length(points) == batch_size && flush_batch!()
-        end
-        flush_batch!()
-    end
-    if isnothing(d)
-        classes, undecided = distinct_classes(cs)
-        if !isempty(undecided) && options.level === :full
-            classes, undecided = Certification.tighten_undecided_certificates!(
-                cs, undecided, first(caches), p, options.real_system, options.max_precision
+        st.ncert += 1
+        representative = 0
+        if !isnothing(d)
+            _, _, representative, _ = Certification.insert_certificate!(
+                d, c;
+                level = opts.level, max_precision = opts.max_precision, cache = first_cache
             )
         end
-        return CertificationResult(cs, classes, undecided, first(caches).F.cache.f64.eval.sequence)
+        if is_real(c)
+            st.nreal_cert += 1
+            isnothing(d) || push!(st.real_ids, representative)
+        elseif Certification.proven_nonreal(c)
+            st.nnonreal_cert += 1
+            isnothing(d) || push!(st.nonreal_ids, representative)
+        end
+    end
+    st.show_progress && _cert_batch_report(st, d)
+    return nothing
+end
+
+Base.@nospecializeinfer @noinline function _certify_batches(
+        @nospecialize(xs), @nospecialize(p),
+        caches::Vector{CertifyCache}, @nospecialize(options), batch_size::Int, @nospecialize(d),
+        show_progress::Bool, @nospecialize(chart)
+    )
+    opts = _CertBatchOpts(
+        options.level, options.max_precision, options.refine_solution, options.real_system
+    )
+    dim = size(caches[1].F, 2)
+    points = Any[]
+    sizehint!(points, batch_size)
+    st = _CertBatchState(
+        SolutionCertificate[], BitSet(), BitSet(), points, dim, length(xs),
+        xs isa ResultIterator, show_progress, 0, 0, 0, 0, 0, 0
+    )
+    if xs isa ResultIterator
+        for r in xs
+            st.seen += 1
+            if is_nonsingular(r)
+                raw = isnothing(r.x_ext) ? r.x : r.x_ext
+                push!(points, isnothing(chart) ? raw : _normalize_start(chart, raw))
+                length(points) == batch_size && _cert_batch_flush!(st, p, caches, opts, d)
+            elseif show_progress && st.seen % batch_size == 0
+                _cert_batch_report(st, d)
+            end
+        end
+        _cert_batch_flush!(st, p, caches, opts, d)
+        show_progress && _cert_batch_report(st, d)
+    else
+        for x in xs
+            st.seen += 1
+            push!(points, isnothing(chart) ? x : _normalize_start(chart, x))
+            length(points) == batch_size && _cert_batch_flush!(st, p, caches, opts, d)
+        end
+        _cert_batch_flush!(st, p, caches, opts, d)
+    end
+    if isnothing(d)
+        classes, undecided = distinct_classes(st.cs)
+        if !isempty(undecided) && opts.level === :full
+            classes, undecided = Certification.tighten_undecided_certificates!(
+                st.cs, undecided, caches[1], p, opts.real_system, opts.max_precision
+            )
+        end
+        return CertificationResult(st.cs, classes, undecided, caches[1].F.cache.f64.eval.sequence)
     end
     store = d.roots
     seekend(store.io)
-    CertificationSummary(
-        ncert, nreal_cert, nnonreal_cert, nfailed, length(d),
-        length(real_ids), length(nonreal_ids), d.undecided, length(store.offsets), position(store.io)
+    return CertificationSummary(
+        st.ncert, st.nreal_cert, st.nnonreal_cert, st.nfailed, length(d),
+        length(st.real_ids), length(st.nonreal_ids), d.undecided, length(store.offsets), position(store.io)
     )
 end
 
