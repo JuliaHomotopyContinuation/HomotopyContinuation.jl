@@ -1,8 +1,8 @@
 # Large certification jobs and interrupt recovery
 
-Tests on 12 December 2026 used Julia 1.13.3 with four worker threads.
-The HomotopyContinuation baseline was `046b9b4`. The v2 tests used HomotopyContinuation.jl
-2.24.1 in a separate Julia environment.
+Tests on 30 December 2026 used Julia 1.13.3 with four worker threads (Apple M4 Max,
+v3 at `321b2002`). The v2 tests used HomotopyContinuation.jl 2.24.1 in a separate Julia
+environment.
 
 For the results of a standard `solve(F)`, see the
 [comparison of duplicate checks](standard-solve-distinctness.md).
@@ -89,17 +89,17 @@ and found 16,384 distinct roots.
 
 | Four workers | Time | Returned data | Temporary file |
 |---|---:|---:|---:|
-| All certificates | 0.23 s | 39,220,048 bytes | None |
-| Summary with batches of 128 | 0.84 s | 64 bytes | 11,996,928 bytes |
+| All certificates | 0.055 s | 48,844,604 bytes | None |
+| Summary with batches of 128 | 0.33 s | 80 bytes | 11,996,928 bytes |
 
 A separate test inserted the same certificates into the incremental
-accumulator. Time decreased from 10.31 s to 0.047 s after the index change.
-These are individual measurements after compilation.
+accumulator. Time decreased from 10.31 s to 0.017 s (5-repeat median) with
+`PackedKDTree`.
 
 For 1,024 isolated witnesses, HomotopyContinuation now checks the slice once before
 it distributes the proof boxes to components. Each worker uses a private
 cache. With one worker, total allocation for construction and decomposition
-decreased from 473 MB to 26 MB. With four workers, it was 26.4 MB.
+decreased from 473 MB to 8.1 MB. With four workers, it was 8.3 MB.
 The retained proofs used about 2 MB in both versions. These measurements
 do not give peak process memory.
 
