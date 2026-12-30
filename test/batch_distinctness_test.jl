@@ -91,4 +91,91 @@
         HomotopyContinuation.NewtonEstimate(0.0, 0.0, 0.0, Inf), 0, 0
     )
     @test 1 in pool_c.index.wide_ids
+
+    # Regression: PackedKDTree child leaves replace collapsed split axes on discrete {±1}^k strata
+    n_sign = 12
+    sign_certs = Vector{SolutionCertificate}(undef, 1 << n_sign)
+    for idx in 0:((1 << n_sign) - 1)
+        sol = ComplexF64[isodd(idx >> b) ? 1.0 : -1.0 for b in 0:(n_sign - 1)]
+        enc = [HomotopyContinuation.ModelKit.CDisk(z, 1.0e-12) for z in sol]
+        uniq = [HomotopyContinuation.ModelKit.CDisk(z, 1.0e-10) for z in sol]
+        sign_certs[idx + 1] = SolutionCertificate(idx + 1, true, true, 53, sol, enc, uniq)
+    end
+    sign_order = Random.shuffle(Random.Xoshiro(17), collect(eachindex(sign_certs)))
+    T_sign = HomotopyContinuation.Certification.PackedKDTree(n_sign; is_complex = true, has_radii = true, cap_items = length(sign_certs))
+    cand_s = Int[]
+    for k in sign_order
+        lu = HomotopyContinuation.Certification._kd_gather_cert_for_insert!(cand_s, T_sign, sign_certs[k].enclosure)
+        HomotopyContinuation.Certification._kd_commit_cert_path!(T_sign, sign_certs, k, sign_certs[k].enclosure, lu)
+    end
+    dead_ax2 = 0
+    n_leaves = 0
+    st_live = Int32[T_sign.root]
+    while !isempty(st_live)
+        u = pop!(st_live)
+        nd = T_sign.nodes[u]
+        if nd.left < Int32(0)
+            ls = -nd.left
+            cnt = Int(nd.right)
+            cnt <= 1 && continue
+            n_leaves += 1
+            @test T_sign.leaf_ax1[ls] != T_sign.leaf_ax2[ls]
+            # Every real-only {±1}^12 leaf must use real (odd) axes, never a collapsed imaginary axis.
+            @test isodd(T_sign.leaf_ax1[ls]) && isodd(T_sign.leaf_ax2[ls])
+            c2_0 = T_sign.leaf_c2[1, ls]
+            any(i -> T_sign.leaf_c2[i, ls] != c2_0, 2:cnt) || (dead_ax2 += 1)
+        else
+            push!(st_live, nd.left)
+            push!(st_live, nd.right)
+        end
+    end
+    @test n_leaves > 0 && dead_ax2 == 0
+
+    # Fast 2-projection batch distinctness matches both KD-tree and sweep, including
+    # duplicates, undecided overlaps, overflowed projections, and hyperplane fallback.
+    sign_mixed = copy(sign_certs)
+    push!(sign_mixed, sign_certs[17])
+    u_sol = copy(sign_certs[42].solution)
+    u_sol[1] += 1.5e-12
+    u_enc = [HomotopyContinuation.ModelKit.CDisk(z, 1.0e-12) for z in u_sol]
+    # Narrow uniqueness on index 42 so the shifted box overlaps without containment (:undecided).
+    sign_mixed[42] = SolutionCertificate(
+        42, true, true, 53, sign_certs[42].solution,
+        sign_certs[42].enclosure, sign_certs[42].enclosure
+    )
+    push!(sign_mixed, SolutionCertificate(length(sign_mixed) + 1, true, true, 53, u_sol, u_enc, copy(u_enc)))
+    cls_fast, und_fast = HomotopyContinuation.Certification._indexed_classes(sign_mixed)
+    cls_kd, und_kd = HomotopyContinuation.Certification._indexed_classes_kd(sign_mixed)
+    cls_sw, und_sw = HomotopyContinuation.Certification._distinct_classes_sweep(sign_mixed)
+    @test (cls_fast, und_fast) == (cls_kd, und_kd) == (cls_sw, und_sw)
+    @test cls_fast[length(sign_certs) + 1] == 17
+    @test und_fast == [(42, length(sign_mixed))]
+
+    # Hyperplane orthogonal to the primary hashed projection triggers KD-tree fallback cleanly.
+    C_mod = HomotopyContinuation.Certification
+    w1 = C_mod._batch_proj_weight(1, C_mod._PROJ_SALT_A1)
+    w2 = C_mod._batch_proj_weight(2, C_mod._PROJ_SALT_A1)
+    hp_certs = Vector{SolutionCertificate}(undef, 1100)
+    for k in eachindex(hp_certs)
+        δ = Float64(k - 550) * 1.0e-6
+        sol = ComplexF64[1.0 + δ / w1, 1.0 - δ / w2]
+        enc = [HomotopyContinuation.ModelKit.CDisk(z, 1.0e-12) for z in sol]
+        uniq = [HomotopyContinuation.ModelKit.CDisk(z, 1.0e-10) for z in sol]
+        hp_certs[k] = SolutionCertificate(k, true, true, 53, sol, enc, uniq)
+    end
+    @test C_mod._indexed_classes(hp_certs) ==
+        C_mod._indexed_classes_kd(hp_certs) ==
+        (collect(1:1100), Tuple{Int, Int}[])
+
+    # Overflowed projection coordinates route through wide_ids without losing merges.
+    huge_certs = [
+        SolutionCertificate(
+            k, true, true, 53, ComplexF64[k == 1 || k == 2 ? 1.0e308 : Float64(k)],
+            [HomotopyContinuation.ModelKit.CDisk(ComplexF64(k == 1 || k == 2 ? 1.0e308 : Float64(k)), k <= 2 ? 1.0e292 : 1.0e-12)],
+            [HomotopyContinuation.ModelKit.CDisk(ComplexF64(k == 1 || k == 2 ? 1.0e308 : Float64(k)), k <= 2 ? 1.0e294 : 1.0e-10)]
+        ) for k in 1:1024
+    ]
+    cls_h, und_h = HomotopyContinuation.Certification._indexed_classes(huge_certs)
+    @test (cls_h, und_h) == HomotopyContinuation.Certification._indexed_classes_kd(huge_certs)
+    @test cls_h[2] == 1 && isempty(und_h)
 end
