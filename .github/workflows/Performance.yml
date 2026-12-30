@@ -1,6 +1,7 @@
 name: Performance
 
 on:
+  workflow_dispatch:
   pull_request:
     branches:
       - 'main'
@@ -14,7 +15,7 @@ on:
       - 'src/**'
       - 'ext/**'
       - 'benchmark/**'
-      - 'workloads/**'
+      - 'benchmarks/**'
       - 'Project.toml'
 
 concurrency:
@@ -22,7 +23,6 @@ concurrency:
   cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
 
 env:
-  JULIA_NUM_THREADS: '1'
   OPENBLAS_NUM_THREADS: '1'
   OMP_NUM_THREADS: '1'
 
@@ -30,27 +30,106 @@ jobs:
   benchmarks:
     name: Benchmarks
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-    permissions:
-      contents: read
-      pull-requests: write
-    if: ${{ !github.event.pull_request.draft }}
-    steps:
-      - uses: MilesCranmer/AirspeedVelocity.jl@action-v1
-        with:
-          julia-version: '1.13'
-          tune: 'true'
-          bench-on: ${{ github.event.pull_request.head.sha }}
-          job-summary: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
-
-  ttfx:
-    name: TTFX
-    runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: read
       pull-requests: write
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft }}
+    steps:
+      - name: Check out head
+        uses: actions/checkout@v7
+        with:
+          path: head
+          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.sha }}
+          persist-credentials: false
+
+      - name: Check out base
+        uses: actions/checkout@v7
+        with:
+          path: base
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || 'main' }}
+          persist-credentials: false
+
+      - uses: julia-actions/setup-julia@v3
+        with:
+          show-versioninfo: true
+          version: '1.13'
+          arch: x64
+
+      - uses: julia-actions/cache@v3
+
+      - name: Run ABBA benchmark regression gate
+        id: gate
+        continue-on-error: true
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref || 'main' }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          julia --startup-file=no head/benchmark/abba_gate.jl \
+            --base-dir "$PWD/base" \
+            --head-dir "$PWD/head" \
+            --base-label "${BASE_REF}@${BASE_SHA:0:8}" \
+            --head-label "${HEAD_SHA:0:8}" \
+            --blocks 4 \
+            --blocks-per-worker 2 \
+            --threads 4 \
+            --report "$RUNNER_TEMP/benchmark-report.md" \
+            --fail-on-regression
+
+      - name: Write job summary
+        if: ${{ always() }}
+        run: |
+          if [ -f "$RUNNER_TEMP/benchmark-report.md" ]; then
+            cat "$RUNNER_TEMP/benchmark-report.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## Benchmark Regression Gate: ERROR (no report generated)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload benchmark report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-regression-report
+          path: ${{ runner.temp }}/benchmark-report.md
+          if-no-files-found: ignore
+
+      - name: Comment on pull request
+        if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ ! -f "$RUNNER_TEMP/benchmark-report.md" ]; then
+            exit 0
+          fi
+          COMMENT_ID=$(gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments?per_page=100" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- hc-benchmark-gate -->"))) | .id' | head -n 1 || true)
+          if [ -n "$COMMENT_ID" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$COMMENT_ID" \
+              -F "body=@$RUNNER_TEMP/benchmark-report.md"
+          else
+            gh api -X POST "repos/$REPO/issues/$PR_NUMBER/comments" \
+              -F "body=@$RUNNER_TEMP/benchmark-report.md"
+          fi
+
+      - name: Fail on benchmark regression
+        if: ${{ steps.gate.outcome != 'success' }}
+        run: |
+          echo "::error::Benchmark regression gate failed. See the job summary or PR comment for details."
+          exit 1
+
+  ttfx:
+    name: TTFX
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      pull-requests: write
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft }}
+    env:
+      JULIA_NUM_THREADS: '2'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -63,3 +142,6 @@ jobs:
       - uses: julia-actions/julia-ttfx-check@dfeb54b416aed200ab973d4c3fa750488b4e361a # main
         with:
           workload: 'benchmark/ttfx/ttfx_check.jl'
+          threshold_run: '10'
+          threshold_warm: '10'
+          fail_on_regression: 'true'
