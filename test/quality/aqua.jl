@@ -93,6 +93,12 @@ end
         ext = Base.get_extension(HomotopyContinuation, :HomotopyContinuationSemialgebraicSetsExt)
         @test ext isa Module
         @test isempty(detect_unbound_args(ext; recursive = true))
+        # The extension legitimately implements these two parent-package hooks.
+        ext_own = [
+            HomotopyContinuation.ModelKit.System,
+            HomotopyContinuation.HCCore.semialgebraic_solver,
+        ]
+        @test isempty(Aqua.Piracy.hunt(ext; treat_as_own = ext_own))
         ext_ambs = filter(detect_ambiguities(ext, HomotopyContinuation, SemialgebraicSets, Base, Core; recursive = true)) do (m1, m2)
             (_in_module(m1, ext) || _in_module(m2, ext)) &&
                 !_is_multifloats_ctor_ambiguity(m1, m2)

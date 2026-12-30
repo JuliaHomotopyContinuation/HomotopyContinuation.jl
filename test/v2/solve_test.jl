@@ -468,7 +468,7 @@
         # Compute start solutions S₀ for given start parameters p₀
         p₀ = randn(ComplexF64, 3)
         S₀ = solutions(solve(subs(F, [a, b, c] => p₀)))
-        # The parameters we are intersted in
+        # The parameters we are interested in
         params = [rand(3) for i in 1:100]
 
         result1 = solve(
@@ -524,7 +524,7 @@
         @test !isempty(result3)
 
         # The passed `params` do not directly need to be the target parameters.
-        # Instead they can be some more concrete informations (e.g. an index)
+        # Instead they can be some more concrete information (e.g. an index)
         # and we can them by using the `transform_parameters` method
         result4 = solve(
             F,
@@ -546,7 +546,7 @@
         # Compute start solutions S₀ for given start parameters p₀
         l₀ = rand_subspace(2; dim = 1)
         S₀ = solutions(solve(f, target_subspace = l₀))
-        # The parameters we are intersted in
+        # The parameters we are interested in
         subspaces = [rand_subspace(2; dim = 1) for i in 1:100]
         result1 = solve(
             f,

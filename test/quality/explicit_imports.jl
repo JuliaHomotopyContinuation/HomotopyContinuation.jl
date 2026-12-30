@@ -19,7 +19,6 @@ const ROOT_COMPAT_BINDINGS = Set{Symbol}(
         :DeflationResult,
         :DenseLUOnly,
         :DuplicateCache,
-        :ENDGAME_ROUTES,
         :EXTENDED_TRACKING,
         :ExtPoint,
         :ExtendedLU,
@@ -85,11 +84,17 @@ const ROOT_COMPAT_BINDINGS = Set{Symbol}(
             @test !isnothing(entries)
             stale = filter(e -> e.stale, entries)
             if mod === HomotopyContinuation
+                stale_names = Set(e.name for e in stale)
                 unexpected = filter(e -> !(e.name in ROOT_COMPAT_BINDINGS), stale)
                 if !isempty(unexpected)
                     println("  Unexpected stale imports in $mod: ", [(e.name, e.location) for e in unexpected])
                 end
+                unused_allowlist = sort!(collect(setdiff(ROOT_COMPAT_BINDINGS, stale_names)))
+                if !isempty(unused_allowlist)
+                    println("  Stale entries in ROOT_COMPAT_BINDINGS: ", unused_allowlist)
+                end
                 @test isempty(unexpected)
+                @test isempty(unused_allowlist)
             else
                 if !isempty(stale)
                     println("  Stale explicit imports in $mod: ", [(e.name, e.location) for e in stale])
@@ -115,5 +120,6 @@ const ROOT_COMPAT_BINDINGS = Set{Symbol}(
         @test check_no_implicit_imports(ext) === nothing
         @test check_no_stale_explicit_imports(ext) === nothing
         @test check_all_explicit_imports_via_owners(ext) === nothing
+        @test check_no_self_qualified_accesses(ext) === nothing
     end
 end

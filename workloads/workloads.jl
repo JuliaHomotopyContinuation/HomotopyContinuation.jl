@@ -37,6 +37,8 @@ const WORKLOADS = (
     :composition_and_fix_parameters,
     :monodromy_solve,
     :certify_solutions,
+    :certify_paths,
+    :memory_checkpoints,
     :witness_set,
     :numerical_irreducible_decomposition,
     :modelkit_evaluation,
@@ -206,6 +208,24 @@ function run(::Val{:certify_solutions})
         start_system = :total_degree, seed = SEED, threading = false, show_progress = false
     )
     return certify(F, R; threading = false, show_progress = false)
+end
+
+function run(::Val{:certify_paths})
+    @var x y a b
+    F = System([x^2 + y^2 - a, x * y - b], [x, y], [a, b])
+    return certify_paths(
+        F, [ComplexF64[1.0, 1.0]], ComplexF64[2.0, 1.0], ComplexF64[2.2, 0.9];
+        threading = false, show_progress = false
+    )
+end
+
+function run(::Val{:memory_checkpoints})
+    cp = MemoryCheckpoints()
+    return solve(
+        square_system();
+        start_system = :total_degree, seed = SEED, threading = false,
+        show_progress = false, checkpoints = cp
+    )
 end
 
 function run(::Val{:witness_set})

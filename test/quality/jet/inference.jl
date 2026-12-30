@@ -3,7 +3,10 @@ using LinearAlgebra: ldiv!
 using Random: MersenneTwister
 using HomotopyContinuation
 using HomotopyContinuation: ModelKit
-using HomotopyContinuation.LA: SplitLU, factorize!
+using HomotopyContinuation.ModelKit: ComplexDF64, ComplexVec8
+using HomotopyContinuation.LA:
+    BatchQR, BatchSplitLU, ExtendedLU, SplitLU, SplitQR,
+    batch_factorize!, batch_ldiv!, factorize!
 using HomotopyContinuation.HCCore: DeflationOptions, DetourOptions, retarget_homotopy!
 using HomotopyContinuation.Monodromy: MonodromyOptions
 
@@ -60,6 +63,35 @@ end
     bvec = ComplexF64[1.0, 2.0]
     @test @inferred(factorize!(LU, A)) === LU
     @test @inferred(ldiv!(u, LU, bvec)) === u
+
+    QR = @inferred SplitQR(3, 2)
+    A_qr = ComplexF64[2.0 1.0; 1.0 3.0; 0.5 -0.5]
+    b_qr = ComplexF64[1.0, 2.0, 0.5]
+    @test @inferred(factorize!(QR, A_qr)) === QR
+    @test @inferred(ldiv!(u, QR, b_qr)) === u
+
+    BLU = @inferred BatchSplitLU{8}(2)
+    A8 = reshape([ComplexVec8(2.0), ComplexVec8(1.0), ComplexVec8(1.0), ComplexVec8(3.0)], 2, 2)
+    b8 = [ComplexVec8(1.0), ComplexVec8(2.0)]
+    x8 = similar(b8)
+    @test @inferred(batch_factorize!(BLU, A8)) === BLU
+    @test @inferred(batch_ldiv!(x8, BLU, b8)) === x8
+
+    BQR = @inferred BatchQR{8}(3, 2)
+    A_qr8 = reshape(
+        [ComplexVec8(2.0), ComplexVec8(1.0), ComplexVec8(0.5), ComplexVec8(1.0), ComplexVec8(3.0), ComplexVec8(-0.5)],
+        3, 2,
+    )
+    b_qr8 = [ComplexVec8(1.0), ComplexVec8(2.0), ComplexVec8(0.5)]
+    @test @inferred(batch_factorize!(BQR, A_qr8)) === BQR
+    @test @inferred(batch_ldiv!(x8, BQR, b_qr8)) === x8
+
+    ELU = @inferred ExtendedLU{ComplexDF64}(2)
+    A_dd = ComplexDF64.(A)
+    b_dd = ComplexDF64.(bvec)
+    x_dd = zeros(ComplexDF64, 2)
+    @test @inferred(factorize!(ELU, A_dd)) === ELU
+    @test @inferred(ldiv!(x_dd, ELU, b_dd)) === x_dd
 
     H = @inferred ParameterHomotopy(IS_p, pv, qv)
     @test @inferred(retarget_homotopy!(H, pv, qv)) === H
