@@ -212,15 +212,17 @@ struct _InterpretedProgram
     parameters::Vector{Symbol}
 end
 
-function _cached_interpreted_program(F::System, optimize::Bool)::_InterpretedProgram
-    key = optimize ? :_interpreted_program_opt : :_interpreted_program_raw
+function _cached_interpreted_program(F::System, optimize::Bool, exact::Bool = true)::_InterpretedProgram
+    key = exact ?
+        (optimize ? :_interpreted_program_opt : :_interpreted_program_raw) :
+        (optimize ? :_interpreted_program_opt_inexact : :_interpreted_program_raw_inexact)
     return lock(F._cache_lock) do
         cached = get(F.solver_cache, key, nothing)
         cached isa _InterpretedProgram && return cached
         vars = Symbol.(variables(F))
         params = Symbol.(parameters(F))
         eval_seq, jac_seq = with_arena() do
-            G = _exact_system_for_program(F)
+            G = exact ? _exact_system_for_program(F) : F
             ev = _seq_from_ir(
                 G,
                 _best_ir_in_arena(
@@ -246,8 +248,10 @@ function _cached_interpreted_program(F::System, optimize::Bool)::_InterpretedPro
 end
 
 # `optimize = false` builds the program of the Jacobian faster. It can be slightly longer.
-function InterpretedSystem(F::System; optimize::Bool = true)
-    prog = _cached_interpreted_program(F, optimize)
+# `exact = false` skips upfront literal exactification for throwaway tracking-only systems
+# (e.g. random polyhedral start systems); `certification_system` still exactifies on demand.
+function InterpretedSystem(F::System; optimize::Bool = true, exact::Bool = true)
+    prog = _cached_interpreted_program(F, optimize, exact)
     ev = _interpreter(Vector{ComplexF64}, prog.eval_seq, prog.variables, prog.parameters, prog.eval_fused)
     jac = _interpreter(Vector{ComplexF64}, prog.jac_seq, prog.variables, prog.parameters, prog.jac_fused)
     return InterpretedSystem(F, TapeCache(ev, jac))
@@ -483,17 +487,20 @@ function worker_system(F::InterpretedSystem)
     )
     worker = InterpretedSystem(F.system, cache)
     # Prepare certification sequences once serially before spawning workers; CertifyCache
-    # forks private evaluation tapes from these immutable sequences.
-    P = certification_system(F)
-    if P === F
-        worker.certification_system = worker
-    elseif P.eval_ComplexF64.sequence === F.eval_ComplexF64.sequence &&
-            P.jac_ComplexF64.sequence === F.jac_ComplexF64.sequence
-        w_cert = InterpretedSystem(P.system, cache)
-        w_cert.certification_system = w_cert
-        worker.certification_system = w_cert
-    else
-        worker.certification_system = P
+    # forks private evaluation tapes from these immutable sequences. Skip eager exactification
+    # for throwaway `exact = false` tracking-only systems (e.g. random polyhedral start systems).
+    if F.certification_system !== nothing || _has_exact_program(F)
+        P = certification_system(F)
+        if P === F
+            worker.certification_system = worker
+        elseif P.eval_ComplexF64.sequence === F.eval_ComplexF64.sequence &&
+                P.jac_ComplexF64.sequence === F.jac_ComplexF64.sequence
+            w_cert = InterpretedSystem(P.system, cache)
+            w_cert.certification_system = w_cert
+            worker.certification_system = w_cert
+        else
+            worker.certification_system = P
+        end
     end
     return worker
 end

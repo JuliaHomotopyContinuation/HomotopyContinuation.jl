@@ -488,6 +488,14 @@ end
     @test real(U_dd[1, 1]) != M.Float64x2(-5a)
     @test abs(U_dd[1, 1] - U_dd[2, 1]) == 0
 
+    # exact = false opts out of upfront exactification while still certifying soundly on demand
+    IS_raw = InterpretedSystem(G_fresh; exact = false)
+    @test !M._has_exact_program(IS_raw)
+    W_raw = M.worker_system(IS_raw)
+    @test W_raw.certification_system === nothing
+    P_raw = M.certification_system(IS_raw)
+    @test M._has_exact_program(P_raw) && P_raw.system == M.exact_system(G_fresh)
+
     # Non-finite float literals still construct InterpretedSystem, and fail only on certification
     for bad in (NaN, Inf, -Inf)
         S_bad = System([bad * x - 1], [x])
@@ -495,6 +503,18 @@ end
         @test IS_bad.system === S_bad
         @test_throws DomainError M.certification_system(IS_bad)
     end
+
+    # exact_system preserves shared unflattened NK_ADD subexpressions (no DAG/IR blowup)
+    @var sx[1:60] sp
+    sz = [v^2 - sp for v in sx]
+    sg = sum(sz)
+    S_shared = System(Expression[sz[k] + 0.01 * sg for k in 1:60], sx, [sp])
+    E_shared = M.exact_system(S_shared)
+    @test M.dag_node_count(E_shared.expressions) == M.dag_node_count(S_shared.expressions)
+    IS_shared = InterpretedSystem(S_shared)
+    u_shared = zeros(ComplexF64, 60)
+    M.evaluate!(u_shared, IS_shared, fill(ComplexF64(-1.0), 60), ComplexF64[1.0])
+    @test all(iszero, u_shared)
 
     # MultiFloat & dd_split rational fast paths match BigFloat reference
     rats = (

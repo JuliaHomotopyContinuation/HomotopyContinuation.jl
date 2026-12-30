@@ -612,12 +612,13 @@ function _build_polyhedral_components(
             F_exprs[i] = dag_eqs[i]
         end
     end
-    F_generic = ModelKit.InterpretedSystem(ModelKit.System(G_exprs, vars))
+    F_generic = ModelKit.InterpretedSystem(ModelKit.System(G_exprs, vars); exact = false)
     F_target_scaled = ModelKit.InterpretedSystem(
         ModelKit.System(
             F_exprs, vars,
             ModelKit.Variable[], ModelKit.variable_groups(sys_dag_scaled), dag_defs
-        )
+        );
+        exact = false
     )
 
     has_cell_gauge = any(!=(0), cell_e)
@@ -764,7 +765,7 @@ function _build_gauged_stage2_homotopy(bundle::_PolyhedralBundle, e_vec::Vector{
         F_exprs[i] = isempty(nz) ? zero(ModelKit.Expression) :
             ModelKit.horner(ModelKit.poly_from_exponents_coefficients(A[:, nz], fe[nz], vars), vars)
     end
-    F_e = ModelKit.InterpretedSystem(ModelKit.System(F_exprs, vars))
-    G_e = ModelKit.InterpretedSystem(ModelKit.System(G_exprs, vars))
+    F_e = ModelKit.InterpretedSystem(ModelKit.System(F_exprs, vars); exact = false)
+    G_e = ModelKit.InterpretedSystem(ModelKit.System(G_exprs, vars); exact = false)
     return CoefficientHomotopy(F_e, G_e)
 end
