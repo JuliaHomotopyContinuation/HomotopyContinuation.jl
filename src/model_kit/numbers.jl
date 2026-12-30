@@ -789,6 +789,18 @@ end
     return @cold(_lit_pow_big(a, k))::LitVal
 end
 
+@noinline _lit_isfinite_big(v::LitVal)::Bool = isfinite(_lit_to_num_big(v))
+@inline function _lit_isfinite(v::LitVal)::Bool
+    is_exact_num(v) && return true
+    if v.tag === LIT_FLOAT
+        return isfinite(_lit_as_float(v))
+    elseif v.tag === LIT_CF64
+        z = _lit_as_cf64(v)
+        return isfinite(real(z)) && isfinite(imag(z))
+    end
+    return @cold(_lit_isfinite_big(v))::Bool
+end
+
 @inline function _exactify_float64_fast(x::Float64)::Tuple{Bool, Int64, Int64}
     iszero(x) && return (true, Int64(0), Int64(1))
     u = reinterpret(UInt64, abs(x))

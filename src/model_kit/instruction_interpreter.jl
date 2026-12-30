@@ -728,12 +728,24 @@ function interpreter(
 end
 
 @inline function _to_mf(::Type{M}, x::Real) where {M}
-    return if x isa Union{Float64, Int64, Int32, Int16, Int8}
-        M(x)
-    elseif x isa Union{Rational, BigInt, BigFloat, Irrational}
-        M(BigFloat(x; precision = 256))
+    if x isa Union{Float64, Int64, Int32, Int16, Int8}
+        return M(x)
+    elseif x isa Rational{Int64}
+        n, d = numerator(x), denominator(x)
+        if d > 0 && (d & (d - 1)) == 0
+            return ldexp(M(n), -trailing_zeros(d))
+        elseif d == 0
+            return M(Float64(x))
+        end
+        return M(n) / M(d)
+    elseif x isa Rational
+        h = Float64(x)
+        (isfinite(h) && h == x) && return M(h)
+        return M(BigFloat(x; precision = 256))
+    elseif x isa Union{BigInt, BigFloat, Irrational}
+        return M(BigFloat(x; precision = 256))
     else
-        M(x)
+        return M(x)
     end
 end
 @inline function _convert_tape_const(::Type{Complex{M}}, c) where {M <: Union{Float64x2, Float64x4}}

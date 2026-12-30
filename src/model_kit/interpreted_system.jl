@@ -212,15 +212,33 @@ struct _InterpretedProgram
     parameters::Vector{Symbol}
 end
 
-function _cached_interpreted_program(F::System, optimize::Bool)::_InterpretedProgram
-    key = optimize ? :_interpreted_program_opt : :_interpreted_program_raw
+function _cached_interpreted_program(F::System, optimize::Bool, exact::Bool = true)::_InterpretedProgram
+    key = exact ?
+        (optimize ? :_interpreted_program_opt : :_interpreted_program_raw) :
+        (optimize ? :_interpreted_program_opt_inexact : :_interpreted_program_raw_inexact)
     return lock(F._cache_lock) do
         cached = get(F.solver_cache, key, nothing)
         cached isa _InterpretedProgram && return cached
         vars = Symbol.(variables(F))
         params = Symbol.(parameters(F))
-        eval_seq = instruction_sequence(F; output_dim = length(F))
-        jac_seq = jacobian_instruction_sequence(F; optimize)
+        eval_seq, jac_seq = with_arena() do
+            G = exact ? _exact_system_for_program(F) : F
+            ev = _seq_from_ir(
+                G,
+                _best_ir_in_arena(
+                    expressions(G), variables(G);
+                    defs = definitions(G), output_dim = length(G), optimize_products = true
+                )
+            )
+            jc = _seq_from_ir(
+                G,
+                _best_jacobian_ir_in_arena(
+                    expressions(G), variables(G);
+                    defs = definitions(G), optimize
+                )
+            )
+            (ev, jc)
+        end
         eval_fused = !WASM_BUILD ? _fused_program(eval_seq) : nothing
         jac_fused = !WASM_BUILD ? _fused_program(jac_seq) : nothing
         prog = _InterpretedProgram(eval_seq, eval_fused, jac_seq, jac_fused, vars, params)
@@ -230,8 +248,10 @@ function _cached_interpreted_program(F::System, optimize::Bool)::_InterpretedPro
 end
 
 # `optimize = false` builds the program of the Jacobian faster. It can be slightly longer.
-function InterpretedSystem(F::System; optimize::Bool = true)
-    prog = _cached_interpreted_program(F, optimize)
+# `exact = false` skips upfront literal exactification for throwaway tracking-only systems
+# (e.g. random polyhedral start systems); `certification_system` still exactifies on demand.
+function InterpretedSystem(F::System; optimize::Bool = true, exact::Bool = true)
+    prog = _cached_interpreted_program(F, optimize, exact)
     ev = _interpreter(Vector{ComplexF64}, prog.eval_seq, prog.variables, prog.parameters, prog.eval_fused)
     jac = _interpreter(Vector{ComplexF64}, prog.jac_seq, prog.variables, prog.parameters, prog.jac_fused)
     return InterpretedSystem(F, TapeCache(ev, jac))
@@ -401,9 +421,19 @@ function (F::InterpretedSystem)(x::AbstractArray{<:BigFloatLike}, p = nothing)
     return evaluate!(u, F, x, p)
 end
 
+@inline _is_exact_atom(x) = x isa Union{Integer, Rational, AbstractIrrational} ||
+    (x isa Complex && _is_exact_atom(real(x)) && _is_exact_atom(imag(x)))
+
+function _has_exact_program(F::InterpretedSystem)::Bool
+    all(_is_exact_atom, F.eval_ComplexF64.sequence.constants) || return false
+    return F.jac_ComplexF64 === nothing || all(_is_exact_atom, F.jac_ComplexF64.sequence.constants)
+end
+
 # Convert every inexact binary-float atom in `F.system` (including `defs`)
-# to its exact IEEE binary `Rational{BigInt}` via `exact_system` so symbolic
+# to its exact IEEE binary rational via `exact_system` so symbolic
 # differentiation, Horner factoring, and disk/Arb evaluation never round literals.
+# Since `InterpretedSystem(F)` compiles exact instruction sequences up front for
+# finite systems, this reuses `F.cache` without recompiling Horner/Jacobian IR.
 function certification_system(F::InterpretedSystem)
     cached = F.certification_system
     isnothing(cached) || return cached
@@ -412,20 +442,24 @@ function certification_system(F::InterpretedSystem)
         return (F.certification_system = F)
     end
     exact_sys = exact_system(F.system)
-    P = exact_sys == F.system ? F : InterpretedSystem(exact_sys)
-    exact_atom(x) = x isa Union{Integer, Rational, AbstractIrrational} ||
-        (x isa Complex && exact_atom(real(x)) && exact_atom(imag(x)))
-    for I in (P.eval_ComplexF64, P.jac_ComplexF64)
-        all(exact_atom, I.sequence.constants) || error("inexact constant in certification program")
+    if exact_sys === F.system || exact_sys == F.system
+        P = F
+    elseif _has_exact_program(F)
+        P = InterpretedSystem(exact_sys, F.cache)
+        P.certification_system = P
+    else
+        P = InterpretedSystem(exact_sys)
     end
+    _has_exact_program(P) || error("inexact constant in certification program")
     return F.certification_system = P
 end
 
 # An evaluator for systems that are used for a few paths only. One program with exact
 # constants serves for tracking and for certification.
 function _quick_evaluator(F::System)
-    exact_sys = exact_system(F)
-    return _with_exact_program(F, InterpretedSystem(exact_sys; optimize = false))
+    G = InterpretedSystem(F; optimize = false)
+    certification_system(G)
+    return G
 end
 
 function _with_exact_program(F::System, P::InterpretedSystem)
@@ -453,8 +487,20 @@ function worker_system(F::InterpretedSystem)
     )
     worker = InterpretedSystem(F.system, cache)
     # Prepare certification sequences once serially before spawning workers; CertifyCache
-    # forks private evaluation tapes from these immutable sequences.
-    P = certification_system(F)
-    worker.certification_system = P === F ? worker : P
+    # forks private evaluation tapes from these immutable sequences. Skip eager exactification
+    # for throwaway `exact = false` tracking-only systems (e.g. random polyhedral start systems).
+    if F.certification_system !== nothing || _has_exact_program(F)
+        P = certification_system(F)
+        if P === F
+            worker.certification_system = worker
+        elseif P.eval_ComplexF64.sequence === F.eval_ComplexF64.sequence &&
+                P.jac_ComplexF64.sequence === F.jac_ComplexF64.sequence
+            w_cert = InterpretedSystem(P.system, cache)
+            w_cert.certification_system = w_cert
+            worker.certification_system = w_cert
+        else
+            worker.certification_system = P
+        end
+    end
     return worker
 end

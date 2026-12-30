@@ -133,6 +133,13 @@ function dd_split(x::Real)
     h = Float64(x)
     h == x && return (h, 0.0, 0.0)
     isfinite(h) || return (h, 0.0, Inf)
+    if x isa Rational{Int64}
+        n, d = numerator(x), denominator(x)
+        if d > 0 && (d & (d - 1)) == 0
+            fx = ldexp(Float64x2(n), -trailing_zeros(d))
+            return (fx._limbs[1], fx._limbs[2], 0.0)
+        end
+    end
     if x isa Union{Integer, Rational, BigFloat}
         q = x isa BigFloat ? exact_binary_rational(x) : Rational{BigInt}(x)
         rest = q - Rational{BigInt}(h)
