@@ -338,14 +338,11 @@ function main()
                     ]; variables = [bx, by, bz]
                 )
             )
-            t_nid0 = time()
-            n_pass = 0
-            for s in 1:100
+            function _breiding_run_seed(s::Int; check_slice::Bool = s <= 10)
                 rng_s = Random.Xoshiro(UInt64(s) + 0x1000)
                 # Construct witnesses on the line L2 (codimension 2) and plane L1 (codimension 1)
                 # Dim 2 witness set (codim 2): solve {x*y - x^2 - z + 1 = 0, A2*p = b2}
                 L2 = rand_subspace(3; codim = 2, rng = rng_s)
-                A2, b2 = extrinsic(L2)
                 # Parameterize L2 intrinsically: u0 + Y2*λ, plug into quadric -> quadratic in λ
                 Y2, u2 = intrinsic(L2)
                 yx, yy, yz = Y2[1, 1], Y2[2, 1], Y2[3, 1]
@@ -389,13 +386,20 @@ function main()
                 ok1 = length(d1.components) == 2 && sort(length.(d1.components)) == [4, 4] && all(d1.verified)
                 # Also verify single-seed LinearSubspace monodromy_solve with in-loop trace_test = :auto
                 ok_sl = true
-                if s <= 10
+                if check_slice
                     R_sl2 = monodromy_solve(F_nid, W2[1], L2; workers = 1, seed = s)
                     R_sl1 = monodromy_solve(F_nid, W1[1], L1; workers = 1, seed = s)
                     ok_sl = is_complete(R_sl2) && nsolutions(R_sl2) == 2 &&
                         is_complete(R_sl1) && nsolutions(R_sl1) == 4
                 end
-                (ok2 && ok1 && ok_sl) && (n_pass += 1)
+                return ok2 && ok1 && ok_sl
+            end
+            # Warm up monodromy_decompose!, certified merge verification, and slice monodromy_solve.
+            _breiding_run_seed(0; check_slice = true)
+            t_nid0 = time()
+            n_pass = 0
+            for s in 1:100
+                _breiding_run_seed(s) && (n_pass += 1)
             end
             dt_nid = time() - t_nid0
             @printf(

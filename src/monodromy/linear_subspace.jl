@@ -947,8 +947,11 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
     end
 
     # Use the same linear interpolation of slice coefficients as the trace
-    # translations on square systems. Keep geodesics for excess equations.
-    H_loop_tmpl = _slice_loop_template(fam, F_orig, F_slice, p0, rng)
+    # translations and certified merge verifier so forward loops and certified
+    # subsystem replay follow the exact same homotopy (`same_homotopy = true`).
+    # Keep geodesics for uncertified overdetermined loop tracking.
+    H_loop_tmpl = verify_merges === :certified ? nothing :
+        _slice_loop_template(fam, F_orig, F_slice, p0, rng)
     opts_loop = regular_tracking_options(_partition_options())
     loop_workers = _make_monodromy_workers(
         F_slice, p0, opts_loop, opts_loop, false,
