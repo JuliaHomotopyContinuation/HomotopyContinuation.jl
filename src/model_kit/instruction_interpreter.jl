@@ -1427,64 +1427,95 @@ end
     return nothing
 end
 
-for has_parameters in (true, false),
-        has_continuation_parameter in (true, false),
-        has_second_output in (true, false)
+@noinline function _execute_core!(
+        u::Union{Nothing, AbstractArray},
+        U::Union{Nothing, AbstractArray},
+        I::Interpreter,
+        x::AbstractArray,
+        t_val,
+        parameters::Union{Nothing, AbstractArray},
+        structural_zeros_clean::Bool,
+    )
+    seq = I.sequence
+    checkbounds(x, 1:length(seq.variables_range))
+    isnothing(parameters) || checkbounds(parameters, 1:length(seq.parameters_range))
+    isnothing(u) || checkbounds(u, 1:seq.output_dim)
+    isnothing(U) || checkbounds(U, 1:seq.output_dim, 1:length(seq.variables_range))
 
-    @eval @noinline function execute!(
-            u::Union{Nothing, AbstractArray},
-            $((has_second_output ? (:(U::AbstractArray),) : ())...),
-            I::Interpreter,
-            x::AbstractArray,
-            $((has_continuation_parameter ? (:continuation_parameter,) : ())...),
-            $(has_parameters ? :(parameters::AbstractArray) : :(parameters::Nothing));
-            structural_zeros_clean::Bool = false,
-        )
-        seq = I.sequence
-        checkbounds(x, 1:length(seq.variables_range))
-        isnothing(parameters) || checkbounds(parameters, 1:length(seq.parameters_range))
-        isnothing(u) || checkbounds(u, 1:seq.output_dim)
-        $(
-            has_second_output ?
-                :(checkbounds(U, 1:seq.output_dim, 1:length(seq.variables_range))) : :()
-        )
-
-        _load_tape_inputs!(I, x, $(has_continuation_parameter ? :continuation_parameter : :nothing), parameters)
-        if !WASM_BUILD && I.fused !== nothing && I.tape isa Vector{<:_FastPolynomialScalar}
-            tape = I.tape
-            if tape isa Vector{ComplexF64}
-                _exec_fused!(tape, I.fused)
-            elseif tape isa Vector{ComplexVec8}
-                _exec_fused!(tape, I.fused)
-            elseif tape isa Vector{ComplexVec2}
-                _exec_fused!(tape, I.fused)
-            elseif tape isa Vector{ComplexVec4}
-                _exec_fused!(tape, I.fused)
-            end
-        elseif !seq.has_stages
-            _exec_stage!(I, seq.instructions, seq.all_runs)
-        else
-            _exec_stage!(I, seq.x_instrs, seq.x_runs)
+    _load_tape_inputs!(I, x, t_val, parameters)
+    if !WASM_BUILD && I.fused !== nothing && I.tape isa Vector{<:_FastPolynomialScalar}
+        tape = I.tape
+        if tape isa Vector{ComplexF64}
+            _exec_fused!(tape, I.fused)
+        elseif tape isa Vector{ComplexVec8}
+            _exec_fused!(tape, I.fused)
+        elseif tape isa Vector{ComplexVec2}
+            _exec_fused!(tape, I.fused)
+        elseif tape isa Vector{ComplexVec4}
+            _exec_fused!(tape, I.fused)
         end
-        $(
-            has_second_output ? quote
-                    seq.all_U_assigned || structural_zeros_clean || zero!(U)
-                    _extract_jacobian!(U, seq, I.tape)
-                    if !isnothing(u)
-                        seq.all_u_assigned || zero!(u)
-                        @inbounds for (i, k) in seq.u_assignments
-                            u[i] = I.tape[k]
-                    end
-                end
-                end : quote
-                    seq.all_u_assigned || zero!(u)
-                    @inbounds for (i, k) in seq.u_assignments
-                        u[i] = I.tape[k]
-                end
-                end
-        )
-        return u
+    elseif !seq.has_stages
+        _exec_stage!(I, seq.instructions, seq.all_runs)
+    else
+        _exec_stage!(I, seq.x_instrs, seq.x_runs)
     end
+    if !isnothing(U)
+        seq.all_U_assigned || structural_zeros_clean || zero!(U)
+        _extract_jacobian!(U, seq, I.tape)
+        if !isnothing(u)
+            seq.all_u_assigned || zero!(u)
+            @inbounds for (i, k) in seq.u_assignments
+                u[i] = I.tape[k]
+            end
+        end
+    else
+        seq.all_u_assigned || zero!(u)
+        @inbounds for (i, k) in seq.u_assignments
+            u[i] = I.tape[k]
+        end
+    end
+    return u
+end
+
+@inline function execute!(
+        u::Union{Nothing, AbstractArray},
+        I::Interpreter,
+        x::AbstractArray,
+        parameters::Union{Nothing, AbstractArray};
+        structural_zeros_clean::Bool = false,
+    )
+    return _execute_core!(u, nothing, I, x, nothing, parameters, structural_zeros_clean)
+end
+@inline function execute!(
+        u::Union{Nothing, AbstractArray},
+        U::AbstractArray,
+        I::Interpreter,
+        x::AbstractArray,
+        parameters::Union{Nothing, AbstractArray};
+        structural_zeros_clean::Bool = false,
+    )
+    return _execute_core!(u, U, I, x, nothing, parameters, structural_zeros_clean)
+end
+@inline function execute!(
+        u::Union{Nothing, AbstractArray},
+        I::Interpreter,
+        x::AbstractArray,
+        continuation_parameter,
+        parameters::Union{Nothing, AbstractArray};
+        structural_zeros_clean::Bool = false,
+    )
+    return _execute_core!(u, nothing, I, x, continuation_parameter, parameters, structural_zeros_clean)
+end
+@inline function execute!(
+        u::Union{Nothing, AbstractArray},
+        U::AbstractArray,
+        I::Interpreter,
+        x::AbstractArray,
+        continuation_parameter,
+        parameters::Union{Nothing, AbstractArray};
+        structural_zeros_clean::Bool = false,
+    )
+    return _execute_core!(u, U, I, x, continuation_parameter, parameters, structural_zeros_clean)
 end
 
 # TAYLOR

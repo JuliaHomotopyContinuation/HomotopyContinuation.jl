@@ -1230,4 +1230,61 @@
             @test ModelKit.lane(u[1], i) ≈ expected rtol = 1.0e-13
         end
     end
+
+    @testset "Batch linear predictor multi-step stale-tape regression (pruned specs)" begin
+        @var x[1:3] p[1:3]
+        # Polynomial system exercising OP_SUB, OP_MULSUB, OP_MUL, OP_ADD, OP_POW_INT
+        # across linear-parameter and nonlinear-variable combinations.
+        F = InterpretedSystem(
+            System(
+                [
+                    p[1] * x[1]^3 - p[2] * x[1] * x[2] - x[3] + p[3] * x[2]^2,
+                    (p[1] - p[2]) * x[2]^2 - x[1] * x[3] + (x[1] - x[2]) * (p[3] - x[3]),
+                    p[3] * x[3]^2 - (p[1] * x[2] - p[2] * x[1]) * x[3] - p[1] * p[2],
+                ], x, p
+            )
+        )
+        V8 = ModelKit.ComplexVec8
+        ptape = ModelKit._predictor_tape(F.cache)
+        rng = Random.MersenneTwister(2026)
+        u1 = Vector{V8}(undef, 3)
+        u2 = Vector{V8}(undef, 3)
+        u3 = Vector{V8}(undef, 3)
+        r1 = zeros(ComplexF64, 3)
+        r2 = zeros(ComplexF64, 3)
+        r3 = zeros(ComplexF64, 3)
+
+        p_slope_base = randn(rng, ComplexF64, 3)
+        for step in 1:4
+            # Keep slope constant on steps 1-2, change on step 3, keep again on step 4.
+            p_slope = step <= 2 ? p_slope_base : (step == 3 ? randn(rng, ComplexF64, 3) : p_slope_base)
+            p0_lanes = [randn(rng, ComplexF64, 3) for _ in 1:8]
+            x_lanes = [randn(rng, ComplexF64, 3, 3) for _ in 1:8]
+            p0_v8 = [V8(ntuple(w -> real(p0_lanes[w][i]), 8), ntuple(w -> imag(p0_lanes[w][i]), 8)) for i in 1:3]
+            pack_tv(K) = TaylorVector{K}(
+                Matrix{V8}(
+                    [
+                        V8(ntuple(w -> real(x_lanes[w][k, j]), 8), ntuple(w -> imag(x_lanes[w][k, j]), 8))
+                            for k in 1:K, j in 1:3
+                    ]
+                )
+            )
+            tx1, tx2, tx3 = pack_tv(1), pack_tv(2), pack_tv(3)
+            tag = (UInt(42), step <= 2 ? 1 : (step == 3 ? 2 : 1))
+            ModelKit.execute_linear_predictor_fast!(u1, Val(1), ptape, tx1, p0_v8, p_slope, tag, false, 0)
+            ModelKit.execute_linear_predictor_fast!(u2, Val(2), ptape, tx2, p0_v8, p_slope, tag, true, 0)
+            ModelKit.execute_linear_predictor_fast!(u3, Val(3), ptape, tx3, p0_v8, p_slope, tag, true, 0)
+            for w in 1:8
+                tp_w = TaylorVector{2}(hcat([[p0_lanes[w][j], p_slope[j]] for j in 1:3]...))
+                taylor!(r1, Val(1), F, TaylorVector{1}(x_lanes[w][1:1, :]), tp_w; incremental = false)
+                taylor!(r2, Val(2), F, TaylorVector{2}(x_lanes[w][1:2, :]), tp_w; incremental = true)
+                taylor!(r3, Val(3), F, TaylorVector{3}(x_lanes[w][1:3, :]), tp_w; incremental = true)
+                for i in 1:3
+                    @test abs(ModelKit.lane(u1[i], w) - r1[i]) <= 1.0e-11 * max(1.0, abs(r1[i]))
+                    @test abs(ModelKit.lane(u2[i], w) - r2[i]) <= 1.0e-11 * max(1.0, abs(r2[i]))
+                    @test abs(ModelKit.lane(u3[i], w) - r3[i]) <= 1.0e-11 * max(1.0, abs(r3[i]))
+                end
+            end
+        end
+    end
 end

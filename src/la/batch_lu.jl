@@ -90,13 +90,13 @@ end
 # ---------------------------------------------------------------------------
 # W-wide SIMD SplitLU (`BatchSplitLU{W}`)
 # ---------------------------------------------------------------------------
-struct BatchSplitLU{W}
-    n::Int
-    M::Matrix{ComplexVec{W}}       # (n, n) LU factors with panel-local pivots in L
-    ipiv::Matrix{Int}              # (W, n) per-lane pivot rows
-    invd::Vector{ComplexVec{W}}    # (n,) cached 1 / U[k, k] for division-free solves
-    xbuf::Vector{ComplexVec{W}}    # (n,) scratch solve vector
-    nonsingular::Vector{Bool}      # (W,)
+mutable struct BatchSplitLU{W}
+    const n::Int
+    const M::Matrix{ComplexVec{W}}       # (n, n) LU factors with panel-local pivots in L
+    const ipiv::Matrix{Int}              # (W, n) per-lane pivot rows
+    const invd::Vector{ComplexVec{W}}    # (n,) cached 1 / U[k, k] for division-free solves
+    const xbuf::Vector{ComplexVec{W}}    # (n,) scratch solve vector
+    const nonsingular::Vector{Bool}      # (W,)
 end
 
 function BatchSplitLU{W}(n::Int) where {W}
