@@ -34,12 +34,20 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
+      actions: write
     if: ${{ !github.event.pull_request.draft }}
     steps:
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: julia-actions/cache@v3
+        with:
+          cache-name: julia-benchmarks-1.13
       - uses: MilesCranmer/AirspeedVelocity.jl@action-v1
         with:
           julia-version: '1.13'
           tune: 'true'
+          cache: 'false'
           bench-on: ${{ github.event.pull_request.head.sha }}
           job-summary: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
 
@@ -63,3 +71,6 @@ jobs:
       - uses: julia-actions/julia-ttfx-check@dfeb54b416aed200ab973d4c3fa750488b4e361a # main
         with:
           workload: 'benchmark/ttfx/ttfx_check.jl'
+          blocks: '2'
+          repeats: '2'
+          threshold_precompile: '12'
