@@ -95,6 +95,10 @@ _can_probe(H::ParameterHomotopy) =
 @inline _keep_batch_tail(H::ParameterHomotopy) = _curved(H)
 @inline _is_geo_param(H::ParameterHomotopy) = H.path === :geometric
 @inline _is_curved_param(H::ParameterHomotopy) = _curved(H) || H.path === :geometric
+@inline _has_chord_kernel(::Type{<:ParameterHomotopy}) = false
+@inline _static_reuse_eval(::Type{<:ParameterHomotopy}) = Val(true)
+@inline _static_has_eval_res(::Type{<:ParameterHomotopy}) = Val(true)
+@inline _segment_type_hint(::Type{<:ParameterHomotopy}) = SegmentState
 @inline _has_reuse_homotopy_eval(::ParameterHomotopy) = true
 @inline supports_extended_precision(::ParameterHomotopy) = true
 @inline _supports_narrow_batch(::ParameterHomotopy) = true
@@ -262,8 +266,10 @@ function _set_restart!(S::SegmentState, H::ParameterHomotopy, a::_LinearRestart)
     return set_remaining!(S, H, 1.0)
 end
 
+@noinline _restart_ends_at_target(a::_LinearRestart)::Bool = a.r == a.l
+
 @inline _segment_ends_at_target(S::SegmentState) =
-    S.restart === nothing ? S.seg[2] == 0 : S.restart.r == S.restart.l
+    S.restart === nothing ? S.seg[2] == 0 : (@cold _restart_ends_at_target(S.restart)::Bool)
 
 # Parameter i at remaining time c, as the closer end plus the displacement from it:
 # q + c (p - q) or p + (c - 1)(p - q) on the line, q (e^{c L} - 1) + q or p (e^{(c-1) L} - 1)
@@ -286,7 +292,7 @@ end
 # r is the remaining fraction of the chord.
 function set_remaining!(S::SegmentState, H::ParameterHomotopy, r::Float64)
     if S.restart !== nothing
-        _restart_parameters!(S.pt, S, H, r, S.restart)
+        @cold _restart_parameters!(S.pt, S, H, r, S.restart)
         return S
     end
     H.path === :geometric && return set_remaining_geometric!(S, H, r)
@@ -296,7 +302,7 @@ end
 
 function set_remaining!(S::SegmentState, H::ParameterHomotopy, clock::StartTime)
     if S.restart !== nothing
-        _restart_parameters!(S.pt, S, H, clock, S.restart)
+        @cold _restart_parameters!(S.pt, S, H, clock, S.restart)
         return S
     end
     fill!(S.fromp, true)
@@ -411,16 +417,19 @@ end
 
 # Extended-precision parameter evaluation directly in element type E (no intermediate
 # Float64 truncation of p - q, c - 1, or geometric expm1). Exact at both endpoints.
-function _extended_log_ratios(::Type{E}, H::ParameterHomotopy) where {E}
-    H.path === :geometric || return E[]
-    return [
+@noinline function _extended_log_ratios_geo(::Type{E}, H::ParameterHomotopy)::Vector{E} where {E}
+    return E[
         H.geo[i] ? ModelKit.op_log(convert(E, H.p[i]) / convert(E, H.q[i])) : zero(E)
             for i in eachindex(H.q)
     ]
 end
 
-function _update_ext_log_ratios!(L::Vector{E}, H::ParameterHomotopy) where {E}
-    H.path === :geometric || return L
+function _extended_log_ratios(::Type{E}, H::ParameterHomotopy) where {E}
+    H.path === :geometric || return E[]
+    return @cold _extended_log_ratios_geo(E, H)::Vector{E}
+end
+
+@noinline function _update_ext_log_ratios_geo!(L::Vector{E}, H::ParameterHomotopy)::Vector{E} where {E}
     resize!(L, length(H.q))
     @inbounds for i in eachindex(H.q)
         L[i] = H.geo[i] ? ModelKit.op_log(convert(E, H.p[i]) / convert(E, H.q[i])) : zero(E)
@@ -428,11 +437,16 @@ function _update_ext_log_ratios!(L::Vector{E}, H::ParameterHomotopy) where {E}
     return L
 end
 
+function _update_ext_log_ratios!(L::Vector{E}, H::ParameterHomotopy) where {E}
+    H.path === :geometric || return L
+    return @cold _update_ext_log_ratios_geo!(L, H)::Vector{E}
+end
+
 function extended_parameters_at!(
         v::AbstractVector{E}, S::SegmentState,
         H::ParameterHomotopy, clock::StartTime, ::AbstractVector{E}
     ) where {E}
-    S.restart === nothing || return _restart_parameters!(v, S, H, clock, S.restart)
+    S.restart === nothing || return @cold(_restart_parameters!(v, S, H, clock, S.restart))::typeof(v)
     if clock.t == 0.0
         @inbounds for i in eachindex(v)
             v[i] = convert(E, H.p[i])
@@ -524,7 +538,7 @@ function extended_parameters_at!(
         v::AbstractVector{E}, S::SegmentState,
         H::ParameterHomotopy, r::Float64, L::AbstractVector{E}
     ) where {E}
-    S.restart === nothing || return _restart_parameters!(v, S, H, r, S.restart)
+    S.restart === nothing || return @cold(_restart_parameters!(v, S, H, r, S.restart))::typeof(v)
     # Fast exact endpoint shortcuts on the whole line (used on every refine_endpoint! / check_regular)
     if !S.chord
         if r == 0.0

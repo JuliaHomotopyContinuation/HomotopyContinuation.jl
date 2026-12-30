@@ -5,7 +5,7 @@ import MixedSubdivisions: MixedSubdivisions, mixed_volume
 using MultiFloats: Float64x2
 import Random
 
-using ..ModelKit: ModelKit, ComplexDF64, ComplexQD
+using ..ModelKit: ModelKit, ComplexDF64, ComplexQD, @cold
 using ..LA: SolverLU, factorize!, schur_layout,
     solver_lu, batch_eval_system, with_single_blas_thread
 using ..Printing: Printing
@@ -40,6 +40,8 @@ import ..HCCore: compute_scale!,
     homotopy_prepare_taylor!, homotopy_taylor!, can_batch_track, batch_eval_target,
     batch_scaling, init_batch_homotopy!, set_batch_chord!, pack_batch_homotopy!,
     batch_eval_and_jac!, batch_taylor!, has_reuse_homotopy_eval,
+    has_chord_kernel, static_linear_t, static_reuse_eval, static_has_eval_res,
+    segment_type_hint,
     supports_extended_precision, dispatch_solve_homotopy, dispatch_solve_homotopy_typed,
     checkpoint_start_data, homotopy_progress_label
 

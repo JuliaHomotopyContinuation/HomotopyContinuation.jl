@@ -28,6 +28,14 @@ function _has_chord_kernel(::Type{H}) where {H <: AbstractHomotopy}
 end
 @inline _has_chord_kernel(H::AbstractHomotopy) = _has_chord_kernel(typeof(H))
 
+# Compile-time vtable traits for built-in homotopies (default `nothing` falls back to
+# runtime inspection for composed or user-defined `AbstractHomotopy` subtypes).
+@inline _static_linear_t(::Type{<:AbstractHomotopy}) = nothing
+@inline _static_reuse_eval(::Type{<:AbstractHomotopy}) = nothing
+@inline _static_has_eval_res(::Type{<:AbstractHomotopy}) = nothing
+@inline _static_has_batch_eval_t(::Type{<:AbstractHomotopy}) = nothing
+@inline _segment_type_hint(::Type{<:AbstractHomotopy}) = Nothing
+
 # Unified built-in homotopy wrapper hooks (specialized in `vtable.jl` for native Julia and
 # direct pass-through for `WASM_BUILD`).
 function solver_homotopy end

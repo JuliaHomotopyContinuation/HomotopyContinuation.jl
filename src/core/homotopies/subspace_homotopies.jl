@@ -331,6 +331,11 @@ end
 # Shared `AbstractSubspaceHomotopy` protocol hooks
 can_reverse(::AbstractSubspaceHomotopy) = false
 supports_complex_detours(::AbstractSubspaceHomotopy) = true
+@inline _has_chord_kernel(::Type{<:AbstractSubspaceHomotopy}) = false
+@inline _static_linear_t(::Type{<:AbstractSubspaceHomotopy}) = Val(false)
+@inline _static_reuse_eval(::Type{<:AbstractSubspaceHomotopy}) = Val(true)
+@inline _static_has_eval_res(::Type{<:AbstractSubspaceHomotopy}) = Val(true)
+@inline _segment_type_hint(::Type{<:AbstractSubspaceHomotopy}) = ChordSegment
 homotopy_is_linear_t(::AbstractSubspaceHomotopy) = false
 @inline _has_reuse_homotopy_eval(::AbstractSubspaceHomotopy) = true
 @inline supports_extended_precision(::AbstractSubspaceHomotopy) = true

@@ -15,6 +15,12 @@ function blend_taylor! end
 Base.size(H::AbstractLinearBlendHomotopy) = size(H.F)
 can_reverse(::AbstractLinearBlendHomotopy) = false
 supports_complex_detours(::AbstractLinearBlendHomotopy) = true
+@inline _has_chord_kernel(::Type{<:AbstractLinearBlendHomotopy}) = true
+@inline _static_linear_t(::Type{<:AbstractLinearBlendHomotopy}) = Val(true)
+@inline _static_reuse_eval(::Type{<:AbstractLinearBlendHomotopy}) = Val(true)
+@inline _static_has_eval_res(::Type{<:AbstractLinearBlendHomotopy}) = Val(true)
+@inline _static_has_batch_eval_t(::Type{<:AbstractLinearBlendHomotopy}) = Val(true)
+@inline _segment_type_hint(::Type{<:AbstractLinearBlendHomotopy}) = ChordSegment
 homotopy_is_linear_t(::AbstractLinearBlendHomotopy) = true
 homotopy_param_dim(::AbstractLinearBlendHomotopy) = 0
 homotopy_lu(H::AbstractLinearBlendHomotopy, n::Integer) =
