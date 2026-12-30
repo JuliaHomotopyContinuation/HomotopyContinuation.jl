@@ -381,7 +381,8 @@ function (t::_HomotopySolveTask)()
     if t.stream
         return Base.inferencebarrier(_stream_homotopy_dict)(t.H, t.starts, t.stop_early_cb, t.bitmask, t.d)
     end
-    return _with_checked_starts(_DispatchHomotopyChecked(t.H, t.d), t.H, t.starts)
+    w = max(1, Int(get(() -> _default_workers(t.H), t.d, :workers)))
+    return _with_checked_starts(_DispatchHomotopyChecked(t.H, t.d), t.H, t.starts, nothing, w)
 end
 
 struct _InterruptTask <: Function
@@ -851,7 +852,7 @@ Base.@nospecializeinfer @noinline function _solve_core_impl(
             records[i].start_solution = Vector{ComplexF64}(starts[i])
             records[i].boundary = r_e
         end
-        fill_residuals && _fill_residuals!(records, csys, q_t)
+        fill_residuals && _fill_residuals!(records, csys, q_t, n)
         Result(
             records, conflicts, unsure, expected, retracked, seconds, cert, endgame,
             sclusters, :none, targets

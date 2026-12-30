@@ -14,7 +14,16 @@ function _valid_start_rows!(u, J, F, x, p)
     return true
 end
 
-function _invalid_starts(H, starts, parameters)
+struct _StartCheckWorker
+    F::ModelKit.InterpretedSystem
+    u::Vector{ComplexF64}
+    J::Matrix{ComplexF64}
+    bad::Vector{Int}
+end
+
+const _START_CHECK_CHUNK = 64
+
+function _invalid_starts(H, starts, parameters, workers::Int = 1)
     if H isa ParameterHomotopy
         F, p = H.F, something(parameters, H.p)
         length(p) == length(H.p) || throw(DimensionMismatch("invalid start_parameters"))
@@ -28,14 +37,48 @@ function _invalid_starts(H, starts, parameters)
     F isa SquaredSystem && (F = F.squared)
     F isa InterpretedSystem || return Int[]
     m, n = size(F)
-    invalid = Int[]
-    u, J = Vector{ComplexF64}(undef, m), Matrix{ComplexF64}(undef, m, n)
-    for i in eachindex(starts)
-        x = _check_start(starts[i], n)
-        y = x isa Vector{ComplexF64} ? x : Vector{ComplexF64}(x)
-        _valid_start_rows!(u, J, F, y, p) || push!(invalid, i)
+    N = length(starts)
+    nw = min(max(1, workers), Threads.nthreads(:default), cld(N, _START_CHECK_CHUNK))
+    if nw <= 1 || N < _START_CHECK_CHUNK || Base.has_offset_axes(starts)
+        invalid = Int[]
+        u, J = Vector{ComplexF64}(undef, m), Matrix{ComplexF64}(undef, m, n)
+        for i in eachindex(starts)
+            x = _check_start(starts[i], n)
+            y = x isa Vector{ComplexF64} ? x : Vector{ComplexF64}(x)
+            _valid_start_rows!(u, J, F, y, p) || push!(invalid, i)
+        end
+        return invalid
     end
-    return invalid
+    # Validate start dimensions synchronously so DimensionMismatch is never wrapped in TaskFailedException.
+    for i in 1:N
+        _check_start(starts[i], n)
+    end
+    work = _StartCheckWorker[
+        _StartCheckWorker(
+            w == 1 ? F : worker_system(F),
+            Vector{ComplexF64}(undef, m),
+            Matrix{ComplexF64}(undef, m, n),
+            Int[],
+        ) for w in 1:nw
+    ]
+    nchunks = cld(N, _START_CHECK_CHUNK)
+    each_chunk(work, nchunks) do wk, ch
+        lo = (ch - 1) * _START_CHECK_CHUNK + 1
+        hi = min(N, ch * _START_CHECK_CHUNK)
+        for i in lo:hi
+            x = starts[i]
+            y = x isa Vector{ComplexF64} ? x : Vector{ComplexF64}(x)
+            _valid_start_rows!(wk.u, wk.J, wk.F, y, p) || push!(wk.bad, i)
+        end
+    end
+    n_bad = sum(wk -> length(wk.bad), work)
+    n_bad == 0 && return Int[]
+    invalid = Vector{Int}(undef, 0)
+    sizehint!(invalid, n_bad)
+    for wk in work
+        append!(invalid, wk.bad)
+    end
+    return sort!(invalid)
 end
 
 # Exclude invalid starts from tracking, duplicate detection and certification.
@@ -43,9 +86,10 @@ end
 # indexed by successful endpoints and stay in the same order.
 Base.@nospecializeinfer function _with_checked_starts(
         @nospecialize(run), @nospecialize(H),
-        @nospecialize(starts), @nospecialize(parameters = nothing)
+        @nospecialize(starts), @nospecialize(parameters = nothing),
+        workers::Int = 1
     )
-    bad = _invalid_starts(H, starts, parameters)
+    bad = _invalid_starts(H, starts, parameters, workers)
     if isempty(bad)
         R = run(starts)
         for r in R.records
