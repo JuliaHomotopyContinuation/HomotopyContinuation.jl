@@ -1380,7 +1380,7 @@ end
     any_ok = false
     for idx in cands
         rec = records[idx]
-        res = _track_straight_reanchor(H_raw, rec.attempts[end], o0, scale, _line_segment(1.0, r_e))
+        res = @cold _track_straight_reanchor_line(H_raw, rec.attempts[end], o0, scale, 1.0, r_e)::TrackerResult
         if is_success(res)
             _apply_retrack_result!(rec, res, 1)
             any_ok = true
@@ -1417,6 +1417,21 @@ Base.@nospecializeinfer function reverse_check!(
 end
 
 @noinline _reverse_boundary_segment(r_e::Float64) = _line_segment(1 - Float64x4(r_e), 0.0)
+
+@noinline function _track_straight_reanchor_line(
+        H_raw::ParameterHomotopy, last_attempt::TrackerResult,
+        o0::TrackerOptions, @nospecialize(scale), from::Float64, to::Float64
+    )::TrackerResult
+    return _track_straight_reanchor(H_raw, last_attempt, o0, scale, _line_segment(from, to))
+end
+
+@noinline function _track_reverse_reanchor(
+        H_back::ParameterHomotopy, attempt::TrackerResult,
+        o0::TrackerOptions, @nospecialize(scale), from_boundary::Bool, r_e::Float64
+    )::TrackerResult
+    back = from_boundary ? _reverse_boundary_segment(r_e) : _line_segment(1.0, 0.0)
+    return _track_straight_reanchor(H_back, attempt, o0, scale, back)
+end
 
 Base.@nospecializeinfer @noinline function _reverse_check_active!(
         check::Vector{PathResult}, @nospecialize(Hs),
@@ -1481,7 +1496,6 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(
     can_rev_reanchor = (from_boundary || use_reversed) &&
         H_back isa ParameterHomotopy && H_back.path === :linear
     can_rev_reanchor && from_boundary && (H_back = reverse(H_back))
-    back = from_boundary ? @cold(_reverse_boundary_segment(r_e)) : _line_segment(1.0, 0.0)
     if !check_has_ext && !has_detours && _batch_group(first(Hs), ncheck) &&
             _can_batch_track(Tbs)
         pinched = can_rev_reanchor ? Vector{Union{Nothing, TrackerResult}}(nothing, ncheck) : nothing
@@ -1506,7 +1520,7 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(
             for j in 1:ncheck
                 a_p = pinched[j]
                 a_p === nothing && continue
-                r2 = _track_straight_reanchor(H_back::ParameterHomotopy, a_p, Tbs[1].options, Tbs[1].s, back)
+                r2 = @cold _track_reverse_reanchor(H_back::ParameterHomotopy, a_p, Tbs[1].options, Tbs[1].s, from_boundary, r_e)::TrackerResult
                 if is_success(r2)
                     x_back = r2.x_ext !== nothing ? r2.x_ext : r2.x
                     rec = check[j]
@@ -1522,10 +1536,10 @@ Base.@nospecializeinfer @noinline function _reverse_check_active!(
             r = if wps === nothing || isempty(wps)
                 r0 = _track_segment(Tb, x_rev; from, to)
                 if !is_success(r0) && can_rev_reanchor && _is_straight_reanchor_candidate(r0)
-                    _track_straight_reanchor(
+                    @cold _track_reverse_reanchor(
                         from_boundary ? reverse(unwrap_homotopy(Tb.homotopy)) :
-                            unwrap_homotopy(Tb.homotopy)::ParameterHomotopy, r0, Tb.options, Tb.s, back
-                    )
+                            unwrap_homotopy(Tb.homotopy)::ParameterHomotopy, r0, Tb.options, Tb.s, from_boundary, r_e
+                    )::TrackerResult
                 else
                     r0
                 end

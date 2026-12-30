@@ -22,22 +22,14 @@ struct _StartCheckWorker
 end
 
 const _START_CHECK_CHUNK = 64
+const _EMPTY_START_PARAMS = ComplexF64[]
 
-function _invalid_starts(H, starts, parameters, workers::Int = 1)
-    if H isa ParameterHomotopy
-        F, p = H.F, something(parameters, H.p)
-        length(p) == length(H.p) || throw(DimensionMismatch("invalid start_parameters"))
-    elseif H isa CoefficientHomotopy
-        F, p = H.G, nothing
-    else
-        return Int[]
-    end
-    # All roots of the square system are valid starts. Check for excess
-    # solutions in the original equations only at the target.
-    F isa SquaredSystem && (F = F.squared)
-    F isa InterpretedSystem || return Int[]
+@noinline function _invalid_starts_loop(
+        F::InterpretedSystem, @nospecialize(starts), p_vec::Vector{ComplexF64},
+        has_params::Bool, workers::Int
+    )::Vector{Int}
     m, n = size(F)
-    N = length(starts)
+    N::Int = length(starts)
     nw = min(max(1, workers), Threads.nthreads(:default), cld(N, _START_CHECK_CHUNK))
     if nw <= 1 || N < _START_CHECK_CHUNK || Base.has_offset_axes(starts)
         invalid = Int[]
@@ -45,7 +37,9 @@ function _invalid_starts(H, starts, parameters, workers::Int = 1)
         for i in eachindex(starts)
             x = _check_start(starts[i], n)
             y = x isa Vector{ComplexF64} ? x : Vector{ComplexF64}(x)
-            _valid_start_rows!(u, J, F, y, p) || push!(invalid, i)
+            ok = has_params ? _valid_start_rows!(u, J, F, y, p_vec) :
+                _valid_start_rows!(u, J, F, y, nothing)
+            ok || push!(invalid, i)
         end
         return invalid
     end
@@ -68,7 +62,9 @@ function _invalid_starts(H, starts, parameters, workers::Int = 1)
         for i in lo:hi
             x = starts[i]
             y = x isa Vector{ComplexF64} ? x : Vector{ComplexF64}(x)
-            _valid_start_rows!(wk.u, wk.J, wk.F, y, p) || push!(wk.bad, i)
+            ok = has_params ? _valid_start_rows!(wk.u, wk.J, wk.F, y, p_vec) :
+                _valid_start_rows!(wk.u, wk.J, wk.F, y, nothing)
+            ok || push!(wk.bad, i)
         end
     end
     n_bad = sum(wk -> length(wk.bad), work)
@@ -79,6 +75,30 @@ function _invalid_starts(H, starts, parameters, workers::Int = 1)
         append!(invalid, wk.bad)
     end
     return sort!(invalid)
+end
+
+Base.@nospecializeinfer @noinline function _invalid_starts(
+        @nospecialize(H), @nospecialize(starts), @nospecialize(parameters),
+        workers::Int = 1
+    )::Vector{Int}
+    if H isa ParameterHomotopy
+        F = H.F
+        p_raw = something(parameters, H.p)
+        length(p_raw) == length(H.p) || throw(DimensionMismatch("invalid start_parameters"))
+        p_vec = p_raw isa Vector{ComplexF64} ? p_raw : Vector{ComplexF64}(p_raw)
+        has_params = true
+    elseif H isa CoefficientHomotopy
+        F = H.G
+        p_vec = _EMPTY_START_PARAMS
+        has_params = false
+    else
+        return Int[]
+    end
+    # All roots of the square system are valid starts. Check for excess
+    # solutions in the original equations only at the target.
+    F isa SquaredSystem && (F = F.squared)
+    F isa InterpretedSystem || return Int[]
+    return _invalid_starts_loop(F, starts, p_vec, has_params, workers)
 end
 
 # Exclude invalid starts from tracking, duplicate detection and certification.

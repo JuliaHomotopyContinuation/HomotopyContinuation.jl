@@ -849,6 +849,26 @@ end
     return workers
 end
 
+@noinline function _make_monodromy_workers_interpreted(
+        F_core::ModelKit.InterpretedSystem,
+        p_base::Vector{ComplexF64},
+        opts_fast::TrackerOptions,
+        opts_strict::TrackerOptions,
+        need_cert::Bool,
+        eff_workers::Int,
+        plan::Union{Nothing, TornPlan},
+        need_sym::Bool,
+        @nospecialize(comparison),
+        seed::UInt64,
+        arc::Bool,
+    )
+    H1 = ParameterHomotopy(F_core, copy(p_base), copy(p_base); path = arc ? :arc : :linear)
+    return _build_monodromy_workers_typed(
+        H1, F_core, true, opts_fast, opts_strict,
+        need_cert, eff_workers, plan, need_sym, comparison, seed
+    )
+end
+
 Base.@nospecializeinfer @noinline function _make_monodromy_workers(
         @nospecialize(F_core),
         p_base::Vector{ComplexF64},
@@ -864,6 +884,12 @@ Base.@nospecializeinfer @noinline function _make_monodromy_workers(
         arc::Bool = false,
     )
     if H_template === nothing
+        if F_core isa ModelKit.InterpretedSystem
+            return _make_monodromy_workers_interpreted(
+                F_core, p_base, opts_fast, opts_strict,
+                need_cert, eff_workers, plan, need_sym, comparison, seed, arc
+            )
+        end
         H1 = ParameterHomotopy(F_core, copy(p_base), copy(p_base); path = arc ? :arc : :linear)
         return _build_monodromy_workers_typed(
             H1, F_core, true, opts_fast, opts_strict,
