@@ -789,14 +789,57 @@ end
     return @cold(_lit_pow_big(a, k))::LitVal
 end
 
+@inline function _exactify_float64_fast(x::Float64)::Tuple{Bool, Int64, Int64}
+    iszero(x) && return (true, Int64(0), Int64(1))
+    u = reinterpret(UInt64, abs(x))
+    ebits = Int((u >> 52) & 0x07ff)
+    (ebits == 0 || ebits == 0x07ff) && return (false, Int64(0), Int64(1))
+    sig = (u & 0x000f_ffff_ffff_ffff) | 0x0010_0000_0000_0000
+    tz = trailing_zeros(sig)
+    m = sig >> tz # odd UInt64 in [1, 2^53 - 1]
+    e = ebits - 1075 + tz # |x| == m * 2^e exactly
+    neg = signbit(x)
+    if e >= 0
+        if e < 63 && m <= (UInt64(typemax(Int64)) >> e)
+            v = Int64(m << e)
+            return (true, neg ? -v : v, Int64(1))
+        elseif neg && m == UInt64(1) && e == 63
+            return (true, typemin(Int64), Int64(1))
+        end
+        return (false, Int64(0), Int64(1))
+    elseif e >= -62
+        # den = 2^(-e) <= 2^62 < typemax(Int64), and m is odd so gcd(m, den) == 1.
+        den = Int64(1) << (-e)
+        num = neg ? -Int64(m) : Int64(m)
+        return (true, num, den)
+    end
+    return (false, Int64(0), Int64(1))
+end
+
 @inline function exactify_lit(a::LitVal)::LitVal
     is_exact_num(a) && return a
     lit_iszero(a) && return LIT_ZERO
     if a.tag === LIT_FLOAT
         x = _lit_as_float(a)
         isfinite(x) || throw(DomainError(x, "Cannot exactify non-finite float literal"))
-        if isinteger(x) && -9.0e18 < x < 9.0e18
-            return _lit_int(Int64(x))
+        ok, num, den = _exactify_float64_fast(x)
+        if ok
+            return den == 1 ? _lit_int(num) : _lit_rat64(num, den)
+        end
+    elseif a.tag === LIT_CF64
+        z = _lit_as_cf64(a)
+        re, im_p = real(z), imag(z)
+        (isfinite(re) && isfinite(im_p)) || throw(DomainError(z, "Cannot exactify non-finite float literal"))
+        okr, nr, dr = _exactify_float64_fast(re)
+        if iszero(im_p) && okr
+            return dr == 1 ? _lit_int(nr) : _lit_rat64(nr, dr)
+        end
+        oki, ni, di = _exactify_float64_fast(im_p)
+        if okr && oki
+            if dr == 1 && di == 1
+                return _lit_cint64(nr, ni)
+            end
+            return _store_big_lit(LIT_CRAT64, Val(6), Complex(nr // dr, ni // di))
         end
     end
     return @cold(_lit_exactify_big(a))::LitVal
@@ -808,11 +851,24 @@ end
 @inline function exactify_lit(x::Float64)
     iszero(x) && return Int64(0)
     isfinite(x) || throw(DomainError(x, "Cannot exactify non-finite float literal"))
-    isinteger(x) && -9.0e18 < x < 9.0e18 && return Int64(x)
+    ok, num, den = _exactify_float64_fast(x)
+    if ok
+        return den == 1 ? num : Rational{Int64}(num, den)
+    end
     return @cold(_exactify_real_litnum(x))::ExactReal
 end
 @inline function exactify_lit(z::ComplexF64)
     iszero(imag(z)) && return exactify_lit(real(z))
+    re, im_p = real(z), imag(z)
+    (isfinite(re) && isfinite(im_p)) || throw(DomainError(z, "Cannot exactify non-finite float literal"))
+    okr, nr, dr = _exactify_float64_fast(re)
+    oki, ni, di = _exactify_float64_fast(im_p)
+    if okr && oki
+        if dr == 1 && di == 1
+            return Complex{Int64}(nr, ni)
+        end
+        return Complex(Rational{Int64}(nr, dr), Rational{Int64}(ni, di))
+    end
     return @cold(_exactify_litnum(z))::ExactNum
 end
 Base.@nospecializeinfer @noinline exactify_lit(@nospecialize(x::Union{Real, Complex})) =
