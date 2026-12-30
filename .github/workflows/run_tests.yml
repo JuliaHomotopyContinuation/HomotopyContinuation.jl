@@ -24,27 +24,37 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        julia-version: ['1.13']
-        os: [ubuntu-latest]
         include:
           - name: core_solver
             testset: core_solver
             flag: core_solver
+            julia-version: '1.13'
+            os: ubuntu-latest
           - name: modelkit_la_cert
             testset: model_kit,symbolic_la,certification
             flag: modelkit_la_cert
+            julia-version: '1.13'
+            os: ubuntu-latest
           - name: monodromy
             testset: monodromy,v2_monodromy,v2_bricard
             flag: monodromy
+            julia-version: '1.13'
+            os: ubuntu-latest
           - name: compat_v2
             testset: v2_solve,v2_certification,v2_nid,compat_interface
             flag: compat_v2
+            julia-version: '1.13'
+            os: ubuntu-latest
           - name: nag
             testset: nag_geometry,nag_cascade
             flag: nag
+            julia-version: '1.13'
+            os: ubuntu-latest
           - name: pseudo_witness_lit
             testset: pseudo_witness,literature
             flag: pseudo_witness_lit
+            julia-version: '1.13'
+            os: ubuntu-latest
     env:
       HC_TESTSET: ${{ matrix.testset }}
     steps:
