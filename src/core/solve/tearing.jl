@@ -202,6 +202,114 @@ function _assemble_lifted_boxes!(
     return all(isfinite, K_full) && all(isfinite, X_full) && inside(K_full, X_full)
 end
 
+const _ArbLiftCache = Dict{
+    Int,
+    Tuple{
+        ModelKit.Interpreter{AcbRefVector}, AcbRefVector, AcbRefVector, AcbRefVector, AcbRefVector,
+    },
+}
+
+@noinline function _get_arb_lift!(
+        ev_arbs::_ArbLiftCache, P_lift::ModelKit.InterpretedSystem,
+        n_core::Int, n_full::Int, prec::Int
+    )
+    return get!(ev_arbs, prec) do
+        ev_a = ModelKit.setprecision!(ModelKit.interpreter(AcbRefVector, P_lift.eval_ComplexF64), prec)
+        (
+            ev_a, AcbRefVector(n_core; prec), AcbRefVector(n_core; prec),
+            AcbRefVector(n_full; prec), AcbRefVector(n_full; prec),
+        )
+    end
+end
+
+@noinline function _lift_cert_arb_fallback!(
+        cc::SolutionCertificate,
+        P_lift::ModelKit.InterpretedSystem,
+        F_orig::ModelKit.InterpretedSystem,
+        q::Vector{ComplexF64},
+        ev_dd::ModelKit.Interpreter{Vector{ComplexDF64}},
+        q_dd::Vector{ComplexDF64},
+        x_dd_buf::Vector{ComplexDF64},
+        out_dd_buf::Vector{ComplexDF64},
+        K_full::Vector{CDisk},
+        X_full::Vector{CDisk},
+        W_uniq::Vector{CDisk},
+        core_idx::Vector{Int},
+        core_mask::BitVector,
+        n_core::Int,
+        n_full::Int,
+        real_full::Bool,
+        ev_arbs_ref::Base.RefValue{Any},
+        full_cc_ref::Base.RefValue{Union{Nothing, CertifyCache}},
+        full_real_ref::Base.RefValue{Union{Nothing, Bool}},
+    )::SolutionCertificate
+    ev_arbs = if ev_arbs_ref[] === nothing
+        d = _ArbLiftCache()
+        ev_arbs_ref[] = d
+        d
+    else
+        ev_arbs_ref[]::_ArbLiftCache
+    end
+    mag = Arblib.Mag()
+    prec = max(128, cc.precision)
+    ev_a, enc_a, uniq_a, K_a, W_a = _get_arb_lift!(ev_arbs, P_lift, n_core, n_full, prec)
+    if cc.arb_enclosure !== nothing && cc.arb_uniqueness !== nothing
+        @inbounds for j in 1:n_core
+            Arblib.set!(enc_a[j], cc.arb_enclosure[j, 1])
+            Arblib.set!(uniq_a[j], cc.arb_uniqueness[j, 1])
+        end
+    else
+        Certification.cball_to_acb!(enc_a, cc.enclosure, mag)
+        Certification.cball_to_acb!(uniq_a, cc.uniqueness, mag)
+    end
+    ModelKit.execute!(K_a, ev_a, enc_a, q)
+    ModelKit.execute!(W_a, ev_a, uniq_a, q)
+    @inbounds for j in 1:n_full
+        K_full[j] = outer_ball(K_a[j])
+        W_uniq[j] = outer_ball(W_a[j])
+    end
+    ok_lift = _assemble_lifted_boxes!(
+        K_full, X_full, W_uniq,
+        cc.enclosure, cc.uniqueness, core_idx, core_mask, real_full
+    )
+    if ok_lift
+        sol_full = ComplexF64[b.m for b in K_full]
+        arb_enc_full = Arblib.AcbMatrix(n_full, 1; prec)
+        arb_uniq_full = Arblib.AcbMatrix(n_full, 1; prec)
+        @inbounds for j in 1:n_full
+            Arblib.set!(arb_enc_full[j, 1], K_a[j])
+            Arblib.set!(arb_uniq_full[j, 1], W_a[j])
+        end
+        return SolutionCertificate(
+            cc.index, true, real_full, prec, sol_full,
+            copy(K_full), copy(X_full), arb_enc_full, arb_uniq_full
+        )
+    end
+    # Ultra-rare fallback: certify directly in full n-space using high-precision
+    # lifted midpoint when Arb enclosures were available (avoids 53-bit truncation
+    # on huge-norm roots like ||x|| ~ 1e18).
+    if full_cc_ref[] === nothing
+        full_cc_ref[] = certify_cache(F_orig)
+        full_real_ref[] = is_real_cert_system(F_orig, q)
+    end
+    xf_seed = if cc.arb_enclosure !== nothing
+        prec2 = max(256, cc.precision)
+        ev_a2, enc_a2, _, K_a2, _ = _get_arb_lift!(ev_arbs, P_lift, n_core, n_full, prec2)
+        @inbounds for j in 1:n_core
+            Arblib.set!(enc_a2[j], cc.arb_enclosure[j, 1])
+        end
+        ModelKit.execute!(K_a2, ev_a2, enc_a2, q)
+        Certification.acb_mid_to_qd(K_a2)
+    else
+        _lift_point_dd(ev_dd, cc.solution, core_idx, n_full, q_dd, x_dd_buf, out_dd_buf)
+    end
+    return certify_endpoint!(
+        full_cc_ref[]::CertifyCache, xf_seed, q, cc.index;
+        level = :full, max_precision = max(CERTIFY_MAX_PRECISION, cc.precision),
+        real_system = full_real_ref[]::Bool
+    )
+end
+
 function _lift_certificates(
         cert_core::CertificationResult,
         F_orig::ModelKit.InterpretedSystem,
@@ -228,24 +336,13 @@ function _lift_certificates(
     P_lift = certification_system(F_lift)
     lift_is_real = is_real_cert_system(F_lift, q)
     ev_cball = ModelKit.interpreter(Vector{CDisk}, P_lift.eval_ComplexF64)
-    ev_arbs = Dict{Int, Tuple{ModelKit.Interpreter{AcbRefVector}, AcbRefVector, AcbRefVector, AcbRefVector, AcbRefVector}}()
-    mag = Arblib.Mag()
+    ev_arbs_ref = Ref{Any}(nothing)
 
     K_full = Vector{CDisk}(undef, n_full)
     W_uniq = Vector{CDisk}(undef, n_full)
     X_full = Vector{CDisk}(undef, n_full)
     full_cc_ref = Ref{Union{Nothing, CertifyCache}}(nothing)
     full_real_ref = Ref{Union{Nothing, Bool}}(nothing)
-
-    function get_arb_lift(prec::Int)
-        return get!(ev_arbs, prec) do
-            ev_a = ModelKit.setprecision!(ModelKit.interpreter(AcbRefVector, P_lift.eval_ComplexF64), prec)
-            (
-                ev_a, AcbRefVector(n_core; prec), AcbRefVector(n_core; prec),
-                AcbRefVector(n_full; prec), AcbRefVector(n_full; prec),
-            )
-        end
-    end
 
     lifted = Vector{SolutionCertificate}(undef, N)
     for k in 1:N
@@ -268,7 +365,6 @@ function _lift_certificates(
         end
         real_full = cc.real && lift_is_real
         ok_lift = false
-        lift_prec = cc.precision
         if cc.precision == 53
             ModelKit.execute!(K_full, ev_cball, cc.enclosure, q)
             ModelKit.execute!(W_uniq, ev_cball, cc.uniqueness, q)
@@ -277,74 +373,18 @@ function _lift_certificates(
                 cc.enclosure, cc.uniqueness, core_idx, core_mask, real_full
             )
         end
-        if !ok_lift
-            prec = max(128, cc.precision)
-            ev_a, enc_a, uniq_a, K_a, W_a = get_arb_lift(prec)
-            if cc.arb_enclosure !== nothing && cc.arb_uniqueness !== nothing
-                @inbounds for j in 1:n_core
-                    Arblib.set!(enc_a[j], cc.arb_enclosure[j, 1])
-                    Arblib.set!(uniq_a[j], cc.arb_uniqueness[j, 1])
-                end
-            else
-                Certification.cball_to_acb!(enc_a, cc.enclosure, mag)
-                Certification.cball_to_acb!(uniq_a, cc.uniqueness, mag)
-            end
-            ModelKit.execute!(K_a, ev_a, enc_a, q)
-            ModelKit.execute!(W_a, ev_a, uniq_a, q)
-            @inbounds for j in 1:n_full
-                K_full[j] = outer_ball(K_a[j])
-                W_uniq[j] = outer_ball(W_a[j])
-            end
-            ok_lift = _assemble_lifted_boxes!(
-                K_full, X_full, W_uniq,
-                cc.enclosure, cc.uniqueness, core_idx, core_mask, real_full
-            )
-            lift_prec = prec
-            if ok_lift
-                sol_full = ComplexF64[b.m for b in K_full]
-                arb_enc_full = Arblib.AcbMatrix(n_full, 1; prec)
-                arb_uniq_full = Arblib.AcbMatrix(n_full, 1; prec)
-                @inbounds for j in 1:n_full
-                    Arblib.set!(arb_enc_full[j, 1], K_a[j])
-                    Arblib.set!(arb_uniq_full[j, 1], W_a[j])
-                end
-                lifted[k] = SolutionCertificate(
-                    cc.index, true, real_full, lift_prec, sol_full,
-                    copy(K_full), copy(X_full), arb_enc_full, arb_uniq_full
-                )
-                continue
-            end
-        end
         if ok_lift
             sol_full = ComplexF64[b.m for b in K_full]
             lifted[k] = SolutionCertificate(
-                cc.index, true, real_full, lift_prec, sol_full,
+                cc.index, true, real_full, cc.precision, sol_full,
                 copy(K_full), copy(X_full)
             )
         else
-            # Ultra-rare fallback: certify directly in full n-space using high-precision
-            # lifted midpoint when Arb enclosures were available (avoids 53-bit truncation
-            # on huge-norm roots like ||x|| ~ 1e18).
-            if full_cc_ref[] === nothing
-                full_cc_ref[] = certify_cache(F_orig)
-                full_real_ref[] = is_real_cert_system(F_orig, q)
-            end
-            xf_seed = if cc.arb_enclosure !== nothing
-                prec = max(256, cc.precision)
-                ev_a, enc_a, _, K_a, _ = get_arb_lift(prec)
-                @inbounds for j in 1:n_core
-                    Arblib.set!(enc_a[j], cc.arb_enclosure[j, 1])
-                end
-                ModelKit.execute!(K_a, ev_a, enc_a, q)
-                Certification.acb_mid_to_qd(K_a)
-            else
-                _lift_point_dd(ev_dd, cc.solution, core_idx, n_full, q_dd, x_dd_buf, out_dd_buf)
-            end
-            lifted[k] = certify_endpoint!(
-                full_cc_ref[]::CertifyCache, xf_seed, q, cc.index;
-                level = :full, max_precision = max(CERTIFY_MAX_PRECISION, cc.precision),
-                real_system = full_real_ref[]::Bool
-            )
+            lifted[k] = @cold _lift_cert_arb_fallback!(
+                cc, P_lift, F_orig, q, ev_dd, q_dd, x_dd_buf, out_dd_buf,
+                K_full, X_full, W_uniq, core_idx, core_mask, n_core, n_full,
+                real_full, ev_arbs_ref, full_cc_ref, full_real_ref
+            )::SolutionCertificate
         end
     end
 

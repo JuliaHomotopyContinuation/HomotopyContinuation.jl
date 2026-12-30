@@ -230,6 +230,14 @@ function _cauchy_loop_means(
     return (Z_plain, Z_herm, Zs_f64)
 end
 
+@noinline function _cauchy_radial_qd_retry!(
+        E::Endgame, x_from, ρ_from::Float64, ρ_mid::Float64, x_from_ext, qd_seg_T
+    )
+    seg_T = _qd_segment!(E, qd_seg_T)
+    r_b = seg!(E, seg_T, x_from, ρ_from, ρ_mid, x_from_ext)
+    return (r_b, seg_T)
+end
+
 # Track a single bisected radial chord `ρ_from -> ρ_mid`, escalating once to non-sticky QD
 # if DD hits `:step_size_too_small` at moderate radius `ρ_mid ≥ 1e-3`.
 function _cauchy_radial_step_qd!(
@@ -241,8 +249,10 @@ function _cauchy_radial_step_qd!(
     if !is_success(r_b) && allow_qd_retry && qd_radii_left > 0 &&
             ρ_mid ≥ 1.0e-3 && r_b.status === :step_size_too_small
         qd_radii_left -= 1
-        seg_T = qd_seg_T = @cold _qd_segment!(E, qd_seg_T)
-        r_b = seg!(E, seg_T, x_from, ρ_from, ρ_mid, x_from_ext)
+        r_b, seg_T = @cold _cauchy_radial_qd_retry!(
+            E, x_from, ρ_from, ρ_mid, x_from_ext, qd_seg_T
+        )::Tuple{TrackerResult, typeof(E.segment)}
+        qd_seg_T = seg_T
     end
     return (r_b, seg_T, qd_seg_T, qd_radii_left)
 end
@@ -763,6 +773,45 @@ function _needs_confirmation(E, R, defer_singular)
     return !reliable
 end
 
+@native_nospecializeinfer @noinline function _endgame_regular_only!(
+        E::Endgame, @nospecialize(x_in::AbstractVector), x::Vector{ComplexF64}, r_e::Float64,
+        @nospecialize(prefix), confirm_valid::Bool, allow_endgame_detour::Bool
+    )::EndgameResult
+    prefix isa TrackerResult && return _regular_only_result(
+        E, x_in, x, r_e, prefix,
+        allow_endgame_detour; check_reg = false, confirm_valid
+    )
+    o = E.options
+    use_chart = _has_charts(E)
+    is_ext_in = x_in isa AbstractVector{ComplexDF64} || x_in isa AbstractVector{ComplexQD}
+    blowup_σ = (use_chart || (!is_ext_in && !_polynomial_target(E))) ? E.σ : nothing
+    blowup_thresh = blowup_σ === nothing ? Inf : (use_chart ? o.chart_blowup_thresh : 1.0e12)
+    reg_dd_pause = min(E.confirm.options.max_dd_steps, 45)
+    start = prefix isa TrackState ? prefix : x_in
+    res = _confirm_segment!(E, start, r_e, true, blowup_σ, blowup_thresh, reg_dd_pause)
+    if res isa TrackState
+        return _regular_handle_pause!(
+            E, x_in, x, r_e, res, blowup_σ, blowup_thresh,
+            allow_endgame_detour
+        )
+    end
+    return _regular_only_result(E, x_in, x, r_e, res, allow_endgame_detour; check_reg = true)
+end
+
+@native_nospecializeinfer @noinline _cauchy_endgame_cold(
+    E::Endgame, x::Vector{ComplexF64}, r_e::Float64
+)::EndgameResult = cauchy_endgame(E, x, r_e)
+
+@native_nospecializeinfer @noinline _cauchy_endgame_ray_cold(
+    E::Endgame, x::Vector{ComplexF64}, r_e::Float64,
+    ray_cs::Vector{Float64}, ray_xs::Vector{Vector{ComplexF64}}, ray_xs_ext::Vector{ExtPoint}
+)::EndgameResult = cauchy_endgame(E, x, r_e; ray_cs, ray_xs, ray_xs_ext)
+
+@native_nospecializeinfer @noinline _power_series_endgame_cold(
+    E::Endgame, x::Vector{ComplexF64}, r_e::Float64,
+    ray_cs::Vector{Float64}, ray_xs::Vector{Vector{ComplexF64}}, ray_xs_ext::Vector{ExtPoint}
+)::EndgameResult = power_series_endgame(E, x, r_e; ray_cs, ray_xs, ray_xs_ext)
+
 @native_nospecializeinfer @noinline function _endgame_nonregular!(
         E::Endgame,
         @nospecialize(x_in::AbstractVector), x::Vector{ComplexF64}, r_e::Float64,
@@ -772,16 +821,16 @@ end
     o = E.options
     if prefix isa TrackerResult
         if o.confirm !== :none && _is_straight_reanchor_candidate(prefix)
-            recovered = _restart_finish!(E, prefix, r_e)
+            recovered = @cold _restart_finish!(E, prefix, r_e)::Union{Nothing, EndgameResult}
             recovered === nothing || return recovered
         end
         if o.method === :auto && o.confirm !== :none && _has_charts(E) &&
                 all(isfinite, prefix.x) && _above_scale(prefix.x, E.σ, 100.0)
-            out_bl, _ = _replay_chart_blowup!(E, x_in, r_e, CHART_BLOWUP_THRESH)
+            out_bl, _ = @cold _replay_chart_blowup!(E, x_in, r_e, CHART_BLOWUP_THRESH)::Tuple{Union{Nothing, EndgameResult}, Union{Nothing, TrackerResult}}
             out_bl === nothing || return out_bl
         end
         if o.method === :auto && prefix.t > 1.0 - 1.0e-4
-            rp = _try_rational_pole_result(E, prefix, r_e, 1, E.steps)
+            rp = @cold _try_rational_pole_result(E, prefix, r_e, 1, E.steps)::Union{Nothing, EndgameResult}
             rp === nothing || return rp
         end
     elseif prefix isa TrackState
@@ -794,11 +843,11 @@ end
                 :at_infinity, copy(prefix.x), 1, Inf, NaN,
                 Float64(r_e) * prefix.r, E.steps
             )
-            out = try_chart_confirm!(E, prefix, r_e, seed_R, E.steps)
+            out = @cold try_chart_confirm!(E, prefix, r_e, seed_R, E.steps)::Union{Nothing, EndgameResult}
             out === nothing || return out
             # A second search from the boundary is reserved for full confirmation.
             if o.confirm === :all && _above_scale(prefix.x, E.σ, 10.0 * CHART_BLOWUP_THRESH)
-                out2, _ = _replay_chart_blowup!(E, x, r_e, CHART_BLOWUP_THRESH)
+                out2, _ = @cold _replay_chart_blowup!(E, x, r_e, CHART_BLOWUP_THRESH)::Tuple{Union{Nothing, EndgameResult}, Union{Nothing, TrackerResult}}
                 out2 === nothing || return out2
                 prefix = nothing
             end
@@ -813,7 +862,7 @@ end
             @inbounds for j in eachindex(dx_dc)
                 dx_dc[j] = -_tracker_tangent_j(E.confirm, j) * inv_re
             end
-            if is_rational_denom_collapse(E, prefix.x; dx_dc, c = c_now, thresh = 1.0e-4)
+            if @cold is_rational_denom_collapse(E, prefix.x; dx_dc, c = c_now, thresh = 1.0e-4)::Bool
                 return EndgameResult(
                     :at_infinity, copy(prefix.x), 1, NaN, NaN,
                     c_now, E.steps, :rational_pole
@@ -826,48 +875,33 @@ end
     # chart rescue so huge or tightly-clustered regular roots are NEVER lost while singular
     # and diverging paths drop immediately.
     if !o.run_puiseux && !o.run_cauchy
-        prefix isa TrackerResult && return _regular_only_result(
-            E, x_in, x, r_e, prefix,
-            allow_endgame_detour; check_reg = false, confirm_valid
-        )
-        use_chart = _has_charts(E)
-        is_ext_in = x_in isa AbstractVector{ComplexDF64} || x_in isa AbstractVector{ComplexQD}
-        blowup_σ = (use_chart || (!is_ext_in && !_polynomial_target(E))) ? E.σ : nothing
-        blowup_thresh = blowup_σ === nothing ? Inf : (use_chart ? o.chart_blowup_thresh : 1.0e12)
-        reg_dd_pause = min(E.confirm.options.max_dd_steps, 45)
-        start = prefix isa TrackState ? prefix : x_in
-        res = _confirm_segment!(E, start, r_e, true, blowup_σ, blowup_thresh, reg_dd_pause)
-        if res isa TrackState
-            return _regular_handle_pause!(
-                E, x_in, x, r_e, res, blowup_σ, blowup_thresh,
-                allow_endgame_detour
-            )
-        end
-        return _regular_only_result(E, x_in, x, r_e, res, allow_endgame_detour; check_reg = true)
+        return @cold _endgame_regular_only!(
+            E, x_in, x, r_e, prefix, confirm_valid, allow_endgame_detour
+        )::EndgameResult
     end
     R = if o.method === :cauchy || !o.run_puiseux
-        cauchy_endgame(E, x, r_e)
+        @cold _cauchy_endgame_cold(E, x, r_e)::EndgameResult
     else
         ray_cs = Float64[]
         ray_xs = Vector{ComplexF64}[]
         ray_xs_ext = ExtPoint[]
-        R = power_series_endgame(E, x, r_e; ray_cs, ray_xs, ray_xs_ext)
+        R = @cold _power_series_endgame_cold(E, x, r_e, ray_cs, ray_xs, ray_xs_ext)::EndgameResult
         if _is_symbolic_endgame(E) && o.drop_positive_dim && _polynomial_target(E)
-            result = _check_positive_dimensional_ray(E, R, ray_cs, ray_xs)
+            result = @cold _check_positive_dimensional_ray(E, R, ray_cs, ray_xs)::Union{Nothing, EndgameResult}
             result === nothing || return result
         end
         fallback = _series_fallback(E, R, ray_xs)
         if fallback === :cauchy
             @endgame_route E series_to_cauchy
-            cauchy_endgame(E, x, r_e; ray_cs, ray_xs, ray_xs_ext)
+            @cold _cauchy_endgame_ray_cold(E, x, r_e, ray_cs, ray_xs, ray_xs_ext)::EndgameResult
         elseif fallback === :confirm_first
-            R_try = _confirm_impl(
+            R_try = @cold _confirm_impl(
                 E, x_in, r_e, with_fields(R; steps = E.steps), prefix,
                 allow_endgame_detour
-            )
+            )::EndgameResult
             prefix = nothing
             if R_try.kind === :failed && o.method === :auto && o.run_cauchy
-                R_c = cauchy_endgame(E, x, r_e; ray_cs, ray_xs, ray_xs_ext)
+                R_c = @cold _cauchy_endgame_ray_cold(E, x, r_e, ray_cs, ray_xs, ray_xs_ext)::EndgameResult
                 R_c.kind === :failed ? (return with_fields(R_c; steps = E.steps)) : R_c
             else
                 return R_try
@@ -882,7 +916,7 @@ end
     if o.confirm === :finite && R.kind === :at_infinity && R.confirmation === :none
         return with_fields(R; confirmation = :unconfirmed_infinity)
     end
-    _confirm_impl(E, x_in, r_e, R, prefix, allow_endgame_detour)
+    return @cold _confirm_impl(E, x_in, r_e, R, prefix, allow_endgame_detour)::EndgameResult
 end
 
 _can_resume_finish(o) = o.confirm !== :none && o.finish_budget ≤ o.confirm_budget

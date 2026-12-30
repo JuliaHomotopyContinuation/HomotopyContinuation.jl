@@ -316,7 +316,7 @@ function _paths_count_untorn(
     )
     m, n = size(sys)
     if m > n
-        S_sq = square_up(sys; mode = :matroid)
+        S_sq = @cold square_up(sys; mode = :matroid)
         size(S_sq.squared, 1) == n || return typemax(Int)
         sys = S_sq.squared.system
     end
@@ -533,25 +533,50 @@ end
 # 3. Core Ab-Initio Square Solve & Top-Level `solve(F; start_system = :auto, ...)`
 ##############################################################################
 
-function _build_single_stage_start(
-        chosen::AbstractStartSystem, sys_work::ModelKit.System,
+function _build_total_degree_start(
+        sys_work::ModelKit.System,
         st, sc::TorusScaling, scaled_coeffs, rng::Random.AbstractRNG
     )
     n = ModelKit.nvariables(sys_work)
     sys_sc = build_scaled_system(sys_work, sc; supports = st.supports, scaled_coeffs, raw_coeffs = st.coeffs)
     F_sc = ModelKit.InterpretedSystem(sys_sc)
-    H, starts = if chosen isa MultiHomogeneousAlg
-        G = LinearProductStartSystem(st.groups, st.D_mh; rng)
-        (MultiHomogeneousHomotopy(F_sc, G), MultiHomogeneousStartSolutionsIterator(G))
-    else
-        γ = ComplexF64[cis(2π * rand(rng)) for _ in 1:n]
-        (TotalDegreeHomotopy(F_sc, st.degs, γ), TotalDegreeStartSolutionsIterator(st.degs))
-    end
+    γ = ComplexF64[cis(2π * rand(rng)) for _ in 1:n]
+    H = TotalDegreeHomotopy(F_sc, st.degs, γ)
+    starts = TotalDegreeStartSolutionsIterator(st.degs)
     return (mode = :single_stage, H = H, starts = starts, bundle = nothing, shifted_torus = false)
 end
 
+@noinline function _build_multihomogeneous_start(
+        sys_work::ModelKit.System,
+        st, sc::TorusScaling, scaled_coeffs, rng::Random.AbstractRNG
+    )
+    sys_sc = build_scaled_system(sys_work, sc; supports = st.supports, scaled_coeffs, raw_coeffs = st.coeffs)
+    F_sc = ModelKit.InterpretedSystem(sys_sc)
+    G = LinearProductStartSystem(st.groups, st.D_mh; rng)
+    H = MultiHomogeneousHomotopy(F_sc, G)
+    starts = MultiHomogeneousStartSolutionsIterator(G)
+    return (mode = :single_stage, H = H, starts = starts, bundle = nothing, shifted_torus = false)
+end
+
+_build_single_stage_start(
+    ::TotalDegreeAlg, sys_work::ModelKit.System,
+    st, sc::TorusScaling, scaled_coeffs, rng::Random.AbstractRNG
+) = _build_total_degree_start(sys_work, st, sc, scaled_coeffs, rng)
+
+_build_single_stage_start(
+    ::MultiHomogeneousAlg, sys_work::ModelKit.System,
+    st, sc::TorusScaling, scaled_coeffs, rng::Random.AbstractRNG
+) = _build_multihomogeneous_start(sys_work, st, sc, scaled_coeffs, rng)
+
 build_start(
-    chosen::Union{TotalDegreeAlg, MultiHomogeneousAlg},
+    chosen::TotalDegreeAlg,
+    ::AbstractStartSystem, sys_work::ModelKit.System, st, sc::TorusScaling, scaled_coeffs;
+    only_torus::Bool, balance::Bool, rng::Random.AbstractRNG, workers::Int
+) =
+    _build_single_stage_start(chosen, sys_work, st, sc, scaled_coeffs, rng)
+
+build_start(
+    chosen::MultiHomogeneousAlg,
     ::AbstractStartSystem, sys_work::ModelKit.System, st, sc::TorusScaling, scaled_coeffs;
     only_torus::Bool, balance::Bool, rng::Random.AbstractRNG, workers::Int
 ) =
@@ -1346,7 +1371,7 @@ Base.@nospecializeinfer @noinline function _build_nonparametric_solver_impl(
     F_cert_core = torn === nothing ? F_orig_interp : ModelKit.InterpretedSystem(sys_work)
     if m_w > n_w
         S_sq = isnothing(square) ?
-            square_up(sys_work; mode = fixed_rows > 0 ? :degree : :matroid, fixed = fixed_rows, seed) :
+            (@cold square_up(sys_work; mode = fixed_rows > 0 ? :degree : :matroid, fixed = fixed_rows, seed)) :
             square
         size(S_sq.squared, 1) == n_w || throw(
             ArgumentError(
