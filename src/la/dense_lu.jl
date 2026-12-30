@@ -59,19 +59,19 @@ over rows. Small sizes use fully unrolled kernels (`n ≤ $(UNROLLED_LU_MAX)` fo
 `n ≤ $(UNROLLED_SOLVE_MAX)` for solves); medium sizes use fused rank-2 loops; large sizes
 (`n ≥ $(LAPACK_LU_MIN)`) hand off to LAPACK `zgetrf!`/`zgetrs!` when `USE_LAPACK` is enabled.
 """
-struct SplitLU
-    re::Matrix{Float64}
-    im::Matrix{Float64}
-    ipiv::Vector{Int}
-    xre::Vector{Float64}
-    xim::Vector{Float64}
-    inv_re::Vector{Float64}
-    inv_im::Vector{Float64}
-    lapack_A::Matrix{ComplexF64}
-    lapack_ipiv::Vector{LinearAlgebra.BlasInt}
-    lapack_rhs::Vector{ComplexF64}
-    use_lapack::Bool
-    nonsingular::Base.RefValue{Bool}
+mutable struct SplitLU
+    const re::Matrix{Float64}
+    const im::Matrix{Float64}
+    const ipiv::Vector{Int}
+    const xre::Vector{Float64}
+    const xim::Vector{Float64}
+    const inv_re::Vector{Float64}
+    const inv_im::Vector{Float64}
+    const lapack_A::Matrix{ComplexF64}
+    const lapack_ipiv::Vector{LinearAlgebra.BlasInt}
+    const lapack_rhs::Vector{ComplexF64}
+    const use_lapack::Bool
+    const nonsingular::Base.RefValue{Bool}
 end
 function SplitLU(n::Integer)
     ni = Int(n)
