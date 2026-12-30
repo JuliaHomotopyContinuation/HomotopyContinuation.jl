@@ -555,6 +555,32 @@ function exact_system(F::System)
     return _copy_chart!(G, F)
 end
 
+# Exactify finite floating-point literals for program lowering while preserving raw `F`
+# when any literal is non-finite (`NaN`/`Inf`) or under `WASM_BUILD`.
+function _exact_system_for_program(F::System)::System
+    @static if WASM_BUILD
+        return F
+    end
+    roots = Int32[e.id for e in F.expressions]
+    append!(roots, (rhs.id for (_, rhs) in F.defs))
+    all_exact = true
+    for id in _reachable_dag_ids(roots)
+        nd = _node(id)
+        if !_has_exact_literals(nd)
+            all_exact = false
+            _has_finite_literals(nd) || return F
+        end
+    end
+    all_exact && return F
+    memo = Dict{Int, Expression}()
+    new_defs = Pair{Variable, Expression}[lhs => _exactify_dag!(memo, rhs.id) for (lhs, rhs) in F.defs]
+    G = System(
+        Expression[_exactify_dag!(memo, e.id) for e in F.expressions],
+        F.variables, F.parameters, F.variable_groups, new_defs
+    )
+    return _copy_chart!(G, F)
+end
+
 is_polynomial(F::System) = analyze_system(F).is_polynomial
 degrees(F::System) = analyze_system(F).total_degrees
 

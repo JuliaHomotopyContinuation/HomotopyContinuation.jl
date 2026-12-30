@@ -1806,6 +1806,9 @@ end
 _has_exact_literals(nd::Node) = is_exact_num(nd.num) &&
     (nd.kind !== NK_ADD || all(t -> is_exact_num(last(t)), nd.add_terms))
 
+_has_finite_literals(nd::Node) = _lit_isfinite(nd.num) &&
+    (nd.kind !== NK_ADD || all(t -> _lit_isfinite(last(t)), nd.add_terms))
+
 """
     dag_node_count(ex)
     dag_node_count(exs)

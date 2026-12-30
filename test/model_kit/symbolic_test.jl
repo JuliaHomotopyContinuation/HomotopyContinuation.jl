@@ -451,6 +451,67 @@ end
         M.evaluate_and_jacobian!(u2, U2, HomotopyContinuation.ModelKit.quick_evaluator(K), v)
         @test u1 ≈ u2 && U1 ≈ U2
     end
+
+    # Single exact program compiled once inside InterpretedSystem(G) without leaking to parent arena
+    G_fresh = System([0.3x^5 - y, x * y - 0.3x^6 + (0.1 - 0.2im)], [x, y])
+    st0 = M.arena_stats()
+    bc0 = M._big_literal_counts()
+    IS = InterpretedSystem(G_fresh)
+    @test M.arena_stats() == st0 && M._big_literal_counts() == bc0
+    @test IS.system === G_fresh
+    @test M._has_exact_program(IS)
+
+    # certification_system reuses IS.cache / sequences without recompiling
+    P = M.certification_system(IS)
+    @test P.system == M.exact_system(G_fresh)
+    @test P.cache === IS.cache
+    @test P.eval_ComplexF64.sequence === IS.eval_ComplexF64.sequence
+    @test P.jac_ComplexF64.sequence === IS.jac_ComplexF64.sequence
+    @test M.certification_system(P) === P
+
+    # worker_system gives each worker its own TapeCache for both tracking and certification
+    W = M.worker_system(IS)
+    @test W.cache !== IS.cache
+    @test W.certification_system.cache === W.cache
+    @test W.certification_system.system === P.system
+    @test W.eval_ComplexF64.sequence === IS.eval_ComplexF64.sequence
+    @test W.jac_ComplexF64.sequence === IS.jac_ComplexF64.sequence
+
+    # Extended-precision Jacobian on InterpretedSystem(float_sys) preserves exact binary derivatives
+    a = 3.3
+    F_bin = InterpretedSystem(System([y - a * x^5, x * y - a * x^6], [x, y]))
+    U_dd = zeros(M.ComplexDF64, 2, 2)
+    M.jacobian!(U_dd, F_bin, M.ComplexDF64[1, a])
+    # Exact -5*a matches BigFloat(-5 * Rational{BigInt}(a)), not 53-bit Float64(-5a)
+    exact_m5a = M.Float64x2(BigFloat(-5 * Rational{BigInt}(a); precision = 256))
+    @test real(U_dd[1, 1]) == exact_m5a
+    @test real(U_dd[1, 1]) != M.Float64x2(-5a)
+    @test abs(U_dd[1, 1] - U_dd[2, 1]) == 0
+
+    # Non-finite float literals still construct InterpretedSystem, and fail only on certification
+    for bad in (NaN, Inf, -Inf)
+        S_bad = System([bad * x - 1], [x])
+        IS_bad = InterpretedSystem(S_bad)
+        @test IS_bad.system === S_bad
+        @test_throws DomainError M.certification_system(IS_bad)
+    end
+
+    # MultiFloat & dd_split rational fast paths match BigFloat reference
+    rats = (
+        Rational{Int64}(3602879701896397, Int64(1) << 55),
+        Rational{Int64}(Int64(5) * Int64(3715469692580659), Int64(1) << 50),
+        Rational{Int64}(-1, 3),
+        Rational{BigInt}(0.1),
+        Rational{BigInt}(1, 3),
+    )
+    for q in rats
+        for MF in (M.Float64x2, M.Float64x4)
+            @test M._to_mf(MF, q) == MF(BigFloat(q; precision = 256))
+        end
+        h, l, err = M.dd_split(q)
+        qr = Rational{BigInt}(q)
+        @test abs(qr - Rational{BigInt}(h) - Rational{BigInt}(l)) <= Rational{BigInt}(err)
+    end
 end
 
 @testset "ModelKit displays and homotopy optimization" begin
