@@ -10,10 +10,12 @@ _reflect_box(::Nothing) = nothing
 end
 
 function _reflected_certificate(c::SolutionCertificate, x)
+    arb_enc = isnothing(c.arb_enclosure) ? nothing : (@cold _reflect_box(c.arb_enclosure)::Arblib.AcbMatrix)
+    arb_uniq = isnothing(c.arb_uniqueness) ? nothing : (@cold _reflect_box(c.arb_uniqueness)::Arblib.AcbMatrix)
     return SolutionCertificate(
         0, c.certified, c.real, c.precision, x,
         _reflect_box.(c.enclosure), _reflect_box.(c.uniqueness),
-        _reflect_box(c.arb_enclosure), _reflect_box(c.arb_uniqueness)
+        arb_enc, arb_uniq
     )
 end
 

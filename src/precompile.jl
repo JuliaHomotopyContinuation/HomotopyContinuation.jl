@@ -4,12 +4,11 @@
 # Hybrid strategy:
 # 1. Run a minimal runtime workload inside `ModelKit.with_arena()` (so zero
 #    temporary DAG nodes serialize into `ModelKit.ARENA`) covering only the core
-#    paths that cross `OpaqueHomotopy` / `BatchWorkspace` cfunction vtables and
-#    `MixedSubdivisions` (`ParameterHomotopy`, `Polyhedral`, `TotalDegree`,
-#    tearing, and 2-root `Monodromy`).
-# 2. Use static `precompile(route, ())` for `@polyvar` lowering, top-level
-#    `certify`/`certify_summary`, `result_iterator`, `solve_many`, `Solver`, and
-#    thin legacy keyword entries without executing extra runtime paths.
+#    hot paths (`ParameterHomotopy`, `solve_many`, `Polyhedral`, `TotalDegree`,
+#    `CertifyMode.NONE`, F64 `certify`, tearing, `result_iterator`, and 2-root
+#    `Monodromy`). Executing tiny instances keeps `@cold` barriers intact,
+#    avoiding static-inference fan-out into cold start systems and QD/Arblib fallbacks.
+# 2. Use static `precompile(polyvar_route, ())` for `@polyvar` lowering.
 import PrecompileTools
 
 PrecompileTools.@setup_workload begin
@@ -24,7 +23,7 @@ PrecompileTools.@setup_workload begin
 
     PrecompileTools.@compile_workload begin
         ModelKit.with_arena() do
-            ModelKit.@var _px _py _pa _pb
+            ModelKit.@var _px _py _pz _pw _pa _pb
             S2 = ModelKit.System(
                 [_px^3 - _pa, _py^3 - _pb];
                 variables = [_px, _py], parameters = [_pa, _pb],
@@ -33,6 +32,10 @@ PrecompileTools.@setup_workload begin
             H2 = ParameterHomotopy(F2, p0, p1)
 
             opts_pc = SolveOptions(; seed = UInt32(1), threading = false, progress = ProgressMode.OFF)
+            opts_none = SolveOptions(;
+                seed = UInt32(1), threading = false, progress = ProgressMode.OFF,
+                certify = CertifyMode.NONE,
+            )
             opts_mild = SolveOptions(;
                 seed = UInt32(1), threading = false, progress = ProgressMode.OFF,
                 certify = CertifyMode.MILD,
@@ -44,27 +47,55 @@ PrecompileTools.@setup_workload begin
             io = IOContext(IOBuffer(), :color => false)
             show(io, MIME"text/plain"(), R2)
 
-            # Tiny 2×2 sparse polynomial (8 roots >= BATCH_W): warms 8-wide SIMD,
-            # TorusScaling, AutoStartSystem, and Polyhedral/ToricHomotopy vtables.
+            # Tiny 2-target `solve_many` warms `Solver`, `_build_solver_pool`, and `_retarget_pool!`.
+            solve_many(S2, starts8[1:2], [p1, p0], opts_pc; start_parameters = p0)
+
+            # Tiny 2×2 sparse polynomial (8 roots >= BATCH_W, unit-scale coefficients so
+            # `_unified_archimedean_subdivision` uses `fine_mixed_cells` without compiling a
+            # duplicate `fine_refinement` Int64 copy of MixedSubdivisions): warms 8-wide SIMD,
+            # TorusScaling, AutoStartSystem, Polyhedral/ToricHomotopy vtables, and `CertifyMode.NONE`.
             S_ss = ModelKit.System(
-                [0.1 * _px^4 + _px * _py - 12.0, _py^2 + 0.2 * _px - 8.5],
+                [_px^4 + _px * _py - 1.5, _py^2 + _px - 1.2],
                 [_px, _py],
             )
-            solve(S_ss, AutoStartSystem(), opts_pc)
+            R_ss = solve(S_ss, AutoStartSystem(), opts_none)
 
-            # Tiny 2×2 system with 3 finite roots and 1 path at infinity: warms
-            # TotalDegree, default threading=true, tearing, and `_endgame_nonregular!`
-            # / projective chart confirmation for paths at infinity.
+            # Tiny F64 ball `certify` warms Krawczyk certification without triggering QD/Arblib fallbacks.
+            cert_opts = CertifyOptions(; threading = false, progress = ProgressMode.OFF)
+            C_ss = certify(S_ss, R_ss, cert_opts)
+            show(io, MIME"text/plain"(), C_ss)
+
+            # Tiny 4×4 linear-coupled system (8 roots) triggers `maybe_tear_system !== nothing`
+            # so torn ab-initio solving (e.g. Katsura-n) has no cold tearing spike.
+            S_torn = ModelKit.System(
+                [
+                    _px + 2.0 * _py + 2.0 * _pz + 2.0 * _pw - 1.0,
+                    _px^2 + _py^2 - _px,
+                    2.0 * _px * _py + _pz^2 - _py,
+                    2.0 * _px * _pz + 2.0 * _py * _pw - _pz,
+                ],
+                [_px, _py, _pz, _pw],
+            )
+            solve(S_torn, AutoStartSystem(), opts_pc)
+
+            # Tiny 2×2 system with 1 path at infinity on TotalDegree (3 finite roots + 1 chart-confirmed
+            # infinity): warms TotalDegree, default threading=true, `result_iterator`, and the lean
+            # `try_chart_confirm!` infinity path without pulling MultiHomogeneous, power_series_endgame,
+            # cauchy_endgame, or Arblib into the pkgimage.
             S_inf = ModelKit.System([_px^2 + _py - 1.0, _px * _py - 0.5], [_px, _py])
-            solve(S_inf)
             solve(S_inf, TotalDegree(), SolveOptions(; seed = UInt32(1), progress = ProgressMode.OFF))
+            collect(solutions(result_iterator(S_inf, TotalDegree(), opts_pc)))
 
-            # Tiny 2-root monodromy system (default heuristic stopping): warms Monodromy vtables & FiberPool.
+            # Tiny 2-root monodromy system (single worker, progress off): warms Monodromy vtables & FiberPool.
             Fm = ModelKit.System(
                 [_px^2 + _py^2 - _pa, _px - _py - _pb];
                 variables = [_px, _py], parameters = [_pa, _pb],
             )
-            M = monodromy_solve(Fm, [[1.0, 0.0]], [1.0, 1.0])
+            M = monodromy_solve(
+                Fm, [[1.0, 0.0]], [1.0, 1.0],
+                MonodromyOptions(; seed = UInt32(1), workers = 1);
+                progress = false,
+            )
             show(io, MIME"text/plain"(), M)
             nothing
         end
@@ -77,38 +108,7 @@ PrecompileTools.@setup_workload begin
                 nothing
             end
 
-            wrappers_and_certify_route = () -> begin
-                ModelKit.@var _x[1:2] _a _b
-                S = ModelKit.System(ModelKit.Expression[_x[1]^2 + _x[2]^2 - 1.0, _x[1] - _x[2]], _x)
-                Sp = ModelKit.System(ModelKit.Expression[_x[1]^2 - _a, _x[1] * _x[2] - _a + _b], _x, [_a, _b])
-                opts_pc = SolveOptions(; seed = UInt32(1), threading = false, progress = ProgressMode.OFF)
-                R = solve(S, AutoStartSystem(), opts_pc)
-                solve(S; start_system = :total_degree)
-                solve(S, Polyhedral(), SolveOptions(; seed = UInt32(1), threading = false, progress = ProgressMode.OFF, only_torus = true))
-                collect(result_iterator(S, AutoStartSystem(), opts_pc))
-
-                solve(Sp, [[1.0, 1.0]], opts_pc; start_parameters = [1.0, 0.0], target_parameters = [2.0, 4.0])
-                solve_many(Sp, [[1.0, 1.0]], [[2.0, 4.0], [3.0, 1.0]], opts_pc; start_parameters = [1.0, 0.0])
-                S_iso = Solver(Sp, opts_pc; start_parameters = [1.0, 0.0], target_parameters = [2.0, 4.0])
-                solve(S_iso, [[1.0, 1.0]])
-
-                solve(Sp, [[1.0, 1.0]]; start_parameters = [1.0, 0.0], target_parameters = [2.0, 4.0])
-                solve(Sp, [[1.0, 1.0]]; start_parameters = [1.0, 0.0], target_parameters = [[2.0, 4.0], [3.0, 1.0]])
-                S_kw = Solver(Sp; start_parameters = [1.0, 0.0], target_parameters = [2.0, 4.0])
-                solve(S_kw, [[1.0, 1.0]])
-
-                cert_opts = CertifyOptions(; threading = false, progress = ProgressMode.OFF)
-                C = certify(S, R, cert_opts)
-                io = IOContext(IOBuffer(), :color => false)
-                show(io, MIME"text/plain"(), C)
-                certify_summary(S, R, cert_opts)
-                certify(S, R)
-                monodromy_solve(Sp, [[1.0, 0.0]], [1.0, 1.0])
-                nothing
-            end
-
             precompile(polyvar_route, ())
-            precompile(wrappers_and_certify_route, ())
         end
     end
 end

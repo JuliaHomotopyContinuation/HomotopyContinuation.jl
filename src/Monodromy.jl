@@ -5,7 +5,7 @@ import LinearAlgebra
 import Random
 
 using ..ModelKit: ModelKit, AbstractHomotopy, System, InterpretedSystem,
-    Symbolic,
+    Symbolic, @cold,
     ComplexDF64, CDisk, up, disk_dist_up,
     parameters, nvariables, nparameters, degrees,
     is_real, certification_system, worker_system

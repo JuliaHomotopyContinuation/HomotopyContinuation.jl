@@ -664,57 +664,32 @@ function _try_hypersurface_line_slice(
     end
     (isfinite(y_buf[1]) && abs(p_chk - y_buf[1]) <= 1.0e-8 * max(1.0, abs(y_buf[1]))) || return nothing
 
-    # Solve monic polynomial via geometrically scaled companion eigensolve + Aberth–Ehrlich polish.
+    # Solve monic polynomial: closed-form for deg <= 2, Aberth–Ehrlich from Cauchy-radius
+    # roots of unity for deg >= 3, falling back to companion eigensolve only if needed.
     roots = if deg == 1
         ComplexF64[-c[1] / c[2]]
+    elseif deg == 2
+        a2, a1, a0_c = c[3], c[2], c[1]
+        disc = sqrt(a1 * a1 - 4.0 * a2 * a0_c)
+        q = -0.5 * (a1 + (real(conj(a1) * disc) >= 0.0 ? disc : -disc))
+        r1 = iszero(q) ? zero(ComplexF64) : q / a2
+        r2 = iszero(q) ? zero(ComplexF64) : a0_c / q
+        abs(r1 - r2) > 0.0 || return nothing
+        rs = ComplexF64[r1, r2]
+        _aberth_polish!(rs, c, deg, 8, false) || return nothing
+        rs
     else
         a0 = abs(c[1]) / abs(c_lead)
         ρ = a0 > 0.0 ? clamp(a0^(1.0 / deg), 1.0e-6, 1.0e6) : 1.0
-        C_mat = zeros(ComplexF64, deg, deg)
-        @inbounds for i in 1:(deg - 1)
-            C_mat[i + 1, i] = one(ComplexF64)
-        end
-        inv_lead_ρd = inv(c_lead * ρ^deg)
-        ρk = 1.0
+        rs = Vector{ComplexF64}(undef, deg)
         @inbounds for k in 1:deg
-            C_mat[k, deg] = -(c[k] * ρk) * inv_lead_ρd
-            ρk *= ρ
+            rs[k] = ρ * cis(2.0 * π * (k - 0.7) / deg)
         end
-        λ = try
-            LinearAlgebra.eigvals!(C_mat)
-        catch
-            return nothing
-        end
-        rs = ComplexF64[ρ * z for z in λ]
-        # Up to 8 Aberth–Ehrlich sweeps for machine-precision separation on simple roots.
-        for _ in 1:8
-            max_rel = 0.0
-            @inbounds for i in 1:deg
-                zi = rs[i]
-                pv = c[M]
-                dp = zero(ComplexF64)
-                for k in deg:-1:1
-                    dp = dp * zi + pv
-                    pv = pv * zi + c[k]
-                end
-                abs(pv) == 0.0 && continue
-                abs(dp) > 0.0 || return nothing
-                newton = pv / dp
-                s_rep = zero(ComplexF64)
-                for j in 1:deg
-                    j == i && continue
-                    diff = zi - rs[j]
-                    abs(diff) > 0.0 || return nothing
-                    s_rep += inv(diff)
-                end
-                denom = one(ComplexF64) - newton * s_rep
-                abs(denom) > 0.0 || return nothing
-                step = newton / denom
-                rs[i] = zi - step
-                rel = abs(step) / max(1.0, abs(zi))
-                rel > max_rel && (max_rel = rel)
-            end
-            max_rel <= 1.0e-14 && break
+        if !_aberth_polish!(rs, c, deg, 40, true)
+            rs_eig = Base.inferencebarrier(_companion_eigvals)(c, c_lead, ρ, deg)
+            rs_eig === nothing && return nothing
+            rs = rs_eig::Vector{ComplexF64}
+            _aberth_polish!(rs, c, deg, 8, false) || return nothing
         end
         rs
     end
@@ -1079,6 +1054,98 @@ Base.@nospecializeinfer function witness_superset(
     )
 end
 
+@noinline function _aberth_polish!(
+        rs::Vector{ComplexF64}, c::Vector{ComplexF64}, deg::Int,
+        max_sweeps::Int, require_converged::Bool = true
+    )::Bool
+    M = deg + 1
+    for _ in 1:max_sweeps
+        max_rel = 0.0
+        @inbounds for i in 1:deg
+            zi = rs[i]
+            pv = c[M]
+            dp = zero(ComplexF64)
+            for k in deg:-1:1
+                dp = dp * zi + pv
+                pv = pv * zi + c[k]
+            end
+            abs(pv) == 0.0 && continue
+            abs(dp) > 0.0 || return false
+            newton = pv / dp
+            s_rep = zero(ComplexF64)
+            for j in 1:deg
+                j == i && continue
+                diff = zi - rs[j]
+                abs(diff) > 0.0 || return false
+                s_rep += inv(diff)
+            end
+            denom = one(ComplexF64) - newton * s_rep
+            abs(denom) > 0.0 || return false
+            step = newton / denom
+            isfinite(step) || return false
+            rs[i] = zi - step
+            rel = abs(step) / max(1.0, abs(zi))
+            isfinite(rel) || return false
+            rel > max_rel && (max_rel = rel)
+        end
+        max_rel <= 1.0e-14 && return true
+    end
+    return !require_converged
+end
+
+@noinline function _companion_eigvals(
+        c::Vector{ComplexF64}, c_lead::ComplexF64, ρ::Float64, deg::Int
+    )
+    C_mat = zeros(ComplexF64, deg, deg)
+    @inbounds for i in 1:(deg - 1)
+        C_mat[i + 1, i] = one(ComplexF64)
+    end
+    inv_lead_ρd = inv(c_lead * ρ^deg)
+    ρk = 1.0
+    @inbounds for k in 1:deg
+        C_mat[k, deg] = -(c[k] * ρk) * inv_lead_ρd
+        ρk *= ρ
+    end
+    λ = try
+        LinearAlgebra.eigvals!(C_mat)
+    catch
+        return nothing
+    end
+    rs = Vector{ComplexF64}(undef, deg)
+    @inbounds for k in 1:deg
+        rs[k] = ρ * λ[k]
+    end
+    return rs
+end
+
+Base.@nospecializeinfer @noinline function _witness_superset_run(
+        original::System, sys::System, rational::Bool,
+        seed::UInt64, start_system::Symbol, workers::Int,
+        @nospecialize(checkpoints), checkpoint_revision::Int,
+        max_paths::Int, @nospecialize(dimensions::Union{Nothing, Vector{Int}}),
+        batch_size::Int, retry::Bool, cert_od::Bool, max_codim::Int,
+        @nospecialize(endgame_options), fixed_rows::Int,
+        slice::Union{Nothing, LinearSubspace}
+    )::NumericalIrreducibleDecomposition
+    D = if isnothing(slice)
+        _witness_superset_impl(
+            sys, nothing, seed, start_system, workers, checkpoints,
+            checkpoint_revision, max_paths, dimensions, batch_size, retry,
+            cert_od, max_codim, endgame_options, fixed_rows
+        )
+    else
+        isnothing(dimensions) || throw(ArgumentError("specify dimensions or slice"))
+        Base.inferencebarrier(_witness_superset_on_slice)(
+            sys, slice, seed, start_system, workers, checkpoints,
+            checkpoint_revision, max_paths, batch_size, retry, cert_od,
+            endgame_options, fixed_rows
+        )::NumericalIrreducibleDecomposition
+    end
+    return rational ?
+        Base.inferencebarrier(_restrict_rational_domain)(D, original)::NumericalIrreducibleDecomposition :
+        D
+end
+
 Base.@nospecializeinfer @noinline function _witness_superset_entry(
         original::System,
         @nospecialize(progress), seed::UInt64,
@@ -1093,21 +1160,11 @@ Base.@nospecializeinfer @noinline function _witness_superset_entry(
     cert_od = certify_overdetermined || rational
     return with_single_blas_thread() do
         Progress.with(progress, :slices, original, seed) do
-            D = if isnothing(slice)
-                _witness_superset_impl(
-                    sys, nothing, seed, start_system, workers, checkpoints,
-                    checkpoint_revision, max_paths, dimensions, batch_size, retry,
-                    cert_od, max_codim, endgame_options, fixed_rows
-                )
-            else
-                isnothing(dimensions) || throw(ArgumentError("specify dimensions or slice"))
-                Base.inferencebarrier(_witness_superset_on_slice)(
-                    sys, slice, seed, start_system, workers, checkpoints,
-                    checkpoint_revision, max_paths, batch_size, retry, cert_od,
-                    endgame_options, fixed_rows
-                )::NumericalIrreducibleDecomposition
-            end
-            rational ? Base.inferencebarrier(_restrict_rational_domain)(D, original)::NumericalIrreducibleDecomposition : D
+            Base.inferencebarrier(_witness_superset_run)(
+                original, sys, rational, seed, start_system, workers, checkpoints,
+                checkpoint_revision, max_paths, dimensions, batch_size, retry,
+                cert_od, max_codim, endgame_options, fixed_rows, slice
+            )::NumericalIrreducibleDecomposition
         end
     end::NumericalIrreducibleDecomposition
 end
@@ -1163,7 +1220,7 @@ Base.@nospecializeinfer @noinline function _witness_superset_impl(
             isnothing(dimensions) || n - k in dimensions || continue
             step += 1
             Progress.emit(:layer; stage = :slice, step, total, dimension = n - k)
-            _slice_layer!(
+            Base.inferencebarrier(_slice_layer!)(
                 sets, reports, sys, support, L, local_seed, retry,
                 start_system, workers, checkpoints, checkpoint_revision, max_paths, batch_size,
                 certify_overdetermined, endgame_options, eff_fixed
@@ -1294,9 +1351,9 @@ julia> sort(real.(solutions(W))) ≈ [[-2, 1], [1, -2]]
 true
 ```
 """
-function witness_set(
-        F; dim::Union{Nothing, Integer} = nothing,
-        codim::Union{Nothing, Integer} = nothing, target_parameters = nothing,
+Base.@nospecializeinfer @noinline function witness_set(
+        @nospecialize(F); dim::Union{Nothing, Integer} = nothing,
+        codim::Union{Nothing, Integer} = nothing, @nospecialize(target_parameters = nothing),
         seed::Integer = 0, projective::Union{Bool, Symbol} = :auto, kwargs...
     )
     isnothing(dim) || isnothing(codim) || throw(ArgumentError("specify dim or codim"))
@@ -1304,7 +1361,8 @@ function witness_set(
     original, k = HCCore.original_system(sys), Int(HCCore.is_charted(sys))
     d = (
         !isnothing(dim) ? Int(dim) :
-            !isnothing(codim) ? nvariables(sys) - k - Int(codim) : _generic_corank(original, seed) - k
+            !isnothing(codim) ? nvariables(sys) - k - Int(codim) :
+            Base.inferencebarrier(_generic_corank)(original, seed)::Int - k
     )
     d >= 0 || throw(ArgumentError("the variety is empty: the dimension is negative"))
     return _only_witness_set(witness_superset(sys; dimensions = (d,), seed, projective = false, kwargs...), d)

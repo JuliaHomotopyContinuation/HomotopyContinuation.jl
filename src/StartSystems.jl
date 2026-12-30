@@ -5,7 +5,7 @@ import LinearAlgebra
 using MultiFloats: Float64x2, Float64x4
 import Random
 
-using ..ModelKit: ModelKit, ComplexDF64
+using ..ModelKit: ModelKit, ComplexDF64, @cold
 using ..LA: LA, with_single_blas_thread
 using ..Printing: Printing
 using ..Progress: Progress
@@ -16,7 +16,7 @@ using ..Certification: CertificationResult, SolutionCertificate, SquaredSystem,
 using ..HCCore:
     AbstractAbInitioPlan, AbstractLinearBlendHomotopy, AbstractStartSystem,
     ChartSpec, CHART_VALUATION_MIN, DEFAULT_FIRST_PASS,
-    DeflationOptions, DetourOptions, EndgameOptions, EndgameResult,
+    DeflationOptions, DetourOptions, EndgameOptions, EndgameResult, ExtPoint,
     InterruptTask, ParameterHomotopy, PathResult, Result, ResultIterator,
     SingularCluster, SolveOptions, Solver,
     StartPaths, StartSystemInput, TrackerOptions, TrackerResult,

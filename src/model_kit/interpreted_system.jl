@@ -71,7 +71,7 @@ end
 
 mutable struct TapeCache
     f64::Tapes{Vector{ComplexF64}, ComplexF64}
-    dd::Tapes{Vector{ComplexDF64}, ComplexDF64}
+    dd::Union{Nothing, Tapes{Vector{ComplexDF64}, ComplexDF64}}
     qd::Union{Nothing, Tapes{Vector{ComplexQD}, ComplexQD}}
     simd2::Union{Nothing, Tapes{Vector{ComplexVec2}, ComplexVec2}}
     simd4::Union{Nothing, Tapes{Vector{ComplexVec4}, ComplexVec4}}
@@ -85,15 +85,26 @@ end
 _convert_tapes(V, eval, jac) =
     Tapes(interpreter(V, eval), jac === nothing ? nothing : interpreter(V, jac))
 TapeCache(eval::Interpreter{Vector{ComplexF64}}, jac) = TapeCache(
-    Tapes(eval, jac), _convert_tapes(ComplexDF64, eval, jac), nothing,
+    Tapes(eval, jac), nothing, nothing,
     nothing, nothing, nothing, nothing, nothing, nothing, nothing, Dict{Type, Any}(),
 )
 
 build_tapes(C::TapeCache, ::Type{V}) where {V} = _convert_tapes(V, C.f64.eval, C.f64.jac)
+@noinline function _build_dd_tapes!(C::TapeCache)::Tapes{Vector{ComplexDF64}, ComplexDF64}
+    return C.dd = build_tapes(C, Vector{ComplexDF64})
+end
+@noinline function _build_qd_tapes!(C::TapeCache)::Tapes{Vector{ComplexQD}, ComplexQD}
+    return C.qd = build_tapes(C, Vector{ComplexQD})
+end
 tapes(C::TapeCache, ::Type{Vector{ComplexF64}}) = C.f64
-tapes(C::TapeCache, ::Type{Vector{ComplexDF64}}) = C.dd
-tapes(C::TapeCache, ::Type{Vector{ComplexQD}}) =
-    (T = C.qd; T === nothing ? (C.qd = build_tapes(C, Vector{ComplexQD})) : T)
+function tapes(C::TapeCache, ::Type{Vector{ComplexDF64}})::Tapes{Vector{ComplexDF64}, ComplexDF64}
+    T = C.dd
+    return T === nothing ? @cold(_build_dd_tapes!(C))::Tapes{Vector{ComplexDF64}, ComplexDF64} : T
+end
+function tapes(C::TapeCache, ::Type{Vector{ComplexQD}})::Tapes{Vector{ComplexQD}, ComplexQD}
+    T = C.qd
+    return T === nothing ? @cold(_build_qd_tapes!(C))::Tapes{Vector{ComplexQD}, ComplexQD} : T
+end
 # Allocate only the active widths. The pruned predictor must not replace the
 # full Taylor tape, which needs all rows for higher derivatives.
 _predictor_tape(C::TapeCache) = _predictor_tape(C, ComplexVec8)
@@ -120,6 +131,15 @@ for (T, simd, pred) in (
             return t === nothing ? (C.$simd = build_tapes(C, Vector{$T})) : t
         end
     end
+end
+@noinline _build_acb_tapes(C::TapeCache)::Tapes{AcbRefVector, eltype(AcbRefVector)} =
+    build_tapes(C, AcbRefVector)
+function tapes(C::TapeCache, ::Type{AcbRefVector})::Tapes{AcbRefVector, eltype(AcbRefVector)}
+    t = get(C.other, AcbRefVector, nothing)
+    t !== nothing && return t::Tapes{AcbRefVector, eltype(AcbRefVector)}
+    built = @cold _build_acb_tapes(C)::Tapes{AcbRefVector, eltype(AcbRefVector)}
+    C.other[AcbRefVector] = built
+    return built
 end
 tapes(C::TapeCache, ::Type{V}) where {V} =
     get!(() -> build_tapes(C, V), C.other, V)::Tapes{V, eltype(V)}

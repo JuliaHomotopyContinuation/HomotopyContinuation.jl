@@ -55,6 +55,12 @@ Base.show(io::IO, W::InterpretedHomotopyWrapper) =
     print(io, "InterpretedHomotopyWrapper(", size(W.H, 1), " equations, ", size(W.H, 2), " variables)")
 
 Base.size(W::InterpretedHomotopyWrapper) = size(W.H)
+@inline _has_chord_kernel(::Type{<:InterpretedHomotopyWrapper}) = true
+@inline _static_linear_t(::Type{<:InterpretedHomotopyWrapper}) = Val(false)
+@inline _static_reuse_eval(::Type{<:InterpretedHomotopyWrapper}) = Val(true)
+@inline _static_has_eval_res(::Type{<:InterpretedHomotopyWrapper}) = Val(true)
+@inline _static_has_batch_eval_t(::Type{<:InterpretedHomotopyWrapper}) = Val(true)
+@inline _segment_type_hint(::Type{<:InterpretedHomotopyWrapper}) = ChordSegment
 homotopy_is_linear_t(::InterpretedHomotopyWrapper) = false
 homotopy_param_dim(::InterpretedHomotopyWrapper) = 0
 can_reverse(::InterpretedHomotopyWrapper) = false

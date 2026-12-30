@@ -142,16 +142,24 @@ Base.@nospecializeinfer @noinline function _certify_points_impl(
     caches = [k == 1 ? first_cache : certify_cache(worker_system(F)) for k in 1:nw]
     options = (; level, max_precision, refine_solution, real_system = is_real_cert_system(F, p))
     if summary
-        return mktemp() do _, io
-            store = Certification.RootStore(io, size(F, 2), batch_size, Int64[], SolutionCertificate[])
-            d = DistinctCertifiedSolutions(F, p, store, Certification.RootIndex(size(F, 2)), Int[], 0, 0, false)
-            _certify_batches(xs, p, caches, options, batch_size, d, show_progress, chart)
-        end
+        return @cold _certify_summary_batches(F, xs, p, caches, options, batch_size, show_progress, chart)::CertificationSummary
     end
     _certify_batches(xs, p, caches, options, batch_size, nothing, show_progress, chart)
 end
 
 # Keep one producer for ResultIterator. Its solver owns mutable workspaces.
+
+@noinline function _certify_summary_batches(
+        @nospecialize(F), @nospecialize(xs), @nospecialize(p),
+        caches::Vector{CertifyCache}, @nospecialize(options), batch_size::Int,
+        show_progress::Bool, @nospecialize(chart)
+    )::CertificationSummary
+    return mktemp() do _, io
+        store = Certification.RootStore(io, size(F, 2), batch_size, Int64[], SolutionCertificate[])
+        d = DistinctCertifiedSolutions(F, p, store, Certification.RootIndex(size(F, 2)), Int[], 0, 0, false)
+        _certify_batches(xs, p, caches, options, batch_size, d, show_progress, chart)
+    end
+end
 Certification.cert_candidates(it::ResultIterator) =
     (isnothing(r.x_ext) ? r.x : r.x_ext for r in it if is_nonsingular(r))
 
@@ -303,9 +311,9 @@ Base.@nospecializeinfer @noinline function _certify_batches(
     if isnothing(d)
         classes, undecided = distinct_classes(st.cs)
         if !isempty(undecided) && opts.level === :full
-            classes, undecided = Certification.tighten_undecided_certificates!(
+            classes, undecided = @cold Certification.tighten_undecided_certificates!(
                 st.cs, undecided, caches[1], p, opts.real_system, opts.max_precision
-            )
+            )::Tuple{Vector{Int}, Vector{Tuple{Int, Int}}}
         end
         return CertificationResult(st.cs, classes, undecided, caches[1].F.cache.f64.eval.sequence)
     end

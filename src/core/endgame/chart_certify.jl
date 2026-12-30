@@ -178,6 +178,79 @@ function _verify_symbolic_row_dependence(
     return true
 end
 
+@noinline function _certify_dependent_boundary!(
+        bundle::ChartBundle, bc::BoundaryProofCache, cert::SolutionCertificate,
+        P₀::Vector{Int}, q::Union{Nothing, Vector{ComplexF64}},
+        level::Symbol, max_precision::Int
+    )::Bool
+    m_b, n_b = size(bundle.F)
+    u_tmp = Vector{ComplexF64}(undef, m_b)
+    J_tmp = Matrix{ComplexF64}(undef, m_b, n_b)
+    z_bdry = copy(cert.solution)
+    for p in P₀
+        z_bdry[p] = 0.0
+    end
+    ModelKit.evaluate_and_jacobian!(u_tmp, J_tmp, bundle.F, z_bdry, q)
+    J_R = J_tmp[:, bc.R]
+    n_R = length(bc.R)
+    J_act = Matrix{ComplexF64}(J_R[bc.active_rows, :])
+    @inbounds for i in axes(J_act, 1)
+        rn2 = 0.0
+        for j in axes(J_act, 2)
+            rn2 += abs2(J_act[i, j])
+        end
+        if rn2 > 0.0
+            inv_rn = inv(sqrt(rn2))
+            for j in axes(J_act, 2)
+                J_act[i, j] *= inv_rn
+            end
+        end
+    end
+    Fqr = LA.dense_qr(transpose(J_act), LinearAlgebra.ColumnNorm())
+    I_rows = sort!(bc.active_rows[Fqr.p[1:n_R]])
+    redundant = setdiff(bc.active_rows, I_rows)
+    if _verify_symbolic_row_dependence(bc.exprs_q, I_rows, redundant, J_R)
+        zvars = ModelKit.variables(bundle.sys)
+        bsys = ModelKit.System(bc.exprs_q[I_rows], [zvars[j] for j in bc.R])
+        bF = ModelKit.InterpretedSystem(bsys)
+        bcc = certify_cache(bF)
+        if bcc !== nothing
+            zR = [cert.solution[j] for j in bc.R]
+            cert_b = certify_endpoint!(bcc, zR, nothing, 0; level, max_precision)
+            if is_certified(cert_b) &&
+                    _box_inside_uniqueness(cert_b.enclosure, cert.uniqueness, bc.R)
+                return true
+            end
+        end
+    end
+    return false
+end
+
+@noinline function _tighten_chart_endpoint_arb!(
+        bundle::ChartBundle, cc::CertifyCache, cert::SolutionCertificate,
+        P₀::Vector{Int}, q::Union{Nothing, Vector{ComplexF64}}, max_precision::Int
+    )::Tuple{Symbol, SolutionCertificate, Vector{Int}}
+    z_cur = cert.solution
+    prec = max(128, cert.precision * 2)
+    while prec ≤ max_precision
+        ok_a, real_a, prec_a, enc_a, uniq_a, arb_enc_a, arb_uniq_a = arb_certify!(
+            cc, z_cur, q, bundle.real_system, prec;
+            has_f64_C = false, start_precision = prec
+        )
+        if ok_a
+            cert = SolutionCertificate(
+                0, true, real_a, prec_a, [b.m for b in enc_a], enc_a, uniq_a,
+                arb_enc_a, arb_uniq_a
+            )
+            P₀ = [p for p in bundle.spec.pivots if !_box_excludes_zero(cert.enclosure[p])]
+            isempty(P₀) && return (:finite_certified, cert, P₀)
+            z_cur = cert.solution
+        end
+        prec *= 2
+    end
+    return (:near_infinity, cert, P₀)
+end
+
 # Rigorously classify and certify a chart endpoint `z` of `F̃(z; q) = 0`:
 # - `(:finite_certified, cert, Int[])`: certified simple root of F̃ with 0 ∉ enc[p] for all pivots
 # - `(:certified_infinity, cert, P₀)`: certified simple root of F̃ with 0 ∈ enc[P₀] AND
@@ -216,48 +289,8 @@ function certify_chart_endpoint!(
                 return (:certified_infinity, cert, P₀)
             end
         elseif bc.mode === :dependent
-            # Pick n_R well-conditioned rows of J_R via pivoted QR on J_R^T
-            m_b, n_b = size(bundle.F)
-            u_tmp = Vector{ComplexF64}(undef, m_b)
-            J_tmp = Matrix{ComplexF64}(undef, m_b, n_b)
-            z_bdry = copy(cert.solution)
-            for p in P₀
-                z_bdry[p] = 0.0
-            end
-            ModelKit.evaluate_and_jacobian!(u_tmp, J_tmp, bundle.F, z_bdry, q)
-            J_R = J_tmp[:, bc.R]
-            n_R = length(bc.R)
-            # Normalize each active row of J_R by its 2-norm before pivoted QR so row selection
-            # is strictly invariant under independent equation scaling (`Scaled`).
-            J_act = Matrix{ComplexF64}(J_R[bc.active_rows, :])
-            @inbounds for i in axes(J_act, 1)
-                rn2 = 0.0
-                for j in axes(J_act, 2)
-                    rn2 += abs2(J_act[i, j])
-                end
-                if rn2 > 0.0
-                    inv_rn = inv(sqrt(rn2))
-                    for j in axes(J_act, 2)
-                        J_act[i, j] *= inv_rn
-                    end
-                end
-            end
-            Fqr = LA.dense_qr(transpose(J_act), LinearAlgebra.ColumnNorm())
-            I_rows = sort!(bc.active_rows[Fqr.p[1:n_R]])
-            redundant = setdiff(bc.active_rows, I_rows)
-            if _verify_symbolic_row_dependence(bc.exprs_q, I_rows, redundant, J_R)
-                zvars = ModelKit.variables(bundle.sys)
-                bsys = ModelKit.System(bc.exprs_q[I_rows], [zvars[j] for j in bc.R])
-                bF = ModelKit.InterpretedSystem(bsys)
-                bcc = certify_cache(bF)
-                if bcc !== nothing
-                    zR = [cert.solution[j] for j in bc.R]
-                    cert_b = certify_endpoint!(bcc, zR, nothing, 0; level, max_precision)
-                    if is_certified(cert_b) &&
-                            _box_inside_uniqueness(cert_b.enclosure, cert.uniqueness, bc.R)
-                        return (:certified_infinity, cert, P₀)
-                    end
-                end
+            if @cold _certify_dependent_boundary!(bundle, bc, cert, P₀, q, level, max_precision)::Bool
+                return (:certified_infinity, cert, P₀)
             end
         end
     end
@@ -266,24 +299,7 @@ function certify_chart_endpoint!(
     # (e.g. 53-bit Float64 where off-diagonal coupling noise > |z_p| for a huge finite root
     # with |z_p| ~ 1e-20..1e-60), tighten the enclosure in Arb before concluding near-infinity.
     if !WASM_BUILD && level === :full
-        z_cur = cert.solution
-        prec = max(128, cert.precision * 2)
-        while prec ≤ max_precision
-            ok_a, real_a, prec_a, enc_a, uniq_a, arb_enc_a, arb_uniq_a = arb_certify!(
-                cc, z_cur, q, bundle.real_system, prec;
-                has_f64_C = false, start_precision = prec
-            )
-            if ok_a
-                cert = SolutionCertificate(
-                    0, true, real_a, prec_a, [b.m for b in enc_a], enc_a, uniq_a,
-                    arb_enc_a, arb_uniq_a
-                )
-                P₀ = [p for p in bundle.spec.pivots if !_box_excludes_zero(cert.enclosure[p])]
-                isempty(P₀) && return (:finite_certified, cert, P₀)
-                z_cur = cert.solution
-            end
-            prec *= 2
-        end
+        return @cold _tighten_chart_endpoint_arb!(bundle, cc, cert, P₀, q, max_precision)::Tuple{Symbol, SolutionCertificate, Vector{Int}}
     end
     return (:near_infinity, cert, P₀)
 end

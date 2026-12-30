@@ -570,9 +570,8 @@ function _det_raw(F::ExtLU, w::Int = 1)
 end
 
 # --- Tagged wrappers ---
-@inline function _det_raw(F::SolverLU, w::Int = 1)
+@noinline function _det_raw_cold(F::SolverLU)::Tuple{Bool, Float64, Float64, Float64, Int}
     t = F.tag
-    t == LU_SPLIT && return _det_raw(F.split::SplitLU, 1)
     t == LU_SCHUR && return _det_raw(F.schur::SchurLU, 1)
     t == LU_BLOCK_SCHUR && return _det_raw(F.block_schur::BlockSchurLU, 1)
     t == LU_BANDED && return _det_raw(F.banded::BandedLU, 1)
@@ -581,15 +580,24 @@ end
     return (false, 0.0, 0.0, 0.0, 0)
 end
 
-@inline function _det_raw(F::BatchSolverLU{W}, w::Int) where {W}
+@inline function _det_raw(F::SolverLU, w::Int = 1)
+    F.tag == LU_SPLIT && return _det_raw(F.split::SplitLU, 1)
+    return _det_raw_cold(F)
+end
+
+@noinline function _det_raw_cold(F::BatchSolverLU{W}, w::Int)::Tuple{Bool, Float64, Float64, Float64, Int} where {W}
     t = F.tag
-    t == BLU_SPLIT && return _det_raw(F.split::BatchSplitLU{W}, w)
     t == BLU_SCHUR && return _det_raw(F.schur::BatchSchurLU{W}, w)
     t == BLU_BLOCK_SCHUR && return _det_raw(F.block_schur::BatchBlockSchurLU{W}, w)
     t == BLU_CONST_ROW && return _det_raw(F.const_row::BatchConstRowSchurLU{W}, w)
     t == BLU_TRI_SCHUR && return _det_raw(F.tri_schur::BatchTriSchurLU{W}, w)
     t == BLU_BANDED && return _det_raw(F.banded::BatchBandedLU{W}, w)
     return (false, 0.0, 0.0, 0.0, 0)
+end
+
+@inline function _det_raw(F::BatchSolverLU{W}, w::Int) where {W}
+    F.tag == BLU_SPLIT && return _det_raw(F.split::BatchSplitLU{W}, w)
+    return _det_raw_cold(F, w)
 end
 
 @inline _det_raw(F::SolverDDLA, w::Int = 1) =

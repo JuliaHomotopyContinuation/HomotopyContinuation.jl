@@ -8,8 +8,9 @@ using Test, HomotopyContinuation, HomotopyContinuation.ModelKit
     F = InterpretedSystem(System([x^3 - p], [x], [p]))
     @test F.cache.f64.eval.sequence.constants isa Vector{Number}
     @test F.cache.f64.jac isa ModelKit.Interpreter
+    @test F.cache.dd === nothing
     @test F.cache.qd === nothing
-    @test F.cache.f64.taylor === F.cache.dd.taylor === nothing
+    @test F.cache.f64.taylor === nothing
     H = ParameterHomotopy(F, ComplexF64[1], ComplexF64[8])
     E = Endgame(H, [ComplexF64[1]])
     @test !hasfield(typeof(E), :numerical_only)

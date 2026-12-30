@@ -457,21 +457,27 @@ function build_scaled_system(
     return ModelKit.System(new_eqs, vars, ModelKit.Variable[], ModelKit.variable_groups(sys_spec), new_defs)
 end
 
+@noinline _unscale_ext_point(x_ext::ExtPoint, e_var::Vector{Int})::ExtPoint =
+    x_ext === nothing ? nothing : _ldexp_vec(x_ext, e_var)
+
 function _unscale_records_and_clusters(R::Result, e_var::Vector{Int})
     return map_records_and_clusters(
         R,
-        r -> (_ldexp_vec(r.x, e_var), r.x_ext === nothing ? nothing : _ldexp_vec(r.x_ext, e_var)),
+        r -> (
+            _ldexp_vec(r.x, e_var),
+            r.x_ext === nothing ? nothing : @cold(_unscale_ext_point(r.x_ext, e_var))::ExtPoint,
+        ),
         a -> TrackerResult(
             a.status, _ldexp_vec(a.x, e_var), a.t, a.accuracy,
             a.accepted_steps, a.rejected_steps, a.factorizations, a.solves,
-            a.x_ext === nothing ? nothing : _ldexp_vec(a.x_ext, e_var),
+            a.x_ext === nothing ? nothing : @cold(_unscale_ext_point(a.x_ext, e_var))::ExtPoint,
             a.reason, a.cost_units, a.chk_t,
             a.chk_x === nothing ? nothing : _ldexp_vec(a.chk_x, e_var)
         ),
         (eg, _, _) -> EndgameResult(
             eg.kind, _ldexp_vec(eg.x, e_var),
             eg.winding, eg.accuracy, eg.cond, eg.radius, eg.steps, eg.confirmation,
-            eg.x_ext === nothing ? nothing : _ldexp_vec(eg.x_ext, e_var)
+            eg.x_ext === nothing ? nothing : @cold(_unscale_ext_point(eg.x_ext, e_var))::ExtPoint
         ),
         pt -> _ldexp_vec(pt, e_var)
     )
@@ -667,6 +673,14 @@ Base.@nospecializeinfer @noinline function _coord_zero_residual_ok(
     true
 end
 
+@noinline function _arb_enclosure_has_zero(A::Arblib.AcbMatrix)::Bool
+    n_c = size(A, 1)
+    for j in 1:n_c
+        Arblib.contains_zero(A[j, 1]) && return true
+    end
+    return false
+end
+
 Base.@nospecializeinfer @noinline function _endpoint_on_coord_hyperplane(
         r::PathResult,
         cert::Union{Nothing, SolutionCertificate},
@@ -676,11 +690,7 @@ Base.@nospecializeinfer @noinline function _endpoint_on_coord_hyperplane(
     )
     if cert !== nothing && is_certified(cert)
         if cert.arb_enclosure !== nothing
-            n_c = size(cert.arb_enclosure, 1)
-            for j in 1:n_c
-                Arblib.contains_zero(cert.arb_enclosure[j, 1]) && return true
-            end
-            return false
+            return @cold _arb_enclosure_has_zero(cert.arb_enclosure)::Bool
         end
         for (j, b) in enumerate(cert.enclosure)
             if !box_excludes_zero(b)
@@ -701,7 +711,7 @@ Base.@nospecializeinfer @noinline function _endpoint_on_coord_hyperplane(
             end
         end
     end
-    false
+    return false
 end
 
 Base.@nospecializeinfer @noinline function filter_torus_boundary!(

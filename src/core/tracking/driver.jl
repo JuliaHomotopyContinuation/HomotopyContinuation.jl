@@ -6,6 +6,14 @@ mutable struct RetryExtension{Tag}
     stop::Union{Nothing, TrackerResult}
 end
 
+# Concrete sentinel wrappers so `_drive_line_core!` compiles once instead of union-splitting
+# across `(Nothing, Vector{Float64}) × (Nothing, RetryExtension{Tag})`.
+struct _ExtensionRef
+    ext::Any
+end
+const _NO_EXT = _ExtensionRef(nothing)
+const _EMPTY_BLOWUP_SIGMA = Float64[]
+
 _can_extend(r::TrackerResult) = r.reason === :budget_progressing && r.t ≥ 0.5
 
 # Test each coordinate separately. A large coordinate must not hide a bad
@@ -247,13 +255,13 @@ end
 
 @noinline function _drive_line_start_clock!(
         T::Tracker, st::TrackState, opts::TrackerOptions,
-        limit::Int, pause::Bool, @nospecialize(blowup_σ::Union{Nothing, Vector{Float64}}),
-        blowup_thresh::Float64, dd_limit::Int, @nospecialize(extension::Union{Nothing, RetryExtension}),
+        limit::Int, pause::Bool, blowup_σ::Vector{Float64},
+        blowup_thresh::Float64, dd_limit::Int, ext_ref::_ExtensionRef,
         steps_entry::Int
     )
     return _drive_line_core!(
         T, st, opts, limit, pause, blowup_σ, blowup_thresh, dd_limit,
-        extension, steps_entry, Val(true)
+        ext_ref, steps_entry, Val(true)
     )
 end
 
@@ -274,27 +282,29 @@ end
     end
     t_entry = st.start_clock ? st.t : 1.0 - st.r
     T.rung[] <= F64_DD_RESIDUAL && _initial_checkpoint!(st, opts, T.τ[], t_entry)
-    if blowup_σ !== nothing && st.r > 0.0 &&
-            _hit_diverging_blowup(T, x, st.r, blowup_σ::Vector{Float64}, blowup_thresh)
+    σ_vec = blowup_σ === nothing ? _EMPTY_BLOWUP_SIGMA : (blowup_σ::Vector{Float64})
+    if !isempty(σ_vec) && st.r > 0.0 &&
+            _hit_diverging_blowup(T, x, st.r, σ_vec, blowup_thresh)
         return st
     end
+    ext_ref = extension === nothing ? _NO_EXT : _ExtensionRef(extension)
     steps_entry = st.accepted + st.rejected
     if st.start_clock
         return @cold _drive_line_start_clock!(
-            T, st, opts, limit, pause, blowup_σ,
-            blowup_thresh, dd_limit, extension, steps_entry
+            T, st, opts, limit, pause, σ_vec,
+            blowup_thresh, dd_limit, ext_ref, steps_entry
         )
     end
     _drive_line_core!(
-        T, st, opts, limit, pause, blowup_σ, blowup_thresh, dd_limit,
-        extension, steps_entry, Val(false)
+        T, st, opts, limit, pause, σ_vec, blowup_thresh, dd_limit,
+        ext_ref, steps_entry, Val(false)
     )
 end
 
 @native_nospecializeinfer @noinline function _drive_line_core!(
         T::Tracker{H, Seg, L, Tag}, st::TrackState, opts::TrackerOptions{Tag},
-        limit::Int, pause::Bool, @nospecialize(blowup_σ::Union{Nothing, Vector{Float64}}),
-        blowup_thresh::Float64, dd_limit::Int, extension::Union{Nothing, RetryExtension{Tag}},
+        limit::Int, pause::Bool, blowup_σ::Vector{Float64},
+        blowup_thresh::Float64, dd_limit::Int, ext_ref::_ExtensionRef,
         steps_entry::Int,
         ::Val{SC}
     ) where {H, Seg, L, Tag, SC}
@@ -323,8 +333,8 @@ end
                 (rung_now == QUAD_DOUBLE && st.qd_steps ≥ opts.max_qd_steps)
             pause && return st
             status = :max_steps
-            if extension !== nothing
-                ext = extension::RetryExtension
+            if ext_ref.ext !== nothing
+                ext = ext_ref.ext::RetryExtension{Tag}
                 if ext.stop === nothing
                     stop = _line_result(T, st, status, steps_entry)
                     _can_extend(stop) || return stop
@@ -359,7 +369,7 @@ end
             if !SC
                 return @cold _drive_line_start_clock!(
                     T, st, opts, limit, pause, blowup_σ,
-                    blowup_thresh, dd_limit, extension, steps_entry
+                    blowup_thresh, dd_limit, ext_ref, steps_entry
                 )
             end
         end
@@ -539,8 +549,8 @@ end
                     st.clean_steps = 0
                 end
             end
-            if blowup_σ !== nothing && r′ > 0.0 &&
-                    _hit_diverging_blowup(T, x, st.r, blowup_σ::Vector{Float64}, blowup_thresh)
+            if !isempty(blowup_σ) && r′ > 0.0 &&
+                    _hit_diverging_blowup(T, x, st.r, blowup_σ, blowup_thresh)
                 return st
             end
         else

@@ -52,37 +52,49 @@ function _can_batch_track(Ts)
     return can_batch_track(first(Ts)) && all(t -> t.LU isa SolverLU, Ts)
 end
 
-function dd_res_buffer(T::Tracker)
-    b = T.dd_res[]
-    b !== nothing && return b
-    return T.dd_res[] = DDResidualBuf(T.homotopy, length(T.u), length(T.x̂))
-end
-function dd_buffer(T::Tracker)
-    b = T.dd_buf[]
-    b !== nothing && return b
-    return T.dd_buf[] = Extended{ComplexDF64}(T.homotopy, length(T.u), length(T.x̂))
-end
 @static if WASM_BUILD
+    @noinline _alloc_dd_res_buffer(H::AbstractHomotopy, m::Int, n::Int)::DDResidualBuf =
+        DDResidualBuf(H, m, n)
+    @noinline _alloc_dd_buffer(H::AbstractHomotopy, m::Int, n::Int)::_DDBuffer =
+        Extended{ComplexDF64}(H, m, n)
     @noinline _alloc_qd_buffer(H::AbstractHomotopy, m::Int, n::Int)::_QDBuffer =
         Extended{ComplexQD}(H, m, n)
 else
+    @noinline _alloc_dd_res_buffer(H::AbstractHomotopy, m::Int, n::Int)::Any =
+        DDResidualBuf(H, m, n)
+    @noinline _alloc_dd_buffer(H::AbstractHomotopy, m::Int, n::Int)::Any =
+        Extended{ComplexDF64}(H, m, n)
     @noinline _alloc_qd_buffer(H::AbstractHomotopy, m::Int, n::Int)::Any =
         Extended{ComplexQD}(H, m, n)
+end
+function dd_res_buffer(T::Tracker)::DDResidualBuf
+    b = T.dd_res[]
+    b !== nothing && return b
+    return T.dd_res[] = @cold _alloc_dd_res_buffer(T.homotopy, length(T.u), length(T.x̂))::DDResidualBuf
+end
+function dd_buffer(T::Tracker)::_DDBuffer
+    b = T.dd_buf[]
+    b !== nothing && return b
+    return T.dd_buf[] = @cold _alloc_dd_buffer(T.homotopy, length(T.u), length(T.x̂))::_DDBuffer
 end
 function qd_buffer(T::Tracker)
     b = T.qd_buf[]
     b !== nothing && return b
     return T.qd_buf[] = @cold _alloc_qd_buffer(T.homotopy, length(T.u), length(T.x̂))
 end
+@noinline _refresh_dd_res_log_ratios!(B::DDResidualBuf, H::AbstractHomotopy) =
+    (_update_ext_log_ratios!(B.L, H); nothing)
+@noinline _refresh_dd_log_ratios!(D::Extended, H::AbstractHomotopy) =
+    (_update_ext_log_ratios!(D.L, H); nothing)
 @noinline _refresh_qd_log_ratios!(Q::Extended, H::AbstractHomotopy) =
     (_update_ext_log_ratios!(Q.L, H); nothing)
 function _refresh_tracker_log_ratios!(T::Tracker)
     H = T.homotopy
     homotopy_is_linear_t(H) && return nothing
     b_res = T.dd_res[]
-    b_res !== nothing && _update_ext_log_ratios!(b_res.L, H)
+    b_res !== nothing && @cold _refresh_dd_res_log_ratios!(b_res, H)
     b_dd = T.dd_buf[]
-    b_dd !== nothing && _update_ext_log_ratios!(b_dd.L, H)
+    b_dd !== nothing && @cold _refresh_dd_log_ratios!(b_dd, H)
     b_qd = T.qd_buf[]
     b_qd !== nothing && @cold _refresh_qd_log_ratios!(b_qd, H)
     return nothing

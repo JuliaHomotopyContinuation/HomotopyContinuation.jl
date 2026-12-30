@@ -288,6 +288,59 @@ end
     return nothing
 end
 
+@noinline function _polish_toric_record_dd!(
+        r::PathResult,
+        H::ToricHomotopy,
+        dc::_ToricCellDupCache,
+        cid::Int,
+        ec::AbstractVector{Int},
+        z_f64::Vector{ComplexF64},
+        max_e::Int,
+        skip_unscale::Bool,
+    )
+    n = H.table.n
+    one_f64 = ComplexF64(1.0, 0.0)
+    one_dd = one(ComplexDF64)
+    H.active_cell[] = Int32(cid)
+    z_dd = r.x_ext !== nothing ? ComplexDF64.(r.x_ext) : ComplexDF64.(r.x)
+    @inbounds for j in 1:n
+        z_f64[j] = ComplexF64(z_dd[j])
+    end
+    _eval_toric_scalar!(dc.u, dc.U, H, H.scratch_f64, z_f64, one_f64)
+    if LinearAlgebra.issuccess(factorize!(dc.LU, dc.U))
+        _eval_toric_scalar!(dc.ud, nothing, H, dc.sc_dd, z_dd, one_dd)
+        res_cur = maximum(i -> Float64(abs(dc.ud[i])), 1:n; init = 0.0)
+        z_try = Vector{ComplexDF64}(undef, n)
+        for _ in 1:2
+            isfinite(res_cur) && res_cur > 0.0 || break
+            @inbounds for i in 1:n
+                dc.u[i] = ComplexF64(dc.ud[i])
+            end
+            LinearAlgebra.ldiv!(dc.Δ, dc.LU, dc.u)
+            all(isfinite, dc.Δ) || break
+            @inbounds for j in 1:n
+                z_try[j] = z_dd[j] - ComplexDF64(dc.Δ[j])
+            end
+            _eval_toric_scalar!(dc.ud, nothing, H, dc.sc_dd, z_try, one_dd)
+            res_new = maximum(i -> Float64(abs(dc.ud[i])), 1:n; init = Inf)
+            if isfinite(res_new) && res_new < res_cur
+                copyto!(z_dd, z_try)
+                res_cur = res_new
+            else
+                break
+            end
+        end
+    end
+    pt_dd = skip_unscale ? z_dd : ldexp_vec(z_dd, ec)
+    @inbounds for j in 1:n
+        r.x[j] = ComplexF64(pt_dd[j])
+    end
+    if r.x_ext !== nothing || max_e >= 28
+        r.x_ext = pt_dd
+    end
+    return nothing
+end
+
 # 106-bit ComplexDF64 polish in each cell's O(1) z-gauge (when |e_cell| >= 16 or x_ext !== nothing),
 # followed by bit-exact `ldexp_vec` unscaling into shared y-coordinates (skipped for cells
 # in `skip_unscale_cells` that carry their binary gauge into Stage 2).
@@ -300,8 +353,6 @@ function _polish_and_unscale_toric_records!(
     n = H.table.n
     cell_e = H.cell_e
     cell_of_path = H.cell_of_path
-    one_f64 = ComplexF64(1.0, 0.0)
-    one_dd = one(ComplexDF64)
     z_f64 = Vector{ComplexF64}(undef, n)
 
     for r in records
@@ -315,45 +366,9 @@ function _polish_and_unscale_toric_records!(
             ae > max_e && (max_e = ae)
         end
         if r.x_ext isa Vector{ComplexQD}
-            skip_unscale || Base.inferencebarrier(_unscale_toric_qd!)(r, ec)
+            skip_unscale || @cold _unscale_toric_qd!(r, ec)
         elseif r.x_ext !== nothing || max_e >= 16
-            H.active_cell[] = Int32(cid)
-            z_dd = r.x_ext !== nothing ? ComplexDF64.(r.x_ext) : ComplexDF64.(r.x)
-            @inbounds for j in 1:n
-                z_f64[j] = ComplexF64(z_dd[j])
-            end
-            _eval_toric_scalar!(dc.u, dc.U, H, H.scratch_f64, z_f64, one_f64)
-            if LinearAlgebra.issuccess(factorize!(dc.LU, dc.U))
-                _eval_toric_scalar!(dc.ud, nothing, H, dc.sc_dd, z_dd, one_dd)
-                res_cur = maximum(i -> Float64(abs(dc.ud[i])), 1:n; init = 0.0)
-                z_try = Vector{ComplexDF64}(undef, n)
-                for _ in 1:2
-                    isfinite(res_cur) && res_cur > 0.0 || break
-                    @inbounds for i in 1:n
-                        dc.u[i] = ComplexF64(dc.ud[i])
-                    end
-                    LinearAlgebra.ldiv!(dc.Δ, dc.LU, dc.u)
-                    all(isfinite, dc.Δ) || break
-                    @inbounds for j in 1:n
-                        z_try[j] = z_dd[j] - ComplexDF64(dc.Δ[j])
-                    end
-                    _eval_toric_scalar!(dc.ud, nothing, H, dc.sc_dd, z_try, one_dd)
-                    res_new = maximum(i -> Float64(abs(dc.ud[i])), 1:n; init = Inf)
-                    if isfinite(res_new) && res_new < res_cur
-                        copyto!(z_dd, z_try)
-                        res_cur = res_new
-                    else
-                        break
-                    end
-                end
-            end
-            pt_dd = skip_unscale ? z_dd : ldexp_vec(z_dd, ec)
-            @inbounds for j in 1:n
-                r.x[j] = ComplexF64(pt_dd[j])
-            end
-            if r.x_ext !== nothing || max_e >= 28
-                r.x_ext = pt_dd
-            end
+            @cold _polish_toric_record_dd!(r, H, dc, cid, ec, z_f64, max_e, skip_unscale)
         elseif max_e > 0 && !skip_unscale
             ldexp_vec!(r.x, ec)
         end

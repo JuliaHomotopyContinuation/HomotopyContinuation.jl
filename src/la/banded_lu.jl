@@ -382,14 +382,19 @@ function _compute_lu_plan(F, sys::ModelKit.System, n_int::Int)
     return (best_kind, best_spec)
 end
 
+@noinline function _instantiate_cold_lu(kind::Symbol, spec, n_int::Int)
+    kind === :schur     && return SchurLU(spec::Tuple{Vector{NTuple{5, Int}}, Vector{Int}})
+    kind === :dbbd      && return BlockSchurLU(spec::BlockSchurSpec, n_int)
+    kind === :band      && return BandedLU(spec::BandedSpec, n_int)
+    kind === :const_row && return ConstRowSchurLU(spec::ConstRowSpec)
+    kind === :tri_schur && return TriSchurLU(spec::TriSchurSpec)
+    return SplitLU(n_int)
+end
+
 @inline function _instantiate_lu_plan(plan::Tuple{Symbol, Any}, n_int::Int)
     kind, spec = plan
-    kind === :schur     && return SchurLU(spec::Tuple{Vector{NTuple{5, Int}}, Vector{Int}})
-    kind === :dbbd      && return @cold BlockSchurLU(spec::BlockSchurSpec, n_int)
-    kind === :band      && return @cold BandedLU(spec::BandedSpec, n_int)
-    kind === :const_row && return @cold ConstRowSchurLU(spec::ConstRowSpec)
-    kind === :tri_schur && return @cold TriSchurLU(spec::TriSchurSpec)
-    return SplitLU(n_int)
+    kind === :dense && return SplitLU(n_int)
+    return @cold _instantiate_cold_lu(kind, spec, n_int)
 end
 
 # Reading ENV adds a host import in WasmGC; keep structural LU enabled in Wasm.
@@ -499,29 +504,74 @@ SolverLU(F::SplitQR) = SolverLU(LU_QR, nothing, nothing, nothing, nothing, nothi
 SolverLU(F::TriSchurLU) = SolverLU(LU_TRI_SCHUR, nothing, nothing, nothing, nothing, nothing, nothing, F)
 SolverLU(F::SolverLU) = F
 
-solver_lu(F, n::Integer)::SolverLU = SolverLU(make_lu(F, n))
-solver_lu(F, m::Integer, n::Integer)::SolverLU = SolverLU(make_lu(F, m, n))
+@noinline function _solver_lu_cold_plan(plan::Tuple{Symbol, Any}, n_int::Int)::SolverLU
+    kind, spec = plan
+    kind === :schur     && return SolverLU(SchurLU(spec::Tuple{Vector{NTuple{5, Int}}, Vector{Int}}))
+    kind === :dbbd      && return SolverLU(BlockSchurLU(spec::BlockSchurSpec, n_int))
+    kind === :band      && return SolverLU(BandedLU(spec::BandedSpec, n_int))
+    kind === :const_row && return SolverLU(ConstRowSchurLU(spec::ConstRowSpec))
+    kind === :tri_schur && return SolverLU(TriSchurLU(spec::TriSchurSpec))
+    return SolverLU(SplitLU(n_int))
+end
 
-@inline orth_residual(F::SolverLU) = F.tag == LU_QR ? orth_residual(F.qr::SplitQR) : 0.0
+@noinline _solver_lu_cold_qr(mi::Int, ni::Int)::SolverLU = SolverLU(SplitQR(mi, ni))
+
+function solver_lu(F, n::Integer)::SolverLU
+    n_int = Int(n)
+    _schur_enabled() || return SolverLU(SplitLU(n_int))
+    sys = symbolic_system(F)
+    if sys !== nothing && size(F) == (n_int, n_int) && schur_model(F) === sys
+        plan = ModelKit.solver_cache!(sys, :lu_plan) do
+            _compute_lu_plan(F, sys, n_int)
+        end::Tuple{Symbol, Any}
+        plan[1] === :dense && return SolverLU(SplitLU(n_int))
+        return @cold _solver_lu_cold_plan(plan, n_int)::SolverLU
+    end
+    p = schur_layout(F)
+    !isnothing(p) && return @cold _solver_lu_cold_plan((:schur, p), n_int)::SolverLU
+    (isnothing(sys) || size(F) != (n_int, n_int) || n_int < 6) && return SolverLU(SplitLU(n_int))
+    plan = _compute_lu_plan(F, sys, n_int)
+    plan[1] === :dense && return SolverLU(SplitLU(n_int))
+    return @cold _solver_lu_cold_plan(plan, n_int)::SolverLU
+end
+function solver_lu(F, m::Integer, n::Integer)::SolverLU
+    mi, ni = Int(m), Int(n)
+    mi > ni && return @cold _solver_lu_cold_qr(mi, ni)::SolverLU
+    return solver_lu(F, ni)
+end
+
+@noinline _solver_lu_cold_orth(F::SolverLU)::Float64 = orth_residual(F.qr::SplitQR)
+@inline orth_residual(F::SolverLU) = F.tag == LU_QR ? _solver_lu_cold_orth(F) : 0.0
 
 @noinline function _solver_lu_cold_size(F::SolverLU)::Tuple{Int, Int}
-    return F.tag == LU_BLOCK_SCHUR ? size(F.block_schur::BlockSchurLU) :
-        F.tag == LU_CONST_ROW ? size(F.const_row::ConstRowSchurLU) :
-        F.tag == LU_TRI_SCHUR ? size(F.tri_schur::TriSchurLU) :
+    t = F.tag
+    return t == LU_SCHUR ? size(F.schur::SchurLU) :
+        t == LU_QR ? size(F.qr::SplitQR) :
+        t == LU_BLOCK_SCHUR ? size(F.block_schur::BlockSchurLU) :
+        t == LU_CONST_ROW ? size(F.const_row::ConstRowSchurLU) :
+        t == LU_TRI_SCHUR ? size(F.tri_schur::TriSchurLU) :
         size(F.banded::BandedLU)
 end
 @noinline function _solver_lu_cold_issuccess(F::SolverLU)::Bool
-    return F.tag == LU_BLOCK_SCHUR ? LinearAlgebra.issuccess(F.block_schur::BlockSchurLU) :
-        F.tag == LU_CONST_ROW ? LinearAlgebra.issuccess(F.const_row::ConstRowSchurLU) :
-        F.tag == LU_TRI_SCHUR ? LinearAlgebra.issuccess(F.tri_schur::TriSchurLU) :
+    t = F.tag
+    return t == LU_SCHUR ? LinearAlgebra.issuccess(F.schur::SchurLU) :
+        t == LU_QR ? LinearAlgebra.issuccess(F.qr::SplitQR) :
+        t == LU_BLOCK_SCHUR ? LinearAlgebra.issuccess(F.block_schur::BlockSchurLU) :
+        t == LU_CONST_ROW ? LinearAlgebra.issuccess(F.const_row::ConstRowSchurLU) :
+        t == LU_TRI_SCHUR ? LinearAlgebra.issuccess(F.tri_schur::TriSchurLU) :
         LinearAlgebra.issuccess(F.banded::BandedLU)
 end
 @noinline function _solver_lu_cold_ldiv!(x::AbstractVector{<:Complex}, F::SolverLU, b::AbstractVector)
-    if F.tag == LU_BLOCK_SCHUR
+    t = F.tag
+    if t == LU_SCHUR
+        LinearAlgebra.ldiv!(x, F.schur::SchurLU, b)
+    elseif t == LU_QR
+        LinearAlgebra.ldiv!(x, F.qr::SplitQR, b)
+    elseif t == LU_BLOCK_SCHUR
         LinearAlgebra.ldiv!(x, F.block_schur::BlockSchurLU, b)
-    elseif F.tag == LU_CONST_ROW
+    elseif t == LU_CONST_ROW
         LinearAlgebra.ldiv!(x, F.const_row::ConstRowSchurLU, b)
-    elseif F.tag == LU_TRI_SCHUR
+    elseif t == LU_TRI_SCHUR
         LinearAlgebra.ldiv!(x, F.tri_schur::TriSchurLU, b)
     else
         LinearAlgebra.ldiv!(x, F.banded::BandedLU, b)
@@ -529,11 +579,16 @@ end
     return x
 end
 @noinline function _solver_lu_cold_ldiv_adjoint!(x::AbstractVector{<:Complex}, F::SolverLU, b::AbstractVector)
-    if F.tag == LU_BLOCK_SCHUR
+    t = F.tag
+    if t == LU_SCHUR
+        ldiv_adjoint!(x, F.schur::SchurLU, b)
+    elseif t == LU_QR
+        ldiv_adjoint!(x, F.qr::SplitQR, b)
+    elseif t == LU_BLOCK_SCHUR
         ldiv_adjoint!(x, F.block_schur::BlockSchurLU, b)
-    elseif F.tag == LU_CONST_ROW
+    elseif t == LU_CONST_ROW
         ldiv_adjoint!(x, F.const_row::ConstRowSchurLU, b)
-    elseif F.tag == LU_TRI_SCHUR
+    elseif t == LU_TRI_SCHUR
         ldiv_adjoint!(x, F.tri_schur::TriSchurLU, b)
     else
         ldiv_adjoint!(x, F.banded::BandedLU, b)
@@ -541,11 +596,16 @@ end
     return x
 end
 @noinline function _solver_lu_cold_factorize!(F::SolverLU, A::AbstractMatrix{<:Complex})
-    if F.tag == LU_BLOCK_SCHUR
+    t = F.tag
+    if t == LU_SCHUR
+        factorize!(F.schur::SchurLU, A)
+    elseif t == LU_QR
+        factorize!(F.qr::SplitQR, A)
+    elseif t == LU_BLOCK_SCHUR
         factorize!(F.block_schur::BlockSchurLU, A)
-    elseif F.tag == LU_CONST_ROW
+    elseif t == LU_CONST_ROW
         factorize!(F.const_row::ConstRowSchurLU, A)
-    elseif F.tag == LU_TRI_SCHUR
+    elseif t == LU_TRI_SCHUR
         factorize!(F.tri_schur::TriSchurLU, A)
     else
         factorize!(F.banded::BandedLU, A)
@@ -554,55 +614,34 @@ end
 end
 
 @inline function Base.size(F::SolverLU)
-    t = F.tag
-    t == LU_SPLIT && return size(F.split::SplitLU)
-    t == LU_SCHUR && return size(F.schur::SchurLU)
-    t == LU_QR    && return size(F.qr::SplitQR)
-    return @cold _solver_lu_cold_size(F)::Tuple{Int, Int}
+    F.tag == LU_SPLIT && return size(F.split::SplitLU)
+    return _solver_lu_cold_size(F)
 end
 @inline function LinearAlgebra.issuccess(F::SolverLU)
-    t = F.tag
-    t == LU_SPLIT && return LinearAlgebra.issuccess(F.split::SplitLU)
-    t == LU_SCHUR && return LinearAlgebra.issuccess(F.schur::SchurLU)
-    t == LU_QR    && return LinearAlgebra.issuccess(F.qr::SplitQR)
-    return @cold _solver_lu_cold_issuccess(F)::Bool
+    F.tag == LU_SPLIT && return LinearAlgebra.issuccess(F.split::SplitLU)
+    return _solver_lu_cold_issuccess(F)
 end
 @inline function LinearAlgebra.ldiv!(x::AbstractVector{<:Complex}, F::SolverLU, b::AbstractVector)
-    t = F.tag
-    if t == LU_SPLIT
+    if F.tag == LU_SPLIT
         LinearAlgebra.ldiv!(x, F.split::SplitLU, b)
-    elseif t == LU_SCHUR
-        LinearAlgebra.ldiv!(x, F.schur::SchurLU, b)
-    elseif t == LU_QR
-        LinearAlgebra.ldiv!(x, F.qr::SplitQR, b)
     else
-        @cold _solver_lu_cold_ldiv!(x, F, b)
+        _solver_lu_cold_ldiv!(x, F, b)
     end
     return x
 end
 @inline function ldiv_adjoint!(x::AbstractVector{<:Complex}, F::SolverLU, b::AbstractVector)
-    t = F.tag
-    if t == LU_SPLIT
+    if F.tag == LU_SPLIT
         ldiv_adjoint!(x, F.split::SplitLU, b)
-    elseif t == LU_SCHUR
-        ldiv_adjoint!(x, F.schur::SchurLU, b)
-    elseif t == LU_QR
-        ldiv_adjoint!(x, F.qr::SplitQR, b)
     else
-        @cold _solver_lu_cold_ldiv_adjoint!(x, F, b)
+        _solver_lu_cold_ldiv_adjoint!(x, F, b)
     end
     return x
 end
 @inline function factorize!(F::SolverLU, A::AbstractMatrix{<:Complex})
-    t = F.tag
-    if t == LU_SPLIT
+    if F.tag == LU_SPLIT
         factorize!(F.split::SplitLU, A)
-    elseif t == LU_SCHUR
-        factorize!(F.schur::SchurLU, A)
-    elseif t == LU_QR
-        factorize!(F.qr::SplitQR, A)
     else
-        @cold _solver_lu_cold_factorize!(F, A)
+        _solver_lu_cold_factorize!(F, A)
     end
     return F
 end
