@@ -48,6 +48,10 @@ function _monodromy_stopping(
         # factor. Stop immediately at the target, but allow a longer gap.
         return unknown ? (:connected, 40) : (:rounds, 20)
     end
+    # Unknown-count linear-slice monodromy uses :K4 with an in-loop trace test;
+    # match `monodromy_decompose!`'s 15-round budget so hard slice loops do not
+    # stop prematurely while the trace test still shows missing points.
+    slice && unknown && return :rounds, 15
     return :rounds, fixed_limit
 end
 
@@ -92,7 +96,9 @@ Configuration for [`monodromy_solve`](@ref), aligned with [`solve`](@ref) and [`
 - By default, `stopping = :auto` selects `:connected` for `:arc_grid`
   with at least three edges per pair and no target count. With
   a target, `:arc_grid` stops at the target or after 20 rounds without
-  progress. Other graphs and explicit `stopping = :rounds` use five rounds.
+  progress. Unknown-count `LinearSubspace` slice searches default to 15
+  rounds without progress; other graphs and explicit `stopping = :rounds`
+  use five rounds.
 - `:connected` combines loop permutations from fresh parameter values. It
   requires two disjoint groups of checks for at least 1,000 orbits, or three
   for 100 to 999 orbits. Each group must connect all known orbits. A late
@@ -292,7 +298,7 @@ function _monodromy_options(
     expected_orbits !== nothing && sym === nothing && same_class === nothing &&
         throw(ArgumentError("expected_orbits requires symmetry or same_class"))
     stopping, default_limit = _monodromy_stopping(
-        5;
+        5, mode === :slice;
         stopping, graph, edges_per_pair, expected, expected_orbits
     )
     max_loops_no_progress = something(max_loops_no_progress, default_limit)

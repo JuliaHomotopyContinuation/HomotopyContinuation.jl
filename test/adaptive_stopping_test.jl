@@ -32,6 +32,42 @@ using Test, HomotopyContinuation, HomotopyContinuation.ModelKit, Random
         @test MonodromyOptions(; graph, stopping = :rounds).max_loops_no_progress == 5
         @test MonodromyOptions(; graph, conjugation = true).stopping === :connected
     end
+
+    # Unknown-count LinearSubspace slice monodromy uses :K4 with a 15-round stagnation budget.
+    slice_opts = HomotopyContinuation.Monodromy._monodromy_options(nothing, :slice)
+    @test slice_opts.graph === :K4
+    @test slice_opts.stopping === :rounds
+    @test slice_opts.max_loops_no_progress == 15
+    @test HomotopyContinuation.Monodromy._monodromy_options(nothing, :slice; expected = 4).max_loops_no_progress == 5
+    @test HomotopyContinuation.Monodromy._monodromy_options(nothing, :slice; stopping = :rounds).max_loops_no_progress == 5
+    @test HomotopyContinuation.Monodromy._monodromy_options(nothing, :slice; max_loops_no_progress = 7).max_loops_no_progress == 7
+
+    # Regression (Breiding 2608.01966 Eq. 1.2, seed 5): curve witness slice monodromy must
+    # not stop prematurely at 5 stagnant cycles while the trace test still fails.
+    @var bx by bz
+    F_breiding = InterpretedSystem(
+        System(
+            [
+                (bx * by - bx^2 - bz + 1) * (bx^4 + bx^2 - by - 1) * (bx - 3) * (bx - 5),
+                (bx * by - bx^2 - bz + 1) * (bx^4 + bx^2 - by - 1) * (by - 3) * (by - 5),
+                (bx * by - bx^2 - bz + 1) * (bz - 3) * (bz - 5),
+            ]; variables = [bx, by, bz]
+        )
+    )
+    rng_s5 = Random.Xoshiro(UInt64(5) + 0x1000)
+    rand_subspace(3; codim = 2, rng = rng_s5)
+    L1_s5 = rand_subspace(3; codim = 1, rng = rng_s5)
+    A1_s5, b1_s5 = extrinsic(L1_s5)
+    a1x, a1y, a1z = A1_s5[1, 1], A1_s5[1, 2], A1_s5[1, 3]
+    zv = 3.0 + 0im
+    c0 = (a1z * zv - a1y - b1_s5[1]) / a1y
+    c1 = a1x / a1y
+    Cmat = ComplexF64[0 0 0 -c0; 1 0 0 -c1; 0 1 0 -1.0; 0 0 1 0]
+    xv0 = first(eigvals(Cmat))
+    w1_s5 = ComplexF64[xv0, xv0^4 + xv0^2 - 1.0, zv]
+    R_sl1 = monodromy_solve(F_breiding, w1_s5, L1_s5; workers = 1, seed = 5)
+    @test is_complete(R_sl1)
+    @test nsolutions(R_sl1) == 4
 end
 
 @testset "Connected monodromy stopping" begin
