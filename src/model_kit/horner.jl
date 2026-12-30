@@ -18,6 +18,20 @@ function _horner_rows(exprs, vars, defs)
     return (rows, hdefs, rows != exprs || hdefs != defs)
 end
 
+function _best_ir_in_arena(
+        exprs::Vector{Expression},
+        vars::Vector{Variable};
+        defs::Vector{Pair{Variable, Expression}} = Pair{Variable, Expression}[],
+        output_dim::Integer = length(exprs),
+        optimize_products::Bool = false,
+    )
+    ir_raw = intermediate_representation(exprs; output_dim, defs, optimize_products)
+    hexprs, hdefs, changed = _horner_rows(exprs, vars, defs)
+    changed || return ir_raw
+    ir_h = intermediate_representation(hexprs; output_dim, defs = hdefs, optimize_products)
+    return length(ir_h) < length(ir_raw) ? ir_h : ir_raw
+end
+
 function _best_ir(
         exprs::Vector{Expression},
         vars::Vector{Variable};
@@ -25,12 +39,8 @@ function _best_ir(
         output_dim::Integer = length(exprs),
         optimize_products::Bool = false,
     )
-    return with_arena() do
-        ir_raw = intermediate_representation(exprs; output_dim, defs, optimize_products)
-        hexprs, hdefs, changed = _horner_rows(exprs, vars, defs)
-        changed || return ir_raw
-        ir_h = intermediate_representation(hexprs; output_dim, defs = hdefs, optimize_products)
-        length(ir_h) < length(ir_raw) ? ir_h : ir_raw
+    return _with_arena_ir() do
+        _best_ir_in_arena(exprs, vars; defs, output_dim, optimize_products)
     end
 end
 
@@ -74,6 +84,45 @@ function _try_symbolic_jacobian(exprs, n)
     return has_products
 end
 
+function _best_jacobian_ir_in_arena(
+        exprs::Vector{Expression},
+        vars::Vector{Variable};
+        defs::Vector{Pair{Variable, Expression}} = Pair{Variable, Expression}[],
+        optimize::Bool = true,
+    )
+    odim, n = length(exprs), length(vars)
+    large = odim * n > _COLORED_AD_MN_THRESHOLD
+    if !isempty(defs) || (large && !_try_symbolic_jacobian(exprs, n))
+        return _colored_jacobian_ir(exprs, vars; defs, mode = :auto, in_arena = true)
+    end
+    ir_best = _colored_jacobian_ir(exprs, vars; defs, mode = :auto, in_arena = true)
+    @inline function _pick!(exs)
+        cand = intermediate_representation(exs; output_dim = odim)
+        return length(cand) < length(ir_best) && (ir_best = cand)
+    end
+    # The derivatives of the Horner form are often as short as the best program below.
+    if !optimize
+        hexprs, _ = horner_factor_expressions(exprs, vars)
+        _pick!(vcat(hexprs, vec(differentiate(hexprs, vars))))
+        return ir_best
+    end
+    J_raw = vec(differentiate(exprs, vars))
+    _pick!(vcat(exprs, J_raw))
+    # Factoring thousands of derivatives and differentiating a second
+    # time can cost more than building the original program.
+    odim * n > 2048 && return ir_best
+    hexprs, f_changed = horner_factor_expressions(exprs, vars)
+    hJ_raw, jr_changed = horner_factor_expressions(J_raw, vars)
+    (f_changed || jr_changed) && _pick!(vcat(hexprs, hJ_raw))
+    if f_changed && !large
+        J_h = vec(differentiate(hexprs, vars))
+        _pick!(vcat(hexprs, J_h))
+        hJ_h, jh_changed = horner_factor_expressions(J_h, vars)
+        jh_changed && _pick!(vcat(hexprs, hJ_h))
+    end
+    return ir_best
+end
+
 function _best_jacobian_ir(
         exprs::Vector{Expression},
         vars::Vector{Variable};
@@ -85,32 +134,7 @@ function _best_jacobian_ir(
     if !isempty(defs) || (large && !_try_symbolic_jacobian(exprs, n))
         return _colored_jacobian_ir(exprs, vars; defs, mode = :auto)
     end
-    return with_arena() do
-        ir_best = _colored_jacobian_ir(exprs, vars; defs, mode = :auto)
-        @inline function _pick!(exs)
-            cand = intermediate_representation(exs; output_dim = odim)
-            return length(cand) < length(ir_best) && (ir_best = cand)
-        end
-        # The derivatives of the Horner form are often as short as the best program below.
-        if !optimize
-            hexprs, _ = horner_factor_expressions(exprs, vars)
-            _pick!(vcat(hexprs, vec(differentiate(hexprs, vars))))
-            return ir_best
-        end
-        J_raw = vec(differentiate(exprs, vars))
-        _pick!(vcat(exprs, J_raw))
-        # Factoring thousands of derivatives and differentiating a second
-        # time can cost more than building the original program.
-        odim * n > 2048 && return ir_best
-        hexprs, f_changed = horner_factor_expressions(exprs, vars)
-        hJ_raw, jr_changed = horner_factor_expressions(J_raw, vars)
-        (f_changed || jr_changed) && _pick!(vcat(hexprs, hJ_raw))
-        if f_changed && !large
-            J_h = vec(differentiate(hexprs, vars))
-            _pick!(vcat(hexprs, J_h))
-            hJ_h, jh_changed = horner_factor_expressions(J_h, vars)
-            jh_changed && _pick!(vcat(hexprs, hJ_h))
-        end
-        ir_best
+    return _with_arena_ir() do
+        _best_jacobian_ir_in_arena(exprs, vars; defs, optimize)
     end
 end

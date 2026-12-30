@@ -1,8 +1,9 @@
 # Overflow-safe exact vs. inexact numeric literal arithmetic for SymbolicKit.
 # Common literals (`Int64`, `Float64`, `Rational{Int64}`, `Complex{Int64}`, `ComplexF64`)
 # are stored unboxed inside the 24-byte `isbits` `LitVal`. Arbitrary-precision literals live
-# in concrete typed side pools accessed only behind `@cold` barriers so `BigInt`/`BigFloat`
-# arithmetic is never compiled into the package image.
+# in concrete typed side pools owned lazily by each `DAGArena` (reclaimed on `with_arena` exit)
+# and accessed only behind `@cold` barriers so `BigInt`/`BigFloat` arithmetic is never compiled
+# into the package image.
 
 const ExactReal = Union{Int64, BigInt, Rational{Int64}, Rational{BigInt}}
 const ExactComplex = Union{Complex{Int64}, Complex{BigInt}, Complex{Rational{Int64}}, Complex{Rational{BigInt}}}
@@ -36,7 +37,6 @@ struct LitVal
 end
 
 struct _BigLitPool
-    lock::ReentrantLock
     bigints::Vector{BigInt}
     bigints_idx::Dict{BigInt, Int64}
     bigfloats::Vector{BigFloat}
@@ -53,8 +53,7 @@ struct _BigLitPool
     cratbigs_idx::Dict{Complex{Rational{BigInt}}, Int64}
 end
 
-const _BIG_LITERALS = _BigLitPool(
-    ReentrantLock(),
+_BigLitPool() = _BigLitPool(
     BigInt[],
     Dict{BigInt, Int64}(),
     BigFloat[],
@@ -70,6 +69,41 @@ const _BIG_LITERALS = _BigLitPool(
     Complex{Rational{BigInt}}[],
     Dict{Complex{Rational{BigInt}}, Int64}(),
 )
+
+const _ZERO_BIG_BASE = (Int64(0), Int64(0), Int64(0), Int64(0), Int64(0), Int64(0), Int64(0))
+
+@inline _big_vec(p::_BigLitPool, ::Val{1}) = p.bigints
+@inline _big_vec(p::_BigLitPool, ::Val{2}) = p.bigfloats
+@inline _big_vec(p::_BigLitPool, ::Val{3}) = p.ratbigs
+@inline _big_vec(p::_BigLitPool, ::Val{4}) = p.cbigints
+@inline _big_vec(p::_BigLitPool, ::Val{5}) = p.cbigfloats
+@inline _big_vec(p::_BigLitPool, ::Val{6}) = p.crat64s
+@inline _big_vec(p::_BigLitPool, ::Val{7}) = p.cratbigs
+
+@inline _big_idx(p::_BigLitPool, ::Val{1}) = p.bigints_idx
+@inline _big_idx(p::_BigLitPool, ::Val{2}) = p.bigfloats_idx
+@inline _big_idx(p::_BigLitPool, ::Val{3}) = p.ratbigs_idx
+@inline _big_idx(p::_BigLitPool, ::Val{4}) = p.cbigints_idx
+@inline _big_idx(p::_BigLitPool, ::Val{5}) = p.cbigfloats_idx
+@inline _big_idx(p::_BigLitPool, ::Val{6}) = p.crat64s_idx
+@inline _big_idx(p::_BigLitPool, ::Val{7}) = p.cratbigs_idx
+
+@inline function _big_pool_lens(p::_BigLitPool)::NTuple{7, Int64}
+    return (
+        Int64(length(p.bigints)),
+        Int64(length(p.bigfloats)),
+        Int64(length(p.ratbigs)),
+        Int64(length(p.cbigints)),
+        Int64(length(p.cbigfloats)),
+        Int64(length(p.crat64s)),
+        Int64(length(p.cratbigs)),
+    )
+end
+
+@inline function _big_pool_total(p::_BigLitPool)::Int
+    return length(p.bigints) + length(p.bigfloats) + length(p.ratbigs) +
+        length(p.cbigints) + length(p.cbigfloats) + length(p.crat64s) + length(p.cratbigs)
+end
 
 @inline _lit_int(x::Int64) = LitVal(LIT_INT, reinterpret(UInt64, x), UInt64(0))
 @inline _lit_float(x::Float64) = LitVal(LIT_FLOAT, reinterpret(UInt64, iszero(x) ? 0.0 : x), UInt64(0))
@@ -101,32 +135,6 @@ const LIT_IM = _lit_cint64(Int64(0), Int64(1))
 @inline _big_key(x::BigFloat) = (x, precision(x))
 @inline _big_key(x::Complex{BigFloat}) = (x, precision(real(x)), precision(imag(x)))
 @inline _big_key(x) = x
-
-@noinline function _store_big_lit(tag::LitTag, vec::Vector{T}, idx_map::Dict{K, Int64}, x::T)::LitVal where {T, K}
-    key = _big_key(x)
-    lock(_BIG_LITERALS.lock)
-    try
-        existing = get(idx_map, key, Int64(0))
-        if existing != 0
-            return LitVal(tag, UInt64(existing), UInt64(0))
-        end
-        push!(vec, x)
-        i = Int64(length(vec))
-        idx_map[key] = i
-        return LitVal(tag, UInt64(i), UInt64(0))
-    finally
-        unlock(_BIG_LITERALS.lock)
-    end
-end
-
-@noinline function _get_big_lit(vec::Vector{T}, idx::UInt64)::T where {T}
-    lock(_BIG_LITERALS.lock)
-    try
-        return @inbounds vec[Int(idx)]
-    finally
-        unlock(_BIG_LITERALS.lock)
-    end
-end
 
 @inline _canon_int(n::Int64) = n
 @noinline _canon_int(n::Integer) = typemin(Int64) <= n <= typemax(Int64) ? Int64(n) : BigInt(n)
@@ -205,13 +213,13 @@ end
     c isa Rational{Int64} && return _lit_rat64(numerator(c), denominator(c))
     c isa Complex{Int64} && return _lit_cint64(real(c), imag(c))
     c isa ComplexF64 && return _lit_cf64(real(c), imag(c))
-    c isa BigInt && return _store_big_lit(LIT_BIGINT, _BIG_LITERALS.bigints, _BIG_LITERALS.bigints_idx, c)
-    c isa BigFloat && return _store_big_lit(LIT_BIGFLOAT, _BIG_LITERALS.bigfloats, _BIG_LITERALS.bigfloats_idx, c)
-    c isa Rational{BigInt} && return _store_big_lit(LIT_RATBIG, _BIG_LITERALS.ratbigs, _BIG_LITERALS.ratbigs_idx, c)
-    c isa Complex{BigInt} && return _store_big_lit(LIT_CBIGINT, _BIG_LITERALS.cbigints, _BIG_LITERALS.cbigints_idx, c)
-    c isa Complex{BigFloat} && return _store_big_lit(LIT_CBIGFLOAT, _BIG_LITERALS.cbigfloats, _BIG_LITERALS.cbigfloats_idx, c)
-    c isa Complex{Rational{Int64}} && return _store_big_lit(LIT_CRAT64, _BIG_LITERALS.crat64s, _BIG_LITERALS.crat64s_idx, c)
-    return _store_big_lit(LIT_CRATBIG, _BIG_LITERALS.cratbigs, _BIG_LITERALS.cratbigs_idx, c::Complex{Rational{BigInt}})
+    c isa BigInt && return _store_big_lit(LIT_BIGINT, Val(1), c)
+    c isa BigFloat && return _store_big_lit(LIT_BIGFLOAT, Val(2), c)
+    c isa Rational{BigInt} && return _store_big_lit(LIT_RATBIG, Val(3), c)
+    c isa Complex{BigInt} && return _store_big_lit(LIT_CBIGINT, Val(4), c)
+    c isa Complex{BigFloat} && return _store_big_lit(LIT_CBIGFLOAT, Val(5), c)
+    c isa Complex{Rational{Int64}} && return _store_big_lit(LIT_CRAT64, Val(6), c)
+    return _store_big_lit(LIT_CRATBIG, Val(7), c::Complex{Rational{BigInt}})
 end
 
 Base.@nospecializeinfer @noinline function _lit_val_big(@nospecialize(x))::LitVal
@@ -221,13 +229,13 @@ end
 # Convert LitVal -> Julia Number (boundary conversion).
 @noinline function _lit_to_num_big(v::LitVal)::LitNum
     t = v.tag
-    t === LIT_BIGINT && return _get_big_lit(_BIG_LITERALS.bigints, v.a)
-    t === LIT_BIGFLOAT && return _get_big_lit(_BIG_LITERALS.bigfloats, v.a)
-    t === LIT_RATBIG && return _get_big_lit(_BIG_LITERALS.ratbigs, v.a)
-    t === LIT_CBIGINT && return _get_big_lit(_BIG_LITERALS.cbigints, v.a)
-    t === LIT_CBIGFLOAT && return _get_big_lit(_BIG_LITERALS.cbigfloats, v.a)
-    t === LIT_CRAT64 && return _get_big_lit(_BIG_LITERALS.crat64s, v.a)
-    return _get_big_lit(_BIG_LITERALS.cratbigs, v.a)
+    t === LIT_BIGINT && return _get_big_lit(Val(1), v.a)
+    t === LIT_BIGFLOAT && return _get_big_lit(Val(2), v.a)
+    t === LIT_RATBIG && return _get_big_lit(Val(3), v.a)
+    t === LIT_CBIGINT && return _get_big_lit(Val(4), v.a)
+    t === LIT_CBIGFLOAT && return _get_big_lit(Val(5), v.a)
+    t === LIT_CRAT64 && return _get_big_lit(Val(6), v.a)
+    return _get_big_lit(Val(7), v.a)
 end
 
 @inline function lit_to_num(v::LitVal)
@@ -438,123 +446,107 @@ Base.@nospecializeinfer _to_big_exact(@nospecialize(x::Rational)) =
 Base.@nospecializeinfer _to_big_crat(@nospecialize(x::ExactNum)) =
     (Rational{BigInt}(real(x)), Rational{BigInt}(imag(x)))
 
-@noinline function _lit_neg_big(x::LitVal)::LitVal
-    v = lit_to_num(x)
+# Pure `LitNum -> LitNum` kernels (zero big-literal pool writes), shared by both
+# cold `LitVal` fallbacks and numeric evaluation convenience overloads.
+@noinline function _lit_neg_num(@nospecialize(v::LitNum))::LitNum
     if v isa ExactComplex
         ra, ia = _to_big_crat(v)
-        return _lit_val_from_canon(canonical_lit(Complex{Rational{BigInt}}(-ra, -ia)))
+        return canonical_lit(Complex{Rational{BigInt}}(-ra, -ia))
     elseif v isa ExactReal
-        return _lit_val_from_canon(canonical_lit(-_to_big_exact(v)))
+        return canonical_lit(-_to_big_exact(v))
     end
-    return _lit_val_from_canon(
-        _with_bf_prec(v) do;
-            canonical_lit(-v)
-        end
-    )
+    return _with_bf_prec(v) do;
+        canonical_lit(-v)
+    end
 end
 
-@noinline function _lit_add_big(a::LitVal, b::LitVal)::LitVal
-    va, vb = lit_to_num(a), lit_to_num(b)
+@noinline function _lit_add_num(@nospecialize(va::LitNum), @nospecialize(vb::LitNum))::LitNum
     if va isa ExactNum && vb isa ExactNum
         if va isa ExactReal && vb isa ExactReal
-            return _lit_val_from_canon(canonical_lit(_to_big_exact(va) + _to_big_exact(vb)))
+            return canonical_lit(_to_big_exact(va) + _to_big_exact(vb))
         end
         (ra, ia), (rb, ib) = _to_big_crat(va), _to_big_crat(vb)
-        return _lit_val_from_canon(canonical_lit(Complex{Rational{BigInt}}(ra + rb, ia + ib)))
+        return canonical_lit(Complex{Rational{BigInt}}(ra + rb, ia + ib))
     end
-    return _lit_val_from_canon(
-        _with_bf_prec(va, vb) do;
-            canonical_lit(va + vb)
-        end
-    )
+    return _with_bf_prec(va, vb) do;
+        canonical_lit(va + vb)
+    end
 end
 
-@noinline function _lit_sub_big(a::LitVal, b::LitVal)::LitVal
-    va, vb = lit_to_num(a), lit_to_num(b)
+@noinline function _lit_sub_num(@nospecialize(va::LitNum), @nospecialize(vb::LitNum))::LitNum
     if va isa ExactNum && vb isa ExactNum
         if va isa ExactReal && vb isa ExactReal
-            return _lit_val_from_canon(canonical_lit(_to_big_exact(va) - _to_big_exact(vb)))
+            return canonical_lit(_to_big_exact(va) - _to_big_exact(vb))
         end
         (ra, ia), (rb, ib) = _to_big_crat(va), _to_big_crat(vb)
-        return _lit_val_from_canon(canonical_lit(Complex{Rational{BigInt}}(ra - rb, ia - ib)))
+        return canonical_lit(Complex{Rational{BigInt}}(ra - rb, ia - ib))
     end
-    return _lit_val_from_canon(
-        _with_bf_prec(va, vb) do;
-            canonical_lit(va - vb)
-        end
-    )
+    return _with_bf_prec(va, vb) do;
+        canonical_lit(va - vb)
+    end
 end
 
-@noinline function _lit_mul_big(a::LitVal, b::LitVal)::LitVal
-    va, vb = lit_to_num(a), lit_to_num(b)
+@noinline function _lit_mul_num(@nospecialize(va::LitNum), @nospecialize(vb::LitNum))::LitNum
     if va isa ExactNum && vb isa ExactNum
         if va isa ExactReal && vb isa ExactReal
-            return _lit_val_from_canon(canonical_lit(_to_big_exact(va) * _to_big_exact(vb)))
+            return canonical_lit(_to_big_exact(va) * _to_big_exact(vb))
         end
         (ra, ia), (rb, ib) = _to_big_crat(va), _to_big_crat(vb)
-        return _lit_val_from_canon(canonical_lit(Complex{Rational{BigInt}}(ra * rb - ia * ib, ra * ib + ia * rb)))
+        return canonical_lit(Complex{Rational{BigInt}}(ra * rb - ia * ib, ra * ib + ia * rb))
     end
-    return _lit_val_from_canon(
-        _with_bf_prec(va, vb) do;
-            canonical_lit(va * vb)
-        end
-    )
+    return _with_bf_prec(va, vb) do;
+        canonical_lit(va * vb)
+    end
 end
 
-@noinline function _lit_div_big(a::LitVal, b::LitVal)::LitVal
-    va, vb = lit_to_num(a), lit_to_num(b)
+@noinline function _lit_div_num(@nospecialize(va::LitNum), @nospecialize(vb::LitNum))::LitNum
     iszero(vb) && throw(DivideError())
     if va isa ExactNum && vb isa ExactNum
         if va isa ExactReal && vb isa ExactReal
-            return _lit_val_from_canon(canonical_lit(Rational{BigInt}(_to_big_exact(va)) // Rational{BigInt}(_to_big_exact(vb))))
+            return canonical_lit(Rational{BigInt}(_to_big_exact(va)) // Rational{BigInt}(_to_big_exact(vb)))
         end
         (ra, ia), (rb, ib) = _to_big_crat(va), _to_big_crat(vb)
         denom = rb * rb + ib * ib
-        return _lit_val_from_canon(
-            canonical_lit(Complex{Rational{BigInt}}((ra * rb + ia * ib) // denom, (ia * rb - ra * ib) // denom))
-        )
+        return canonical_lit(Complex{Rational{BigInt}}((ra * rb + ia * ib) // denom, (ia * rb - ra * ib) // denom))
     end
-    return _lit_val_from_canon(
-        _with_bf_prec(va, vb) do;
-            canonical_lit(va / vb)
-        end
-    )
+    return _with_bf_prec(va, vb) do;
+        canonical_lit(va / vb)
+    end
 end
 
-@noinline function _lit_pow_big(a::LitVal, k::Integer)::LitVal
-    va = lit_to_num(a)
+@noinline function _lit_pow_num(@nospecialize(va::LitNum), k::Integer)::LitNum
     if va isa ExactNum
-        k == 0 && return LIT_ONE
-        k == 1 && return a
+        k == 0 && return Int64(1)
+        k == 1 && return va
         if iszero(va)
             k < 0 && throw(DivideError())
-            return LIT_ZERO
+            return Int64(0)
         end
-        va == 1 && return LIT_ONE
-        va == -1 && return iseven(k) ? LIT_ONE : LIT_MONE
+        va == 1 && return Int64(1)
+        va == -1 && return iseven(k) ? Int64(1) : Int64(-1)
         if va isa ExactComplex && iszero(real(va)) && (imag(va) == 1 || imag(va) == -1)
             r, s = mod(k, 4), (imag(va) == 1 ? Int64(1) : Int64(-1))
-            return r == 0 ? LIT_ONE : r == 1 ? _lit_cint64(Int64(0), s) : r == 2 ? LIT_MONE : _lit_cint64(Int64(0), -s)
+            return r == 0 ? Int64(1) : r == 1 ? Complex{Int64}(Int64(0), s) : r == 2 ? Int64(-1) : Complex{Int64}(Int64(0), -s)
         end
-        k < 0 && return _lit_pow_big(_lit_div_big(LIT_ONE, a), -BigInt(k))
+        if k < 0
+            return _lit_pow_num(_lit_div_num(Int64(1), va), -BigInt(k))
+        end
         ki = k <= typemax(Int) ? Int(k) : k
-        va isa ExactReal && return _lit_val_from_canon(canonical_lit(_to_big_exact(va)^ki))
+        va isa ExactReal && return canonical_lit(_to_big_exact(va)^ki)
         ra, ia = _to_big_crat(va)
-        return _lit_val_from_canon(canonical_lit(Complex{Rational{BigInt}}(ra, ia)^ki))
+        return canonical_lit(Complex{Rational{BigInt}}(ra, ia)^ki)
     end
-    k == 0 && return _lit_val_from_canon(canonical_lit(one(va)))
-    k == 1 && return a
-    return _lit_val_from_canon(
-        _with_bf_prec(va) do
-            if k < 0 && k == typemin(Int64)
-                canonical_lit(inv(va)^BigInt(-BigInt(k)))
-            elseif typemin(Int) <= k <= typemax(Int)
-                canonical_lit(va^Int(k))
-            else
-                canonical_lit(va^k)
-            end
+    k == 0 && return canonical_lit(one(va))
+    k == 1 && return va
+    return _with_bf_prec(va) do
+        if k < 0 && k == typemin(Int64)
+            canonical_lit(inv(va)^BigInt(-BigInt(k)))
+        elseif typemin(Int) <= k <= typemax(Int)
+            canonical_lit(va^Int(k))
+        else
+            canonical_lit(va^k)
         end
-    )
+    end
 end
 
 @noinline function _exactify_real_litnum(@nospecialize(x::InexactReal))::ExactReal
@@ -565,18 +557,22 @@ end
     end
 end
 
-@noinline function _lit_exactify_big(a::LitVal)::LitVal
-    va = lit_to_num(a)
-    va isa ExactNum && return a
-    if va isa InexactReal
-        return _lit_val_from_canon(_exactify_real_litnum(va))
-    end
-    # InexactComplex: compute exact real and imaginary parts in LitNum without intermediate pool pushes
+@noinline function _exactify_litnum(@nospecialize(va::LitNum))::ExactNum
+    va isa ExactNum && return va
+    va isa InexactReal && return _exactify_real_litnum(va)
     re_e = _exactify_real_litnum(real(va))
     im_e = _exactify_real_litnum(imag(va))
-    iszero(im_e) && return _lit_val_from_canon(re_e)
-    return _lit_val_from_canon(canonical_lit(Complex{Rational{BigInt}}(Rational{BigInt}(re_e), Rational{BigInt}(im_e))))
+    iszero(im_e) && return re_e
+    return canonical_lit(Complex{Rational{BigInt}}(Rational{BigInt}(re_e), Rational{BigInt}(im_e)))
 end
+
+@noinline _lit_neg_big(x::LitVal)::LitVal = _lit_val_from_canon(_lit_neg_num(lit_to_num(x)))
+@noinline _lit_add_big(a::LitVal, b::LitVal)::LitVal = _lit_val_from_canon(_lit_add_num(lit_to_num(a), lit_to_num(b)))
+@noinline _lit_sub_big(a::LitVal, b::LitVal)::LitVal = _lit_val_from_canon(_lit_sub_num(lit_to_num(a), lit_to_num(b)))
+@noinline _lit_mul_big(a::LitVal, b::LitVal)::LitVal = _lit_val_from_canon(_lit_mul_num(lit_to_num(a), lit_to_num(b)))
+@noinline _lit_div_big(a::LitVal, b::LitVal)::LitVal = _lit_val_from_canon(_lit_div_num(lit_to_num(a), lit_to_num(b)))
+@noinline _lit_pow_big(a::LitVal, k::Integer)::LitVal = _lit_val_from_canon(_lit_pow_num(lit_to_num(a), k))
+@noinline _lit_exactify_big(a::LitVal)::LitVal = _lit_val_from_canon(_exactify_litnum(lit_to_num(a)))
 
 # Concrete LitVal arithmetic: tiny Int64/Float64 fast paths inline; mixed-tag paths stay `@noinline`
 # to avoid duplicating tag-dispatch code into DAG/IR callers.
@@ -747,8 +743,6 @@ end
     return (true, res)
 end
 
-@noinline lit_pow(a::Number, k::Integer) = lit_to_num(lit_pow(lit_val(a), k))
-
 @noinline function lit_pow(a::LitVal, k::Integer)::LitVal
     if k == 0
         is_exact_num(a) && return LIT_ONE
@@ -808,25 +802,59 @@ end
     return @cold(_lit_exactify_big(a))::LitVal
 end
 
-# Public/cross-submodule convenience overload accepting Julia numbers and returning Julia numbers.
+# Public/cross-submodule convenience overloads accepting Julia numbers and returning Julia
+# numbers directly without allocating into `DAGArena.big_literals`.
 @inline exactify_lit(x::ExactNum) = x
 @inline function exactify_lit(x::Float64)
     iszero(x) && return Int64(0)
     isfinite(x) || throw(DomainError(x, "Cannot exactify non-finite float literal"))
     isinteger(x) && -9.0e18 < x < 9.0e18 && return Int64(x)
-    return lit_to_num(@cold(_lit_exactify_big(_lit_float(x)))::LitVal)
+    return @cold(_exactify_real_litnum(x))::ExactReal
 end
 @inline function exactify_lit(z::ComplexF64)
     iszero(imag(z)) && return exactify_lit(real(z))
-    return lit_to_num(@cold(_lit_exactify_big(_lit_cf64(real(z), imag(z))))::LitVal)
+    return @cold(_exactify_litnum(z))::ExactNum
 end
 Base.@nospecializeinfer @noinline exactify_lit(@nospecialize(x::Union{Real, Complex})) =
-    lit_to_num(exactify_lit(lit_val(x)))
+    _exactify_litnum(canonical_lit(x))
 
-# Convenience overloads for Julia Number callers of lit_* helpers (used by `_eval_add`/`_eval_mul`).
+# Convenience overloads for Julia Number callers of lit_* helpers (used by `_eval_add`/`_eval_mul`),
+# computing directly in `LitNum` so numeric evaluation never allocates into `DAGArena.big_literals`.
 @inline lit_iszero(x::LitNum) = iszero(x)
 @inline lit_isone(x::LitNum) = x isa ExactNum ? (x == 1) : (x == 1.0 && (x isa Real || iszero(imag(x))))
 @inline lit_isminusone(x::LitNum) = x isa ExactNum ? (x == -1) : (x == -1.0 && (x isa Real || iszero(imag(x))))
-@inline lit_add(a::ExactNum, b::ExactNum) = lit_to_num(lit_add(lit_val(a), lit_val(b)))
-@inline lit_mul(a::ExactNum, b::ExactNum) = lit_to_num(lit_mul(lit_val(a), lit_val(b)))
-@inline lit_pow(a::ExactNum, k::Integer) = lit_to_num(lit_pow(lit_val(a), k))
+@inline function lit_add(a::Int64, b::Int64)
+    r, ov = Base.Checked.add_with_overflow(a, b)
+    return ov ? @cold(_lit_add_num(a, b))::ExactNum : r
+end
+@inline lit_add(a::ExactNum, b::ExactNum) = @cold(_lit_add_num(a, b))::ExactNum
+@inline function lit_mul(a::Int64, b::Int64)
+    r, ov = Base.Checked.mul_with_overflow(a, b)
+    return ov ? @cold(_lit_mul_num(a, b))::ExactNum : r
+end
+@inline lit_mul(a::ExactNum, b::ExactNum) = @cold(_lit_mul_num(a, b))::ExactNum
+@inline function lit_pow(a::Int64, k::Integer)
+    if k == 0
+        return Int64(1)
+    elseif k == 1
+        return a
+    elseif a == 0
+        k < 0 && throw(DivideError())
+        return Int64(0)
+    elseif a == 1
+        return Int64(1)
+    elseif a == -1
+        return iseven(k) ? Int64(1) : Int64(-1)
+    elseif k > 0 && k <= typemax(Int64)
+        ok, r = _int64_pow_checked(a, Int64(k))
+        ok && return r
+    elseif k < 0 && k > typemin(Int64)
+        ok, r = _int64_pow_checked(a, -Int64(k))
+        if ok && r != typemin(Int64) && r != typemax(Int64)
+            return r == 1 ? Int64(1) : r == -1 ? Int64(-1) : Rational{Int64}(r < 0 ? Int64(-1) : Int64(1), abs(r))
+        end
+    end
+    return @cold(_lit_pow_num(a, k))::ExactNum
+end
+@noinline lit_pow(a::ExactNum, k::Integer) = @cold(_lit_pow_num(a, k))::ExactNum
+@noinline lit_pow(a::Number, k::Integer) = @cold(_lit_pow_num(canonical_lit(a), k))::LitNum

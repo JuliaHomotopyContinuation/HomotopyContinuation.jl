@@ -692,13 +692,15 @@ import Arblib, Serialization
         @test st1.nodes == st0.nodes
         @test st1.add_pool_entries == st0.add_pool_entries
         @test st1.mul_pool_entries == st0.mul_pool_entries
+        @test st1.big_literals == st0.big_literals
         @test st1.variables == st0.variables
         @test_throws ErrorException with_arena() do
             @var err_v
             _ = expand((err_v + agx)^3)
             error("rollback")
         end
-        @test arena_stats().nodes == st0.nodes && ModelKit._ACTIVE_SCRATCH_COUNT[] == 0
+        @test arena_stats().nodes == st0.nodes && arena_stats().big_literals == st0.big_literals &&
+            ModelKit._ACTIVE_SCRATCH_COUNT[] == 0
     end
 
     @testset "Direct SparsePoly, DAG-native homogenize/deflate, & smarter block tear" begin
