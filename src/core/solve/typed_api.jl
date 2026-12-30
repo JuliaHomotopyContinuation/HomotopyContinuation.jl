@@ -712,12 +712,12 @@ function _solve_options_with_progress_off(opts::SolveOptions{Tag})::SolveOptions
     )
 end
 
-function _solve_many_run(
-        F::Union{System, InterpretedSystem},
-        pts::AbstractVector,
-        targets::AbstractVector,
+ModelKit.@native_nospecializeinfer @noinline function _solve_many_run(
+        @nospecialize(F::Union{System, InterpretedSystem}),
+        @nospecialize(pts::AbstractVector),
+        @nospecialize(targets::AbstractVector),
         opts::SolveOptions,
-        start_parameters::AbstractVector,
+        @nospecialize(start_parameters::AbstractVector),
         seed::UInt64,
         proj_groups::Union{Nothing, Vector{Vector{Int}}},
     )::Vector{Result}
@@ -824,6 +824,46 @@ function _solve_many_run(
     end
     Progress.finish_paths!(counter)
     return results_out
+end
+
+@inline _is_solve_from_starts_meta_key(k::Symbol)::Bool =
+    k in _SOLVE_FROM_STARTS_KEYS || k === :iterator_only || k === :bitmask ||
+    k === :stop_early_cb || k === :checkpoints
+
+function _can_solve_many_from_dict(d::Dict{Symbol, Any})::Bool
+    for k in keys(d)
+        _is_solve_from_starts_meta_key(k) && continue
+        if k === :options || k === :tracker_options || !(k in _SOLVE_OPTIONS_KWS)
+            return false
+        end
+    end
+    return true
+end
+
+function _dict_to_param_sweep_options(d::Dict{Symbol, Any})::SolveOptions{Nothing}
+    has_extra = false
+    for k in keys(d)
+        if !_is_solve_from_starts_meta_key(k)
+            has_extra = true
+            break
+        end
+    end
+    if !has_extra
+        return SolveOptions(
+            0, false, UInt64(0), false, false,
+            ScalingMode.AUTO, TearingMode.SAFE, ProjectiveMode.AUTO,
+            TargetMode.ISOLATED, ProfileMode.DEFAULT, VerifyMode.RETRACKED,
+            CertifyMode.AUTO, true, false, EndgameOptions(),
+            false, TrackerOptions(), DeflationOptions(), false, DetourOptions(), false,
+            false, 0, 1.0e-6, ProgressMode.AUTO, false, 64, 1
+        )
+    end
+    d_h = Dict{Symbol, Any}()
+    for (k, v) in d
+        _is_solve_from_starts_meta_key(k) || (d_h[k] = v)
+    end
+    haskey(d_h, :tearing) || (d_h[:tearing] = :safe)
+    return _build_solve_options(TrackerOptions(), false, d_h)
 end
 
 function solve_many(

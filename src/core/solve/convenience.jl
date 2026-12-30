@@ -276,11 +276,67 @@ const _SOLVE_FROM_STARTS_KEYS = (
     :target_subspaces, :transform_parameters, :transform_result, :flatten, :seed,
 )
 
-Base.@nospecializeinfer @noinline _solve_from_starts_cold(
-    @nospecialize(F), @nospecialize(starts), d::Dict{Symbol, Any}
-) = _solve_from_starts(F, starts; pairs(d)...)
+ModelKit.@native_nospecializeinfer @noinline function _solve_subspace_from_dict(
+        @nospecialize(F), @nospecialize(starts), d::Dict{Symbol, Any}
+    )
+    haskey(d, :start_subspace) || throw(
+        ArgumentError(
+            "to track start solutions, supply `start_parameters` and `target_parameters`, or " *
+                "`start_subspace` and `target_subspace`. To solve for fixed parameters `p`, use " *
+                "`solve(F; target_parameters = p)`"
+        )
+    )
+    projective = get(d, :projective, :auto)
+    target_subspaces = get(d, :target_subspaces, nothing)
+    transform_result = get(d, :transform_result, nothing)
+    flatten = Bool(get(d, :flatten, false))
+    seed = get(d, :seed, nothing)
+    d_sub = copy(d)
+    for k in _SOLVE_FROM_STARTS_KEYS
+        delete!(d_sub, k)
+    end
+    opts = (; pairs(d_sub)..., projective)
+    if !haskey(d_sub, :rng)
+        seed = _solve_seed(seed, get(d_sub, :checkpoints, nothing))
+        opts = (; opts..., rng = Random.Xoshiro(seed))
+    end
+    # Homogeneous equations on linear subspaces define points in projective space.
+    if projective !== false && is_linear(d_sub[:start_subspace]) &&
+            F isa Union{ModelKit.System, ModelKit.InterpretedSystem} &&
+            isnothing(get(d_sub, :parameters, nothing)) &&
+            all(is_linear, something(target_subspaces, (get(d_sub, :target_subspace, d_sub[:start_subspace]),)))
+        sys = _projective_system(F, projective === true ? true : :auto, something(seed, 0))
+        if _is_charted(sys)
+            starts = [_check_on_chart(sys, x) for x in _starts(starts)]
+            F, opts = sys, (; opts..., projective = :auto)
+        end
+    end
+    isnothing(target_subspaces) && return _with_seed(_solve_subspace(F, starts; opts...), seed)
+    return _solve_many_subspaces(
+        F, starts, target_subspaces;
+        transform_result, flatten, seed, opts...
+    )
+end
 
-Base.@nospecializeinfer @noinline function _solve_from_starts_dict(
+ModelKit.@native_nospecializeinfer @noinline function _solve_many_parameters_cold(
+        @nospecialize(F), @nospecialize(starts),
+        @nospecialize(start_parameters), @nospecialize(target_parameters),
+        d::Dict{Symbol, Any}, @nospecialize(seed), @nospecialize(proj_groups)
+    )
+    transform_parameters = get(d, :transform_parameters, identity)
+    transform_result = get(d, :transform_result, nothing)
+    flatten = Bool(get(d, :flatten, false))
+    d_h = copy(d)
+    for k in _SOLVE_FROM_STARTS_KEYS
+        delete!(d_h, k)
+    end
+    return _solve_many_parameters(
+        F, starts, start_parameters, target_parameters;
+        transform_parameters, transform_result, flatten, seed, proj_groups, pairs(d_h)...
+    )
+end
+
+ModelKit.@native_nospecializeinfer @noinline function _solve_from_starts_dict(
         @nospecialize(F), @nospecialize(starts), d::Dict{Symbol, Any}
     )
     p₁ = get(d, :p₁, nothing)
@@ -288,20 +344,23 @@ Base.@nospecializeinfer @noinline function _solve_from_starts_dict(
     start_parameters = get(d, :start_parameters, p₁)
     target_parameters = get(d, :target_parameters, p₀)
     target_subspaces = get(d, :target_subspaces, nothing)
+    if isnothing(start_parameters) && isnothing(target_parameters)
+        return ModelKit.@cold(_solve_subspace_from_dict(F, starts, d))
+    end
+    !isnothing(start_parameters) && !isnothing(target_parameters) && isnothing(target_subspaces) ||
+        throw(ArgumentError("supply start_parameters and target_parameters together"))
+    projective = get(d, :projective, :auto)
+    seed = _solve_seed(get(d, :seed, nothing), get(d, :checkpoints, nothing))
+    patched, _, proj_groups = _projective_patch_info(F, nothing, seed, projective)
+    if patched !== F
+        starts = _chart_starts(_unwrap_modelkit_system(F), patched, starts)
+        F = patched
+    end
+    size(F, 1) >= size(F, 2) || _throw_underdetermined(size(F)...)
+    np = ModelKit.nparameters(F)
+    length(start_parameters) == np || throw(DimensionMismatch("invalid start_parameters"))
     transform_parameters = get(d, :transform_parameters, identity)
-    if !isnothing(start_parameters) && !isnothing(target_parameters) &&
-            isnothing(target_subspaces) && transform_parameters === identity &&
-            target_parameters isa AbstractVector{<:Number}
-        projective = get(d, :projective, :auto)
-        seed = _solve_seed(get(d, :seed, nothing), get(d, :checkpoints, nothing))
-        patched, _, proj_groups = _projective_patch_info(F, nothing, seed, projective)
-        if patched !== F
-            starts = _chart_starts(_unwrap_modelkit_system(F), patched, starts)
-            F = patched
-        end
-        size(F, 1) >= size(F, 2) || _throw_underdetermined(size(F)...)
-        np = ModelKit.nparameters(F)
-        length(start_parameters) == np || throw(DimensionMismatch("invalid start_parameters"))
+    if transform_parameters === identity && target_parameters isa AbstractVector{<:Number}
         length(target_parameters) == np || throw(DimensionMismatch("invalid target_parameters"))
         d_h = copy(d)
         for k in _SOLVE_FROM_STARTS_KEYS
@@ -314,68 +373,37 @@ Base.@nospecializeinfer @noinline function _solve_from_starts_dict(
         R = _solve_homotopy_from_dict(H, starts, d_h, iterator_only, bitmask, stop_early_cb)
         return _with_run_info(R, seed, proj_groups)
     end
-    return Base.inferencebarrier(_solve_from_starts_cold)(F, starts, d)
-end
-
-function _solve_from_starts(
-        F, starts; p₁ = nothing, p₀ = nothing,
-        start_parameters = p₁, target_parameters = p₀, projective = :auto,
-        target_subspaces = nothing, transform_parameters = identity, transform_result = nothing,
-        flatten = false, seed = nothing, kwargs...
-    )
-    if isnothing(start_parameters) && isnothing(target_parameters)
-        haskey(kwargs, :start_subspace) || throw(
-            ArgumentError(
-                "to track start solutions, supply `start_parameters` and `target_parameters`, or " *
-                    "`start_subspace` and `target_subspace`. To solve for fixed parameters `p`, use " *
-                    "`solve(F; target_parameters = p)`"
-            )
-        )
-        opts = (; kwargs..., projective)
-        if !haskey(kwargs, :rng)
-            seed = _solve_seed(seed, get(kwargs, :checkpoints, nothing))
-            opts = (; opts..., rng = Random.Xoshiro(seed))
+    if transform_parameters === identity &&
+            F isa Union{ModelKit.System, ModelKit.InterpretedSystem} &&
+            start_parameters isa AbstractVector{<:Number} &&
+            target_parameters isa AbstractVector{<:AbstractVector{<:Number}} &&
+            !Bool(get(d, :iterator_only, false)) &&
+            isnothing(get(d, :bitmask, nothing)) &&
+            isnothing(get(d, :stop_early_cb, nothing)) &&
+            isnothing(get(d, :checkpoints, nothing)) &&
+            isnothing(get(task_local_storage(), _InterruptScope, nothing)) &&
+            _can_solve_many_from_dict(d)
+        for i in eachindex(target_parameters)
+            length(target_parameters[i]) == np || throw(DimensionMismatch("invalid target_parameters"))
         end
-        # Homogeneous equations on linear subspaces define points in projective space.
-        if projective !== false && is_linear(kwargs[:start_subspace]) &&
-                F isa Union{ModelKit.System, ModelKit.InterpretedSystem} && isnothing(get(kwargs, :parameters, nothing)) &&
-                all(is_linear, something(target_subspaces, (get(kwargs, :target_subspace, kwargs[:start_subspace]),)))
-            sys = _projective_system(F, projective === true ? true : :auto, something(seed, 0))
-            if _is_charted(sys)
-                starts = [_check_on_chart(sys, x) for x in _starts(starts)]
-                F, opts = sys, (; opts..., projective = :auto)
+        opts = _dict_to_param_sweep_options(d)
+        results_out = _solve_many_run(
+            F, _starts(starts), target_parameters, opts, start_parameters, seed % UInt64, proj_groups
+        )
+        if typeof(seed) !== UInt64
+            for i in eachindex(results_out)
+                results_out[i] = _with_seed(results_out[i], seed)
             end
         end
-        isnothing(target_subspaces) && return _with_seed(_solve_subspace(F, starts; opts...), seed)
-        return _solve_many_subspaces(
-            F, starts, target_subspaces;
-            transform_result, flatten, seed, opts...
-        )
+        transform_result = get(d, :transform_result, nothing)
+        flatten = Bool(get(d, :flatten, false))
+        if isnothing(transform_result) && !flatten
+            return [(results_out[i], target_parameters[i]) for i in eachindex(results_out)]
+        end
+        return _format_sweep_results(results_out, target_parameters, transform_result, flatten)
     end
-    !isnothing(start_parameters) && !isnothing(target_parameters) && isnothing(target_subspaces) ||
-        throw(ArgumentError("supply start_parameters and target_parameters together"))
-    seed = _solve_seed(seed, get(kwargs, :checkpoints, nothing))
-    patched, _, proj_groups = _projective_patch_info(F, nothing, seed, projective)
-    if patched !== F
-        starts = _chart_starts(_unwrap_modelkit_system(F), patched, starts)
-        F = patched
-    end
-    size(F, 1) >= size(F, 2) || _throw_underdetermined(size(F)...)
-    np = ModelKit.nparameters(F)
-    length(start_parameters) == np || throw(DimensionMismatch("invalid start_parameters"))
-    if transform_parameters === identity && target_parameters isa AbstractVector{<:Number}
-        length(target_parameters) == np || throw(DimensionMismatch("invalid target_parameters"))
-        return _with_run_info(
-            solve(
-                ParameterHomotopy(_unwrap_interpreted_system(F), start_parameters, target_parameters),
-                starts; kwargs...
-            ),
-            seed, proj_groups
-        )
-    end
-    return _solve_many_parameters(
-        F, starts, start_parameters, target_parameters;
-        transform_parameters, transform_result, flatten, seed, proj_groups, kwargs...
+    return ModelKit.@cold(
+        _solve_many_parameters_cold(F, starts, start_parameters, target_parameters, d, seed, proj_groups)
     )
 end
 
