@@ -2,10 +2,17 @@
 version: 2
 updates:
   - package-ecosystem: "github-actions"
-    directory: "/" # Location of package manifests
+    directory: "/"
     schedule:
       interval: "weekly"
   - package-ecosystem: "julia"
-    directory: "/"
+    directories:
+      - "/"
+      - "/docs"
+      - "/benchmark"
+      - "/test/quality"
+      - "/test/quality/jet"
+      - "/test/quality/allocations"
+      - "/test/quality/strict_mode"
     schedule:
       interval: "weekly"

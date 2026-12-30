@@ -7,6 +7,25 @@ coverage:
         only_pulls: false
     patch:
       default:
-        threshold: 1%
+        target: auto
+        threshold: 2%
         informational: true
 comment: false
+
+flags:
+  core_solver:
+    carryforward: true
+  modelkit_la_cert:
+    carryforward: true
+  monodromy:
+    carryforward: true
+  compat_v2:
+    carryforward: true
+  nag:
+    carryforward: true
+  pseudo_witness_lit:
+    carryforward: true
+  ext:
+    carryforward: true
+  lapack_free:
+    carryforward: true

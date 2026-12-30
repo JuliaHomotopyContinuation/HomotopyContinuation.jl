@@ -1,0 +1,97 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  cross-os-smoke:
+    name: Cross-OS (${{ matrix.os }}, Julia ${{ matrix.julia-version }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+        julia-version: ['1.13']
+    env:
+      HC_TESTSET: model_kit,symbolic_la,certification
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: ${{ matrix.julia-version }}
+      - uses: julia-actions/cache@v3
+        with:
+          cache-name: julia-nightly-${{ matrix.os }}-${{ matrix.julia-version }}
+      - uses: julia-actions/julia-buildpkg@v1
+      - uses: julia-actions/julia-runtest@v1
+
+  extensive:
+    name: Extensive & benchmark tests (${{ matrix.testset }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        testset: [v2_extensive, benchmarks]
+    env:
+      HC_TESTSET: ${{ matrix.testset }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: julia-actions/cache@v3
+        with:
+          cache-name: julia-nightly-extensive-1.13
+          include-matrix: false
+      - uses: julia-actions/julia-buildpkg@v1
+      - uses: julia-actions/julia-runtest@v1
+
+  release-comparison:
+    name: Compare public interfaces with v2.24.1
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: git fetch --depth=1 origin tag v2.24.1
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: julia-actions/cache@v3
+        with:
+          cache-name: julia-nightly-v2compat-1.13
+      - run: bash test/compatibility/check.sh "$RUNNER_TEMP/comparison"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: v2-public-interface-comparison
+          path: ${{ runner.temp }}/comparison
+
+  benchmark-suite-smoke:
+    name: BenchmarkTools SUITE load check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: julia-actions/cache@v3
+        with:
+          cache-name: julia-nightly-benchsmoke-1.13
+      - name: Verify benchmark/benchmarks.jl loads SUITE cleanly
+        run: |
+          julia --project=benchmark -e '
+            using Pkg
+            Pkg.instantiate()
+            include("benchmark/benchmarks.jl")
+            @assert !isempty(SUITE)
+            println("Loaded SUITE groups: ", collect(keys(SUITE)))
+          '

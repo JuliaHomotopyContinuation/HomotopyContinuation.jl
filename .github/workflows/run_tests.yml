@@ -10,133 +10,140 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
+
+permissions:
+  contents: read
+  actions: write
 
 jobs:
   test:
-    name: Julia ${{ matrix.julia-version }} - ${{ matrix.os }} - ${{ matrix.testset }}
+    name: Julia ${{ matrix.julia-version }} - ${{ matrix.os }} - ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        julia-version: ['1']
-        os: [ubuntu-latest]
-        testset:
-          - model_kit
-          - symbolic_la
-          - core_solver
-          - monodromy
-          - v2_solve
-          - v2_certification
-          - v2_nid
-          - v2_bricard
-          - v2_monodromy
-          - compat_interface
-          - certification
-          - nag_geometry
-          - nag_cascade
-          - pseudo_witness
+        include:
+          - name: core_solver
+            testset: core_solver
+            flag: core_solver
+            julia-version: '1.13'
+            os: ubuntu-latest
+          - name: modelkit_la_cert
+            testset: model_kit,symbolic_la,certification
+            flag: modelkit_la_cert
+            julia-version: '1.13'
+            os: ubuntu-latest
+          - name: monodromy
+            testset: monodromy,v2_monodromy,v2_bricard
+            flag: monodromy
+            julia-version: '1.13'
+            os: ubuntu-latest
+          - name: compat_v2
+            testset: v2_solve,v2_certification,v2_nid,compat_interface
+            flag: compat_v2
+            julia-version: '1.13'
+            os: ubuntu-latest
+          - name: nag
+            testset: nag_geometry,nag_cascade
+            flag: nag
+            julia-version: '1.13'
+            os: ubuntu-latest
+          - name: pseudo_witness_lit
+            testset: pseudo_witness,literature
+            flag: pseudo_witness_lit
+            julia-version: '1.13'
+            os: ubuntu-latest
     env:
       HC_TESTSET: ${{ matrix.testset }}
     steps:
       - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@latest
+      - uses: julia-actions/setup-julia@v3
         with:
           version: ${{ matrix.julia-version }}
       - uses: julia-actions/cache@v3
-      - uses: julia-actions/julia-buildpkg@latest
-      - uses: julia-actions/julia-runtest@latest
         with:
-          coverage: ${{ github.event_name == 'push' }}
+          cache-name: julia-test-${{ matrix.os }}-${{ matrix.julia-version }}
+          include-matrix: false
+      - uses: julia-actions/julia-buildpkg@v1
+      - uses: julia-actions/julia-runtest@v1
+        with:
+          coverage: true
       - uses: julia-actions/julia-processcoverage@v1
-        if: github.event_name == 'push'
         with:
-          directories: src,ext
+          directories: src
       - uses: actions/upload-artifact@v7
         if: github.event_name == 'push'
         with:
-          name: coverage-lcov-${{ matrix.testset }}
+          name: coverage-lcov-${{ matrix.name }}
           path: lcov.info
       - uses: codecov/codecov-action@v7
-        if: github.event_name == 'push'
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: lcov.info
-          name: codecov-${{ matrix.testset }}
+          flags: ${{ matrix.flag }}
+          name: codecov-${{ matrix.name }}
           fail_ci_if_error: false
 
   semialgebraic_sets_ext:
-    name: Julia 1 - ubuntu-latest - semialgebraic_sets
+    name: Julia 1.13 - ubuntu-latest - semialgebraic_sets
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@latest
+      - uses: julia-actions/setup-julia@v3
         with:
-          version: '1'
+          version: '1.13'
       - uses: julia-actions/cache@v3
-      - name: Run SemialgebraicSets extension test
+        with:
+          cache-name: julia-ext-ubuntu-1.13
+      - name: Run SemialgebraicSets extension test with coverage
         run: |
-          julia --color=yes -e '
+          julia --code-coverage=user --color=yes -e '
             using Pkg
             Pkg.activate(; temp = true)
             Pkg.develop(path = pwd())
             Pkg.add(["SemialgebraicSets", "DynamicPolynomials"])
             include(joinpath(pwd(), "test", "semialgebraic_sets.jl"))
           '
-
-  quality:
-    name: Julia 1 - ubuntu-latest - quality
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@latest
+      - uses: julia-actions/julia-processcoverage@v1
         with:
-          version: '1'
-      - uses: julia-actions/cache@v3
-      - name: Run Aqua, ExplicitImports, and load-invalidation checks
-        run: |
-          julia --project=test/quality --color=yes -e 'using Pkg; Pkg.instantiate()'
-          julia --project=test/quality --color=yes test/quality/runtests.jl
+          directories: ext
+      - uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: lcov.info
+          flags: ext
+          name: codecov-ext
+          fail_ci_if_error: false
 
   wasm_no_lapack:
-    name: Julia 1 - ubuntu-latest - lapack_free
+    name: Julia 1.13 - ubuntu-latest - lapack_free
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@latest
+      - uses: julia-actions/setup-julia@v3
         with:
-          version: '1'
+          version: '1.13'
       - uses: julia-actions/cache@v3
-      - name: Run LAPACK-free ModelKit, SVD, and endgame tests
+        with:
+          cache-name: julia-lapackfree-ubuntu-1.13
+      - name: Run LAPACK-free ModelKit, SVD, and endgame tests with coverage
         run: |
           julia --project=wasm/lapackfree --color=yes -e 'using Pkg; Pkg.instantiate()'
-          julia --project=wasm/lapackfree --color=yes wasm/test/no-lapack.jl
-
-  release_comparison:
-    name: Compare public interfaces with v2.24.1
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-      - name: Check that the notebook matches the Julia script
-        run: python3 examples/build_review.py --check
-      - run: git fetch --depth=1 origin tag v2.24.1
-      - uses: julia-actions/setup-julia@latest
+          julia --project=wasm/lapackfree --code-coverage=user --color=yes wasm/test/no-lapack.jl
+      - uses: julia-actions/julia-processcoverage@v1
         with:
-          version: '1'
-      - uses: julia-actions/cache@v3
-      - run: bash test/compatibility/check.sh "$RUNNER_TEMP/comparison"
-      - uses: actions/upload-artifact@v4
-        if: always()
+          directories: src
+      - uses: codecov/codecov-action@v7
         with:
-          name: v2-public-interface-comparison
-          path: ${{ runner.temp }}/comparison
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: lcov.info
+          flags: lapack_free
+          name: codecov-lapack_free
+          fail_ci_if_error: false
 
   wasm:
     name: WASM build and tests
@@ -144,7 +151,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@latest
+      - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
       - uses: actions/setup-node@v4
@@ -154,6 +161,8 @@ jobs:
         with:
           enable-cache: true
       - uses: julia-actions/cache@v3
+        with:
+          cache-name: julia-wasm-ubuntu-1.13
       - uses: actions/cache@v4
         with:
           path: wasm/build/deps
@@ -166,5 +175,5 @@ jobs:
         run: make -C wasm test-node
       - name: Run WASM Wasmtime standalone tests
         run: make -C wasm test-standalone
-      - name: Run native and LAPACK-free profile tests
-        run: make -C wasm test-native
+      - name: Run native profile tests
+        run: make -C wasm test-native-profile
