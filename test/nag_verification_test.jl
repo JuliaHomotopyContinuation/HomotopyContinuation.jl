@@ -230,6 +230,42 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         @test H.Monodromy._regular_rows(System([x * y, x * z], [x, y, z]), 1, [ComplexF64[0, 0, 1], ComplexF64[0, 1, 0]]) === nothing
         C = H.Monodromy._integer_combinations(G, 2)
         @test length(C) == 2 && ModelKit.exact_system(System(C, [x, y, z])) == System(C, [x, y, z])
+
+        # Regression (Breiding 2608.01966 Eq. 1.2, seeds 2 and 49): aligning overdetermined
+        # forward loop homotopies with linear certified subsystem segments avoids homotopy-class
+        # mismatch merge drops and trace_unions stalls while keeping all merges certified.
+        F_br = InterpretedSystem(
+            System(
+                [
+                    (x * y - x^2 - z + 1) * (x^4 + x^2 - y - 1) * (x - 3) * (x - 5),
+                    (x * y - x^2 - z + 1) * (x^4 + x^2 - y - 1) * (y - 3) * (y - 5),
+                    (x * y - x^2 - z + 1) * (z - 3) * (z - 5),
+                ]; variables = [x, y, z]
+            )
+        )
+        for s in (2, 49)
+            rng_s = Random.Xoshiro(UInt64(s) + 0x1000)
+            rand_subspace(3; codim = 2, rng = rng_s)
+            L1 = rand_subspace(3; codim = 1, rng = rng_s)
+            A1, b1 = extrinsic(L1)
+            a1x, a1y, a1z = A1[1, 1], A1[1, 2], A1[1, 3]
+            W1 = Vector{ComplexF64}[]
+            for zv in (3.0 + 0im, 5.0 + 0im)
+                c0 = (a1z * zv - a1y - b1[1]) / a1y
+                c1 = a1x / a1y
+                Cmat = ComplexF64[0 0 0 -c0; 1 0 0 -c1; 0 1 0 -1.0; 0 0 1 0]
+                for xv in eigvals(Cmat)
+                    push!(W1, ComplexF64[xv, xv^4 + xv^2 - 1.0, zv])
+                end
+            end
+            Random.shuffle!(rng_s, W1)
+            d1 = monodromy_decompose!(F_br, W1, L1; trace_tol = 1.0e-6, workers = 1, seed = s + 1000)
+            @test sort(length.(d1.components)) == [4, 4]
+            @test all(d1.verified)
+            @test d1.merges_certified
+            @test isempty(d1.trace_unions)
+            @test all(m -> m.certified && m.method === :certified_subsystem, d1.merge_loops)
+        end
     end
 
     @testset "Singular endpoints of regeneration" begin

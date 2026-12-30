@@ -804,11 +804,17 @@ const POLISH_CONTRACTION = 0.25
 const POLISH_DD_FACTOR = 10
 
 const CHORD_CORRECT_MIN_N = 8
+# Mid-path chord reuse keeps the previous Jacobian factorization for the
+# subsequent Taylor/Padé step, so require both a larger system (where LU
+# dominates SIMD evaluation) and a tight prior correction (prev <= 1e-5) so
+# the reused factors stay accurate for higher-order Taylor derivatives and τ.
+const CHORD_STEP_MIN_N = 25
+const CHORD_STEP_MAX_PREV = 1.0e-5
 
 # A reused factorization cannot supply a new determinant or probe signature.
 @inline function _try_chord(opts, n, iters, prev, rules, st)
-    return opts.mode === :main && n >= CHORD_CORRECT_MIN_N && iters > 0 &&
-        prev <= 1.0e-3 && !(_check_probe(rules, st) && _has_probe(st)) &&
+    return opts.mode === :main && n >= CHORD_STEP_MIN_N && iters > 0 &&
+        prev <= CHORD_STEP_MAX_PREV && !(_check_probe(rules, st) && _has_probe(st)) &&
         !(_use_det(rules) && _det_unstable_for_chord(st))
 end
 

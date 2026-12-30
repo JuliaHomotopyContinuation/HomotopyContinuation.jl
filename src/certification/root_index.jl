@@ -234,9 +234,10 @@ end
 
 function _kd_pick_axes(T::PackedKDTree, store, pts::Vector{Int32}, lo::Int, hi::Int, salt::Int)
     rdim = T.rdim
-    rdim == 0 && return (Int32(0), Int32(0), 0.0)
+    rdim == 0 && return (Int32(0), Int32(0), Int32(0), 0.0, 0.0)
     best_ax = Int32(1); best_sp = -1.0
     sec_ax = Int32(min(2, rdim)); sec_sp = -1.0
+    third_ax = Int32(min(3, rdim)); third_sp = -1.0
     # Sample up to 8 strided axes first; fall back to full scan if degenerate
     # (e.g. real-only roots or coordinate strata where sampled axes have zero spread).
     n_samp = min(8, rdim)
@@ -262,13 +263,24 @@ function _kd_pick_axes(T::PackedKDTree, store, pts::Vector{Int32}, lo::Int, hi::
         end
         sp = hi_v - lo_v
         if sp > best_sp
-            sec_sp = best_sp; sec_ax = best_ax
+            if ax != best_ax
+                third_sp = sec_sp; third_ax = sec_ax
+                sec_sp = best_sp; sec_ax = best_ax
+            end
             best_sp = sp; best_ax = ax
-        elseif sp > sec_sp && ax != best_ax
+        elseif ax != best_ax && sp > sec_sp
+            if ax != sec_ax
+                third_sp = sec_sp; third_ax = sec_ax
+            end
             sec_sp = sp; sec_ax = ax
+        elseif ax != best_ax && ax != sec_ax && sp > third_sp
+            third_sp = sp; third_ax = ax
         end
     end
     if best_sp <= 0.0 || (sec_sp <= 0.0 && rdim > n_samp)
+        best_ax = Int32(1); best_sp = -1.0
+        sec_ax = Int32(min(2, rdim)); sec_sp = -1.0
+        third_ax = Int32(min(3, rdim)); third_sp = -1.0
         @inbounds for a in 1:rdim
             ax = Int32(a)
             v0 = _kd_store_coord(store, Int(pts[lo]), ax)
@@ -280,14 +292,69 @@ function _kd_pick_axes(T::PackedKDTree, store, pts::Vector{Int32}, lo::Int, hi::
             end
             sp = hi_v - lo_v
             if sp > best_sp
+                third_sp = sec_sp; third_ax = sec_ax
                 sec_sp = best_sp; sec_ax = best_ax
                 best_sp = sp; best_ax = ax
             elseif sp > sec_sp && ax != best_ax
+                third_sp = sec_sp; third_ax = sec_ax
                 sec_sp = sp; sec_ax = ax
+            elseif sp > third_sp && ax != best_ax && ax != sec_ax
+                third_sp = sp; third_ax = ax
             end
         end
     end
-    return best_ax, sec_ax, best_sp
+    return best_ax, sec_ax, third_ax, best_sp, third_sp
+end
+
+@inline function _kd_axis_varies(
+        store, spts::Vector{Int32}, perm::Vector{Int32},
+        p_lo::Int, p_hi::Int, ax::Int32
+    )::Bool
+    p_lo >= p_hi && return false
+    v0 = @inbounds _kd_store_coord(store, Int(spts[perm[p_lo]]), ax)
+    @inbounds for i in (p_lo + 1):p_hi
+        _kd_store_coord(store, Int(spts[perm[i]]), ax) != v0 && return true
+    end
+    return false
+end
+
+@inline function _kd_alt_axis(rdim::Int, forbid1::Int32, forbid2::Int32, cand::Int32)::Int32
+    cand != forbid1 && cand != forbid2 && return cand
+    rdim <= 2 && return forbid1 == Int32(1) ? Int32(min(2, rdim)) : Int32(1)
+    a = Int32(mod1(Int(forbid1) + 1, rdim))
+    a == forbid2 && (a = Int32(mod1(Int(a) + 1, rdim)))
+    return a
+end
+
+function _kd_pick_leaf_axis(
+        T::PackedKDTree, store, spts::Vector{Int32}, perm::Vector{Int32},
+        p_lo::Int, p_hi::Int, forbid_ax::Int32, cand_ax::Int32, cand_sp::Float64,
+        fallback_ax::Int32
+    )::Int32
+    p_lo >= p_hi && return fallback_ax
+    if cand_sp > 0.0 && cand_ax != forbid_ax && _kd_axis_varies(store, spts, perm, p_lo, p_hi, cand_ax)
+        return cand_ax
+    end
+    rdim = T.rdim
+    best_ax = fallback_ax
+    best_sp = 0.0
+    @inbounds for a in 1:rdim
+        ax = Int32(a)
+        ax == forbid_ax && continue
+        v0 = _kd_store_coord(store, Int(spts[perm[p_lo]]), ax)
+        lo_v = v0; hi_v = v0
+        for i in (p_lo + 1):p_hi
+            v = _kd_store_coord(store, Int(spts[perm[i]]), ax)
+            v < lo_v && (lo_v = v)
+            v > hi_v && (hi_v = v)
+        end
+        sp = hi_v - lo_v
+        if sp > best_sp
+            best_sp = sp
+            best_ax = ax
+        end
+    end
+    return best_ax
 end
 
 @noinline function _kd_split_leaf!(T::PackedKDTree, store, u::Int32, new_pt::Int32)::Bool
@@ -304,7 +371,7 @@ end
     @inbounds spts[n_tot] = new_pt
     snap = _kd_snapshot(store, spts, 1, n_tot)
 
-    best_ax, sec_ax, best_sp = _kd_pick_axes(T, snap, spts, 1, n_tot, Int(u))
+    best_ax, sec_ax, third_ax, best_sp, third_sp = _kd_pick_axes(T, snap, spts, 1, n_tot, Int(u))
     if best_sp <= 0.0
         # All 33 items have bit-identical centers across every coordinate: route overflow to wide_ids.
         push!(T.wide_ids, Int(new_pt))
@@ -370,22 +437,56 @@ end
         end
     end
 
-    ax1 = sec_ax
-    ax2 = best_ax
+    # On discrete strata (e.g., {±1}^k), splitting on `best_ax` collapses all
+    # points on one or both sides to a single value. Replace a collapsed leaf
+    # filter axis with a distinct coordinate that still varies on that child
+    # (and on a 1-point skewed child, never fall back to the parent split axis).
+    l_flat = @inbounds vals[perm[1]] == vals[perm[cut]]
+    r_flat = @inbounds vals[perm[cut + 1]] == vals[perm[n_tot]]
+    if (l_flat || r_flat) && third_sp <= 0.0 && T.rdim >= 3
+        # Strided axis sampling may have missed a third varying coordinate on the parent.
+        @inbounds for a in 1:T.rdim
+            ax = Int32(a)
+            (ax == best_ax || ax == sec_ax) && continue
+            v0 = _kd_store_coord(snap, Int(spts[1]), ax)
+            lo_v = v0; hi_v = v0
+            for i in 2:n_tot
+                v = _kd_store_coord(snap, Int(spts[i]), ax)
+                v < lo_v && (lo_v = v)
+                v > hi_v && (hi_v = v)
+            end
+            sp = hi_v - lo_v
+            if sp > third_sp
+                third_sp = sp
+                third_ax = ax
+            end
+        end
+    end
+    ax1_l = l_flat && !_kd_axis_varies(snap, spts, perm, 1, cut, sec_ax) ?
+        _kd_pick_leaf_axis(T, snap, spts, perm, 1, cut, best_ax, third_ax, third_sp, sec_ax) : sec_ax
+    fb_l = _kd_alt_axis(T.rdim, ax1_l, best_ax, third_ax)
+    ax2_l = l_flat ?
+        _kd_pick_leaf_axis(T, snap, spts, perm, 1, cut, ax1_l, third_ax, third_sp, fb_l) : best_ax
+    ax1_r = r_flat && !_kd_axis_varies(snap, spts, perm, cut + 1, n_tot, sec_ax) ?
+        _kd_pick_leaf_axis(T, snap, spts, perm, cut + 1, n_tot, best_ax, third_ax, third_sp, sec_ax) : sec_ax
+    fb_r = _kd_alt_axis(T.rdim, ax1_r, best_ax, third_ax)
+    ax2_r = r_flat ?
+        _kd_pick_leaf_axis(T, snap, spts, perm, cut + 1, n_tot, ax1_r, third_ax, third_sp, fb_r) : best_ax
+
     ls_l = ls
-    ls_r = _kd_alloc_leaf!(T, ax1, ax2)
-    @inbounds T.leaf_ax1[ls_l] = ax1
-    @inbounds T.leaf_ax2[ls_l] = ax2
+    ls_r = _kd_alloc_leaf!(T, ax1_r, ax2_r)
+    @inbounds T.leaf_ax1[ls_l] = ax1_l
+    @inbounds T.leaf_ax2[ls_l] = ax2_l
     @inbounds for i in 1:cut
         idx = perm[i]
         p = spts[idx]
         pi = Int(p)
         T.leaf_pts[i, ls_l] = p
-        T.leaf_c1[i, ls_l] = _kd_store_coord(snap, pi, ax1)
-        T.leaf_c2[i, ls_l] = vals[idx]
+        T.leaf_c1[i, ls_l] = _kd_store_coord(snap, pi, ax1_l)
+        T.leaf_c2[i, ls_l] = ax2_l == best_ax ? vals[idx] : _kd_store_coord(snap, pi, ax2_l)
         if T.has_radii
-            T.leaf_r1[i, ls_l] = _kd_store_rad(snap, pi, ax1)
-            T.leaf_r2[i, ls_l] = rads[idx]
+            T.leaf_r1[i, ls_l] = _kd_store_rad(snap, pi, ax1_l)
+            T.leaf_r2[i, ls_l] = ax2_l == best_ax ? rads[idx] : _kd_store_rad(snap, pi, ax2_l)
         end
     end
     nr = n_tot - cut
@@ -394,11 +495,11 @@ end
         p = spts[idx]
         pi = Int(p)
         T.leaf_pts[i, ls_r] = p
-        T.leaf_c1[i, ls_r] = _kd_store_coord(snap, pi, ax1)
-        T.leaf_c2[i, ls_r] = vals[idx]
+        T.leaf_c1[i, ls_r] = _kd_store_coord(snap, pi, ax1_r)
+        T.leaf_c2[i, ls_r] = ax2_r == best_ax ? vals[idx] : _kd_store_coord(snap, pi, ax2_r)
         if T.has_radii
-            T.leaf_r1[i, ls_r] = _kd_store_rad(snap, pi, ax1)
-            T.leaf_r2[i, ls_r] = rads[idx]
+            T.leaf_r1[i, ls_r] = _kd_store_rad(snap, pi, ax1_r)
+            T.leaf_r2[i, ls_r] = ax2_r == best_ax ? rads[idx] : _kd_store_rad(snap, pi, ax2_r)
         end
     end
     lc = _kd_alloc_node!(T, _KDNode(-ls_l, Int32(cut), Int32(0), Int32(cut), 0.0, 0.0))
@@ -436,7 +537,7 @@ function _kd_build_subtree!(
     )::Int32
     cnt = hi - lo + 1
     if cnt <= _KD_LEAF
-        ax1, ax2, _ = _kd_pick_axes(T, store, pts, lo, hi, depth + lo)
+        ax1, ax2, _, _, _ = _kd_pick_axes(T, store, pts, lo, hi, depth + lo)
         ls = _kd_alloc_leaf!(T, ax1, ax2)
         @inbounds for i in 1:cnt
             p = pts[lo + i - 1]
@@ -457,7 +558,7 @@ function _kd_build_subtree!(
         end
         return _kd_alloc_node!(T, nd)
     end
-    best_ax, sec_ax, best_sp = _kd_pick_axes(T, store, pts, lo, hi, depth + lo)
+    best_ax, sec_ax, _, best_sp, _ = _kd_pick_axes(T, store, pts, lo, hi, depth + lo)
     if best_sp <= 0.0 || depth > 48
         # Degenerate identical-center subtree: keep first _KD_LEAF in leaf, rest in wide_ids
         n_keep = min(cnt, _KD_LEAF)
@@ -1052,7 +1153,23 @@ function _certificate_relation(c, other)
     return :undecided
 end
 
-function _indexed_classes(certs::AbstractVector{SolutionCertificate})
+# Deterministic SplitMix64 hash into [1.0, 2.0): unlike linear Weyl sequences
+# `1 + mod(α * i, 1)`, whose differences span a 2D Z-module and collide on
+# discrete lattices such as `{±1}^n`, hashed weights avoid Z-linear collisions.
+const _PROJ_SALT_A1 = 0x243f6a8885a308d3
+const _PROJ_SALT_B1 = 0x13198a2e03707344
+const _PROJ_SALT_A2 = 0xa4093822299f31d0
+const _PROJ_SALT_B2 = 0x082efa98ec4e6c89
+
+@inline function _batch_proj_weight(i::Int, salt::UInt64)::Float64
+    z = UInt64(i) * 0x9e3779b97f4a7c15 + salt
+    z = (z ⊻ (z >> 30)) * 0xbf58476d1ce4e5b9
+    z = (z ⊻ (z >> 27)) * 0x94d049bb133111eb
+    z = z ⊻ (z >> 31)
+    return reinterpret(Float64, 0x3ff0000000000000 | (z >> 12))
+end
+
+function _indexed_classes_kd(certs::AbstractVector{SolutionCertificate})
     N = length(certs)
     first_id = findfirst(is_certified, certs)
     isnothing(first_id) && return zeros(Int, N), Tuple{Int, Int}[]
@@ -1078,6 +1195,208 @@ function _indexed_classes(certs::AbstractVector{SolutionCertificate})
     end
     @inbounds for k in eachindex(classes)
         iszero(classes[k]) || (classes[k] = uf_find(classes, k))
+    end
+    undecided = Tuple{Int, Int}[]
+    if !isempty(undecided_cand)
+        for (i, j) in undecided_cand
+            classes[i] == classes[j] || push!(undecided, (i, j))
+        end
+        sort!(undecided)
+    end
+    return classes, undecided
+end
+
+# Fast O(N log N) outward-rounded two-projection sweep for batch distinctness,
+# with automatic fallback to `PackedKDTree` (`_indexed_classes_kd`) if the
+# primary 1D projection degenerates (e.g., boxes aligned on a hyperplane
+# orthogonal to the primary Weyl vector or dense wide enclosures).
+function _indexed_classes(certs::AbstractVector{SolutionCertificate})
+    N = length(certs)
+    first_id = findfirst(is_certified, certs)
+    isnothing(first_id) && return zeros(Int, N), Tuple{Int, Int}[]
+    n = length(certs[first_id].enclosure)
+    classes = zeros(Int, N)
+    cert_ids = Int[]
+    sizehint!(cert_ids, N - first_id + 1)
+    @inbounds for k in first_id:N
+        if is_certified(certs[k])
+            classes[k] = k
+            push!(cert_ids, k)
+        end
+    end
+    M = length(cert_ids)
+    M <= 1 && return classes, Tuple{Int, Int}[]
+    n == 0 && return _indexed_classes_kd(certs)
+
+    # Positive coordinate scales from a strided sample of at most 256 roots.
+    # Any strictly positive scale preserves exact outward-rounded soundness.
+    n_samp = min(M, 256)
+    samp_buf = Vector{Float64}(undef, n_samp)
+    wa1 = Vector{Float64}(undef, n)
+    wb1 = Vector{Float64}(undef, n)
+    wab1 = Vector{Float64}(undef, n)
+    wa2 = Vector{Float64}(undef, n)
+    wb2 = Vector{Float64}(undef, n)
+    wab2 = Vector{Float64}(undef, n)
+    @inbounds for i in 1:n
+        ns = 0
+        for s in 1:n_samp
+            idx = M == n_samp ? s : 1 + div((s - 1) * (M - 1), n_samp - 1)
+            v = abs(certs[cert_ids[idx]].solution[i])
+            if isfinite(v)
+                ns += 1
+                samp_buf[ns] = v
+            end
+        end
+        si = 1.0
+        if ns > 0
+            sort!(view(samp_buf, 1:ns))
+            med = samp_buf[(ns + 1) >> 1]
+            si = med > 0.0 ? med : (samp_buf[ns] > 0.0 ? samp_buf[ns] : 1.0)
+        end
+        inv_s = inv(si)
+        isfinite(inv_s) || (inv_s = 1.0)
+        a1 = _batch_proj_weight(i, _PROJ_SALT_A1) * inv_s
+        b1 = _batch_proj_weight(i, _PROJ_SALT_B1) * inv_s
+        a2 = _batch_proj_weight(i, _PROJ_SALT_A2) * inv_s
+        b2 = _batch_proj_weight(i, _PROJ_SALT_B2) * inv_s
+        wa1[i] = a1; wb1[i] = b1; wab1[i] = up(a1 + b1)
+        wa2[i] = a2; wb2[i] = b2; wab2[i] = up(a2 + b2)
+    end
+
+    γ = (2 * n + 4) * BALL_U
+    γ_scale = up(1.0 + γ)
+    sub_eps = up((2 * n + 4) * nextfloat(0.0))
+    fin_ids = Vector{Int}(undef, M)
+    lo1 = Vector{Float64}(undef, M)
+    hi1 = Vector{Float64}(undef, M)
+    lo2 = Vector{Float64}(undef, M)
+    hi2 = Vector{Float64}(undef, M)
+    wide_ids = Int[]
+    mf = 0
+    @inbounds for pos in 1:M
+        k = cert_ids[pos]
+        enc = certs[k].enclosure
+        if !_kd_is_finite_enc(enc)
+            push!(wide_ids, k)
+            continue
+        end
+        c1 = 0.0; s1 = 0.0; r1 = 0.0
+        c2 = 0.0; s2 = 0.0; r2 = 0.0
+        for i in 1:n
+            bi = enc[i]
+            rx = real(bi.m); ix = imag(bi.m); ri = bi.r
+            t1a = wa1[i] * rx; t1b = wb1[i] * ix
+            c1 += t1a + t1b
+            s1 += abs(t1a) + abs(t1b)
+            r1 = muladd(wab1[i], ri, r1)
+            t2a = wa2[i] * rx; t2b = wb2[i] * ix
+            c2 += t2a + t2b
+            s2 += abs(t2a) + abs(t2b)
+            r2 = muladd(wab2[i], ri, r2)
+        end
+        rad1 = up(fma(γ, s1, r1) * γ_scale + sub_eps)
+        rad2 = up(fma(γ, s2, r2) * γ_scale + sub_eps)
+        l1 = prevfloat(c1 - rad1); h1 = nextfloat(c1 + rad1)
+        l2 = prevfloat(c2 - rad2); h2 = nextfloat(c2 + rad2)
+        if isfinite(l1) && isfinite(h1) && isfinite(l2) && isfinite(h2)
+            mf += 1
+            fin_ids[mf] = k
+            lo1[mf] = l1; hi1[mf] = h1
+            lo2[mf] = l2; hi2[mf] = h2
+        else
+            push!(wide_ids, k)
+        end
+    end
+
+    if length(wide_ids) > max(64, M >> 4)
+        return _indexed_classes_kd(certs)
+    end
+
+    resize!(fin_ids, mf)
+    resize!(lo1, mf); resize!(hi1, mf)
+    resize!(lo2, mf); resize!(hi2, mf)
+
+    undecided_cand = Tuple{Int, Int}[]
+    if mf > 1
+        order = sortperm(lo1)
+        act_hi1 = Float64[]; sizehint!(act_hi1, 32)
+        act_lo2 = Float64[]; sizehint!(act_lo2, 32)
+        act_hi2 = Float64[]; sizehint!(act_hi2, 32)
+        act_id = Int[]; sizehint!(act_id, 32)
+        max_checks = max(65_536, 64 * mf)
+        total_checks = 0
+        @inbounds for p in 1:mf
+            idx = order[p]
+            k = fin_ids[idx]
+            ck = certs[k]
+            lk1 = lo1[idx]
+            lk2 = lo2[idx]
+            hk2 = hi2[idx]
+            w = 0
+            n_act = length(act_id)
+            for j in 1:n_act
+                h1j = act_hi1[j]
+                if h1j >= lk1
+                    w += 1
+                    if w != j
+                        act_hi1[w] = h1j
+                        act_lo2[w] = act_lo2[j]
+                        act_hi2[w] = act_hi2[j]
+                        act_id[w] = act_id[j]
+                    end
+                end
+            end
+            resize!(act_hi1, w); resize!(act_lo2, w)
+            resize!(act_hi2, w); resize!(act_id, w)
+
+            total_checks += w
+            if total_checks > max_checks
+                return _indexed_classes_kd(certs)
+            end
+
+            for j in 1:w
+                if act_hi2[j] >= lk2 && hk2 >= act_lo2[j]
+                    prev = act_id[j]
+                    rel = _certificate_relation(certs[prev], ck)
+                    if rel === :same
+                        uf_union!(classes, prev, k)
+                    elseif rel === :undecided
+                        push!(undecided_cand, prev < k ? (prev, k) : (k, prev))
+                    end
+                end
+            end
+            push!(act_hi1, hi1[idx])
+            push!(act_lo2, lk2)
+            push!(act_hi2, hk2)
+            push!(act_id, k)
+        end
+    end
+
+    @inbounds for (wi, wk) in enumerate(wide_ids)
+        cw = certs[wk]
+        for p in 1:mf
+            other = fin_ids[p]
+            rel = _certificate_relation(certs[other], cw)
+            if rel === :same
+                uf_union!(classes, other, wk)
+            elseif rel === :undecided
+                push!(undecided_cand, other < wk ? (other, wk) : (wk, other))
+            end
+        end
+        for wj in 1:(wi - 1)
+            other = wide_ids[wj]
+            rel = _certificate_relation(certs[other], cw)
+            if rel === :same
+                uf_union!(classes, other, wk)
+            elseif rel === :undecided
+                push!(undecided_cand, other < wk ? (other, wk) : (wk, other))
+            end
+        end
+    end
+
+    @inbounds for k in cert_ids
+        classes[k] = uf_find(classes, k)
     end
     undecided = Tuple{Int, Int}[]
     if !isempty(undecided_cand)

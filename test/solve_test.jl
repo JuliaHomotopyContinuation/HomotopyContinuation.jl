@@ -1579,3 +1579,64 @@ ModelKit.taylor!(u, v::Val, G::BufferedSystem, x::ModelKit.TaylorVector, p; kw..
         @test [r.x for r in T.records] == [r.x for r in R.records]
     end
 end
+
+@testset "Parallel start validation and residual fill" begin
+    @var x y a b
+    F = InterpretedSystem(System([x^16 - a, y^16 - b], [x, y], [a, b]))
+    p = ComplexF64[1.0, 1.0]
+    q = ComplexF64[1.5 + 0.2im, 0.8 - 0.3im]
+    H = ParameterHomotopy(F, p, q)
+    # 256 roots (> chunk size 64) with interspersed invalid starts at known indices.
+    valid_pts = [ComplexF64[cispi(k / 8), cispi(l / 8)] for k in 0:15 for l in 0:15]
+    starts = copy(valid_pts)
+    bad_expected = [1, 64, 65, 130, 200, 256]
+    for idx in bad_expected
+        starts[idx] = ComplexF64[5.0 + idx * 0.01, -3.0]
+    end
+    bad1 = HomotopyContinuation.HCCore._invalid_starts(H, starts, nothing, 1)
+    bad4 = HomotopyContinuation.HCCore._invalid_starts(H, starts, nothing, 4)
+    @test bad1 == bad_expected
+    @test bad4 == bad1
+
+    # Wrong-length start still throws DimensionMismatch synchronously under multi-worker validation.
+    starts_dim = copy(valid_pts)
+    starts_dim[150] = ComplexF64[1.0]
+    @test_throws DimensionMismatch HomotopyContinuation.HCCore._invalid_starts(H, starts_dim, nothing, 4)
+
+    # Full solve with workers = 1 vs workers = 4 produces identical residuals, condition numbers, and statuses.
+    R1 = solve(H, starts; targets = :regular, endgame = nothing, certify = :none, workers = 1, show_progress = false)
+    R4 = solve(H, starts; targets = :regular, endgame = nothing, certify = :none, workers = 4, show_progress = false)
+    @test length(R1.records) == length(R4.records) == length(starts)
+    @test findall(r -> r.status === :invalid_start, R4.records) == bad_expected
+    @test all(
+        i -> R1.records[i].status === R4.records[i].status &&
+            isequal(R1.records[i].residual, R4.records[i].residual) &&
+            isequal(R1.records[i].cond, R4.records[i].cond),
+        eachindex(R1.records)
+    )
+
+    # Direct `_fill_residuals!` parity on both square and overdetermined systems.
+    recs1 = [deepcopy(r) for r in R1.records]
+    recs4 = [deepcopy(r) for r in R1.records]
+    for r in recs1
+        r.residual = NaN; r.cond = NaN
+    end
+    for r in recs4
+        r.residual = NaN; r.cond = NaN
+    end
+    HomotopyContinuation.HCCore._fill_residuals!(recs1, F, q, 1)
+    HomotopyContinuation.HCCore._fill_residuals!(recs4, F, q, 4)
+    @test all(
+        i -> isequal(recs1[i].residual, recs4[i].residual) &&
+            isequal(recs1[i].cond, recs4[i].cond),
+        eachindex(recs1)
+    )
+    F_over = InterpretedSystem(System([x^16 - a, y^16 - b, x^16 + y^16 - a - b], [x, y], [a, b]))
+    HomotopyContinuation.HCCore._fill_residuals!(recs1, F_over, q, 1)
+    HomotopyContinuation.HCCore._fill_residuals!(recs4, F_over, q, 4)
+    @test all(
+        i -> isequal(recs1[i].residual, recs4[i].residual) &&
+            isequal(recs1[i].cond, recs4[i].cond),
+        eachindex(recs1)
+    )
+end

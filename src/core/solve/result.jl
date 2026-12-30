@@ -141,37 +141,120 @@ function _set_multiplicities!(records::Vector{PathResult}, clusters::Vector{Sing
     return records
 end
 
+struct _ResidualWorker{L}
+    F::ModelKit.InterpretedSystem
+    u::Vector{ComplexF64}
+    U::Matrix{ComplexF64}
+    lu_ws::L
+    c_v::Vector{ComplexF64}
+    c_ξ::Vector{ComplexF64}
+    c_x::Vector{ComplexF64}
+end
+
+const _RESIDUAL_CHUNK = 64
+
+function _make_residual_worker(F::ModelKit.InterpretedSystem, m::Int, n::Int, is_sq::Bool)
+    return _ResidualWorker(
+        F,
+        Vector{ComplexF64}(undef, m),
+        Matrix{ComplexF64}(undef, m, n),
+        is_sq ? SplitLU(n) : nothing,
+        is_sq ? Vector{ComplexF64}(undef, n) : ComplexF64[],
+        is_sq ? Vector{ComplexF64}(undef, n) : ComplexF64[],
+        is_sq ? Vector{ComplexF64}(undef, n) : ComplexF64[],
+    )
+end
+
+@inline function _fill_one_residual!(wk::_ResidualWorker, r::PathResult, n::Int, @nospecialize(q))
+    (r.status === :success || r.kind === :singular) || return nothing
+    length(r.x) == n && all(isfinite, r.x) || return nothing
+    try
+        ModelKit.evaluate_and_jacobian!(wk.u, wk.U, wk.F, r.x, q)
+        r.residual = maximum(abs, wk.u; init = 0.0)
+        if all(isfinite, wk.U)
+            if wk.lu_ws !== nothing
+                factorize!(wk.lu_ws, wk.U)
+                r.cond = max(1.0, condest_1norm!(wk.lu_ws, wk.U, wk.c_v, wk.c_ξ, wk.c_x))
+            else
+                r.cond = max(1.0, LinearAlgebra.cond(wk.U, 2))
+            end
+        else
+            r.cond = NaN
+        end
+    catch err
+        err isa InterruptException && rethrow()
+    end
+    return nothing
+end
+
+function _make_residual_workers(F::ModelKit.InterpretedSystem, m::Int, n::Int, nw::Int, ::Val{true})
+    return _ResidualWorker{SplitLU}[
+        _ResidualWorker{SplitLU}(
+            w == 1 ? F : worker_system(F),
+            Vector{ComplexF64}(undef, m),
+            Matrix{ComplexF64}(undef, m, n),
+            SplitLU(n),
+            Vector{ComplexF64}(undef, n),
+            Vector{ComplexF64}(undef, n),
+            Vector{ComplexF64}(undef, n),
+        ) for w in 1:nw
+    ]
+end
+
+function _make_residual_workers(F::ModelKit.InterpretedSystem, m::Int, n::Int, nw::Int, ::Val{false})
+    return _ResidualWorker{Nothing}[
+        _ResidualWorker{Nothing}(
+            w == 1 ? F : worker_system(F),
+            Vector{ComplexF64}(undef, m),
+            Matrix{ComplexF64}(undef, m, n),
+            nothing,
+            ComplexF64[],
+            ComplexF64[],
+            ComplexF64[],
+        ) for w in 1:nw
+    ]
+end
+
+@noinline function _fill_residuals_parallel!(
+        records::AbstractVector{PathResult},
+        work::Vector{_ResidualWorker{L}},
+        n::Int,
+        @nospecialize(q)
+    ) where {L}
+    N = length(records)
+    nchunks = cld(N, _RESIDUAL_CHUNK)
+    each_chunk(work, nchunks) do wk, ch
+        lo = (ch - 1) * _RESIDUAL_CHUNK + 1
+        hi = min(N, ch * _RESIDUAL_CHUNK)
+        @inbounds for i in lo:hi
+            _fill_one_residual!(wk, records[i], n, q)
+        end
+    end
+    return records
+end
+
 # Evaluate the target equations and their Jacobian once at every finite endpoint. Records of
 # another dimension (for example before a lift) keep their residual.
-function _fill_residuals!(records::AbstractVector{PathResult}, @nospecialize(F), @nospecialize(q))
+function _fill_residuals!(
+        records::AbstractVector{PathResult}, @nospecialize(F), @nospecialize(q),
+        workers::Int = 1
+    )
     F isa ModelKit.InterpretedSystem || return records
     m, n = size(F)
-    u = Vector{ComplexF64}(undef, m)
-    U = Matrix{ComplexF64}(undef, m, n)
     is_sq = m == n
-    lu_ws = is_sq ? SplitLU(n) : nothing
-    c_v = is_sq ? Vector{ComplexF64}(undef, n) : ComplexF64[]
-    c_ξ = is_sq ? Vector{ComplexF64}(undef, n) : ComplexF64[]
-    c_x = is_sq ? Vector{ComplexF64}(undef, n) : ComplexF64[]
-    for r in records
-        (r.status === :success || r.kind === :singular) || continue
-        length(r.x) == n && all(isfinite, r.x) || continue
-        try
-            ModelKit.evaluate_and_jacobian!(u, U, F, r.x, q)
-            r.residual = maximum(abs, u; init = 0.0)
-            if all(isfinite, U)
-                if lu_ws !== nothing
-                    factorize!(lu_ws, U)
-                    r.cond = max(1.0, condest_1norm!(lu_ws, U, c_v, c_ξ, c_x))
-                else
-                    r.cond = max(1.0, LinearAlgebra.cond(U, 2))
-                end
-            else
-                r.cond = NaN
-            end
-        catch err
-            err isa InterruptException && rethrow()
+    N = length(records)
+    nw = min(max(1, workers), Threads.nthreads(:default), cld(N, _RESIDUAL_CHUNK))
+    if nw <= 1 || N < _RESIDUAL_CHUNK || Base.has_offset_axes(records)
+        wk = _make_residual_worker(F, m, n, is_sq)
+        for r in records
+            _fill_one_residual!(wk, r, n, q)
         end
+        return records
+    end
+    if is_sq
+        _fill_residuals_parallel!(records, _make_residual_workers(F, m, n, nw, Val(true)), n, q)
+    else
+        _fill_residuals_parallel!(records, _make_residual_workers(F, m, n, nw, Val(false)), n, q)
     end
     return records
 end

@@ -1,10 +1,10 @@
 # Duplicate checks in a standard solve
 
-On 12 December 2026, I compared three methods in HomotopyContinuation. All 380 timed
-solves agreed with the original method on the path status, certified
-root classes, real root flags and unresolved pairs. I also compared the
-path endpoints with a relative tolerance of 10⁻¹² and an absolute
-tolerance of 10⁻¹⁴.
+On 30 December 2026 (v3 at `321b2002`, Julia 1.13.3 on Apple M4 Max), we compared the
+reference 1D Weyl sweep against the production batch index across all standard solve
+cases. All timed solves agreed with the reference method on path status, certified
+root classes, real root flags and unresolved pairs, with endpoints matching to relative
+tolerance 10⁻¹² and absolute tolerance 10⁻¹⁴.
 
 ## When the solver uses the index
 
@@ -13,22 +13,14 @@ parallel. It then checks which endpoints represent the same root.
 For fewer than 1,024 entries, [the original method](../src/certification/krawczyk.jl)
 sorts projected intervals and checks overlapping pairs.
 
-For larger batches, HomotopyContinuation now uses the [monodromy index](../src/certification/root_index.jl).
-The incremental method must search adjacent cells at each insertion. In a
-batch, HomotopyContinuation first checks the entries in each cell. It then checks adjacent
-cells only for boxes that can cross a cell boundary. A fixed scale factor
-for each coordinate reduces collisions on symmetric systems.
-
-Each projected box must have a radius less than half the cell width.
-Thus an overlapping pair in different cells must include a box that can
-cross a boundary. The cells must be adjacent. The index selects pairs
-for the existing proof procedure. It cannot establish equality.
-
-HomotopyContinuation returns to the original method for wide boxes, nonfinite projections,
-unresolved pairs or more than four comparisons per input on average.
-In these cases, construction of the index can add work. The
-[tests](../test/batch_distinctness_test.jl) include points on opposite
-sides of a cell boundary and a group of crowded cells.
+For larger batches (`N >= 1024`), HomotopyContinuation uses `_indexed_classes` in
+[root_index.jl](../src/certification/root_index.jl): an outward-rounded two-projection
+sweep with deterministic SplitMix64 weights in `[1, 2)` and strided coordinate scaling,
+falling back automatically to the box-aware `PackedKDTree` if the primary 1D projection
+degenerates or too many enclosures overflow. The index selects candidate pairs only;
+the existing Krawczyk uniqueness proof establishes equality. The
+[tests](../test/batch_distinctness_test.jl) cover boundary-straddling boxes, crowded
+clusters, discrete `{±1}^k` strata, overflowed projections, and hyperplane fallback.
 
 ## Full solve results
 
@@ -39,32 +31,31 @@ variable. The grid has two equations `x²⁵⁶ = 1` and `y²⁵⁶ = 1`.
 
 | System | Workers | Roots | Original ms | Integrated ms | Original MB | Integrated MB |
 |---|---:|---:|---:|---:|---:|---:|
-| 16 sign variables | 1 | 65,536 | 5,568 | 5,368 | 606.8 | 583.1 |
-| 16 sign variables | 4 | 65,536 | 1,706 | 1,511 | 645.2 | 621.5 |
-| 14 sign variables | 4 | 16,384 | 325.6 | 310.6 | 157.4 | 152.1 |
-| Grid | 4 | 65,536 | 428.3 | 418.0 | 376.7 | 364.9 |
-| Fano lines | 4 | 2,875 | 356.1 | 355.7 | 178.8 | 177.2 |
-| Steiner conics | 4 | 3,264 | 172.1 | 172.2 | 30.3 | 27.9 |
-| Cyclooctane | 4 | 1,408 | 59.3 | 59.6 | 13.9 | 12.8 |
+| 16 sign variables | 1 | 65,536 | 4,718 | 4,490 | 776.9 | 755.5 |
+| 16 sign variables | 4 | 65,536 | 1,710 | 1,496 | 838.0 | 816.7 |
+| 14 sign variables | 4 | 16,384 | 342.3 | 326.6 | 204.2 | 199.5 |
+| Grid | 4 | 65,536 | 549.6 | 551.2 | 368.5 | 359.1 |
+| Fano lines | 4 | 2,875 | 191.3 | 191.4 | 31.2 | 31.0 |
+| Steiner conics | 4 | 3,264 | 150.7 | 148.4 | 30.7 | 27.5 |
+| Cyclooctane | 4 | 1,408 | 38.5 | 38.0 | 20.1 | 19.1 |
 
 For 16 sign variables and four workers, the duplicate check alone took
-101.3 ms with sorting, 87.4 ms with the incremental index and 11.1 ms
-with the batch index. On the grid, these times were 6.6, 12.0 and 4.6 ms.
-The incremental method took more time on several systems. This is why
-the solver uses a separate procedure for batches.
+121.2 ms with the original Weyl sweep and **14.2 ms** with the production batch index
+(8.6× faster; **14.0 ms** on 1 worker). On the 65,536-root grid, the check dropped from
+6.9 ms to **5.6 ms** (4.4 ms on repeat).
 
 The [main results](../benchmarks/results/solve-distinctness.csv) include
-small cases, all three methods and the time for certification. Changes
+small cases, both methods and the time for certification. Changes
 below a few percent can be due to timing variation. The two-variable
-grid with 1,024 roots took 6.67 ms after the change and 6.54 ms before it.
+grid with 1,024 roots took 8.61 ms after the change and 8.68 ms before it.
 
 In a [second measurement](../benchmarks/results/solve-distinctness-repeat.csv)
-with less background activity, solve time decreased by 9.4% on the
-16-variable sign system and by 0.8% on the large grid. The sign system
-returned 138.9 MB of data in both cases. The median sampled peak resident
-memory was 7.66 GB in both cases. This includes the Julia runtime, compiled
-code and previously allocated memory. The tests show lower allocation
-during the solve. They do not establish a reduction in peak process memory.
+with less background activity, total 4-thread solve time decreased by 13.1% on the
+16-variable sign system (1,712 ms → 1,487 ms; check 131.3 ms → 14.3 ms) and by 1.1%
+on the large grid (546.6 ms → 540.3 ms; check 6.62 ms → 4.39 ms). The sign system
+returned 163.1 MB of data in both cases, with 1.54 GB median sampled peak resident
+memory. The tests show lower allocation during the solve. They do not establish a
+reduction in peak process memory.
 
 ## Repeat the comparison
 

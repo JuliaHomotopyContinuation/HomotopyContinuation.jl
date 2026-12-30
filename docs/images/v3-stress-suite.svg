@@ -25,28 +25,28 @@
   <text x="184" y="162" font-size="13" font-weight="600" fill="#0f172a" text-anchor="end">Singular</text>
   <rect x="196.0" y="145" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
   <rect x="196.0" y="160" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
-  <rect x="196.0" y="145" width="520.0" height="12" fill="#0f766e" rx="3"/>
+  <rect x="196.0" y="145" width="507.6" height="12" fill="#0f766e" rx="3"/>
   <rect x="196.0" y="160" width="359.0" height="12" fill="#94a3b8" rx="3"/>
-  <text x="818" y="162" font-size="12" fill="#334155" text-anchor="end"><tspan font-weight="700" fill="#0f766e">42/42</tspan><tspan fill="#94a3b8"> vs </tspan>29/42</text>
+  <text x="818" y="162" font-size="12" fill="#334155" text-anchor="end"><tspan font-weight="700" fill="#0f766e">41/42</tspan><tspan fill="#94a3b8"> vs </tspan>29/42</text>
   <rect x="832" y="147" width="60" height="22" fill="#f0fdfa" rx="11"/>
-  <text x="862" y="162" font-size="12" font-weight="700" fill="#0f766e" text-anchor="middle">+13</text>
+  <text x="862" y="162" font-size="12" font-weight="700" fill="#0f766e" text-anchor="middle">+12</text>
   <rect x="20" y="179" width="880" height="36" fill="#f8fafc" rx="6"/>
   <text x="184" y="202" font-size="13" font-weight="600" fill="#0f172a" text-anchor="end">Clusters</text>
   <rect x="196.0" y="185" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
   <rect x="196.0" y="200" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
-  <rect x="196.0" y="185" width="494.0" height="12" fill="#0f766e" rx="3"/>
+  <rect x="196.0" y="185" width="520.0" height="12" fill="#0f766e" rx="3"/>
   <rect x="196.0" y="200" width="312.0" height="12" fill="#94a3b8" rx="3"/>
-  <text x="818" y="202" font-size="12" fill="#334155" text-anchor="end"><tspan font-weight="700" fill="#0f766e">19/20</tspan><tspan fill="#94a3b8"> vs </tspan>12/20</text>
+  <text x="818" y="202" font-size="12" fill="#334155" text-anchor="end"><tspan font-weight="700" fill="#0f766e">20/20</tspan><tspan fill="#94a3b8"> vs </tspan>12/20</text>
   <rect x="832" y="187" width="60" height="22" fill="#f0fdfa" rx="11"/>
-  <text x="862" y="202" font-size="12" font-weight="700" fill="#0f766e" text-anchor="middle">+7</text>
+  <text x="862" y="202" font-size="12" font-weight="700" fill="#0f766e" text-anchor="middle">+8</text>
   <text x="184" y="242" font-size="13" font-weight="600" fill="#0f172a" text-anchor="end">Scaling</text>
   <rect x="196.0" y="225" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
   <rect x="196.0" y="240" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
-  <rect x="196.0" y="225" width="520.0" height="12" fill="#0f766e" rx="3"/>
+  <rect x="196.0" y="225" width="496.4" height="12" fill="#0f766e" rx="3"/>
   <rect x="196.0" y="240" width="401.8" height="12" fill="#94a3b8" rx="3"/>
-  <text x="818" y="242" font-size="12" fill="#334155" text-anchor="end"><tspan font-weight="700" fill="#0f766e">22/22</tspan><tspan fill="#94a3b8"> vs </tspan>17/22</text>
+  <text x="818" y="242" font-size="12" fill="#334155" text-anchor="end"><tspan font-weight="700" fill="#0f766e">21/22</tspan><tspan fill="#94a3b8"> vs </tspan>17/22</text>
   <rect x="832" y="227" width="60" height="22" fill="#f0fdfa" rx="11"/>
-  <text x="862" y="242" font-size="12" font-weight="700" fill="#0f766e" text-anchor="middle">+5</text>
+  <text x="862" y="242" font-size="12" font-weight="700" fill="#0f766e" text-anchor="middle">+4</text>
   <rect x="20" y="259" width="880" height="36" fill="#f8fafc" rx="6"/>
   <text x="184" y="282" font-size="13" font-weight="600" fill="#0f172a" text-anchor="end">Positive-dimensional</text>
   <rect x="196.0" y="265" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
@@ -102,11 +102,11 @@
   <text x="184" y="522" font-size="13" font-weight="600" fill="#0f172a" text-anchor="end">Sparse</text>
   <rect x="196.0" y="505" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
   <rect x="196.0" y="520" width="520.0" height="12" fill="#f1f5f9" rx="3"/>
-  <rect x="196.0" y="505" width="498.3" height="12" fill="#0f766e" rx="3"/>
+  <rect x="196.0" y="505" width="520.0" height="12" fill="#0f766e" rx="3"/>
   <rect x="196.0" y="520" width="520.0" height="12" fill="#94a3b8" rx="3"/>
-  <text x="818" y="522" font-size="12" fill="#334155" text-anchor="end"><tspan font-weight="700" fill="#0f766e">23/24</tspan><tspan fill="#94a3b8"> vs </tspan>24/24</text>
-  <rect x="832" y="507" width="60" height="22" fill="#fef3c7" rx="11"/>
-  <text x="862" y="522" font-size="12" font-weight="700" fill="#b45309" text-anchor="middle">-1</text>
+  <text x="818" y="522" font-size="12" fill="#334155" text-anchor="end"><tspan font-weight="700" fill="#0f766e">24/24</tspan><tspan fill="#94a3b8"> vs </tspan>24/24</text>
+  <rect x="832" y="507" width="60" height="22" fill="#f1f5f9" rx="11"/>
+  <text x="862" y="522" font-size="11.5" font-weight="600" fill="#64748b" text-anchor="middle">tied</text>
   <rect x="28" y="570" width="14" height="11" fill="#0f766e" rx="3"/>
   <text x="48" y="580" font-size="12" font-weight="600" fill="#334155">v3 (adaptive precision ladder + projective endgames)</text>
   <rect x="386" y="570" width="14" height="11" fill="#94a3b8" rx="3"/>

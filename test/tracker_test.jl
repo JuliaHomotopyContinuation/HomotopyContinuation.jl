@@ -605,7 +605,7 @@ end
     @test s1.st.history.had_has_trial && s2.st.history.had_has_trial
     rows = copy(s1.st.history.had_trial)
     s1.iters = s2.iters = 1
-    s1.prev_nrm = s2.prev_nrm = 1.0e-3
+    s1.prev_nrm = s2.prev_nrm = 1.0e-5
     fill!(s1.x̂, 1 + 1.0e-6)
     fill!(s2.x̂, -1.1)
     W.batch_ids[1:2] .= (2, 1)

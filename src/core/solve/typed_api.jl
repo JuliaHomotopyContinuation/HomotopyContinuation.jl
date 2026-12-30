@@ -476,7 +476,10 @@ struct _TypedHomotopySolveTask{O <: SolveOptions} <: Function
     opts::O
 end
 (t::_TypedHomotopySolveTask)()::Result =
-    _with_checked_starts(_TypedHomotopyChecked(t.H, t.opts), t.H, t.starts)::Result
+    _with_checked_starts(
+    _TypedHomotopyChecked(t.H, t.opts), t.H, t.starts, nothing,
+    max(1, solve_options_workers(t.opts, t.H))
+)::Result
 
 function _solve_homotopy_typed(
         @nospecialize(H::AbstractHomotopy),
@@ -513,7 +516,8 @@ struct _TypedReusingStartsTask <: Function
 end
 (t::_TypedReusingStartsTask)()::Result =
     _with_checked_starts(
-    _TypedReusingChecked(t.S, t.p, t.q, t.exp_arg, t.rtol), t.S.base_H, t.starts, t.p
+    _TypedReusingChecked(t.S, t.p, t.q, t.exp_arg, t.rtol), t.S.base_H, t.starts, t.p,
+    max(1, t.S.workers)
 )::Result
 
 struct _TypedReusingNoParamTask <: Function

@@ -81,6 +81,33 @@ include(joinpath(@__DIR__, "..", "benchmarks", "robustness", "phase_folds.jl"))
             end
         end
     end
+
+    @testset "Mid-path chord threshold preserves fresh Taylor Jacobians and parity" begin
+        st_chord = hc.TrackState(ones(ComplexF64, 25), 0.05, 0.8)
+        @test !hc.HCCore._try_chord(opts, 9, 1, 1.0e-6, opts.regular, st_chord)
+        @test !hc.HCCore._try_chord(opts, 24, 1, 1.0e-6, opts.regular, st_chord)
+        @test !hc.HCCore._try_chord(opts, 25, 1, 1.0e-3, opts.regular, st_chord)
+        @test hc.HCCore._try_chord(opts, 25, 1, 1.0e-5, opts.regular, st_chord)
+        @test hc.HCCore._try_chord(opts, 25, 1, 1.0e-6, opts.regular, st_chord)
+
+        # Scalar vs batch parity above the mid-path chord threshold (n = 25).
+        @var z[1:25] q
+        F25 = InterpretedSystem(System([z[i]^2 - q for i in 1:25], z, [q]))
+        H25 = ParameterHomotopy(F25, [1.0 + 0.0im], [2.5 + 0.4im]; path = :arc, bend = 0.25)
+        starts25 = [ComplexF64[isodd((i + j) >> 1) ? -1.0 : 1.0 for j in 1:25] for i in 1:9]
+        T25 = Tracker(H25, opts, false)
+        set_scale!(T25, starts25)
+        ref25 = [track(T25, x) for x in starts25]
+        for width in (1, 2, 4, 8, 9)
+            rec25 = hc.HCCore.first_pass([H25], starts25[1:width], opts, 0.0, Dict(:first => 0.0), false)
+            for i in 1:width
+                a, r = ref25[i], only(rec25[i].attempts)
+                @test (r.status, r.reason, r.accepted_steps, r.rejected_steps, r.cost_units) ==
+                    (a.status, a.reason, a.accepted_steps, a.rejected_steps, a.cost_units)
+                @test r.x ≈ a.x
+            end
+        end
+    end
 end
 
 @testset "Rotating folds with a cancelling remainder" begin
