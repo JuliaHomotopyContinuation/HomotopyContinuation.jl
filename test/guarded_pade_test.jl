@@ -1593,9 +1593,9 @@ end
             ph = W_sl.slots[w].st.history
             @test ph.had_has_curr && isapprox(ph.had_curr, rn2_ref; rtol = 1.0e-12)
         end
-        # Lane 1 reuses chord LU (accepted=1, iters=1, prev_nrm=1e-4, tiny residual); lane 2 refactors (iters=0)
+        # Lane 1 reuses chord LU (accepted=1, iters=1, prev_nrm=1e-5, tiny residual); lane 2 refactors (iters=0)
         s1, s2 = W_sl.slots[1], W_sl.slots[2]
-        s1.st.accepted = 1; s1.iters = 1; s1.prev_nrm = 1.0e-4
+        s1.st.accepted = 1; s1.iters = 1; s1.prev_nrm = 1.0e-5
         s1.x̂ .= fill(ComplexF64(1.0 + 1.0e-7), 58)
         s2.st.accepted = 1; s2.iters = 0; s2.prev_nrm = Inf
         s2.x̂ .= fill(ComplexF64(1.05), 58)
