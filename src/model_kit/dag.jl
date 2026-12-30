@@ -133,7 +133,7 @@ mutable struct DAGArena
     n_node_chunks::Int
     add_pool::ChunkedPool{Tuple{Int32, LitVal}}
     mul_pool::ChunkedPool{Tuple{Int32, Int64}}
-    big_lits::Union{Nothing, _BigLitPool}
+    big_literals::Union{Nothing, _BigLitPool}
     intern_ids::Vector{Int32}
     intern_hashes::Vector{UInt64}
     intern_count::Int
@@ -176,17 +176,17 @@ end
 # Arena-scoped arbitrary-precision literal side pool (lazily initialized on first
 # non-inline literal in an arena, chained via immutable `base_big` snapshots just like
 # `base_nnodes` / `base_nvars`, and protected by `arena.lock` in strict child -> parent order).
-@inline function _ensure_big_lits_unlocked!(arena::DAGArena)::_BigLitPool
-    p = arena.big_lits
+@inline function _ensure_big_literals_unlocked!(arena::DAGArena)::_BigLitPool
+    p = arena.big_literals
     if p === nothing
         p = _BigLitPool()
-        arena.big_lits = p
+        arena.big_literals = p
     end
     return p
 end
 
 @inline function _snapshot_big_unlocked(arena::DAGArena)::NTuple{7, Int64}
-    p = arena.big_lits
+    p = arena.big_literals
     p === nothing && return arena.base_big
     b = arena.base_big
     lens = _big_pool_lens(p)
@@ -202,7 +202,7 @@ end
         if lim > @inbounds(anc.base_big[S])
             lock(anc.lock)
             found = try
-                ap = anc.big_lits
+                ap = anc.big_literals
                 ap === nothing ? Int64(0) : get(_big_idx(ap, Val(S)), key, Int64(0))
             finally
                 unlock(anc.lock)
@@ -218,7 +218,7 @@ end
     key = _big_key(x)
     lock(arena.lock)
     try
-        p = arena.big_lits
+        p = arena.big_literals
         if p !== nothing
             existing = get(_big_idx(p, Val(S)), key, Int64(0))
             existing != 0 && return LitVal(tag, UInt64(existing), UInt64(0))
@@ -227,7 +227,7 @@ end
             anc_idx = _probe_big_lit_ancestors(arena, Val(S), key)
             anc_idx != 0 && return LitVal(tag, UInt64(anc_idx), UInt64(0))
         end
-        pool = _ensure_big_lits_unlocked!(arena)
+        pool = _ensure_big_literals_unlocked!(arena)
         vec = _big_vec(pool, Val(S))
         push!(vec, x)
         global_idx = @inbounds(arena.base_big[S]) + Int64(length(vec))
@@ -249,7 +249,7 @@ end
     local_idx = Int(i64 - @inbounds(arena.base_big[S]))
     lock(arena.lock)
     try
-        return @inbounds _big_vec(arena.big_lits::_BigLitPool, Val(S))[local_idx]
+        return @inbounds _big_vec(arena.big_literals::_BigLitPool, Val(S))[local_idx]
     finally
         unlock(arena.lock)
     end
@@ -262,7 +262,7 @@ end
 @noinline function _promote_lit(v::LitVal, src::DAGArena, dst::DAGArena)::LitVal
     t = v.tag
     t <= LIT_CF64 && return v
-    p = src.big_lits
+    p = src.big_literals
     p === nothing && return v
     pool = p::_BigLitPool
     idx = Int64(v.a)
@@ -718,7 +718,7 @@ function _arena_stats(arena::DAGArena)
         (
             nodes = Int(arena.nnodes), node_chunks = arena.n_node_chunks,
             add_pool_entries = Int(arena.add_pool.len), mul_pool_entries = Int(arena.mul_pool.len),
-            big_literals = arena.big_lits === nothing ? 0 : _big_pool_total(arena.big_lits::_BigLitPool),
+            big_literals = arena.big_literals === nothing ? 0 : _big_pool_total(arena.big_literals::_BigLitPool),
             variables = length(arena.var_names), intern_capacity = length(arena.intern_ids),
             is_scratch = arena.parent !== nothing,
         )
@@ -731,7 +731,7 @@ end
 function _big_literal_counts(arena::DAGArena = _current_arena())
     lock(arena.lock)
     res = try
-        p = arena.big_lits
+        p = arena.big_literals
         if p === nothing
             (
                 bigints = 0, bigfloats = 0, ratbigs = 0,

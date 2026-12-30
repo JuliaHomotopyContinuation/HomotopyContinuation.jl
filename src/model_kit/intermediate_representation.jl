@@ -1209,7 +1209,7 @@ end
 # `IntermediateRepresentation` stores `IRArg`s whose non-inline `LitVal`s reference the
 # active `DAGArena`'s `_BigLitPool`. When returning an `IntermediateRepresentation` out
 # of a scratch `with_arena()` block, promote only the surviving big literals into `dst`
-# (zero cost when `src.big_lits === nothing`).
+# (zero cost when `src.big_literals === nothing`).
 @inline function _promote_ir_arg(a::IRArg, src::DAGArena, dst::DAGArena)::IRArg
     (a.kind === IR_LIT && a.lit.tag > LIT_CF64) || return a
     new_lit = _promote_lit(a.lit, src, dst)
@@ -1268,5 +1268,5 @@ function _with_arena_ir(f::F) where {F}
     ir, src = with_arena() do
         (f(), _current_arena())
     end
-    return src.big_lits === nothing ? ir : @cold(_promote_ir_literals!(ir, src, dst))::IntermediateRepresentation
+    return src.big_literals === nothing ? ir : @cold(_promote_ir_literals!(ir, src, dst))::IntermediateRepresentation
 end

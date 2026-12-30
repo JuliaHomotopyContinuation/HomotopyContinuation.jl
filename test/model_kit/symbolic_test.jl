@@ -686,7 +686,7 @@ end
             df = differentiate([f1, f2, f3], [lx, ly])
             F = InterpretedSystem(System([f1, f2, f3, df[1]], [lx, ly]))
             u = F(ComplexF64[0.3 - 0.2im, 0.7 + 0.1im])
-            ModelKit._current_arena().big_lits === nothing &&
+            ModelKit._current_arena().big_literals === nothing &&
                 arena_stats().big_literals == 0 &&
                 ModelKit._big_literal_counts() == (
                 bigints = 0, bigfloats = 0, ratbigs = 0,
@@ -758,25 +758,25 @@ end
             ep = Expression(p_big)
             ModelKit._big_literal_counts().bigints == 1 || return false
 
-            # Child starts with big_lits === nothing and only reads/re-interns parent literal
+            # Child starts with big_literals === nothing and only reads/re-interns parent literal
             child_ok = with_arena() do
                 to_number(ep) == p_big || return false
                 ep2 = Expression(p_big)
                 ep2 === ep || return false
-                ModelKit._current_arena().big_lits === nothing || return false
+                ModelKit._current_arena().big_literals === nothing || return false
 
-                # Grandchild under an empty intermediate child (`C.big_lits === nothing`)
+                # Grandchild under an empty intermediate child (`C.big_literals === nothing`)
                 grand_ok = with_arena() do
                     to_number(ep) == p_big || return false
                     Expression(p_big) === ep || return false
-                    ModelKit._current_arena().big_lits === nothing || return false
+                    ModelKit._current_arena().big_literals === nothing || return false
                     eg = Expression(g_big)
                     to_number(eg) == g_big && to_number(ep) == p_big &&
                         ModelKit._big_literal_counts().bigints == 1
                 end
                 grand_ok || return false
-                # Intermediate child must still have big_lits === nothing after grandchild exits
-                ModelKit._current_arena().big_lits === nothing || return false
+                # Intermediate child must still have big_literals === nothing after grandchild exits
+                ModelKit._current_arena().big_literals === nothing || return false
 
                 # Now allocate in child and verify second grandchild deduplicates both ancestors
                 ec = Expression(c_big)
@@ -784,7 +784,7 @@ end
                 grand2_ok = with_arena() do
                     Expression(p_big) === ep || return false
                     Expression(c_big) === ec || return false
-                    ModelKit._current_arena().big_lits === nothing || return false
+                    ModelKit._current_arena().big_literals === nothing || return false
                     eg2 = Expression(g2_big)
                     to_number(eg2) == g2_big && to_number(ec) == c_big && to_number(ep) == p_big &&
                         ModelKit._big_literal_counts().bigints == 1
@@ -816,7 +816,7 @@ end
                     end
                 )
                 v256_c === v256 || return false
-                ModelKit._current_arena().big_lits === nothing || return false
+                ModelKit._current_arena().big_literals === nothing || return false
 
                 # Higher precision allocates a distinct child slot and preserves 512-bit precision
                 v512_c = ModelKit.lit_val(

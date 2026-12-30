@@ -803,7 +803,7 @@ end
 end
 
 # Public/cross-submodule convenience overloads accepting Julia numbers and returning Julia
-# numbers directly without allocating into `DAGArena.big_lits`.
+# numbers directly without allocating into `DAGArena.big_literals`.
 @inline exactify_lit(x::ExactNum) = x
 @inline function exactify_lit(x::Float64)
     iszero(x) && return Int64(0)
@@ -819,7 +819,7 @@ Base.@nospecializeinfer @noinline exactify_lit(@nospecialize(x::Union{Real, Comp
     _exactify_litnum(canonical_lit(x))
 
 # Convenience overloads for Julia Number callers of lit_* helpers (used by `_eval_add`/`_eval_mul`),
-# computing directly in `LitNum` so numeric evaluation never allocates into `DAGArena.big_lits`.
+# computing directly in `LitNum` so numeric evaluation never allocates into `DAGArena.big_literals`.
 @inline lit_iszero(x::LitNum) = iszero(x)
 @inline lit_isone(x::LitNum) = x isa ExactNum ? (x == 1) : (x == 1.0 && (x isa Real || iszero(imag(x))))
 @inline lit_isminusone(x::LitNum) = x isa ExactNum ? (x == -1) : (x == -1.0 && (x isa Real || iszero(imag(x))))
