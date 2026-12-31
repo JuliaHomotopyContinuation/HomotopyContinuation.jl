@@ -94,6 +94,7 @@ _can_probe(H::ParameterHomotopy) =
     batch_eval_system(H.F) isa ModelKit.InterpretedSystem && batch_scaling(H.F) === nothing
 @inline _keep_batch_tail(H::ParameterHomotopy) = _curved(H)
 @inline _is_geo_param(H::ParameterHomotopy) = H.path === :geometric
+@inline _is_arc_param(H::ParameterHomotopy) = _curved(H)
 @inline _is_curved_param(H::ParameterHomotopy) = _curved(H) || H.path === :geometric
 @inline _has_reuse_homotopy_eval(::ParameterHomotopy) = true
 @inline supports_extended_precision(::ParameterHomotopy) = true

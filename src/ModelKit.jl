@@ -304,6 +304,7 @@ const tm_mag = _tm_mag
 const appended_evaluator = _appended_evaluator
 const affine_evaluator = _affine_evaluator
 const arc_predict! = _arc_predict!
+const arc_predictor_tape = _arc_predictor_tape
 const predictor_tape = _predictor_tape
 const extract_jacobian! = _extract_jacobian!
 const matches_parameter_degrees = _matches_parameter_degrees

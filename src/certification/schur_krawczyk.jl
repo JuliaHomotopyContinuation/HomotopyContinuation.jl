@@ -1111,6 +1111,7 @@ function _schur_certify_f64!(
                     anorm = maximum(w.col_l1; init = 0.0)
                     c.last_residual = res
                     c.last_cond = max(1.0, anorm * _const_row_cinv_norm1(w, cr.spec, w.Sinva, w.J21a))
+                    c.last_cert_schur = true
                     return (true, is_r)
                 end
             end
@@ -1154,6 +1155,7 @@ function _schur_certify_f64!(
                     anorm = maximum(w.col_l1; init = 0.0)
                     c.last_residual = res
                     c.last_cond = max(1.0, anorm * _block_schur_cinv_norm1(w, bs))
+                    c.last_cert_schur = true
                     return (true, is_r)
                 end
             end
@@ -1174,4 +1176,22 @@ function _schur_certify_f64!(
         return (false, false)
     end
     return (false, false)
+end
+
+# Reuse the active factorized Schur preconditioner in `c.schur_work` (already populated by
+# `_schur_certify_f64!`) to test contraction on a widened uniqueness box `c.J` without
+# forming the dense inverse `c.C`.
+function _schur_widen_krawczyk_rows!(c::CertifyCache, ε::Vector{Float64})::Bool
+    sw = c.schur_work
+    sw === nothing && return false
+    if sw.tag == LU_CONST_ROW
+        w = sw.cr::_ConstRowCertWork
+        cr = c.LU.const_row::LA.ConstRowSchurLU
+        return _const_row_krawczyk_rows!(c.row, w, cr.spec, w.Sinv, w.Sinva, w.J21, w.J21a, c.J, ε)
+    elseif sw.tag == LU_BLOCK_SCHUR
+        w = sw.bs::_BlockSchurCertWork
+        bs = c.LU.block_schur::LA.BlockSchurLU
+        return _block_schur_krawczyk_rows!(c.row, w, bs, c.J, ε)
+    end
+    return false
 end

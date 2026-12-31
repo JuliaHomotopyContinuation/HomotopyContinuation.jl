@@ -69,6 +69,7 @@ const proven_nonreal = _proven_nonreal
 const proves_row_rank = _proves_row_rank
 const reality_counts = _reality_counts
 const reindex_certificate = _reindex_certificate
+const schur_widen_krawczyk_rows! = _schur_widen_krawczyk_rows!
 const squared_system = _squared_system
 const syzygy_row_basis = _syzygy_row_basis
 const tighten_undecided_certificates! = _tighten_undecided_certificates!

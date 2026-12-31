@@ -616,6 +616,14 @@ end
     Cert.batch_cert_eval!(bc_cr, cc_cr, 2, p_cr, false)
     @test bc_cr.lane_certs[1] === nothing
 
+    # Scalar Schur certification + monodromy uniqueness widening (without populating dense C).
+    cert_cr = Cert.certify_endpoint!(cc_cr, roots_cr[1], p_cr, 1)
+    @test is_certified(cert_cr) && cc_cr.last_cert_schur && iszero(cc_cr.C)
+    u_cr_before = minimum(d -> d.r, cert_cr.uniqueness)
+    HC.Monodromy._widen_uniqueness!(cc_cr, p_cr, cert_cr)
+    @test minimum(d -> d.r, cert_cr.uniqueness) > 100 * u_cr_before &&
+        minimum(d -> d.r, cert_cr.uniqueness) >= 1.0e-8
+
     # Mode 2: Block-arrow system triggering BlockSchurLU (4 disjoint 3x3 local blocks + 4 globals).
     @var g[1:4] b[1:12]
     bs_eqs = Expression[]
@@ -646,4 +654,27 @@ end
     @test Cert.batch_cert_stage!(bc_bs, cc_bs, 1, x_bs, cc_bs.LU)
     Cert.batch_cert_eval!(bc_bs, cc_bs, 1, nothing, false)
     @test bc_bs.lane_certs[1] !== nothing && is_certified(bc_bs.lane_certs[1])
+
+    # Scalar BlockSchur certification + monodromy uniqueness widening (without populating dense C).
+    @var g_p[1:4] b_p[1:12] param_p[1:4]
+    bs_p_eqs = Expression[]
+    for blk in 1:4
+        o = 3 * (blk - 1)
+        push!(bs_p_eqs, b_p[o + 1]^2 + b_p[o + 2] + g_p[blk] - 1)
+        push!(bs_p_eqs, b_p[o + 2]^2 + b_p[o + 3] - g_p[mod1(blk + 1, 4)] - 2)
+        push!(bs_p_eqs, b_p[o + 3]^2 + b_p[o + 1] + 0.2 * g_p[blk] - 3)
+    end
+    for k in 1:4
+        push!(bs_p_eqs, g_p[k]^2 + 0.1 * sum(b_p[3 * (k - 1) + j] for j in 1:3) - param_p[k])
+    end
+    F_bsp = InterpretedSystem(System(bs_p_eqs, vcat(g_p, b_p), param_p))
+    p_bsp = ComplexF64[1.5 + 0.2 * k for k in 1:4]
+    cc_bsp = Cert.CertifyCache(F_bsp)
+    @test cc_bsp.LU.tag == HC.LA.LU_BLOCK_SCHUR
+    cert_bs = Cert.certify_endpoint!(cc_bsp, x_bs, p_bsp, 1)
+    @test is_certified(cert_bs) && cc_bsp.last_cert_schur && iszero(cc_bsp.C)
+    u_bs_before = minimum(d -> d.r, cert_bs.uniqueness)
+    HC.Monodromy._widen_uniqueness!(cc_bsp, p_bsp, cert_bs)
+    @test minimum(d -> d.r, cert_bs.uniqueness) > 100 * u_bs_before &&
+        minimum(d -> d.r, cert_bs.uniqueness) >= 1.0e-8
 end

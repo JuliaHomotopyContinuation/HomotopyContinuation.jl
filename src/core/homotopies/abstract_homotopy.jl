@@ -38,6 +38,7 @@ _can_probe(::AbstractHomotopy) = false
 # The solver can retain partial groups on a packed backend until the queue is empty.
 @inline _keep_batch_tail(::AbstractHomotopy) = false
 @inline _is_geo_param(::AbstractHomotopy) = false
+@inline _is_arc_param(::AbstractHomotopy) = false
 @inline _is_curved_param(::AbstractHomotopy) = false
 @inline _has_reuse_homotopy_eval(H::AbstractHomotopy) = _has_chord_kernel(H)
 @inline supports_extended_precision(H::AbstractHomotopy) = _has_chord_kernel(H)

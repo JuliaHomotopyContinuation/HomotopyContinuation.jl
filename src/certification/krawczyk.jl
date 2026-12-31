@@ -547,6 +547,7 @@ mutable struct CertifyCache
     batch_cert::Union{Nothing, _BatchCertState}
     last_residual::Float64
     last_cond::Float64
+    last_cert_schur::Bool
 end
 
 function CertifyCache(F::InterpretedSystem; lu = nothing)
@@ -583,7 +584,7 @@ function CertifyCache(F::InterpretedSystem; lu = nothing)
         zeros(CDisk, n), zeros(CDisk, n), zeros(CDisk, n), zeros(CDisk, n),
         zeros(CDisk, n, n), zeros(ComplexF64, n, n), zeros(n, n), zeros(n, n), zeros(n, n),
         zeros(ComplexF64, n, n), zeros(n, n), zeros(n, n), zeros(n), zeros(n), zeros(n), zeros(n),
-        eval_dd, xdd, rdd, arb, od, nothing, NaN, NaN
+        eval_dd, xdd, rdd, arb, od, nothing, NaN, NaN, false
     )
 end
 
@@ -2066,6 +2067,7 @@ function _certify_endpoint_f64!(
     )::SolutionCertificate
     c.last_residual = NaN
     c.last_cond = NaN
+    c.last_cert_schur = false
     if c.overdet !== nothing
         return @cold _certify_overdet_dispatch!(
             c, c.overdet::_OverdetCertState,
