@@ -655,7 +655,13 @@
         for (k, pass) in enumerate((tape.lin_k1_mixed, tape.lin_k2, tape.lin_k3))
             n = length(ModelKit._LIN_PASS_SPECS[k])
             @test any(i -> i.code == ModelKit._LIN_DOT, pass)
-            @test any(i -> i.code <= n, pass)
+            @test any(
+                i -> i.code <= n || i.code in (
+                    ModelKit._LIN_DOT2, ModelKit._LIN_DOT2_ACC,
+                    ModelKit._LIN_DOT2_PPAIR, ModelKit._LIN_DOT2_PPAIR_ACC,
+                ),
+                pass,
+            )
         end
     end
 

@@ -158,16 +158,25 @@ function _make_residual_worker(F::ModelKit.InterpretedSystem, m::Int, n::Int, is
         F,
         Vector{ComplexF64}(undef, m),
         Matrix{ComplexF64}(undef, m, n),
-        is_sq ? SplitLU(n) : nothing,
+        is_sq ? solver_lu(F, n) : nothing,
         is_sq ? Vector{ComplexF64}(undef, n) : ComplexF64[],
         is_sq ? Vector{ComplexF64}(undef, n) : ComplexF64[],
         is_sq ? Vector{ComplexF64}(undef, n) : ComplexF64[],
     )
 end
 
-@inline function _fill_one_residual!(wk::_ResidualWorker, r::PathResult, n::Int, @nospecialize(q))
-    (r.status === :success || r.kind === :singular) || return nothing
-    length(r.x) == n && all(isfinite, r.x) || return nothing
+@inline function _needs_residual(r::PathResult, n::Int, reuse_filled::Bool)
+    (r.status === :success || r.kind === :singular) || return false
+    length(r.x) == n && all(isfinite, r.x) || return false
+    reuse_filled && !isnan(r.residual) && !isnan(r.cond) && return false
+    return true
+end
+
+@inline function _fill_one_residual!(
+        wk::_ResidualWorker, r::PathResult, n::Int, @nospecialize(q),
+        reuse_filled::Bool = false
+    )
+    _needs_residual(r, n, reuse_filled) || return nothing
     try
         ModelKit.evaluate_and_jacobian!(wk.u, wk.U, wk.F, r.x, q)
         r.residual = maximum(abs, wk.u; init = 0.0)
@@ -188,16 +197,18 @@ end
 end
 
 function _make_residual_workers(F::ModelKit.InterpretedSystem, m::Int, n::Int, nw::Int, ::Val{true})
-    return _ResidualWorker{SplitLU}[
-        _ResidualWorker{SplitLU}(
-            w == 1 ? F : worker_system(F),
-            Vector{ComplexF64}(undef, m),
-            Matrix{ComplexF64}(undef, m, n),
-            SplitLU(n),
-            Vector{ComplexF64}(undef, n),
-            Vector{ComplexF64}(undef, n),
-            Vector{ComplexF64}(undef, n),
-        ) for w in 1:nw
+    return _ResidualWorker{SolverLU}[
+        let Fw = w == 1 ? F : worker_system(F)
+            _ResidualWorker{SolverLU}(
+                Fw,
+                Vector{ComplexF64}(undef, m),
+                Matrix{ComplexF64}(undef, m, n),
+                solver_lu(Fw, n),
+                Vector{ComplexF64}(undef, n),
+                Vector{ComplexF64}(undef, n),
+                Vector{ComplexF64}(undef, n),
+            )
+        end for w in 1:nw
     ]
 end
 
@@ -219,7 +230,8 @@ end
         records::AbstractVector{PathResult},
         work::Vector{_ResidualWorker{L}},
         n::Int,
-        @nospecialize(q)
+        @nospecialize(q),
+        reuse_filled::Bool = false
     ) where {L}
     N = length(records)
     nchunks = cld(N, _RESIDUAL_CHUNK)
@@ -227,7 +239,7 @@ end
         lo = (ch - 1) * _RESIDUAL_CHUNK + 1
         hi = min(N, ch * _RESIDUAL_CHUNK)
         @inbounds for i in lo:hi
-            _fill_one_residual!(wk, records[i], n, q)
+            _fill_one_residual!(wk, records[i], n, q, reuse_filled)
         end
     end
     return records
@@ -237,24 +249,34 @@ end
 # another dimension (for example before a lift) keep their residual.
 function _fill_residuals!(
         records::AbstractVector{PathResult}, @nospecialize(F), @nospecialize(q),
-        workers::Int = 1
+        workers::Int = 1; reuse_filled::Bool = false
     )
     F isa ModelKit.InterpretedSystem || return records
     m, n = size(F)
     is_sq = m == n
+    if reuse_filled
+        any_todo = false
+        for r in records
+            if _needs_residual(r, n, true)
+                any_todo = true
+                break
+            end
+        end
+        any_todo || return records
+    end
     N = length(records)
     nw = min(max(1, workers), Threads.nthreads(:default), cld(N, _RESIDUAL_CHUNK))
     if nw <= 1 || N < _RESIDUAL_CHUNK || Base.has_offset_axes(records)
         wk = _make_residual_worker(F, m, n, is_sq)
         for r in records
-            _fill_one_residual!(wk, r, n, q)
+            _fill_one_residual!(wk, r, n, q, reuse_filled)
         end
         return records
     end
     if is_sq
-        _fill_residuals_parallel!(records, _make_residual_workers(F, m, n, nw, Val(true)), n, q)
+        _fill_residuals_parallel!(records, _make_residual_workers(F, m, n, nw, Val(true)), n, q, reuse_filled)
     else
-        _fill_residuals_parallel!(records, _make_residual_workers(F, m, n, nw, Val(false)), n, q)
+        _fill_residuals_parallel!(records, _make_residual_workers(F, m, n, nw, Val(false)), n, q, reuse_filled)
     end
     return records
 end

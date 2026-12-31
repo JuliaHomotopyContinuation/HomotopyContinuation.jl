@@ -43,7 +43,9 @@ Base.@nospecializeinfer @noinline function _build_solver_pool(
     nw = max(1, min(workers, Threads.nthreads(:default)))
     Hs = [k == 1 ? H : worker_homotopy(H) for k in 1:nw]
     forcing = endgame !== nothing && endgame.boundary_forcing
-    opts_first = endgame === nothing ? options : _first_pass_boundary_options(options, forcing)
+    skip_polish = endgame !== nothing && endgame.boundary > 0.0 && m_sys == n_sys && csys !== nothing
+    opts_first = endgame === nothing ? options :
+        _first_pass_boundary_options(options, forcing; skip_boundary_polish = skip_polish)
     Ts_first = [Tracker(Hs[k], opts_first, forcing) for k in 1:nw]
     # Each retry can select a different factorization.
     Ts_retrack = map(o -> [Tracker(Hs[k]; options = o) for k in 1:nw], retrack)

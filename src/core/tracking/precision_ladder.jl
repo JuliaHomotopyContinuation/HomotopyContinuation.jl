@@ -270,7 +270,7 @@ const FINAL_TAIL_CONTRACTION = 0.8
                 extended_chord_newton_update!(T, B, B.x, 0.0, st; reuse_at = true)
             if ok_c
                 a_c = weighted_norm(T.Δx, T.w)
-                if isfinite(a_c) && a_c < 0.05 * accuracy
+                if isfinite(a_c) && (a_c < 0.05 * accuracy || a_c <= target)
                     used_chord = true
                     a = a_c
                 end
@@ -289,22 +289,27 @@ const FINAL_TAIL_CONTRACTION = 0.8
         isnan(accuracy) && a > max(1.0e-2, 1000.0 * opts.newton_tol) && break
         a > opts.newton_tol &&
             (accuracy ≤ opts.newton_tol || a > FINAL_DIVERGENCE * accuracy) && break
-        if B === nothing && T.rung[] == F64_DD_RESIDUAL
-            # Reuse the DD residual only when every Float64 coordinate,
-            # including the sign of a zero, remains identical.
+        if B === nothing
+            # Track whether every Float64 coordinate (including the sign of zero)
+            # stayed identical so a stationary endpoint exits cleanly without
+            # redundant factorizations or DD residual re-evaluations.
             unchanged = true
             @inbounds for i in eachindex(x, T.Δx)
                 xi = x[i]
                 x[i] = xi - T.Δx[i]
                 unchanged &= isequal(xi, x[i])
             end
-        elseif B === nothing
-            x .-= T.Δx
         else
             B.x .-= B.Δx
         end
         prev_a = accuracy
         accuracy = a
+        if B === nothing && (
+                (unchanged && (!used_chord || a <= target)) ||
+                (k >= 2 && a <= 1.0e-14 && prev_a <= 1.0e-6)
+            )
+            break
+        end
     end
     if B !== nothing
         @inbounds for i in eachindex(x)

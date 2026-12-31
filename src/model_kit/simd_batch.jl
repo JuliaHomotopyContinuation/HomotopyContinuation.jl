@@ -35,7 +35,9 @@ Base.promote_rule(::Type{ComplexVec{W}}, ::Type{<:Number}) where {W} = ComplexVe
 @inline Base.isfinite(z::ComplexVec{W}) where {W} =
     all(isfinite, z.r) && all(isfinite, z.i)
 
-# Primitive W-wide Float64 tuple arithmetic (LLVM auto-vectorizes to NEON/AVX2 FMAs)
+# Primitive W-wide Float64 tuple arithmetic. Explicit `<W x double>` LLVM vector ops
+# for W in (2, 4, 8) guarantee native NEON/AVX2/AVX-512 SIMD lowering in both JIT and
+# AOT pkgimages without relying on LLVM's SLP vectorizer across multi-loop kernels.
 @inline _vadd(a::NTuple{W, Float64}, b::NTuple{W, Float64}) where {W} =
     ntuple(k -> @inbounds(a[k] + b[k]), Val(W))
 @inline _vsub(a::NTuple{W, Float64}, b::NTuple{W, Float64}) where {W} =
@@ -60,6 +62,55 @@ Base.promote_rule(::Type{ComplexVec{W}}, ::Type{<:Number}) where {W} = ComplexVe
     ntuple(k -> @inbounds(s + b[k]), Val(W))
 @inline _vsub_s(a::NTuple{W, Float64}, s::Float64) where {W} =
     ntuple(k -> @inbounds(a[k] - s), Val(W))
+
+@inline _to_vec(t::NTuple{W, Float64}) where {W} =
+    ntuple(k -> @inbounds(VecElement(t[k])), Val(W))
+@inline _from_vec(v::NTuple{W, VecElement{Float64}}) where {W} =
+    ntuple(k -> @inbounds(v[k].value), Val(W))
+@inline _splat_vec(s::Float64, ::Val{W}) where {W} =
+    ntuple(_ -> VecElement(s), Val(W))
+
+for W in (2, 4, 8)
+    VT = NTuple{W, VecElement{Float64}}
+    TT = NTuple{W, Float64}
+    vty = "<$W x double>"
+    add_ir = "define $vty @entry($vty %a, $vty %b) #0 { %r = fadd $vty %a, %b\n ret $vty %r }\nattributes #0 = { alwaysinline }"
+    sub_ir = "define $vty @entry($vty %a, $vty %b) #0 { %r = fsub $vty %a, %b\n ret $vty %r }\nattributes #0 = { alwaysinline }"
+    mul_ir = "define $vty @entry($vty %a, $vty %b) #0 { %r = fmul $vty %a, %b\n ret $vty %r }\nattributes #0 = { alwaysinline }"
+    div_ir = "define $vty @entry($vty %a, $vty %b) #0 { %r = fdiv $vty %a, %b\n ret $vty %r }\nattributes #0 = { alwaysinline }"
+    neg_ir = "define $vty @entry($vty %a) #0 { %r = fneg $vty %a\n ret $vty %r }\nattributes #0 = { alwaysinline }"
+    fma_ir = """
+    declare $vty @llvm.fmuladd.v$(W)f64($vty, $vty, $vty)
+    define $vty @entry($vty %a, $vty %b, $vty %c) #0 {
+      %r = call $vty @llvm.fmuladd.v$(W)f64($vty %a, $vty %b, $vty %c)
+      ret $vty %r
+    }
+    attributes #0 = { alwaysinline }
+    """
+    fnma_ir = """
+    declare $vty @llvm.fmuladd.v$(W)f64($vty, $vty, $vty)
+    define $vty @entry($vty %a, $vty %b, $vty %c) #0 {
+      %na = fneg $vty %a
+      %r = call $vty @llvm.fmuladd.v$(W)f64($vty %na, $vty %b, $vty %c)
+      ret $vty %r
+    }
+    attributes #0 = { alwaysinline }
+    """
+    @eval begin
+        @inline _vadd(a::$TT, b::$TT) = _from_vec(Base.llvmcall(($add_ir, "entry"), $VT, Tuple{$VT, $VT}, _to_vec(a), _to_vec(b)))
+        @inline _vsub(a::$TT, b::$TT) = _from_vec(Base.llvmcall(($sub_ir, "entry"), $VT, Tuple{$VT, $VT}, _to_vec(a), _to_vec(b)))
+        @inline _vmul(a::$TT, b::$TT) = _from_vec(Base.llvmcall(($mul_ir, "entry"), $VT, Tuple{$VT, $VT}, _to_vec(a), _to_vec(b)))
+        @inline _vdiv(a::$TT, b::$TT) = _from_vec(Base.llvmcall(($div_ir, "entry"), $VT, Tuple{$VT, $VT}, _to_vec(a), _to_vec(b)))
+        @inline _vneg(a::$TT) = _from_vec(Base.llvmcall(($neg_ir, "entry"), $VT, Tuple{$VT}, _to_vec(a)))
+        @inline _vfma(a::$TT, b::$TT, c::$TT) = _from_vec(Base.llvmcall(($fma_ir, "entry"), $VT, Tuple{$VT, $VT, $VT}, _to_vec(a), _to_vec(b), _to_vec(c)))
+        @inline _vfnma(a::$TT, b::$TT, c::$TT) = _from_vec(Base.llvmcall(($fnma_ir, "entry"), $VT, Tuple{$VT, $VT, $VT}, _to_vec(a), _to_vec(b), _to_vec(c)))
+        @inline _vscale(s::Float64, a::$TT) = _from_vec(Base.llvmcall(($mul_ir, "entry"), $VT, Tuple{$VT, $VT}, _splat_vec(s, Val($W)), _to_vec(a)))
+        @inline _vfma_s(s::Float64, b::$TT, c::$TT) = _from_vec(Base.llvmcall(($fma_ir, "entry"), $VT, Tuple{$VT, $VT, $VT}, _splat_vec(s, Val($W)), _to_vec(b), _to_vec(c)))
+        @inline _vfnma_s(s::Float64, b::$TT, c::$TT) = _from_vec(Base.llvmcall(($fnma_ir, "entry"), $VT, Tuple{$VT, $VT, $VT}, _splat_vec(s, Val($W)), _to_vec(b), _to_vec(c)))
+        @inline _vadd_s(s::Float64, b::$TT) = _from_vec(Base.llvmcall(($add_ir, "entry"), $VT, Tuple{$VT, $VT}, _splat_vec(s, Val($W)), _to_vec(b)))
+        @inline _vsub_s(a::$TT, s::Float64) = _from_vec(Base.llvmcall(($sub_ir, "entry"), $VT, Tuple{$VT, $VT}, _to_vec(a), _splat_vec(s, Val($W))))
+    end
+end
 
 # Base arithmetic for generic Taylor / helper compatibility
 @inline Base.:+(a::ComplexVec{W}, b::ComplexVec{W}) where {W} = op_add(a, b)

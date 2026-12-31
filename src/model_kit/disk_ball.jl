@@ -31,13 +31,13 @@ underflow-safe across the full IEEE 754 exponent range.
     re = abs(real(z))
     im = abs(imag(z))
     mx = max(re, im)
-    if mx <= 1.0e150 && mx >= 1.0e-150
+    if mx <= 1.0e150 && (mx >= 1.0e-150 || mx == 0.0)
         # re*re + im*im has ≤ 2 roundings (+ ≤ 2^-1075 subnormal error << u * mx^2),
         # sqrt has ≤ 1 rounding => fl(sqrt) ≥ |z| * (1 - 2.1u). Multiplying by 1 + 4u
         # guarantees result ≥ |z| even after final multiplication rounding.
+        # Exact zero maps to 0.0 cleanly without branching to the cold hypot path.
         return sqrt(muladd(re, re, im * im)) * (1.0 + 0x1p-51)
     end
-    iszero(mx) && return 0.0
     return fma(hypot(re, im), 1.0 + 0x1p-50, floatmin(Float64))
 end
 

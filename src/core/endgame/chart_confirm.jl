@@ -853,7 +853,7 @@ end
                     R.steps + E.steps - s₀, :success, r2.x_ext
                 )
             end
-            E.last_cert = nothing
+            _clear_last_cert!(E)
         end
     end
     nothing
@@ -949,7 +949,7 @@ end
     )
     @endgame_route E confirm
     s₀ = E.steps
-    E.last_cert = nothing
+    _clear_last_cert!(E)
     use_chart = _has_charts(E)
     blowup_σ = use_chart ? E.σ : nothing
     blowup_thresh = use_chart ? E.options.chart_blowup_thresh : Inf

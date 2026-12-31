@@ -300,6 +300,8 @@ mutable struct Endgame{H <: AbstractHomotopy, T <: Tracker, Sym}
     real_system::Bool
     cert_level::Symbol
     last_cert::Union{Nothing, SolutionCertificate}
+    last_residual::Float64
+    last_cond::Float64
     # preallocated scratch for zero-allocation check_regular and residual_ratio
     ybuf::Vector{ComplexF64}
     y2buf::Vector{ComplexF64}
@@ -461,7 +463,7 @@ end
     Endgame{typeof(H), typeof(T), Sym}(
         H, endgame, T, Tf, Tc, Ts, a, σ, 0, 0, false,
         csys, cc, real_sys, certify_level,
-        nothing, ybuf, zeros(ComplexF64, n), ubuf, zeros(Float64, n), phase,
+        nothing, NaN, NaN, ybuf, zeros(ComplexF64, n), ubuf, zeros(Float64, n), phase,
         Jbuf, cond_lu,
         zeros(ComplexF64, n),
         zeros(ComplexF64, n), zeros(ComplexF64, m_eq), TrackState(T.x̂, 0.0), poly_sys,
@@ -533,7 +535,7 @@ end
     Ew.steps = 0
     Ew.cost_units = 0
     Ew.suspect = false
-    Ew.last_cert = nothing
+    _clear_last_cert!(Ew)
     Ew.real_system = _has_certsys(Ew) && Ew.cert_cache !== nothing &&
         is_real_cert_system(Ew.certsys, q_t)
     if _is_symbolic_endgame(Ew) && Ew.denom_state !== nothing
@@ -645,21 +647,48 @@ end
     return (cc, rs)
 end
 
+@inline function _clear_last_cert!(E::Endgame)
+    E.last_cert = nothing
+    E.last_residual = NaN
+    E.last_cond = NaN
+    return nothing
+end
+
+@inline function _reusable_tracker_lu(E::Endgame, T_src)::Union{Nothing, SolverLU}
+    T_src === nothing && return nothing
+    E.coord_scale === nothing || return nothing
+    lu = T_src.LU
+    lu isa SolverLU || return nothing
+    (T_src.rung[] == F64 || T_src.rung[] == F64_DD_RESIDUAL) || return nothing
+    LinearAlgebra.issuccess(lu) || return nothing
+    F_t, _ = target_system_and_params(E.homotopy)
+    F_t === E.certsys || return nothing
+    return lu
+end
+
 # Run Krawczyk certification + rational denominator check at `y`, storing `E.last_cert` on
 # success. Returns `:certified`, `:denom_fail`, or `:unproven`.
 @native_nospecializeinfer function _try_certify_regular!(
         E::Endgame, @nospecialize(y), @nospecialize(q_t);
-        level::Symbol, max_precision::Int, pre_refined::Bool = false, use_cache_only::Bool = false
+        level::Symbol, max_precision::Int, pre_refined::Bool = false, use_cache_only::Bool = false,
+        reuse_lu::Union{Nothing, SolverLU} = nothing
     )
     _has_certsys(E) || return :unproven
     cc, rs = use_cache_only ? (E.cert_cache, E.real_system) : _endgame_cert_cache_and_real(E, q_t)
     cc === nothing && return :unproven
-    cert = certify_endpoint!(cc, y, q_t, 0; level, max_precision, real_system = rs, pre_refined)
+    cert = certify_endpoint!(cc, y, q_t, 0; level, max_precision, real_system = rs, pre_refined, reuse_lu)
     is_certified(cert) || return :unproven
     cert_ok = E.denom_state === nothing ? cert :
         (@cold _verify_cert_denoms!(E, cert, cc, y, q_t, rs, max_precision)::Union{Nothing, SolutionCertificate})
     if cert_ok !== nothing
         E.last_cert = cert_ok
+        if cert_ok === cert && E.coord_scale === nothing
+            E.last_residual = cc.last_residual
+            E.last_cond = cc.last_cond
+        else
+            E.last_residual = NaN
+            E.last_cond = NaN
+        end
         return :certified
     end
     :denom_fail
@@ -907,11 +936,12 @@ end
 @native_nospecializeinfer @noinline function _check_regular_impl(
         E::Endgame,
         @nospecialize(x::AbstractVector), pre_refined::Bool, pre_acc::Float64,
-        max_cert_precision::Int, @nospecialize(x_ext::ExtPoint), allow_arb::Bool
+        max_cert_precision::Int, @nospecialize(x_ext::ExtPoint), allow_arb::Bool,
+        reuse_lu::Union{Nothing, SolverLU} = nothing
     )
     H, T = E.homotopy, E.tracker
     F_t, q_t = target_system_and_params(H)
-    E.last_cert = nothing
+    _clear_last_cert!(E)
     y = E.ybuf
     copyto!(y, x)
     all(isfinite, y) || return (false, x, Inf, Inf)
@@ -964,7 +994,8 @@ end
     if _has_certsys(E) && E.cert_level !== :none && E.cert_cache !== nothing
         st_c = _try_certify_regular!(
             E, y, q_t; level = :mild,
-            max_precision = max_cert_precision, pre_refined, use_cache_only = true
+            max_precision = max_cert_precision, pre_refined, use_cache_only = true,
+            reuse_lu = pre_refined ? reuse_lu : nothing
         )
         st_c === :certified && return (true, copy(y), acc, NaN)
         st_c === :denom_fail && return (false, copy(y), acc, Inf)
@@ -980,9 +1011,10 @@ end
         E::Endgame, @nospecialize(x::AbstractVector);
         pre_refined::Bool = false, pre_acc::Float64 = Inf,
         max_cert_precision::Int = CERTIFY_MAX_PRECISION,
-        @nospecialize(x_ext::ExtPoint = nothing), allow_arb::Bool = true
+        @nospecialize(x_ext::ExtPoint = nothing), allow_arb::Bool = true,
+        reuse_lu::Union{Nothing, SolverLU} = nothing
     )
-    _check_regular_impl(E, x, pre_refined, pre_acc, max_cert_precision, x_ext, allow_arb)
+    _check_regular_impl(E, x, pre_refined, pre_acc, max_cert_precision, x_ext, allow_arb, reuse_lu)
 end
 
 # plain tracking from x at remaining time c to the end: the regular verdict if the
@@ -991,11 +1023,16 @@ finish_attempt(E::Endgame, x, c) = regular_finish(E, seg!(E, E.finish, x, c, 0.0
 
 function regular_finish(E, r, T_src = nothing)
     is_success(r) || return nothing
-    return regular_finish(E, r, _check_pre_refined(T_src, r, E.σ)...)
+    pre_refined, pre_acc = _check_pre_refined(T_src, r, E.σ)
+    reuse_lu = pre_refined ? _reusable_tracker_lu(E, T_src) : nothing
+    return regular_finish(E, r, pre_refined, pre_acc, reuse_lu)
 end
 
-function regular_finish(E, r, pre_refined::Bool, pre_acc::Float64)
-    ok, y, acc, κ = check_regular(E, r.x; pre_refined, pre_acc, x_ext = r.x_ext)
+function regular_finish(
+        E, r, pre_refined::Bool, pre_acc::Float64,
+        reuse_lu::Union{Nothing, SolverLU} = nothing
+    )
+    ok, y, acc, κ = check_regular(E, r.x; pre_refined, pre_acc, x_ext = r.x_ext, reuse_lu)
     return ok ? EndgameResult(:regular, y, 1, acc, κ, 0.0, E.steps, :none, r.x_ext) : nothing
 end
 

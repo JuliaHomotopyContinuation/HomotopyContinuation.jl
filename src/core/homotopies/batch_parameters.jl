@@ -83,6 +83,46 @@ end
     return nothing
 end
 
+# Outlined single-loop parameter packing helpers so LLVM cleanly vectorizes all
+# lanes to native SIMD FMAs and aligned vector stores in both JIT and pkgimages.
+@noinline function _pack_linear_base!(
+        dest::Vector{ComplexVec{N}}, offset::Int,
+        base::Vector{ComplexF64}, dq::Vector{ComplexF64},
+        s_tup::NTuple{N, Float64},
+    ) where {N}
+    lanes = Val(N)
+    @inbounds for j in eachindex(dq)
+        bj = base[j]; dqj = dq[j]
+        bjr, bji = real(bj), imag(bj)
+        dqr, dqi = real(dqj), imag(dqj)
+        dest[offset + j] = ComplexVec(
+            ntuple(w -> muladd(s_tup[w], dqr, bjr), lanes),
+            ntuple(w -> muladd(s_tup[w], dqi, bji), lanes),
+        )
+    end
+    return dest
+end
+
+@noinline function _pack_linear_mixed!(
+        dest::Vector{ComplexVec{N}}, offset::Int,
+        pH::Vector{ComplexF64}, qH::Vector{ComplexF64}, dq::Vector{ComplexF64},
+        s_tup::NTuple{N, Float64}, m_tup::NTuple{N, UInt64},
+    ) where {N}
+    lanes = Val(N)
+    @inbounds for j in eachindex(dq)
+        pj = pH[j]; qj = qH[j]; dqj = dq[j]
+        pjr_u = reinterpret(UInt64, real(pj)); qjr_u = reinterpret(UInt64, real(qj))
+        pji_u = reinterpret(UInt64, imag(pj)); qji_u = reinterpret(UInt64, imag(qj))
+        xr = pjr_u ⊻ qjr_u; xi = pji_u ⊻ qji_u
+        dqr, dqi = real(dqj), imag(dqj)
+        dest[offset + j] = ComplexVec(
+            ntuple(w -> muladd(s_tup[w], dqr, reinterpret(Float64, qjr_u ⊻ (xr & m_tup[w]))), lanes),
+            ntuple(w -> muladd(s_tup[w], dqi, reinterpret(Float64, qji_u ⊻ (xi & m_tup[w]))), lanes),
+        )
+    end
+    return dest
+end
+
 # Fill chord parameters at the remaining chord fractions, matching `set_line!`
 # directly into `dest[offset + j]`.
 function _pack_batch_params_into!(
@@ -99,44 +139,15 @@ function _pack_batch_params_into!(
         c_tup = ntuple(w -> is_chord ? (cb + r_buf[w] * d) : r_buf[w], lanes)
         fp_tup = ntuple(w -> (c_tup[w] - 1.0)^2 < c_tup[w] * c_tup[w], lanes)
         s_tup = ntuple(w -> ifelse(fp_tup[w], c_tup[w] - 1.0, c_tup[w]), lanes)
-        all_fp = all(fp_tup)
-        any_fp = any(fp_tup)
-        if all_fp
-            for j in eachindex(pq)
-                pj = pH[j]; dq = pq[j]
-                pjr, pji = real(pj), imag(pj)
-                dqr, dqi = real(dq), imag(dq)
-                dest[offset + j] = ComplexVec(
-                    ntuple(w -> muladd(s_tup[w], dqr, pjr), lanes),
-                    ntuple(w -> muladd(s_tup[w], dqi, pji), lanes),
-                )
-            end
-        elseif !any_fp
-            for j in eachindex(pq)
-                qj = qH[j]; dq = pq[j]
-                qjr, qji = real(qj), imag(qj)
-                dqr, dqi = real(dq), imag(dq)
-                dest[offset + j] = ComplexVec(
-                    ntuple(w -> muladd(s_tup[w], dqr, qjr), lanes),
-                    ntuple(w -> muladd(s_tup[w], dqi, qji), lanes),
-                )
-            end
+        if all(fp_tup)
+            return _pack_linear_base!(dest, offset, pH, pq, s_tup)
+        elseif !any(fp_tup)
+            return _pack_linear_base!(dest, offset, qH, pq, s_tup)
         else
             m_tup = ntuple(w -> fp_tup[w] ? ~UInt64(0) : UInt64(0), lanes)
-            for j in eachindex(pq)
-                pj = pH[j]; qj = qH[j]; dq = pq[j]
-                pjr_u = reinterpret(UInt64, real(pj)); qjr_u = reinterpret(UInt64, real(qj))
-                pji_u = reinterpret(UInt64, imag(pj)); qji_u = reinterpret(UInt64, imag(qj))
-                xr = pjr_u ⊻ qjr_u; xi = pji_u ⊻ qji_u
-                dqr, dqi = real(dq), imag(dq)
-                dest[offset + j] = ComplexVec(
-                    ntuple(w -> muladd(s_tup[w], dqr, reinterpret(Float64, qjr_u ⊻ (xr & m_tup[w]))), lanes),
-                    ntuple(w -> muladd(s_tup[w], dqi, reinterpret(Float64, qji_u ⊻ (xi & m_tup[w]))), lanes),
-                )
-            end
+            return _pack_linear_mixed!(dest, offset, pH, qH, pq, s_tup, m_tup)
         end
     end
-    return dest
 end
 
 @inline function _pack_batch_params!(

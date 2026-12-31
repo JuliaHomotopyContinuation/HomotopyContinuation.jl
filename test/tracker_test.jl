@@ -751,8 +751,8 @@ end
         st = hc.TrackState(copy(z), 0.05)
         @test hc.HCCore.refine_endpoint!(T, z, st) == (:success, 0.0)
         @test z == ones(ComplexF64, n)
-        @test st.factorizations == 3
-        @test st.solves == (n == hc.HCCore.CHORD_CORRECT_MIN_N ? 5 : 3)
+        @test st.factorizations == 1
+        @test st.solves == 1
     end
 end
 

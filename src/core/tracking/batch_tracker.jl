@@ -603,6 +603,18 @@ end
     )
     slot = W.slots[sid]
     st = slot.st
+    if T_sc.options.final_newton == 0
+        status = all(isfinite, st.x) ? :success : :terminated_nonfinite
+        accuracy = NaN
+        τ = slot.τ
+        k = _release_batch_slot!(W, sid)
+        if status === :success
+            _emit_endpoint!(sink, k, st, status, accuracy)
+        else
+            _emit_endpoint!(sink, k, st, status, accuracy, T_sc.s, T_sc.options, τ)
+        end
+        return nothing
+    end
     set_active_path!(T_sc.homotopy, slot.path_idx)
     set_segment!(T_sc.seg, T_sc.homotopy, ca, cb)
     T_sc.rung[] = F64

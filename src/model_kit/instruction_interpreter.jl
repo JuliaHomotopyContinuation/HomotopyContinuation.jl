@@ -2148,13 +2148,13 @@ end
 function _collect_lin_dot!(
         col::Int, sgn::Int, K::Int, pass::Vector{LinTaylorInstr},
         col_to_idx::Vector{Int}, uses::Vector{Int}, deg::Vector{Int},
-        needs_lower::BitVector, n_specs::Int,
+        needs_lower::BitVector, cp_var_mul::BitVector, n_specs::Int,
         pp::Vector{Int32}, np::Vector{Int32}, pt::Vector{Int32}, nt::Vector{Int32},
         absorbed::Vector{Int}, is_root::Bool,
     )
     u = col_to_idx[col]
     if !is_root
-        if u == 0 || needs_lower[col] || uses[u] != 1 || pass[u].code > n_specs
+        if u == 0 || pass[u].code > n_specs || (!cp_var_mul[col] && (needs_lower[col] || uses[u] != 1))
             if deg[col] >= K
                 push!(sgn > 0 ? pt : nt, Int32((K + 1) + 4 * (col - 1)))
             end
@@ -2173,9 +2173,9 @@ function _collect_lin_dot!(
     op = ins.op
     a1, a2, a3, a4 = Int(ins.input[1]), Int(ins.input[2]), Int(ins.input[3]), Int(ins.input[4])
     if op === OP_IDENTITY
-        _collect_lin_dot!(a1, sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
+        _collect_lin_dot!(a1, sgn, K, pass, col_to_idx, uses, deg, needs_lower, cp_var_mul, n_specs, pp, np, pt, nt, absorbed, false)
     elseif op === OP_NEG
-        _collect_lin_dot!(a1, -sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
+        _collect_lin_dot!(a1, -sgn, K, pass, col_to_idx, uses, deg, needs_lower, cp_var_mul, n_specs, pp, np, pt, nt, absorbed, false)
     elseif op === OP_SQR
         dst = sgn > 0 ? pp : np
         da = deg[a1]
@@ -2186,20 +2186,20 @@ function _collect_lin_dot!(
             end
         end
     elseif op === OP_ADD
-        _collect_lin_dot!(a1, sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
-        _collect_lin_dot!(a2, sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
+        _collect_lin_dot!(a1, sgn, K, pass, col_to_idx, uses, deg, needs_lower, cp_var_mul, n_specs, pp, np, pt, nt, absorbed, false)
+        _collect_lin_dot!(a2, sgn, K, pass, col_to_idx, uses, deg, needs_lower, cp_var_mul, n_specs, pp, np, pt, nt, absorbed, false)
     elseif op === OP_ADD3
-        _collect_lin_dot!(a1, sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
-        _collect_lin_dot!(a2, sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
-        _collect_lin_dot!(a3, sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
+        _collect_lin_dot!(a1, sgn, K, pass, col_to_idx, uses, deg, needs_lower, cp_var_mul, n_specs, pp, np, pt, nt, absorbed, false)
+        _collect_lin_dot!(a2, sgn, K, pass, col_to_idx, uses, deg, needs_lower, cp_var_mul, n_specs, pp, np, pt, nt, absorbed, false)
+        _collect_lin_dot!(a3, sgn, K, pass, col_to_idx, uses, deg, needs_lower, cp_var_mul, n_specs, pp, np, pt, nt, absorbed, false)
     elseif op === OP_ADD4
-        _collect_lin_dot!(a1, sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
-        _collect_lin_dot!(a2, sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
-        _collect_lin_dot!(a3, sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
-        _collect_lin_dot!(a4, sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
+        _collect_lin_dot!(a1, sgn, K, pass, col_to_idx, uses, deg, needs_lower, cp_var_mul, n_specs, pp, np, pt, nt, absorbed, false)
+        _collect_lin_dot!(a2, sgn, K, pass, col_to_idx, uses, deg, needs_lower, cp_var_mul, n_specs, pp, np, pt, nt, absorbed, false)
+        _collect_lin_dot!(a3, sgn, K, pass, col_to_idx, uses, deg, needs_lower, cp_var_mul, n_specs, pp, np, pt, nt, absorbed, false)
+        _collect_lin_dot!(a4, sgn, K, pass, col_to_idx, uses, deg, needs_lower, cp_var_mul, n_specs, pp, np, pt, nt, absorbed, false)
     elseif op === OP_SUB
-        _collect_lin_dot!(a1, sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
-        _collect_lin_dot!(a2, -sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
+        _collect_lin_dot!(a1, sgn, K, pass, col_to_idx, uses, deg, needs_lower, cp_var_mul, n_specs, pp, np, pt, nt, absorbed, false)
+        _collect_lin_dot!(a2, -sgn, K, pass, col_to_idx, uses, deg, needs_lower, cp_var_mul, n_specs, pp, np, pt, nt, absorbed, false)
     elseif op === OP_MUL
         dst = sgn > 0 ? pp : np
         da, db = deg[a1], deg[a2]
@@ -2218,7 +2218,7 @@ function _collect_lin_dot!(
                 push!(dst, Int32((i + 1) + 4 * (a1 - 1)), Int32((j + 1) + 4 * (a2 - 1)))
             end
         end
-        _collect_lin_dot!(a3, sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
+        _collect_lin_dot!(a3, sgn, K, pass, col_to_idx, uses, deg, needs_lower, cp_var_mul, n_specs, pp, np, pt, nt, absorbed, false)
     elseif op === OP_MULSUB
         dst = sgn > 0 ? pp : np
         da, db = deg[a1], deg[a2]
@@ -2228,7 +2228,7 @@ function _collect_lin_dot!(
                 push!(dst, Int32((i + 1) + 4 * (a1 - 1)), Int32((j + 1) + 4 * (a2 - 1)))
             end
         end
-        _collect_lin_dot!(a3, -sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
+        _collect_lin_dot!(a3, -sgn, K, pass, col_to_idx, uses, deg, needs_lower, cp_var_mul, n_specs, pp, np, pt, nt, absorbed, false)
     elseif op === OP_SUBMUL
         dst = sgn > 0 ? np : pp
         da, db = deg[a1], deg[a2]
@@ -2238,7 +2238,7 @@ function _collect_lin_dot!(
                 push!(dst, Int32((i + 1) + 4 * (a1 - 1)), Int32((j + 1) + 4 * (a2 - 1)))
             end
         end
-        _collect_lin_dot!(a3, sgn, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, false)
+        _collect_lin_dot!(a3, sgn, K, pass, col_to_idx, uses, deg, needs_lower, cp_var_mul, n_specs, pp, np, pt, nt, absorbed, false)
     elseif op === OP_MULMULADD
         dst = sgn > 0 ? pp : np
         da, db = deg[a1], deg[a2]
@@ -2278,7 +2278,8 @@ end
 
 function _flatten_high_dot_pass!(
         pass::Vector{LinTaylorInstr}, deg::Vector{Int}, K::Int,
-        needs_lower::BitVector, is_output::BitVector, ncols::Int,
+        needs_lower::BitVector, is_output::BitVector, cp_var_mul::BitVector,
+        col_uses::Vector{Int}, col_abs::Vector{Int}, ncols::Int,
         dot_specs::Vector{NTuple{8, Int32}}, dot_args::Vector{Int32},
     )
     m = length(pass) - 1 # exclude trailing _LIN_STOP
@@ -2289,15 +2290,24 @@ function _flatten_high_dot_pass!(
         col_to_idx[Int(pass[u].output)] = u
     end
     uses = zeros(Int, m)
+    fill!(col_uses, 0)
+    fill!(col_abs, 0)
     @inbounds for u in 1:m
         ins = pass[u]
-        is_output[Int(ins.output)] && (uses[u] += 1)
+        o = Int(ins.output)
+        if is_output[o]
+            uses[u] += 1
+            col_uses[o] += 1
+        end
         op = ins.op
         for k in 1:arity(op)
             should_use_index_not_reference(op, k) && continue
             col = Int(ins.input[k])
             v = (1 <= col <= ncols) ? col_to_idx[col] : 0
-            v != 0 && (uses[v] += 1)
+            if v != 0
+                uses[v] += 1
+                col_uses[col] += 1
+            end
         end
     end
     skip = falses(m)
@@ -2307,11 +2317,21 @@ function _flatten_high_dot_pass!(
         skip[u] && continue
         ins = pass[u]
         o = Int(ins.output)
+        if cp_var_mul[o] && col_abs[o] == col_uses[o]
+            skip[u] = true
+            continue
+        end
         (needs_lower[o] || ins.code > n_specs) && continue
         empty!(pp); empty!(np); empty!(pt); empty!(nt); empty!(absorbed)
-        _collect_lin_dot!(o, 1, K, pass, col_to_idx, uses, deg, needs_lower, n_specs, pp, np, pt, nt, absorbed, true)
+        _collect_lin_dot!(o, 1, K, pass, col_to_idx, uses, deg, needs_lower, cp_var_mul, n_specs, pp, np, pt, nt, absorbed, true)
         for c in absorbed
-            skip[c] = true
+            co = Int(pass[c].output)
+            if cp_var_mul[co]
+                col_abs[co] += 1
+                col_abs[co] == col_uses[co] && (skip[c] = true)
+            else
+                skip[c] = true
+            end
         end
         pp1 = Int32(length(dot_args) + 1); append!(dot_args, pp); pp2 = Int32(length(dot_args))
         np1 = Int32(length(dot_args) + 1); append!(dot_args, np); np2 = Int32(length(dot_args))
@@ -2479,11 +2499,13 @@ end
 
 function _flatten_nl_dot2_pass!(
         pass::Vector{LinTaylorInstr}, deg::Vector{Int}, K::Int,
-        needs_lower::BitVector, ssa_add_u1::BitVector, dep_x::BitVector, ncols::Int,
+        needs_lower::BitVector, ssa_add_u1::BitVector, dep_x::BitVector,
+        cp_var_mul::BitVector, col_uses::Vector{Int}, col_abs::Vector{Int},
+        ncols::Int,
         dot_specs::Vector{NTuple{8, Int32}}, dot_args::Vector{Int32},
     )
     m = length(pass) - 1 # exclude trailing _LIN_STOP
-    m <= 2 && return pass
+    m <= 0 && return pass
     n_specs = length(_LIN_PASS_SPECS[K])
     col_to_idx = zeros(Int, ncols)
     @inbounds for u in 1:m
@@ -2493,7 +2515,7 @@ function _flatten_nl_dot2_pass!(
     # by the same root in every subsequent pass (never leaving stale rows for K+1).
     can_absorb = BitVector(undef, ncols)
     @inbounds for col in 1:ncols
-        can_absorb[col] = needs_lower[col] && ssa_add_u1[col] && (K == 3 || dep_x[col])
+        can_absorb[col] = (needs_lower[col] && ssa_add_u1[col] && (K == 3 || dep_x[col])) || cp_var_mul[col]
     end
     skip = falses(m)
     pp_lo = Int32[]; np_lo = Int32[]; pt_lo = Int32[]; nt_lo = Int32[]
@@ -2503,6 +2525,10 @@ function _flatten_nl_dot2_pass!(
         skip[u] && continue
         ins = pass[u]
         o = Int(ins.output)
+        if cp_var_mul[o] && col_abs[o] == col_uses[o]
+            skip[u] = true
+            continue
+        end
         (!needs_lower[o] || ins.code > n_specs || !_is_dot_root_op(ins.op)) && continue
         empty!(pp_lo); empty!(np_lo); empty!(pt_lo); empty!(nt_lo)
         empty!(pp_hi); empty!(np_hi); empty!(pt_hi); empty!(nt_hi)
@@ -2511,9 +2537,19 @@ function _flatten_nl_dot2_pass!(
             o, 1, K, pass, col_to_idx, deg, can_absorb, n_specs,
             pp_lo, np_lo, pt_lo, nt_lo, pp_hi, np_hi, pt_hi, nt_hi, absorbed, true
         )
-        if length(absorbed) >= 2
+        abs_cp = false
+        for c in absorbed
+            cp_var_mul[Int(pass[c].output)] && (abs_cp = true; break)
+        end
+        if length(absorbed) >= 2 || abs_cp
             for c in absorbed
-                skip[c] = true
+                co = Int(pass[c].output)
+                if cp_var_mul[co]
+                    col_abs[co] += 1
+                    col_abs[co] == col_uses[co] && (skip[c] = true)
+                else
+                    skip[c] = true
+                end
             end
             pp1 = Int32(length(dot_args) + 1); append!(dot_args, pp_lo); pp2 = Int32(length(dot_args))
             np1 = Int32(length(dot_args) + 1); append!(dot_args, np_lo); np2 = Int32(length(dot_args))
@@ -3326,15 +3362,42 @@ function _predictor_plan(seq::InstructionSequence; full_outputs::Bool = isempty(
     @inbounds for col in 1:ncols
         ssa_add_u1[col] = ssa_uses[col] == 1 && ssa_add_only[col]
     end
+    # Identify fanout-<=2 `OP_MUL(param, var)` nodes used only in additive slots:
+    # inlining them directly into consumer `_LIN_DOT`/`_LIN_DOT2` eliminates their
+    # tape columns and `live_p` parameter columns while turning leaf consumers into
+    # single scalar-by-SIMD FMAs (`p_slope * x[K-1]`, zero `p0` load!).
+    pr = seq.parameters_range
+    vr = seq.variables_range
+    pr_lo = isempty(pr) ? 1 : first(pr)
+    pr_hi = isempty(pr) ? 0 : last(pr)
+    vr_lo = isempty(vr) ? 1 : first(vr)
+    vr_hi = isempty(vr) ? 0 : last(vr)
+    cp_var_mul = falses(ncols)
+    if pr_lo <= pr_hi && vr_lo <= vr_hi
+        @inbounds for ins in tape.instructions
+            ins.op === OP_STOP && break
+            ins.op === OP_MUL || continue
+            o = Int(ins.output)
+            (ssa_add_only[o] && ssa_uses[o] <= 2 && !is_output[o]) || continue
+            a1, a2 = Int(ins.input[1]), Int(ins.input[2])
+            if (pr_lo <= a1 <= pr_hi && vr_lo <= a2 <= vr_hi) ||
+                    (pr_lo <= a2 <= pr_hi && vr_lo <= a1 <= vr_hi)
+                cp_var_mul[o] = true
+            end
+        end
+    end
+    col_uses = zeros(Int, ncols)
+    col_abs = zeros(Int, ncols)
     raw_specs = NTuple{8, Int32}[]
     raw_args = Int32[]
     for (K, pass) in enumerate((tape.lin_k1_mixed, tape.lin_k2, tape.lin_k3))
         _flatten_high_dot_pass!(
-            pass, degs[K], K, needs_lower, is_output, ncols,
-            raw_specs, raw_args
+            pass, degs[K], K, needs_lower, is_output, cp_var_mul,
+            col_uses, col_abs, ncols, raw_specs, raw_args
         )
         _flatten_nl_dot2_pass!(
-            pass, degs[K], K, needs_lower, ssa_add_u1, dep_x, ncols,
+            pass, degs[K], K, needs_lower, ssa_add_u1, dep_x,
+            cp_var_mul, col_uses, col_abs, ncols,
             raw_specs, raw_args
         )
         _schedule_lin_pass!(pass, ncols, raw_specs, raw_args)

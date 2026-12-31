@@ -239,13 +239,19 @@ function _finish_or_defer!(sink, i, prefix, pre_refined, acc)
     E = sink.E
     E.steps = _path_steps(prefix)
     E.suspect = false
-    E.last_cert = nothing
-    result = regular_finish(E, prefix, pre_refined, acc)
+    _clear_last_cert!(E)
+    reuse_lu = pre_refined && prefix.x_ext === nothing ? _reusable_tracker_lu(E, E.confirm) : nothing
+    result = regular_finish(E, prefix, pre_refined, acc, reuse_lu)
     if result === nothing
         sink.deferred[i] = prefix
     else
         rec = sink.records[i]
         set_verdict!(rec, result)
+        if E.coord_scale === nothing && rec.x_ext === nothing &&
+                !isnan(E.last_residual) && !isnan(E.last_cond)
+            rec.residual = E.last_residual
+            rec.cond = E.last_cond
+        end
         sink.certs === nothing || (sink.certs[rec.start] = E.last_cert)
     end
     return nothing
