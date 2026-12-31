@@ -798,6 +798,7 @@ end
     if F_core isa ModelKit.InterpretedSystem
         system_geometry(F_core.system)
         need_cert && certification_system(F_core)
+        ModelKit.warm_predictor_plan!(F_core.cache; arc = H1 isa ParameterHomotopy && H1.path === :arc)
     end
     nw = max(1, min(eff_workers, Threads.nthreads(:default)))
     Hs = H[k == 1 ? H1 : worker_homotopy(H1) for k in 1:nw]

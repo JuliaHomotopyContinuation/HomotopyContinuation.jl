@@ -128,7 +128,7 @@ for W in (2, 4, 8)
       %ii = fmul $vty %ai, %ai
       %s = call $vty @llvm.fmuladd.v$(W)f64($vty %ar, $vty %ar, $vty %ii)
       %lo = fcmp ogt $vty %s, <$(join(["double 0x01D0000000000000" for _ in 1:W], ", "))>
-      %hi = fcmp olt $vty %s, <$(join(["double 0x7E10000000000000" for _ in 1:W], ", "))>
+      %hi = fcmp ogt $vty <$(join(["double 0x7E10000000000000" for _ in 1:W], ", "))>, %s
       %ok = and <$W x i1> %lo, %hi
       %sq = call $vty @llvm.sqrt.v$(W)f64($vty %s)
       %l1 = fadd $vty %ar, %ai

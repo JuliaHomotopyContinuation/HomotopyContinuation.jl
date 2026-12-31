@@ -117,6 +117,15 @@ function _new_arc_predictor_tape(C::TapeCache, ::Type{T}) where {T <: _BatchScal
     isnothing(plan) && (C.arc_predictor_plan = plan = _predictor_plan(seq; param_deg = 2))
     return _predictor_tape(seq, T, plan)
 end
+function _warm_predictor_plan!(C::TapeCache; arc::Bool = false)
+    seq = C.f64.eval.sequence
+    (seq.is_poly_ops || seq.is_rat_ops) || return nothing
+    isnothing(C.predictor_plan) && (C.predictor_plan = _predictor_plan(seq))
+    if arc && isnothing(C.arc_predictor_plan)
+        C.arc_predictor_plan = _predictor_plan(seq; param_deg = 2)
+    end
+    return nothing
+end
 
 for (T, simd, pred, apred) in (
         (ComplexVec2, :simd2, :predictor2, :arc_predictor2),
