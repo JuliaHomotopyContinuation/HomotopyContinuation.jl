@@ -460,16 +460,6 @@ coord_change(L::LinearSubspace, ::Union{Type{Intrinsic}, Intrinsic}, x::Abstract
 coord_change(L::LinearSubspace, ::Union{Type{Extrinsic}, Extrinsic}, v::AbstractVector) =
     coord_change(L, Intrinsic, Extrinsic, v)
 
-"""
-    rand_subspace(n::Int; dim = nothing, codim = nothing, affine = true, real = false,
-                  rng = Random.Xoshiro()) -> LinearSubspace
-    rand_subspace(x::AbstractVector; dim = nothing, codim = nothing, affine = true,
-                  real = eltype(x) <: Real, rng = Random.Xoshiro()) -> LinearSubspace
-
-Sample a Haar-random orthonormal affine (or linear when `affine = false`) subspace of
-`ℂⁿ` (or `ℝⁿ` when `real = true`). When a point `x` is given, the sampled subspace passes
-through `x` (`A x = b`).
-"""
 @noinline function _rand_subspace_typed(
         ::Type{T}, n::Int, c::Int, affine::Bool, rng::Random.AbstractRNG
     )::LinearSubspace{T} where {T <: Union{Float64, ComplexF64}}
@@ -505,6 +495,16 @@ end
     return LinearSubspace(A, zeros(T, c))
 end
 
+"""
+    rand_subspace(n::Int; dim = nothing, codim = nothing, affine = true, real = false,
+                  rng = Random.Xoshiro()) -> LinearSubspace
+    rand_subspace(x::AbstractVector; dim = nothing, codim = nothing, affine = true,
+                  real = eltype(x) <: Real, rng = Random.Xoshiro()) -> LinearSubspace
+
+Sample a Haar-random orthonormal affine (or linear when `affine = false`) subspace of
+`ℂⁿ` (or `ℝⁿ` when `real = true`). When a point `x` is given, the sampled subspace passes
+through `x` (`A x = b`).
+"""
 function rand_subspace(
         n::Int;
         dim::Union{Nothing, Int} = nothing,
