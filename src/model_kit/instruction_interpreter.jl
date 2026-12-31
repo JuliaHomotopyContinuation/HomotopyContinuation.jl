@@ -838,7 +838,7 @@ function interpreter(
     ) where {V <: AbstractVector}
     fused = if !WASM_BUILD && (
             V <: Vector{<:_FastPolynomialScalar} ||
-            (V <: Vector{<:_FusedDiskScalar} && _all_consts_exact_f64(sequence))
+                (V <: Vector{<:_FusedDiskScalar} && _all_consts_exact_f64(sequence))
         )
         _fused_program(sequence)
     else

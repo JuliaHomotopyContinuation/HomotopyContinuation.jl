@@ -247,8 +247,10 @@ end
         sink::EndgameFinishSink, i::Int, prefix::TrackerResult, acc::Float64
     )::Bool
     E = sink.E
-    (E.cert_level !== :none && E.cert_cache !== nothing &&
-        E.coord_scale === nothing && E.denom_state === nothing) || return false
+    (
+        E.cert_level !== :none && E.cert_cache !== nothing &&
+            E.coord_scale === nothing && E.denom_state === nothing
+    ) || return false
     F_t, q_t = target_system_and_params(E.homotopy)
     (F_t === E.certsys && (q_t === nothing || q_t isa Vector{ComplexF64})) || return false
     cc = E.cert_cache::CertifyCache

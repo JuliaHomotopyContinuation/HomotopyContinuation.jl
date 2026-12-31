@@ -856,7 +856,9 @@ Base.@nospecializeinfer @noinline function _solve_core_impl(
         end
         if fill_residuals
             reuse_res = endgame !== nothing && csys !== nothing &&
-                size(csys, 1) == size(csys, 2) && !(F_t isa SquaredSystem)
+                !(F_t isa SquaredSystem) && let (mc, nc) = size(csys)
+                mc == nc
+            end
             _fill_residuals!(records, csys, q_t, n; reuse_filled = reuse_res)
         end
         Result(

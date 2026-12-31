@@ -135,7 +135,7 @@ function _pack_batch_params_into!(
     pH, qH = W.pH, W.qH
     d = ca - cb
     lanes = Val(N)
-    @inbounds begin
+    return @inbounds begin
         c_tup = ntuple(w -> is_chord ? (cb + r_buf[w] * d) : r_buf[w], lanes)
         fp_tup = ntuple(w -> (c_tup[w] - 1.0)^2 < c_tup[w] * c_tup[w], lanes)
         s_tup = ntuple(w -> ifelse(fp_tup[w], c_tup[w] - 1.0, c_tup[w]), lanes)

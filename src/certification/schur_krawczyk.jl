@@ -84,13 +84,17 @@ function _make_schur_cert_work(lu::SolverLU)::Union{Nothing, _SchurCertWork}
         k_col_l1 = Vector{Float64}(undef, m)
         @inbounds for j in 1:m
             s = 1.0
-            for i in 1:k; s += Ka[i, j]; end
+            for i in 1:k
+                s += Ka[i, j]
+            end
             k_col_l1[j] = s
         end
         invB_col_l1 = Vector{Float64}(undef, k)
         @inbounds for j in 1:k
             s = 0.0
-            for i in 1:k; s += invBa[i, j]; end
+            for i in 1:k
+                s += invBa[i, j]
+            end
             invB_col_l1[j] = s
         end
         w = _ConstRowCertWork(
@@ -409,8 +413,12 @@ function _const_row_krawczyk_rows!(
     J21_cur, J21_cura, col_l1 = w.J21_cur, w.J21_cura, w.col_l1
 
     @inbounds begin
-        for i in 1:k; eps1[i] = ε[p1_cols[i]]; end
-        for j in 1:m; eps2[j] = ε[p2_cols[j]]; end
+        for i in 1:k
+            eps1[i] = ε[p1_cols[i]]
+        end
+        for j in 1:m
+            eps2[j] = ε[p2_cols[j]]
+        end
 
         fill!(e_top, 0.0)
         for j in 1:k
@@ -746,7 +754,9 @@ end
         bl = sl.l
         for j in 1:g
             s = w_col_l1[j]
-            for i in 1:bl; s += Wa[i, j]; end
+            for i in 1:bl
+                s += Wa[i, j]
+            end
             w_col_l1[j] = s
         end
     end
@@ -774,8 +784,12 @@ end
         s_off = blk.s_offset
         for j in 1:bm
             s = 0.0
-            for i in 1:bl; s += Ta[i, j]; end
-            for i in 1:bd; s = muladd(s_col_w[s_off + i], Ra[i, j], s); end
+            for i in 1:bl
+                s += Ta[i, j]
+            end
+            for i in 1:bd
+                s = muladd(s_col_w[s_off + i], Ra[i, j], s)
+            end
             s > cnorm && (cnorm = s)
         end
     end
@@ -798,7 +812,9 @@ function _block_schur_krawczyk_rows!(
     Smid, Smida, Ms, Sinva, col_l1 = w.Smid, w.Smida, w.Ms, w.Sinva, w.col_l1
 
     @inbounds begin
-        for j in 1:g; eps_g[j] = ε[globals[j]]; end
+        for j in 1:g
+            eps_g[j] = ε[globals[j]]
+        end
         fill!(col_l1, 0.0)
         fill!(v_g, 0.0)
 
@@ -807,7 +823,9 @@ function _block_schur_krawczyk_rows!(
             bm, bl, bd = sl.m, sl.l, sl.d
             rows, lcols = blk.rows, blk.lcols
             γ_b = (3bm + 8) * BALL_U
-            for c in 1:bl; sl.eps_l[c] = ε[lcols[c]]; end
+            for c in 1:bl
+                sl.eps_l[c] = ε[lcols[c]]
+            end
             fill!(sl.rad_in, 0.0)
 
             for c in sl.other_cols

@@ -426,6 +426,7 @@ end
     nw = min(length(Ws), cld(M, _DUP_BATCH_CHUNK))
     work = [
         let W = Ws[w]
+            W.p_in_jac = false
             @inbounds for j in eachindex(W.p8)
                 W.p8[j] = CV(p[j])
             end

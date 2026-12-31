@@ -319,7 +319,7 @@ const FINAL_TAIL_CONTRACTION = 0.8
         accuracy = a
         if B === nothing && (
                 (unchanged && (!used_chord || a <= target)) ||
-                ((k >= 2 || try_pre_chord) && a <= 1.0e-14 && prev_a <= 1.0e-6)
+                    ((k >= 2 || try_pre_chord) && a <= 1.0e-14 && prev_a <= 1.0e-6)
             )
             break
         end
