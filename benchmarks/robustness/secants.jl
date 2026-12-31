@@ -22,7 +22,7 @@ function reversal(F, x, y, p, q)
 end
 
 function inspect_steps()
-    o = HC._regular_tracking_options(HC.first_pass_options(:default))
+    o = HC.HCCore._regular_tracking_options(HC.HCCore.first_pass_options(:default))
     transitions = changes = hits = false_alarms = 0
     for (; name, system, start, goal, p₀, p₁) in direction_cases()
         F = InterpretedSystem(system)
