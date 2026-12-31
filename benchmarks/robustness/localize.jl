@@ -9,7 +9,7 @@ function localize(io, dir)
     )
     for d in examples()
         d.name in ("flat", "cubic_turn", "pole_1.0e-22") || continue
-        ws = HC.CertifiedTrackerWorkspace(HC._prepare_certified_problem(d.F))
+        ws = HC.CertifiedPathTracking.CertifiedTrackerWorkspace(HC.CertifiedPathTracking._prepare_certified_problem(d.F))
         ref = deserialize(joinpath(dir, d.name * ".jls"))
         targets = validate_reference(ws, d, collect(eachindex(d.start)), ref)
         for v in variants(d, 1)
@@ -20,12 +20,12 @@ function localize(io, dir)
             mid = exact.(d.p₁) .+ Rational{BigInt}(r) .* (exact.(d.p₀) .- exact.(d.p₁))
             paths = certify_paths(d.F, d.start, d.p₀, mid; min_step = 1.0e-35)
             for (p, gold) in zip(paths, ref.paths)
-                p.certified && HC._same_checkpoint_root(p.start_box, gold.start_box) ||
+                p.certified && HC.CertifiedPathTracking._same_checkpoint_root(p.start_box, gold.start_box) ||
                     error("Unproven boundary for $(d.name)")
             end
             R = run_trial(d, v)
-            H = HC.solver_homotopy(ParameterHomotopy(InterpretedSystem(d.F), d.p₀, d.p₁))
-            T = Tracker(H, HC._first_pass_boundary_options(v.options, true), true)
+            H = HC.HCCore.solver_homotopy(ParameterHomotopy(InterpretedSystem(d.F), d.p₀, d.p₁))
+            T = Tracker(H, HC.HCCore._first_pass_boundary_options(v.options, true), true)
             set_scale!(T, d.start[v.order])
             for rec in R.records
                 i = v.order[rec.start]

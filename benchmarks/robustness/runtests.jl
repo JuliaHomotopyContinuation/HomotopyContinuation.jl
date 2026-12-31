@@ -16,7 +16,7 @@ BLAS.set_num_threads(1)
         eachcase(nothing, 64) do d, ids
             ref = generate(dir, d, ids)
             @test ref.key == inputs[d.name]
-            ws = HC.CertifiedTrackerWorkspace(HC._prepare_certified_problem(d.F))
+            ws = HC.CertifiedPathTracking.CertifiedTrackerWorkspace(HC.CertifiedPathTracking._prepare_certified_problem(d.F))
             boxes = validate_reference(ws, d, ids, ref)
             @test all(p -> p.certified, ref.paths)
             @test length(boxes) == length(ids)
@@ -38,7 +38,7 @@ BLAS.set_num_threads(1)
         d = first(examples())
         ref = generate(joinpath(dir, "limited"), d, [1, 2]; max_steps = 1)
         @test all(p -> !p.certified, ref.paths)
-        ws = HC.CertifiedTrackerWorkspace(HC._prepare_certified_problem(d.F))
+        ws = HC.CertifiedPathTracking.CertifiedTrackerWorkspace(HC.CertifiedPathTracking._prepare_certified_problem(d.F))
         @test_throws ErrorException validate_reference(ws, d, [1, 2], ref)
     end
 end
