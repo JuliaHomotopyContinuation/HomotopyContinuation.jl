@@ -655,6 +655,25 @@ function _emit_done!(sink::_CheckedBatchSink, k::Int, r::TrackerResult)
     return nothing
 end
 
+# Worker-private batch sink that recycles per-slot endpoint buffers across chunks.
+struct BufferedBatchSink <: AbstractBatchSink
+    results::Vector{TrackerResult}
+    endpoints::Vector{Vector{ComplexF64}}
+end
+BufferedBatchSink(results) =
+    BufferedBatchSink(results, Vector{Vector{ComplexF64}}(undef, length(results)))
+function _endpoint_copy!(sink::BufferedBatchSink, k, x)
+    buffers = sink.endpoints
+    if !isassigned(buffers, k)
+        buffers[k] = similar(x)
+    end
+    return copyto!(resize!(buffers[k], length(x)), x)
+end
+function _emit_done!(sink::BufferedBatchSink, k::Int, r::TrackerResult)
+    sink.results[k] = r
+    return nothing
+end
+
 Base.@nospecializeinfer @noinline function _handoff_init_failed!(
         W::BatchWorkspace, @nospecialize(T_sc::Tracker), @nospecialize(sink),
         cfg::BatchCfg, sid::Int

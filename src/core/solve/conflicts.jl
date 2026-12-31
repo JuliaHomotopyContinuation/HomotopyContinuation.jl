@@ -342,6 +342,16 @@ Base.@nospecializeinfer @noinline function _make_certify_caches(@nospecialize(sy
     ccs = Vector{typeof(cc1)}(undef, nw)
     ccs[1] = cc1
     if nw > 1
+        s1 = systems[1]
+        if s1 isa ModelKit.InterpretedSystem
+            P1 = certification_system(s1)
+            for k in 2:nw
+                sk = systems[k]
+                if sk isa ModelKit.InterpretedSystem && sk.certification_system === nothing && sk.system === s1.system
+                    sk.certification_system = P1 === s1 ? sk : P1
+                end
+            end
+        end
         with_single_blas_thread() do
             @sync for k in 2:nw
                 Threads.@spawn :default begin

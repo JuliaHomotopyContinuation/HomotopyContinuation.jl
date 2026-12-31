@@ -20,13 +20,13 @@ BLAS.set_num_threads(1)
 const DEFAULT_REG_OPTS = TrackerOptions(;
     β_τ = 0.8, max_steps = 10_000,
     max_dd_steps = 3_000, max_qd_steps = 400, max_cost_units = 60_000,
-    regular = HC._REGULAR_DEFAULT
+    regular = HC.HCCore._REGULAR_DEFAULT
 )
 
 const STRICT_REF_OPTS = TrackerOptions(;
     β_τ = 0.2, max_steps = 20_000,
     max_dd_steps = 6_000, max_qd_steps = 1_000, max_cost_units = 200_000,
-    regular = HC._STRICT_RULES
+    regular = HC.HCCore._STRICT_RULES
 )
 
 struct SuiteRow
@@ -78,7 +78,7 @@ function eval_paths(
         end
     else
         # Use solve() with retrack = () when !allow_restart, or with straight-reanchor allowed
-        retrack = allow_restart ? (HC.with_options(opts; β_τ = min(0.4, opts.β_τ), regular = HC._STRICT_RULES),) : ()
+        retrack = allow_restart ? (HC.HCCore.with_options(opts; β_τ = min(0.4, opts.β_τ), regular = HC.HCCore._STRICT_RULES),) : ()
         R = if scale === nothing
             solve(
                 H, starts; options = opts, retrack = retrack, targets = :regular,
@@ -88,7 +88,7 @@ function eval_paths(
             )
         else
             # First pass directly with explicit scale
-            recs = HC.first_pass([H], starts, opts, 0.0, Dict(:first => 0.0), false; scale = scale)
+            recs = HC.HCCore.first_pass([H], starts, opts, 0.0, Dict(:first => 0.0), false; scale = scale)
             (; records = recs)
         end
         length(R.records) == n || error("Incomplete batch")
@@ -248,7 +248,7 @@ function run_S01(opts::TrackerOptions, fixtures)
     for (cname, H, st, gl, mode, sc, rest) in cases
         passed = 0; jumps = 0; fails = 0; lus_list = Int[]; bad_h = Float64[]
         for h0 in h0s
-            o = HC.with_options(opts; initial_step = h0)
+            o = HC.HCCore.with_options(opts; initial_step = h0)
             r = eval_paths(H, st, gl; opts = o, mode = mode, scale = sc, allow_restart = rest)
             passed += r.ok ? 1 : 0
             jumps += r.jumps; fails += r.fails
@@ -333,7 +333,7 @@ function run_S02(opts::TrackerOptions)
             s_sq = [qroot(qs0, j) for j in 1:8]; g_sq = [qroot(1 + qs0, j) for j in 1:8]
             b_ok = true; b_j = 0; b_f = 0; b_l = 0
             for h0 in (0.031, 0.05, 0.077)
-                r = eval_paths(H_sq, s_sq, g_sq; opts = HC.with_options(opts; initial_step = h0), mode = :batch)
+                r = eval_paths(H_sq, s_sq, g_sq; opts = HC.HCCore.with_options(opts; initial_step = h0), mode = :batch)
                 b_ok &= r.ok; b_j += r.jumps; b_f += r.fails; b_l += r.lus
             end
             passed += b_ok ? 1 : 0; jumps += b_j; fails += b_f; push!(lus, b_l)
@@ -389,15 +389,15 @@ function run_S03(opts::TrackerOptions)
             HC.factorize!(F_s, A0)
             # Read the trial determinant after a real Newton guard update.
             # The batch update includes its scale fallback on each lane.
-            rules = HC._REGULAR_DEFAULT
+            rules = HC.HCCore._REGULAR_DEFAULT
             st = HC.TrackState(ones(ComplexF64, 4), 0.05, 0.8)
-            HC._det_newton_step!(st, F_s, 1, 1, rules)
+            HC.HCCore._det_newton_step!(st, F_s, 1, 1, rules)
             err_s = trial_det_error(st.history, d_ref)
-            BF = HC.BatchSplitLU{8}(4)
+            BF = HC.LA.BatchSplitLU{8}(4)
             M8 = [ModelKit.ComplexVec8(A0[i, j]) for i in 1:4, j in 1:4]
-            HC.batch_factorize!(BF, M8)
+            HC.LA.batch_factorize!(BF, M8)
             slots = [(; st = HC.TrackState(ones(ComplexF64, 4), 0.05, 0.8), iters = 0) for _ in 1:8]
-            HC._batch_det_newton_typed!(slots, collect(1:8), BF, BF.nonsingular, 8, rules)
+            HC.HCCore._batch_det_newton_typed!(slots, collect(1:8), BF, BF.nonsingular, 8, rules)
             err_b = maximum(slot -> trial_det_error(slot.st.history, d_ref), slots)
 
             ok = err_s < 1.0e-10 && err_b < 1.0e-10
@@ -439,8 +439,8 @@ function run_S03(opts::TrackerOptions)
             ok || push!(bad, "$tag(sc_j=$(r1.jumps),bt_j=$(r2.jumps),sc_f=$(r1.fails),bt_f=$(r2.fails))")
         end
         # Report whether the wrapper changes probe availability.
-        can_p_raw = HC._can_probe(H0)
-        can_p_sc = HC._can_probe(ParameterHomotopy(Scaled(F0, ones(4), ones(4)), H0.p, H0.q))
+        can_p_raw = HC.HCCore._can_probe(H0)
+        can_p_sc = HC.HCCore._can_probe(ParameterHomotopy(Scaled(F0, ones(4), ones(4)), H0.p, H0.q))
         probe_note = can_p_raw == can_p_sc ? "" : "Scaled disables _can_probe ($can_p_raw->$can_p_sc)"
         note = join(filter(!isempty, [isempty(bad) ? "" : join(bad, "; "), probe_note]), " | ")
         push!(
@@ -614,7 +614,7 @@ function run_S05(opts::TrackerOptions)
             # Also check initial_step jitter {0.045, 0.05, 0.057}
             ok_k = true; jp_k = 0; fl_k = 0; lu_k = 0
             for h0 in (0.045, 0.05, 0.057)
-                r = eval_paths(H, st, gl; opts = HC.with_options(opts; initial_step = h0))
+                r = eval_paths(H, st, gl; opts = HC.HCCore.with_options(opts; initial_step = h0))
                 ok_k &= r.ok; jp_k += r.jumps; fl_k += r.fails; lu_k += r.lus
             end
             passed += ok_k ? 1 : 0; jumps += jp_k; fails += fl_k; push!(lus, lu_k)
@@ -634,7 +634,7 @@ function run_S05(opts::TrackerOptions)
         r_prev = vcat(fill(100.0, 4), ones(8)) # 4 rows shrunk by 10x each -> dL_row = log(10) per vanishing row
         r_next = ones(12)
         dL_raw = 4 * log(10.0) # exact det drop
-        dL_eff = HC._had_effective_dL(dL_raw, r_prev, r_next, buf, 12)
+        dL_eff = HC.HCCore._had_effective_dL(dL_raw, r_prev, r_next, buf, 12)
         # Should retain at least single-row collapse log(10.0) ≈ 2.3026, not diluted 4/12*log(10) ≈ 0.7675!
         ok = dL_eff >= 0.95 * log(10.0)
         push!(
@@ -760,7 +760,7 @@ function run_S07(opts::TrackerOptions)
         goals = [rt(p1[1], s1, s2) for s1 in (1, -1) for s2 in (1, -1)]
         passed = 0; jumps = 0; fails = 0; lus = Int[]; bad = Float64[]
         for h0 in (0.031, 0.043, 0.05, 0.061, 0.077)
-            r = eval_paths(H, starts, goals; opts = HC.with_options(opts; initial_step = h0))
+            r = eval_paths(H, starts, goals; opts = HC.HCCore.with_options(opts; initial_step = h0))
             passed += r.ok ? 1 : 0; jumps += r.jumps; fails += r.fails; push!(lus, r.lus)
             r.ok || push!(bad, h0)
         end
@@ -788,7 +788,7 @@ function run_S07(opts::TrackerOptions)
         goals = [rt(p1[1], 1), rt(p1[1], -1)]
         passed = 0; jumps = 0; fails = 0; lus = Int[]; bad = Float64[]
         for h0 in (0.031, 0.045, 0.05, 0.063, 0.081)
-            r = eval_paths(H, starts, goals; opts = HC.with_options(opts; initial_step = h0))
+            r = eval_paths(H, starts, goals; opts = HC.HCCore.with_options(opts; initial_step = h0))
             passed += r.ok ? 1 : 0; jumps += r.jumps; fails += r.fails; push!(lus, r.lus)
             r.ok || push!(bad, h0)
         end
@@ -810,7 +810,7 @@ function run_S07(opts::TrackerOptions)
         X = reshape(ComplexF64[1, x1, x2, x3], 4, 1)
         τ = abs(x2 / x3)
         st = HC.TrackState(ComplexF64[1], opts.initial_step, opts.β_τ)
-        h = first(HC._step_plan(X, [1.0], st, τ, opts, opts.regular, false, HC.F64))
+        h = first(HC.HCCore._step_plan(X, [1.0], st, τ, opts, opts.regular, false, HC.F64))
         ok = 0 < h <= d
         push!(
             rows, SuiteRow(
@@ -835,7 +835,7 @@ function run_S07(opts::TrackerOptions)
         goals = [rt(p1[1], k) for k in 0:2]
         passed = 0; jumps = 0; fails = 0; lus = Int[]; bad = Float64[]
         for h0 in (0.029, 0.041, 0.05, 0.063, 0.083)
-            r = eval_paths(H, starts, goals; opts = HC.with_options(opts; initial_step = h0))
+            r = eval_paths(H, starts, goals; opts = HC.HCCore.with_options(opts; initial_step = h0))
             passed += r.ok ? 1 : 0; jumps += r.jumps; fails += r.fails; push!(lus, r.lus)
             r.ok || push!(bad, h0)
         end
@@ -871,7 +871,7 @@ function run_S07(opts::TrackerOptions)
         goals = [rt(p1[1], s1, s2) for s1 in (1, -1) for s2 in (1, -1)]
         passed = 0; jumps = 0; fails = 0; lus = Int[]; bad = Float64[]
         for h0 in (0.031, 0.045, 0.05, 0.061, 0.079)
-            r = eval_paths(H, starts, goals; opts = HC.with_options(opts; initial_step = h0))
+            r = eval_paths(H, starts, goals; opts = HC.HCCore.with_options(opts; initial_step = h0))
             passed += r.ok ? 1 : 0; jumps += r.jumps; fails += r.fails; push!(lus, r.lus)
             r.ok || push!(bad, h0)
         end
@@ -909,10 +909,10 @@ function run_S07(opts::TrackerOptions)
         goals = [ComplexF64[s1 * x1_1, s2 * x2_1] for s1 in (1, -1) for s2 in (1, -1)]
         passed = 0; jumps = 0; fails = 0; lus = Int[]; bad = Float64[]
         for h0 in (0.031, 0.045, 0.05, 0.065, 0.083)
-            r1 = eval_paths(H_rf, starts, goals; opts = HC.with_options(opts; initial_step = h0), mode = :scalar)
+            r1 = eval_paths(H_rf, starts, goals; opts = HC.HCCore.with_options(opts; initial_step = h0), mode = :scalar)
             r2 = eval_paths(
                 H_rf, vcat(starts, starts), vcat(goals, goals);
-                opts = HC.with_options(opts; initial_step = h0), mode = :batch
+                opts = HC.HCCore.with_options(opts; initial_step = h0), mode = :batch
             )
             ok = r1.ok && r2.ok
             passed += ok ? 1 : 0; jumps += r1.jumps + r2.jumps; fails += r1.fails + r2.fails
@@ -944,7 +944,7 @@ function run_S08(opts::TrackerOptions)
             _, H, st, gl = make_fold_system(; n = 2, k_folds = 1, gap = g, b = 0.371, η = 0.95)
             for h0 in h0s
                 r = eval_paths(
-                    H, st, gl; opts = HC.with_options(opts; initial_step = h0),
+                    H, st, gl; opts = HC.HCCore.with_options(opts; initial_step = h0),
                     mode = :batch, allow_restart = true
                 )
                 ok_g &= r.ok; jp_g += r.jumps; fl_g += r.fails; lu_g += r.lus
@@ -967,7 +967,7 @@ function run_S08(opts::TrackerOptions)
             _, H, st, gl = make_fold_system(; n = 4, k_folds = 2, gap = g, b = 0.371, η = 0.95, row_mix = true)
             for h0 in h0s
                 r = eval_paths(
-                    H, st, gl; opts = HC.with_options(opts; initial_step = h0),
+                    H, st, gl; opts = HC.HCCore.with_options(opts; initial_step = h0),
                     mode = :batch, allow_restart = true
                 )
                 ok_g &= r.ok; jp_g += r.jumps; fl_g += r.fails; lu_g += r.lus
@@ -991,7 +991,7 @@ function run_S08(opts::TrackerOptions)
             _, H, st, gl = make_overdet_fold(; δ = g)
             for h0 in h0s
                 r = eval_paths(
-                    H, vcat(st, st), vcat(gl, gl); opts = HC.with_options(opts; initial_step = h0),
+                    H, vcat(st, st), vcat(gl, gl); opts = HC.HCCore.with_options(opts; initial_step = h0),
                     mode = :batch, allow_restart = true
                 )
                 ok_g &= r.ok; jp_g += r.jumps; fl_g += r.fails; lu_g += r.lus
@@ -1077,8 +1077,8 @@ end
 # ---------------------------------------------------------------------------
 function run_S10(opts::TrackerOptions)
     rows = SuiteRow[]
-    opts_unguarded = HC.with_options(
-        opts; regular = HC.RegularPathOptions(;
+    opts_unguarded = HC.HCCore.with_options(
+        opts; regular = HC.HCCore.RegularPathOptions(;
             shared_predictor = true, early_newton = true, expand_radius = true
         )
     )
@@ -1215,16 +1215,16 @@ function run_S11(fixtures)
 
     configs = Tuple{String, TrackerOptions}[
         ("ALL_ON (_REGULAR_DEFAULT)", DEFAULT_REG_OPTS),
-        ("ALL_OFF (β=0.8)", HC.with_options(DEFAULT_REG_OPTS; regular = HC._REGULAR_OFF)),
-        ("STOCK_MAIN (β=0.4, OFF)", HC.with_options(DEFAULT_REG_OPTS; β_τ = 0.4, regular = HC._REGULAR_OFF)),
-        ("STRICT_RULES (β=0.8)", HC.with_options(DEFAULT_REG_OPTS; regular = HC._STRICT_RULES)),
+        ("ALL_OFF (β=0.8)", HC.HCCore.with_options(DEFAULT_REG_OPTS; regular = HC.HCCore._REGULAR_OFF)),
+        ("STOCK_MAIN (β=0.4, OFF)", HC.HCCore.with_options(DEFAULT_REG_OPTS; β_τ = 0.4, regular = HC.HCCore._REGULAR_OFF)),
+        ("STRICT_RULES (β=0.8)", HC.HCCore.with_options(DEFAULT_REG_OPTS; regular = HC.HCCore._STRICT_RULES)),
     ]
-    for f in fieldnames(HC.RegularPathOptions)
+    for f in fieldnames(HC.HCCore.RegularPathOptions)
         push!(
             configs, (
-                "LOO -$(f)", HC.with_options(
+                "LOO -$(f)", HC.HCCore.with_options(
                     DEFAULT_REG_OPTS;
-                    regular = HC._regular_default(; f => false)
+                    regular = HC.HCCore._regular_default(; f => false)
                 ),
             )
         )
@@ -1241,7 +1241,7 @@ function run_S11(fixtures)
             bad = 0
             for h0 in (0.031, 0.045, 0.05, 0.057, 0.077)
                 r = eval_paths(
-                    H, st, gl; opts = HC.with_options(o; initial_step = h0),
+                    H, st, gl; opts = HC.HCCore.with_options(o; initial_step = h0),
                     mode = mode, scale = sc, allow_restart = rest
                 )
                 bad += r.jumps + r.fails
@@ -1299,7 +1299,7 @@ function run_S12(opts::TrackerOptions, fixtures)
     let betas = [0.4, 0.6, 0.7, 0.75, 0.8, 0.85, 0.95]
         passed = 0; jumps = 0; fails = 0; lus = Int[]; bad = String[]
         for β in betas
-            o = HC.with_options(opts; β_τ = β)
+            o = HC.HCCore.with_options(opts; β_τ = β)
             r1 = eval_paths(H_a5, s_a5, g_a5; opts = o)
             r2 = eval_paths(H_a3, repeat(s_a3, 4), repeat(g_a3, 4); opts = o, mode = :batch)
             r3 = eval_paths(H_od, vcat(s_od, s_od), vcat(g_od, g_od); opts = o, mode = :batch)
@@ -1327,7 +1327,7 @@ function run_S12(opts::TrackerOptions, fixtures)
     let tols = [1.0e-6, 1.0e-7, 1.0e-8, 1.0e-9, 1.0e-10]
         passed = 0; jumps = 0; fails = 0; lus = Int[]; bad = String[]
         for nt in tols
-            o = HC.with_options(opts; newton_tol = nt)
+            o = HC.HCCore.with_options(opts; newton_tol = nt)
             r1 = eval_paths(H_a5, s_a5, g_a5; opts = o)
             r2 = eval_paths(fixtures.fano.H, fixtures.fano.starts, fixtures.fano.goals; opts = o, mode = :batch)
             r3 = eval_paths(

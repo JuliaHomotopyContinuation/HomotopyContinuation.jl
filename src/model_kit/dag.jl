@@ -1806,6 +1806,9 @@ end
 _has_exact_literals(nd::Node) = is_exact_num(nd.num) &&
     (nd.kind !== NK_ADD || all(t -> is_exact_num(last(t)), nd.add_terms))
 
+_has_finite_literals(nd::Node) = _lit_isfinite(nd.num) &&
+    (nd.kind !== NK_ADD || all(t -> _lit_isfinite(last(t)), nd.add_terms))
+
 """
     dag_node_count(ex)
     dag_node_count(exs)
@@ -1875,12 +1878,12 @@ function _rewrite_dag!(memo::Dict{Int, Expression}, id::Int32, exactify::Bool)::
     haskey(memo, iid) && return memo[iid]
     nd = _node(id)
     res = if nd.kind === NK_NUM
-        exactify ? Expression(exactify_lit(nd.num)) : _expr_from_id(id)
+        (exactify && !is_exact_num(nd.num)) ? Expression(exactify_lit(nd.num)) : _expr_from_id(id)
     elseif nd.kind in (NK_CONST, NK_VAR)
         _expr_from_id(id)
     elseif nd.kind === NK_ADD
         n_t = length(nd.add_terms)
-        changed = exactify
+        changed = exactify && !_has_exact_literals(nd)
         sub_ids = Vector{Int32}(undef, n_t)
         for k in 1:n_t
             tid = nd.add_terms[k][1]
@@ -1895,13 +1898,17 @@ function _rewrite_dag!(memo::Dict{Int, Expression}, id::Int32, exactify::Bool)::
             pairs = Tuple{Int32, LitVal}[]; sizehint!(pairs, n_t)
             for k in 1:n_t
                 tc = exactify ? exactify_lit(nd.add_terms[k][2]) : nd.add_terms[k][2]
-                _push_add_operand!(offset, pairs, sub_ids[k], tc)
+                if exactify && _node(sub_ids[k]).kind === NK_ADD
+                    lit_iszero(tc) || push!(pairs, (sub_ids[k], tc))
+                else
+                    _push_add_operand!(offset, pairs, sub_ids[k], tc)
+                end
             end
             _expr_from_id(_make_add(offset[], pairs))
         end
     elseif nd.kind === NK_MUL
         n_f = length(nd.mul_factors)
-        changed = exactify
+        changed = exactify && !is_exact_num(nd.num)
         sub_ids = Vector{Int32}(undef, n_f)
         for k in 1:n_f
             bid = nd.mul_factors[k][1]
@@ -1915,13 +1922,19 @@ function _rewrite_dag!(memo::Dict{Int, Expression}, id::Int32, exactify::Bool)::
             coeff = Ref{LitVal}(exactify ? exactify_lit(nd.num) : nd.num)
             facs = Tuple{Int32, Int64}[]; sizehint!(facs, n_f)
             for k in 1:n_f
-                _push_mul_operand!(coeff, facs, sub_ids[k], nd.mul_factors[k][2])
+                if exactify && _node(sub_ids[k]).kind === NK_MUL
+                    push!(facs, (sub_ids[k], nd.mul_factors[k][2]))
+                else
+                    _push_mul_operand!(coeff, facs, sub_ids[k], nd.mul_factors[k][2])
+                end
                 lit_iszero(coeff[]) && break
             end
             _expr_from_id(_make_mul(coeff[], facs))
         end
     elseif nd.kind === NK_POW
-        _rewrite_dag!(memo, nd.aux, exactify)^_rewrite_dag!(memo, nd.aux2, exactify)
+        b = _rewrite_dag!(memo, nd.aux, exactify)
+        e = _rewrite_dag!(memo, nd.aux2, exactify)
+        (b.id == nd.aux && e.id == nd.aux2) ? _expr_from_id(id) : b^e
     else # NK_UNARY
         arg = _rewrite_dag!(memo, nd.aux2, exactify)
         arg.id == nd.aux2 ? _expr_from_id(id) : _apply_unary_expr(UnaryOp(nd.aux), arg)

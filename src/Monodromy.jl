@@ -37,7 +37,7 @@ using ..CertifiedPathTracking: CertifiedPathTracking,
 import ..CertifiedPathTracking: certify_monodromy_group
 
 using ..HCCore: HCCore,
-    AbstractBatchSink, AbstractSubspaceHomotopy, BATCH_CHUNK, BATCH_W,
+    AbstractSubspaceHomotopy, BATCH_CHUNK, BATCH_W,
     BatchWorkspace, CertifyOptions, ExtPoint,
     ExtrinsicSubspaceHomotopy, LinearSubspace, MAX_LEVEL,
     ParameterHomotopy, PathResult,
@@ -55,7 +55,7 @@ using ..HCCore: HCCore,
     unwrap_interpreted_system, unwrap_modelkit_system,
     worker_count,
     add!, ambient_dim,
-    batch_track_chunk!, can_batch_track,
+    BufferedBatchSink, batch_track_chunk!, can_batch_track,
     codim, compute_scale!, default_retrack, dim,
     each_chunk,
     each_path, extrinsic, first_pass_options,
@@ -70,7 +70,7 @@ using ..HCCore: HCCore,
     unwrap_homotopy, unwrap_segment, with_options, worker_homotopy
 
 import ..HCCore:
-    Solver, certify_summary, emit_done!, endpoint_copy!, slice_system,
+    Solver, certify_summary, slice_system,
     with_projective_groups, certification,
     is_complete, is_success, nreal, nresults, nsolutions,
     orbits, real_solutions, results, seed, solve, trace, with_fields

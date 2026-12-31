@@ -539,7 +539,7 @@ function _build_single_stage_start(
     )
     n = ModelKit.nvariables(sys_work)
     sys_sc = build_scaled_system(sys_work, sc; supports = st.supports, scaled_coeffs, raw_coeffs = st.coeffs)
-    F_sc = ModelKit.InterpretedSystem(sys_sc)
+    F_sc = ModelKit.InterpretedSystem(sys_sc; exact = sys_sc === sys_work)
     H, starts = if chosen isa MultiHomogeneousAlg
         G = LinearProductStartSystem(st.groups, st.D_mh; rng)
         (MultiHomogeneousHomotopy(F_sc, G), MultiHomogeneousStartSolutionsIterator(G))

@@ -755,19 +755,7 @@ function _copy_chunk_point!(buffers, k, x)
     return copyto!(resize!(buffers[k], length(x)), x)
 end
 
-struct MonodromyBatchSink <: AbstractBatchSink
-    results::Vector{TrackerResult}
-    endpoints::Vector{Vector{ComplexF64}}
-end
-MonodromyBatchSink(results) = MonodromyBatchSink(results, Vector{Vector{ComplexF64}}(undef, length(results)))
-
-# These endpoints are borrowed until the next chunk on this worker.
-endpoint_copy!(sink::MonodromyBatchSink, k, x) = _copy_chunk_point!(sink.endpoints, k, x)
-
-function emit_done!(sink::MonodromyBatchSink, k::Int, r::TrackerResult)
-    sink.results[k] = r
-    return nothing
-end
+const MonodromyBatchSink = BufferedBatchSink
 
 mutable struct _MonodromyWorker{H <: AbstractHomotopy, T <: Tracker, DC}
     id::Int
