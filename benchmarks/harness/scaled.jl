@@ -23,10 +23,10 @@ Scaled(F, c, d) = Scaled(
     zeros(HomotopyContinuation.ComplexDF64, length(d))
 )
 # Fresh x, tx and xd as well as fresh evaluator tapes. c and d are never written.
-HomotopyContinuation.symbolic_system(G::Scaled) = HomotopyContinuation.symbolic_system(G.F)
-HomotopyContinuation.schur_model(G::Scaled) = HomotopyContinuation.schur_model(G.F)
-HomotopyContinuation.batch_eval_system(G::Scaled) = HomotopyContinuation.batch_eval_system(G.F)
-HomotopyContinuation.batch_scaling(G::Scaled) = (G.c, G.d)
+HomotopyContinuation.LA.symbolic_system(G::Scaled) = HomotopyContinuation.LA.symbolic_system(G.F)
+HomotopyContinuation.LA.schur_model(G::Scaled) = HomotopyContinuation.LA.schur_model(G.F)
+HomotopyContinuation.LA.batch_eval_system(G::Scaled) = HomotopyContinuation.LA.batch_eval_system(G.F)
+HomotopyContinuation.LA.batch_scaling(G::Scaled) = (G.c, G.d)
 HomotopyContinuation.worker_system(G::Scaled) = Scaled(HomotopyContinuation.worker_system(G.F), G.c, G.d)
 Base.size(G::Scaled) = size(G.F)
 Base.size(G::Scaled, d::Integer) = size(G.F, d)
@@ -91,26 +91,26 @@ struct ScaledCertifyCache{C}
     inner::C
     d::Vector{Float64}
 end
-HomotopyContinuation.certifiable(G::Scaled) = G
-HomotopyContinuation.is_real_cert_system(G::Scaled, p) = HomotopyContinuation.is_real_cert_system(G.F, p)
-function HomotopyContinuation.certify_cache(G::Scaled)
-    inner = HomotopyContinuation.certify_cache(G.F)
+HomotopyContinuation.Certification.certifiable(G::Scaled) = G
+HomotopyContinuation.Certification.is_real_cert_system(G::Scaled, p) = HomotopyContinuation.Certification.is_real_cert_system(G.F, p)
+function HomotopyContinuation.Certification.certify_cache(G::Scaled)
+    inner = HomotopyContinuation.Certification.certify_cache(G.F)
     return inner === nothing ? nothing : ScaledCertifyCache(inner, G.d)
 end
 
-function _scaled_cball_div_outward(b::HomotopyContinuation.CDisk, dj::Float64)
+function _scaled_cball_div_outward(b::HomotopyContinuation.Certification.CDisk, dj::Float64)
     my = ComplexF64(real(b.m) / dj, imag(b.m) / dj)
-    err = HomotopyContinuation.up(HomotopyContinuation.BALL_U * max(abs(real(my)), abs(imag(my))))
-    return HomotopyContinuation.CDisk(my, HomotopyContinuation.up(nextfloat(b.r / dj) + err))
+    err = HomotopyContinuation.Certification.up(HomotopyContinuation.Certification.BALL_U * max(abs(real(my)), abs(imag(my))))
+    return HomotopyContinuation.Certification.CDisk(my, HomotopyContinuation.Certification.up(nextfloat(b.r / dj) + err))
 end
-function _scaled_cball_div_inward(b::HomotopyContinuation.CDisk, dj::Float64)
+function _scaled_cball_div_inward(b::HomotopyContinuation.Certification.CDisk, dj::Float64)
     my = ComplexF64(real(b.m) / dj, imag(b.m) / dj)
-    err = HomotopyContinuation.up(HomotopyContinuation.BALL_U * max(abs(real(my)), abs(imag(my))))
+    err = HomotopyContinuation.Certification.up(HomotopyContinuation.Certification.BALL_U * max(abs(real(my)), abs(imag(my))))
     ry = max(0.0, prevfloat(prevfloat(b.r / dj) - err))
-    return HomotopyContinuation.CDisk(my, ry)
+    return HomotopyContinuation.Certification.CDisk(my, ry)
 end
-function _scaled_arb_div_inward!(out::HomotopyContinuation.Arblib.Arb, u, dj::Float64, prec::Int)
-    A = HomotopyContinuation.Arblib
+function _scaled_arb_div_inward!(out::HomotopyContinuation.ModelKit.Arblib.Arb, u, dj::Float64, prec::Int)
+    A = HomotopyContinuation.ModelKit.Arblib
     m = A.Arb(A.midref(u); prec)
     r = A.Arb(A.Arf(A.radref(u)); prec)
     da = A.Arb(dj; prec)
@@ -132,10 +132,10 @@ function _unscale_cert(c::HomotopyContinuation.SolutionCertificate, d::Vector{Fl
     if !c.certified
         return HomotopyContinuation.SolutionCertificate(
             c.index, false, false, c.precision,
-            c.solution ./ d, HomotopyContinuation.CDisk[], HomotopyContinuation.CDisk[], nothing, nothing
+            c.solution ./ d, HomotopyContinuation.Certification.CDisk[], HomotopyContinuation.Certification.CDisk[], nothing, nothing
         )
     end
-    A = HomotopyContinuation.Arblib
+    A = HomotopyContinuation.ModelKit.Arblib
     if c.arb_enclosure !== nothing
         prec = max(c.precision, 64)
         ae_y = A.AcbMatrix(n, 1; prec)
@@ -155,21 +155,21 @@ function _unscale_cert(c::HomotopyContinuation.SolutionCertificate, d::Vector{Fl
                 au_y[j, 1] = A.Acb(tr, ti; prec)
             end
         end
-        enc_y = HomotopyContinuation.CDisk[HomotopyContinuation.outer_ball(ae_y[j, 1]) for j in 1:n]
+        enc_y = HomotopyContinuation.Certification.CDisk[HomotopyContinuation.Certification.outer_ball(ae_y[j, 1]) for j in 1:n]
         uniq_y = au_y !== nothing ?
-            HomotopyContinuation.CDisk[HomotopyContinuation.inner_ball(au_y[j, 1]) for j in 1:n] :
-            HomotopyContinuation.CDisk[_scaled_cball_div_inward(c.uniqueness[j], d[j]) for j in 1:n]
+            HomotopyContinuation.Certification.CDisk[HomotopyContinuation.Certification.inner_ball(au_y[j, 1]) for j in 1:n] :
+            HomotopyContinuation.Certification.CDisk[_scaled_cball_div_inward(c.uniqueness[j], d[j]) for j in 1:n]
         sol_y = ComplexF64[b.m for b in enc_y]
         return HomotopyContinuation.SolutionCertificate(c.index, true, c.real, c.precision, sol_y, enc_y, uniq_y, ae_y, au_y)
     end
-    enc_y = HomotopyContinuation.CDisk[_scaled_cball_div_outward(c.enclosure[j], d[j]) for j in 1:n]
-    uniq_y = HomotopyContinuation.CDisk[_scaled_cball_div_inward(c.uniqueness[j], d[j]) for j in 1:n]
+    enc_y = HomotopyContinuation.Certification.CDisk[_scaled_cball_div_outward(c.enclosure[j], d[j]) for j in 1:n]
+    uniq_y = HomotopyContinuation.Certification.CDisk[_scaled_cball_div_inward(c.uniqueness[j], d[j]) for j in 1:n]
     sol_y = ComplexF64[b.m for b in enc_y]
     return HomotopyContinuation.SolutionCertificate(c.index, true, c.real, c.precision, sol_y, enc_y, uniq_y, nothing, nothing)
 end
 
-HomotopyContinuation.certify_endpoint!(sc::ScaledCertifyCache, y::AbstractVector, p, index::Int; kwargs...) =
-    _unscale_cert(HomotopyContinuation.certify_endpoint!(sc.inner, sc.d .* y, p, index; kwargs...), sc.d)
+HomotopyContinuation.Certification.certify_endpoint!(sc::ScaledCertifyCache, y::AbstractVector, p, index::Int; kwargs...) =
+    _unscale_cert(HomotopyContinuation.Certification.certify_endpoint!(sc.inner, sc.d .* y, p, index; kwargs...), sc.d)
 function HomotopyContinuation.certify(G::Scaled, ys::AbstractVector{<:AbstractVector}, p = nothing; kwargs...)
     res = HomotopyContinuation.certify(G.F, [G.d .* y for y in ys], p; kwargs...)
     return HomotopyContinuation.CertificationResult(

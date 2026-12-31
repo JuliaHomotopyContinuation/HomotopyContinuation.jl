@@ -810,7 +810,7 @@ function run_S07(opts::TrackerOptions)
         X = reshape(ComplexF64[1, x1, x2, x3], 4, 1)
         τ = abs(x2 / x3)
         st = HC.TrackState(ComplexF64[1], opts.initial_step, opts.β_τ)
-        h = first(HC.HCCore._step_plan(X, [1.0], st, τ, opts, opts.regular, false, HC.F64))
+        h = first(HC.HCCore._step_plan(X, [1.0], st, τ, opts, opts.regular, false, HC.HCCore.F64))
         ok = 0 < h <= d
         push!(
             rows, SuiteRow(
