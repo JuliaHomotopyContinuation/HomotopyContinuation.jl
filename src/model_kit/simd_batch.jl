@@ -35,9 +35,8 @@ Base.promote_rule(::Type{ComplexVec{W}}, ::Type{<:Number}) where {W} = ComplexVe
 @inline Base.isfinite(z::ComplexVec{W}) where {W} =
     all(isfinite, z.r) && all(isfinite, z.i)
 
-# Primitive W-wide Float64 tuple arithmetic. Explicit `<W x double>` LLVM vector ops
-# for W in (2, 4, 8) guarantee native NEON/AVX2/AVX-512 SIMD lowering in both JIT and
-# AOT pkgimages without relying on LLVM's SLP vectorizer across multi-loop kernels.
+# Primitive W-wide Float64 tuple arithmetic (LLVM auto-vectorizes to NEON/AVX2 FMAs
+# without inflating per-caller Julia IR with VecElement boxing/unboxing).
 @inline _vadd(a::NTuple{W, Float64}, b::NTuple{W, Float64}) where {W} =
     ntuple(k -> @inbounds(a[k] + b[k]), Val(W))
 @inline _vsub(a::NTuple{W, Float64}, b::NTuple{W, Float64}) where {W} =
@@ -69,91 +68,41 @@ Base.promote_rule(::Type{ComplexVec{W}}, ::Type{<:Number}) where {W} = ComplexVe
 @inline _vsplat(s::Float64, ::Val{W}) where {W} =
     ntuple(_ -> s, Val(W))
 
-@inline _to_vec(t::NTuple{W, Float64}) where {W} =
-    ntuple(k -> @inbounds(VecElement(t[k])), Val(W))
-@inline _from_vec(v::NTuple{W, VecElement{Float64}}) where {W} =
-    ntuple(k -> @inbounds(v[k].value), Val(W))
-@inline _splat_vec(s::Float64, ::Val{W}) where {W} =
-    ntuple(_ -> VecElement(s), Val(W))
+@inline _to_vec8(t::NTuple{8, Float64}) =
+    ntuple(k -> @inbounds(VecElement(t[k])), Val(8))
+@inline _to_vec8_neg(t::NTuple{8, Float64}) =
+    ntuple(k -> @inbounds(VecElement(-t[k])), Val(8))
+@inline _from_vec8(v::NTuple{8, VecElement{Float64}}) =
+    ntuple(k -> @inbounds(v[k].value), Val(8))
+@inline _splat_vec8(s::Float64) =
+    ntuple(_ -> VecElement(s), Val(8))
 
-for W in (2, 4, 8)
-    VT = NTuple{W, VecElement{Float64}}
-    TT = NTuple{W, Float64}
-    vty = "<$W x double>"
-    add_ir = "define $vty @entry($vty %a, $vty %b) #0 { %r = fadd $vty %a, %b\n ret $vty %r }\nattributes #0 = { alwaysinline }"
-    sub_ir = "define $vty @entry($vty %a, $vty %b) #0 { %r = fsub $vty %a, %b\n ret $vty %r }\nattributes #0 = { alwaysinline }"
-    mul_ir = "define $vty @entry($vty %a, $vty %b) #0 { %r = fmul $vty %a, %b\n ret $vty %r }\nattributes #0 = { alwaysinline }"
-    div_ir = "define $vty @entry($vty %a, $vty %b) #0 { %r = fdiv $vty %a, %b\n ret $vty %r }\nattributes #0 = { alwaysinline }"
-    neg_ir = "define $vty @entry($vty %a) #0 { %r = fneg $vty %a\n ret $vty %r }\nattributes #0 = { alwaysinline }"
-    fma_ir = """
-    declare $vty @llvm.fmuladd.v$(W)f64($vty, $vty, $vty)
-    define $vty @entry($vty %a, $vty %b, $vty %c) #0 {
-      %r = call $vty @llvm.fmuladd.v$(W)f64($vty %a, $vty %b, $vty %c)
-      ret $vty %r
-    }
-    attributes #0 = { alwaysinline }
-    """
-    fnma_ir = """
-    declare $vty @llvm.fmuladd.v$(W)f64($vty, $vty, $vty)
-    define $vty @entry($vty %a, $vty %b, $vty %c) #0 {
-      %na = fneg $vty %a
-      %r = call $vty @llvm.fmuladd.v$(W)f64($vty %na, $vty %b, $vty %c)
-      ret $vty %r
-    }
-    attributes #0 = { alwaysinline }
-    """
-    abs_ir = """
-    declare $vty @llvm.fabs.v$(W)f64($vty)
-    define $vty @entry($vty %a) #0 {
-      %r = call $vty @llvm.fabs.v$(W)f64($vty %a)
-      ret $vty %r
-    }
-    attributes #0 = { alwaysinline }
-    """
-    sqrt_ir = """
-    declare $vty @llvm.sqrt.v$(W)f64($vty)
-    define $vty @entry($vty %a) #0 {
-      %r = call $vty @llvm.sqrt.v$(W)f64($vty %a)
-      ret $vty %r
-    }
-    attributes #0 = { alwaysinline }
-    """
-    abs_up_ir = """
-    declare $vty @llvm.fabs.v$(W)f64($vty)
-    declare $vty @llvm.fmuladd.v$(W)f64($vty, $vty, $vty)
-    declare $vty @llvm.sqrt.v$(W)f64($vty)
-    define $vty @entry($vty %mr, $vty %mi) #0 {
-      %ar = call $vty @llvm.fabs.v$(W)f64($vty %mr)
-      %ai = call $vty @llvm.fabs.v$(W)f64($vty %mi)
-      %ii = fmul $vty %ai, %ai
-      %s = call $vty @llvm.fmuladd.v$(W)f64($vty %ar, $vty %ar, $vty %ii)
-      %lo = fcmp ogt $vty %s, <$(join(["double 0x01D0000000000000" for _ in 1:W], ", "))>
-      %hi = fcmp ogt $vty <$(join(["double 0x7E10000000000000" for _ in 1:W], ", "))>, %s
-      %ok = and <$W x i1> %lo, %hi
-      %sq = call $vty @llvm.sqrt.v$(W)f64($vty %s)
-      %l1 = fadd $vty %ar, %ai
-      %mag = select <$W x i1> %ok, $vty %sq, $vty %l1
-      %res = fmul $vty %mag, <$(join(["double 0x3FF0000000000004" for _ in 1:W], ", "))>
-      ret $vty %res
-    }
-    attributes #0 = { alwaysinline }
-    """
-    @eval begin
-        @inline _vadd(a::$TT, b::$TT) = _from_vec(Base.llvmcall(($add_ir, "entry"), $VT, Tuple{$VT, $VT}, _to_vec(a), _to_vec(b)))
-        @inline _vsub(a::$TT, b::$TT) = _from_vec(Base.llvmcall(($sub_ir, "entry"), $VT, Tuple{$VT, $VT}, _to_vec(a), _to_vec(b)))
-        @inline _vmul(a::$TT, b::$TT) = _from_vec(Base.llvmcall(($mul_ir, "entry"), $VT, Tuple{$VT, $VT}, _to_vec(a), _to_vec(b)))
-        @inline _vdiv(a::$TT, b::$TT) = _from_vec(Base.llvmcall(($div_ir, "entry"), $VT, Tuple{$VT, $VT}, _to_vec(a), _to_vec(b)))
-        @inline _vneg(a::$TT) = _from_vec(Base.llvmcall(($neg_ir, "entry"), $VT, Tuple{$VT}, _to_vec(a)))
-        @inline _vabs(a::$TT) = _from_vec(Base.llvmcall(($abs_ir, "entry"), $VT, Tuple{$VT}, _to_vec(a)))
-        @inline _vsqrt(a::$TT) = _from_vec(Base.llvmcall(($sqrt_ir, "entry"), $VT, Tuple{$VT}, _to_vec(a)))
-        @inline _vabs_up_simd(mr::$TT, mi::$TT) = _from_vec(Base.llvmcall(($abs_up_ir, "entry"), $VT, Tuple{$VT, $VT}, _to_vec(mr), _to_vec(mi)))
-        @inline _vfma(a::$TT, b::$TT, c::$TT) = _from_vec(Base.llvmcall(($fma_ir, "entry"), $VT, Tuple{$VT, $VT, $VT}, _to_vec(a), _to_vec(b), _to_vec(c)))
-        @inline _vfnma(a::$TT, b::$TT, c::$TT) = _from_vec(Base.llvmcall(($fnma_ir, "entry"), $VT, Tuple{$VT, $VT, $VT}, _to_vec(a), _to_vec(b), _to_vec(c)))
-        @inline _vscale(s::Float64, a::$TT) = _from_vec(Base.llvmcall(($mul_ir, "entry"), $VT, Tuple{$VT, $VT}, _splat_vec(s, Val($W)), _to_vec(a)))
-        @inline _vfma_s(s::Float64, b::$TT, c::$TT) = _from_vec(Base.llvmcall(($fma_ir, "entry"), $VT, Tuple{$VT, $VT, $VT}, _splat_vec(s, Val($W)), _to_vec(b), _to_vec(c)))
-        @inline _vfnma_s(s::Float64, b::$TT, c::$TT) = _from_vec(Base.llvmcall(($fnma_ir, "entry"), $VT, Tuple{$VT, $VT, $VT}, _splat_vec(s, Val($W)), _to_vec(b), _to_vec(c)))
-        @inline _vadd_s(s::Float64, b::$TT) = _from_vec(Base.llvmcall(($add_ir, "entry"), $VT, Tuple{$VT, $VT}, _splat_vec(s, Val($W)), _to_vec(b)))
-        @inline _vsub_s(a::$TT, s::Float64) = _from_vec(Base.llvmcall(($sub_ir, "entry"), $VT, Tuple{$VT, $VT}, _to_vec(a), _splat_vec(s, Val($W))))
+# Guarantee native `<8 x double>` FMA lowering on the hot `BATCH_W = 8` path via direct
+# LLVM intrinsic `ccall` (zero IR parsing, zero stub emission, and no IR inflation on W=2,4).
+const _VT8 = NTuple{8, VecElement{Float64}}
+@inline _vfma(a::NTuple{8, Float64}, b::NTuple{8, Float64}, c::NTuple{8, Float64}) =
+    _from_vec8(ccall("llvm.fmuladd.v8f64", llvmcall, _VT8, (_VT8, _VT8, _VT8), _to_vec8(a), _to_vec8(b), _to_vec8(c)))
+@inline _vfnma(a::NTuple{8, Float64}, b::NTuple{8, Float64}, c::NTuple{8, Float64}) =
+    _from_vec8(ccall("llvm.fmuladd.v8f64", llvmcall, _VT8, (_VT8, _VT8, _VT8), _to_vec8_neg(a), _to_vec8(b), _to_vec8(c)))
+@inline _vfma_s(s::Float64, b::NTuple{8, Float64}, c::NTuple{8, Float64}) =
+    _from_vec8(ccall("llvm.fmuladd.v8f64", llvmcall, _VT8, (_VT8, _VT8, _VT8), _splat_vec8(s), _to_vec8(b), _to_vec8(c)))
+@inline _vfnma_s(s::Float64, b::NTuple{8, Float64}, c::NTuple{8, Float64}) =
+    _from_vec8(ccall("llvm.fmuladd.v8f64", llvmcall, _VT8, (_VT8, _VT8, _VT8), _splat_vec8(-s), _to_vec8(b), _to_vec8(c)))
+
+# Branchless SIMD complex modulus upper bound for `CDiskVec{W}` (never reached during
+# precompile). Uses `ifelse` on the normal exponent window so LLVM lowers directly to
+# vector `fabs`/`fmuladd`/`sqrt`/`fcmp`/`select` with zero `Base.llvmcall` stubs.
+@inline function _vabs_up_simd(mr::NTuple{W, Float64}, mi::NTuple{W, Float64}) where {W}
+    return ntuple(Val(W)) do k
+        @inbounds begin
+            ar = abs(mr[k])
+            ai = abs(mi[k])
+            s = muladd(ar, ar, ai * ai)
+            ok = (s > 0x1p-996) & (0x1p996 > s)
+            sq = sqrt(ifelse(ok, s, 1.0))
+            mag = ifelse(ok, sq, ar + ai)
+            mag * (1.0 + 0x1p-50)
+        end
     end
 end
 

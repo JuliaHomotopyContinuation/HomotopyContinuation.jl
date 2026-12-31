@@ -553,12 +553,12 @@ end
 # Separate curved-arc SIMD Taylor evaluation behind a runtime barrier so straight-line
 # parameter batch tracking does not eagerly compile curved-arc kernels during precompile.
 @noinline function _batch_taylor_arc!(
-        W::BatchWorkspace, H::ParameterHomotopy, K::Int, incremental::Bool
+        W::BatchWorkspace, K::Int, incremental::Bool
     )
     F_sys = W.F_sys
     if F_sys !== nothing
         seq = F_sys.cache.f64.eval.sequence
-        if _curved(H) && _can_fast_arc_predictor(W)
+        if _is_arc_param(W.homotopy) && _can_fast_arc_predictor(W)
             tape = ModelKit.arc_predictor_tape(F_sys.cache, eltype(W.p8))
             tag = (objectid(W), W.slope_gen)
             if K == 1
@@ -620,7 +620,7 @@ end
         ::Val{K}, tx, incremental::Bool
     ) where {K}
     if _curved(H) || H.path === :geometric
-        @cold _batch_taylor_arc!(W, H, K, incremental)::Nothing
+        @cold _batch_taylor_arc!(W, K, incremental)::Nothing
     else
         tape = ModelKit.predictor_tape(F_sys.cache, eltype(W.p8))
         if W.slope_gen > 0 && (tape.sequence.is_poly_ops || tape.sequence.is_rat_ops)

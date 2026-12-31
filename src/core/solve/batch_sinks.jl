@@ -243,27 +243,36 @@ end
     return nothing
 end
 
+const _BATCH_CERT_MIN_PATHS = 64
+
+@noinline function _stage_batch_cert_lane!(
+        cc::CertifyCache, w::Int, x::Vector{ComplexF64}, reuse_lu::SolverLU
+    )::Bool
+    bc = Certification.batch_cert_state!(cc)
+    bc === nothing && return false
+    return Certification.batch_cert_stage!(bc, cc, w, x, reuse_lu)
+end
+
 @inline function _try_stage_batch_cert!(
         sink::EndgameFinishSink, i::Int, prefix::TrackerResult, acc::Float64
     )::Bool
     E = sink.E
     (
-        E.cert_level !== :none && E.cert_cache !== nothing &&
+        !WASM_BUILD && length(sink.records) >= _BATCH_CERT_MIN_PATHS &&
+            E.cert_level !== :none && E.cert_cache !== nothing &&
             E.coord_scale === nothing && E.denom_state === nothing
     ) || return false
     F_t, q_t = target_system_and_params(E.homotopy)
     (F_t === E.certsys && (q_t === nothing || q_t isa Vector{ComplexF64})) || return false
     cc = E.cert_cache::CertifyCache
-    bc = Certification.batch_cert_state!(cc)
-    bc === nothing && return false
     reuse_lu = _reusable_tracker_lu(E, E.confirm, sink.last_lu)
     reuse_lu === nothing && return false
     w = length(sink.pending_reg) + 1
-    Certification.batch_cert_stage!(bc, cc, w, prefix.x, reuse_lu) || return false
+    (@cold _stage_batch_cert_lane!(cc, w, prefix.x, reuse_lu)::Bool) || return false
     sink.last_lu = nothing
     push!(sink.pending_reg, (i, prefix, acc))
     if w == 8
-        _flush_batch_cert!(sink)
+        @cold _flush_batch_cert!(sink)::Nothing
     end
     return true
 end
@@ -334,7 +343,7 @@ end
 @noinline function _flush_endgame_sink!(sink::EndgameFinishSink, W::BatchWorkspace)
     pending = sink.pending_reg
     if !sink.batch_regular
-        isempty(pending) || _flush_batch_cert!(sink)
+        isempty(pending) || (@cold _flush_batch_cert!(sink)::Nothing)
         return nothing
     end
     for lo in 1:_width(W):length(pending)

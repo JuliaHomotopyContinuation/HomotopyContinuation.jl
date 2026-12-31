@@ -244,7 +244,8 @@ const FINAL_TAIL_CONTRACTION = 0.8
 @inline function _refine_endpoint_core!(
         T::Tracker, B::Union{Nothing, Extended}, x,
         st::TrackState, target::Float64, max_iters::Int,
-        pre_lu::Union{Nothing, SolverLU} = nothing,
+        pre_lu = T.LU,
+        has_pre_lu::Bool = false,
         init_accuracy::Float64 = NaN
     )
     if max_iters == 0
@@ -253,7 +254,7 @@ const FINAL_TAIL_CONTRACTION = 0.8
     opts = T.options
     accuracy = NaN
     prev_a = NaN
-    have_pre_lu = B === nothing && pre_lu !== nothing && isfinite(init_accuracy) && init_accuracy <= 1.0e-4
+    have_pre_lu = B === nothing && has_pre_lu && isfinite(init_accuracy) && init_accuracy <= 1.0e-4
     active_lu = have_pre_lu ? pre_lu : T.LU
     allow_chord = have_pre_lu || size(T.U, 2) >= CHORD_CORRECT_MIN_N
     # Keep the Float64 residual from the same evaluation as the final
@@ -345,7 +346,8 @@ end
 
 function refine_endpoint!(
         T::Tracker, x, st::TrackState;
-        pre_lu::Union{Nothing, SolverLU} = nothing,
+        pre_lu = T.LU,
+        has_pre_lu::Bool = false,
         init_accuracy::Float64 = NaN
     )
     opts = T.options
@@ -355,7 +357,7 @@ function refine_endpoint!(
     rung == DOUBLE_DOUBLE && return _refine_endpoint_ext!(T, dd_buffer(T), x, st, 1.0e-28, max_iters)
     rung == QUAD_DOUBLE &&
         return @cold _refine_endpoint_ext!(T, qd_buffer(T), x, st, 1.0e-56, max_iters)::Tuple{Symbol, Float64}
-    return _refine_endpoint_core!(T, nothing, x, st, FINAL_TARGET, max_iters, pre_lu, init_accuracy)
+    return _refine_endpoint_core!(T, nothing, x, st, FINAL_TARGET, max_iters, pre_lu, has_pre_lu, init_accuracy)
 end
 
 @inline function _polish_ext_point!(

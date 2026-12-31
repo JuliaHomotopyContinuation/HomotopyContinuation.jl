@@ -560,6 +560,44 @@ function _boundary_conflict_candidates(
     return findall(need)
 end
 
+@noinline function _batch_endpoint_conflicts(
+        Ws_cached, Hs::AbstractVector, F1,
+        xs_eval::Vector{Vector{ComplexF64}}, p_vec::Vector{ComplexF64},
+        weights_full::Union{Nothing, Vector{Float64}}, r_e::Float64,
+        dup_caches, use_pool::Bool
+    )
+    weights = weights_full === nothing ? endpoint_weights(xs_eval) : weights_full
+    est = Vector{NewtonEstimate}(undef, length(xs_eval))
+    fallback = fill(false, length(xs_eval))
+    _batch_endpoint_estimates!(est, fallback, Ws_cached, xs_eval, p_vec, weights)
+    fb_idx = findall(fallback)
+    _run_scalar_dup_subset!(est, fb_idx, Hs, F1, xs_eval, p_vec, weights, r_e, dup_caches, use_pool)
+    D_fast = find_duplicates(xs_eval, est; weights)
+    # Re-verify any detected conflict cluster, unsure pair, or unconverged path using
+    # exact double-double scalar `newton_estimate!` if it was fast-screened in Float64.
+    recheck = BitSet()
+    for k in eachindex(D_fast.cluster)
+        c = D_fast.cluster[k]
+        if c != k
+            fallback[k] || push!(recheck, k)
+            fallback[c] || push!(recheck, c)
+        end
+    end
+    for (a, b) in D_fast.unsure
+        fallback[a] || push!(recheck, a)
+        fallback[b] || push!(recheck, b)
+    end
+    for k in D_fast.unconverged
+        fallback[k] || push!(recheck, k)
+    end
+    if !isempty(recheck)
+        rc_idx = collect(recheck)
+        _run_scalar_dup_subset!(est, rc_idx, Hs, F1, xs_eval, p_vec, weights, r_e, dup_caches, use_pool)
+        D_fast = find_duplicates(xs_eval, est; weights)
+    end
+    return D_fast
+end
+
 Base.@nospecializeinfer @noinline function endpoint_conflicts(
         @nospecialize(Hs::AbstractVector),
         records::Vector{PathResult}, @nospecialize(rtol::Real), @nospecialize(params = nothing),
@@ -568,6 +606,7 @@ Base.@nospecializeinfer @noinline function endpoint_conflicts(
     )
     ok = [r.start for r in records if is_nonsingular(r)]
     isempty(ok) && return Vector{Int}[], Int[], Int[]
+    r_e > 0.0 && length(ok) < 2 && return Vector{Int}[], Int[], Int[]
     F1, p1 = r_e != 0.0 ? slice_system_and_params(Hs[1], r_e) : target_system_and_params(Hs[1])
     p_eff = params === nothing ? p1 : params
     has_ext = any(i -> records[i].x_ext !== nothing, ok)
@@ -575,7 +614,7 @@ Base.@nospecializeinfer @noinline function endpoint_conflicts(
     ok_eval = ok
     xs_eval = xs
     weights_full = nothing
-    if r_e > 0.0 && length(ok) >= 2
+    if r_e > 0.0
         weights_full = endpoint_weights(xs)
         cand = _boundary_conflict_candidates(records, ok, xs, weights_full, Float64(rtol))
         isempty(cand) && return Vector{Int}[], Int[], Int[]
@@ -590,36 +629,10 @@ Base.@nospecializeinfer @noinline function endpoint_conflicts(
     Ws_cached = Ws_ref === nothing ? nothing : Ws_ref[]
     p_vec = isnothing(p_eff) ? nothing : Vector{ComplexF64}(p_eff)
     D = if _can_batch_endpoint_estimates(Ws_cached, F1, p_vec, length(ok_eval))
-        weights = weights_full === nothing ? endpoint_weights(xs_eval) : weights_full
-        est = Vector{NewtonEstimate}(undef, length(ok_eval))
-        fallback = fill(false, length(ok_eval))
-        _batch_endpoint_estimates!(est, fallback, Ws_cached, xs_eval, p_vec::Vector{ComplexF64}, weights)
-        fb_idx = findall(fallback)
-        _run_scalar_dup_subset!(est, fb_idx, Hs, F1, xs_eval, p_vec, weights, r_e, dup_caches, use_pool)
-        D_fast = find_duplicates(xs_eval, est; weights)
-        # Re-verify any detected conflict cluster, unsure pair, or unconverged path using
-        # exact double-double scalar `newton_estimate!` if it was fast-screened in Float64.
-        recheck = BitSet()
-        for k in eachindex(D_fast.cluster)
-            c = D_fast.cluster[k]
-            if c != k
-                fallback[k] || push!(recheck, k)
-                fallback[c] || push!(recheck, c)
-            end
-        end
-        for (a, b) in D_fast.unsure
-            fallback[a] || push!(recheck, a)
-            fallback[b] || push!(recheck, b)
-        end
-        for k in D_fast.unconverged
-            fallback[k] || push!(recheck, k)
-        end
-        if !isempty(recheck)
-            rc_idx = collect(recheck)
-            _run_scalar_dup_subset!(est, rc_idx, Hs, F1, xs_eval, p_vec, weights, r_e, dup_caches, use_pool)
-            D_fast = find_duplicates(xs_eval, est; weights)
-        end
-        D_fast
+        @cold _batch_endpoint_conflicts(
+            Ws_cached, Hs, F1, xs_eval, p_vec::Vector{ComplexF64},
+            weights_full, Float64(r_e), dup_caches, use_pool
+        )::Certification.DuplicateResult
     elseif !use_pool && (nw ≤ 1 || length(ok_eval) < 2)
         weights_full === nothing ? duplicates!(F1, xs_eval, p_eff) :
             duplicates!(F1, xs_eval, p_eff; weights = weights_full)

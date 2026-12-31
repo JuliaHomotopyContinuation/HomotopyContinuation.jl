@@ -1,6 +1,6 @@
 const _BatchScalar = Union{ComplexVec2, ComplexVec4, ComplexVec8}
 const _FastPolynomialScalar = Union{ComplexF64, _BatchScalar}
-const _FusedDiskScalar = Union{CDisk, CDiskVec4, CDiskVec8}
+const _FusedDiskScalar = Union{CDisk, CDiskVec8}
 const _FusedExecScalar = Union{_FastPolynomialScalar, _FusedDiskScalar}
 
 @inline function _all_consts_exact_f64(seq::InstructionSequence)::Bool
@@ -1486,10 +1486,8 @@ end
             _exec_fused!(tape, I.fused)
         elseif tape isa Vector{CDisk}
             _exec_fused!(tape, I.fused)
-        elseif tape isa Vector{CDiskVec4}
-            _exec_fused!(tape, I.fused)
         elseif tape isa Vector{CDiskVec8}
-            _exec_fused!(tape, I.fused)
+            @cold _exec_fused!(tape, I.fused)::Nothing
         end
     elseif !seq.has_stages
         _exec_stage!(I, seq.instructions, seq.all_runs)

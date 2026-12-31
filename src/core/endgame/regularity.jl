@@ -673,7 +673,7 @@ end
 @native_nospecializeinfer function _try_certify_regular!(
         E::Endgame, @nospecialize(y), @nospecialize(q_t);
         level::Symbol, max_precision::Int, pre_refined::Bool = false, use_cache_only::Bool = false,
-        reuse_lu::Union{Nothing, SolverLU} = nothing
+        @nospecialize(reuse_lu::Union{Nothing, SolverLU} = nothing)
     )
     _has_certsys(E) || return :unproven
     cc, rs = use_cache_only ? (E.cert_cache, E.real_system) : _endgame_cert_cache_and_real(E, q_t)
@@ -939,7 +939,7 @@ end
         E::Endgame,
         @nospecialize(x::AbstractVector), pre_refined::Bool, pre_acc::Float64,
         max_cert_precision::Int, @nospecialize(x_ext::ExtPoint), allow_arb::Bool,
-        reuse_lu::Union{Nothing, SolverLU} = nothing
+        @nospecialize(reuse_lu::Union{Nothing, SolverLU} = nothing)
     )
     H, T = E.homotopy, E.tracker
     F_t, q_t = target_system_and_params(H)
@@ -1014,7 +1014,7 @@ end
         pre_refined::Bool = false, pre_acc::Float64 = Inf,
         max_cert_precision::Int = CERTIFY_MAX_PRECISION,
         @nospecialize(x_ext::ExtPoint = nothing), allow_arb::Bool = true,
-        reuse_lu::Union{Nothing, SolverLU} = nothing
+        @nospecialize(reuse_lu::Union{Nothing, SolverLU} = nothing)
     )
     _check_regular_impl(E, x, pre_refined, pre_acc, max_cert_precision, x_ext, allow_arb, reuse_lu)
 end
@@ -1030,9 +1030,9 @@ function regular_finish(E, r, T_src = nothing)
     return regular_finish(E, r, pre_refined, pre_acc, reuse_lu)
 end
 
-function regular_finish(
+@native_nospecializeinfer function regular_finish(
         E, r, pre_refined::Bool, pre_acc::Float64,
-        reuse_lu::Union{Nothing, SolverLU} = nothing
+        @nospecialize(reuse_lu::Union{Nothing, SolverLU} = nothing)
     )
     ok, y, acc, κ = check_regular(E, r.x; pre_refined, pre_acc, x_ext = r.x_ext, reuse_lu)
     return ok ? EndgameResult(:regular, y, 1, acc, κ, 0.0, E.steps, :none, r.x_ext) : nothing

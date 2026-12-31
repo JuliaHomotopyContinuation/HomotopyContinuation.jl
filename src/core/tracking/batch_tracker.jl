@@ -623,23 +623,28 @@ end
     # Reuse the just-factored batch LU at `r' == 0.0` (unscaled square systems) so
     # `refine_endpoint!` starts with a cheap F-only chord solve instead of a full scalar
     # F+J evaluation and re-factorization, and hands the same LU to `certify_endpoint!`.
-    pre_lu = nothing
+    pre_lu = T_sc.LU
+    has_pre_lu = false
     init_acc = slot.last_nrm
     if A isa BatchWorkspace && W.m == W.n && W.scale_d === nothing && W.scale_c === nothing &&
             T_sc.LU isa SolverLU && isfinite(init_acc) && init_acc <= 1.0e-4
         if _slot_factors(A)
             if LinearAlgebra.issuccess(slot.lu) && LA.compatible_solver_lu(slot.lu, T_sc.LU)
                 pre_lu = slot.lu
+                has_pre_lu = true
             end
         elseif try_extract_lane!(T_sc.LU, A.lu8, w) && LinearAlgebra.issuccess(T_sc.LU)
             pre_lu = T_sc.LU
+            has_pre_lu = true
         end
     end
     fac_before = st.factorizations
-    status, accuracy = refine_endpoint!(T_sc, st.x, st; pre_lu, init_accuracy = init_acc)
+    status, accuracy = refine_endpoint!(
+        T_sc, st.x, st; pre_lu, has_pre_lu, init_accuracy = init_acc
+    )
     # If `pre_lu` was `slot.lu` and no fresh scalar factorization ran, let `EndgameFinishSink`
     # reuse `slot.lu` synchronously during `_emit_endpoint!` before `slot` returns to the pool.
-    reused_slot_lu = pre_lu !== nothing && pre_lu !== T_sc.LU && st.factorizations == fac_before
+    reused_slot_lu = has_pre_lu && pre_lu !== T_sc.LU && st.factorizations == fac_before
     if reused_slot_lu && sink isa EndgameFinishSink
         sink.last_lu = pre_lu
     end

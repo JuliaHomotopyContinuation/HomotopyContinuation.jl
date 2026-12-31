@@ -157,38 +157,12 @@ function _make_start_check_worker(F::ModelKit.InterpretedSystem, m::Int, n::Int,
     )
 end
 
-function _invalid_starts(H, starts, parameters, workers::Int = 1)
-    if H isa ParameterHomotopy
-        F, p = H.F, something(parameters, H.p)
-        length(p) == length(H.p) || throw(DimensionMismatch("invalid start_parameters"))
-    elseif H isa CoefficientHomotopy
-        F, p = H.G, nothing
-    else
-        return Int[]
-    end
-    # All roots of the square system are valid starts. Check for excess
-    # solutions in the original equations only at the target.
-    F isa SquaredSystem && (F = F.squared)
-    F isa InterpretedSystem || return Int[]
-    m, n = size(F)
-    N = length(starts)
-    # Validate start dimensions synchronously so DimensionMismatch is never wrapped in TaskFailedException.
-    for i in eachindex(starts)
-        _check_start(starts[i], n)
-    end
+@noinline function _invalid_starts_batch(
+        F::ModelKit.InterpretedSystem, starts, p, m::Int, n::Int, N::Int, workers::Int
+    )::Vector{Int}
     nw = min(max(1, workers), Threads.nthreads(:default), cld(N, _START_CHECK_CHUNK))
-    p8 = WASM_BUILD ? nothing : _pack_start_p8(p)
-    if nw <= 1 || N < _START_CHECK_CHUNK || Base.has_offset_axes(starts)
-        if Base.has_offset_axes(starts)
-            invalid = Int[]
-            u, J = Vector{ComplexF64}(undef, m), Matrix{ComplexF64}(undef, m, n)
-            for i in eachindex(starts)
-                x = starts[i]
-                y = x isa Vector{ComplexF64} ? x : Vector{ComplexF64}(x)
-                _valid_start_rows!(u, J, F, y, p) || push!(invalid, i)
-            end
-            return invalid
-        end
+    p8 = _pack_start_p8(p)
+    if nw <= 1 || N < _START_CHECK_CHUNK
         wk = _make_start_check_worker(F, m, n, p8)
         _check_starts_range!(wk, starts, p, 1, N, m, n)
         return wk.bad
@@ -210,6 +184,39 @@ function _invalid_starts(H, starts, parameters, workers::Int = 1)
         append!(invalid, wk.bad)
     end
     return sort!(invalid)
+end
+
+function _invalid_starts(H, starts, parameters, workers::Int = 1)
+    if H isa ParameterHomotopy
+        F, p = H.F, something(parameters, H.p)
+        length(p) == length(H.p) || throw(DimensionMismatch("invalid start_parameters"))
+    elseif H isa CoefficientHomotopy
+        F, p = H.G, nothing
+    else
+        return Int[]
+    end
+    # All roots of the square system are valid starts. Check for excess
+    # solutions in the original equations only at the target.
+    F isa SquaredSystem && (F = F.squared)
+    F isa InterpretedSystem || return Int[]
+    m, n = size(F)
+    N = length(starts)
+    # Validate start dimensions synchronously so DimensionMismatch is never wrapped in TaskFailedException.
+    for i in eachindex(starts)
+        _check_start(starts[i], n)
+    end
+    if WASM_BUILD || N < 32 || Base.has_offset_axes(starts)
+        invalid = Int[]
+        u, J = Vector{ComplexF64}(undef, m), Matrix{ComplexF64}(undef, m, n)
+        p_c = p === nothing ? nothing : (p isa Vector{ComplexF64} ? p : Vector{ComplexF64}(p))
+        for i in eachindex(starts)
+            x = starts[i]
+            y = x isa Vector{ComplexF64} ? x : Vector{ComplexF64}(x)
+            _valid_start_rows!(u, J, F, y, p_c) || push!(invalid, i)
+        end
+        return invalid
+    end
+    return @cold _invalid_starts_batch(F, starts, p, m, n, N, workers)::Vector{Int}
 end
 
 # Exclude invalid starts from tracking, duplicate detection and certification.

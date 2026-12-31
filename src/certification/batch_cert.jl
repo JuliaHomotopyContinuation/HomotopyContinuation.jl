@@ -38,7 +38,10 @@
         J21as = [Matrix{Float64}(undef, wcr.m, wcr.k) for _ in 1:W]
     elseif mode == UInt8(2)
         bs = c.LU.block_schur::LA.BlockSchurLU
-        bs_works = _BlockSchurCertWork[_make_block_schur_work(bs)::_BlockSchurCertWork for _ in 1:W]
+        bs_works = _BlockSchurCertWork[
+            (@cold _make_block_schur_work(bs)::Union{Nothing, _BlockSchurCertWork})::_BlockSchurCertWork
+                for _ in 1:W
+        ]
     end
     return _BatchCertState(
         n, mode, tapes8,
@@ -80,14 +83,17 @@ function _batch_cert_stage!(
     elseif mode == UInt8(1)
         reuse_lu.tag == LU_CONST_ROW || return false
         cr = reuse_lu.const_row::LA.ConstRowSchurLU
-        _const_row_prepare_into!(
-            bc.Sinvs[w], bc.Sinvas[w], bc.J21s[w], bc.J21as[w],
-            cr, c.struct_inv::LA.StructInvWork
+        (
+            @cold _const_row_prepare_into!(
+                bc.Sinvs[w], bc.Sinvas[w], bc.J21s[w], bc.J21as[w],
+                cr, c.struct_inv::LA.StructInvWork
+            )::Bool
         ) || return false
     else
         reuse_lu.tag == LU_BLOCK_SCHUR || return false
         bs = reuse_lu.block_schur::LA.BlockSchurLU
-        _block_schur_prepare!(bc.bs_works[w], bs, c.struct_inv::LA.StructInvWork) || return false
+        (@cold _block_schur_prepare!(bc.bs_works[w], bs, c.struct_inv::LA.StructInvWork)::Bool) ||
+            return false
     end
     copyto!(bc.xs[w], x)
     return true
@@ -95,8 +101,8 @@ end
 
 @inline function _sync_batch_cert_params!(
         bc::_BatchCertState, p::Union{Nothing, Vector{ComplexF64}}
-    )
-    p === nothing && return nothing
+    )::Vector{CDiskVec8}
+    p === nothing && return bc.p8
     np = length(p)
     same = bc.p8_valid && length(bc.p_snap) == np
     if same
@@ -215,14 +221,14 @@ function _batch_cert_eval!(
         elseif mode == UInt8(1)
             wcr = (c.schur_work::_SchurCertWork).cr::_ConstRowCertWork
             cr = c.LU.const_row::LA.ConstRowSchurLU
-            _const_row_delta!(
+            @cold _const_row_delta!(
                 Δbw, εw, wcr, cr.spec,
                 bc.Sinvs[w], bc.Sinvas[w], bc.J21s[w], bc.J21as[w],
                 c.rb, xw
-            )
+            )::Bool
         else
             bs = c.LU.block_schur::LA.BlockSchurLU
-            _block_schur_delta!(Δbw, εw, bc.bs_works[w], bs, c.rb, xw)
+            @cold _block_schur_delta!(Δbw, εw, bc.bs_works[w], bs, c.rb, xw)::Bool
         end
         bc.lane_ok[w] = ok
         (ok && first_ok == 0) && (first_ok = w)
@@ -239,52 +245,10 @@ function _batch_cert_eval!(
     x₁ = c.x₁
     row = c.row
     if mode == UInt8(1)
-        wcr = (c.schur_work::_SchurCertWork).cr::_ConstRowCertWork
-        cr = c.LU.const_row::LA.ConstRowSchurLU
-        spec = cr.spec
-        const_rows, nl_rows = spec.const_rows, spec.nl_rows
-        # Check whether all 8 lanes share identical constant rows matching the cached bounds.
-        all_const_same = wcr.const_valid
-        if all_const_same
-            @inbounds for j in 1:n, i in 1:wcr.k
-                if Jb8[const_rows[i], j] !== CDiskVec8(wcr.J_const_snap[i, j])
-                    all_const_same = false
-                    break
-                end
-            end
-        end
-        @inbounds for w in 1:m
-            bc.lane_ok[w] || continue
-            if all_const_same
-                for j in 1:n, r in 1:wcr.m
-                    ri = nl_rows[r]
-                    J[ri, j] = lane(Jb8[ri, j], w)
-                end
-            else
-                for idx in eachindex(J)
-                    J[idx] = lane(Jb8[idx], w)
-                end
-            end
-            xw = bc.xs[w]
-            Δbw = bc.Δbs[w]
-            εw = bc.εs[w]
-            if _const_row_krawczyk_rows!(
-                    row, wcr, spec,
-                    bc.Sinvs[w], bc.Sinvas[w], bc.J21s[w], bc.J21as[w],
-                    J, εw, all_const_same
-                )
-                cert, is_r = _finalize_krawczyk_box!(x₁, xw, Δbw, row, εw, real_system)
-                if cert
-                    uniq = CDisk[CDisk(xw[i], εw[i]) for i in 1:n]
-                    bc.lane_certs[w] = SolutionCertificate(
-                        0, true, is_r, 53,
-                        ComplexF64[b.m for b in x₁], copy(x₁), uniq
-                    )
-                    anorm = maximum(wcr.col_l1; init = 0.0)
-                    bc.lane_cond[w] = max(1.0, anorm * _const_row_cinv_norm1(wcr, spec, bc.Sinvas[w], bc.J21as[w]))
-                end
-            end
-        end
+        @cold _batch_cert_finish_const_row!(bc, c, m, real_system)::Nothing
+        return nothing
+    elseif mode == UInt8(2)
+        @cold _batch_cert_finish_block_schur!(bc, c, m, real_system)::Nothing
         return nothing
     end
     @inbounds for w in 1:m
@@ -295,34 +259,107 @@ function _batch_cert_eval!(
         xw = bc.xs[w]
         Δbw = bc.Δbs[w]
         εw = bc.εs[w]
-        if mode == UInt8(0)
-            copyto!(c.C, bc.Cs[w])
-            copyto!(c.Ca, bc.Cas[w])
-            if _ball_krawczyk_rows!(c, εw, false)
-                cert, is_r = _finalize_krawczyk_box!(x₁, xw, Δbw, row, εw, real_system)
-                if cert
-                    uniq = CDisk[CDisk(xw[i], εw[i]) for i in 1:n]
-                    bc.lane_certs[w] = SolutionCertificate(
-                        0, true, is_r, 53,
-                        ComplexF64[b.m for b in x₁], copy(x₁), uniq
-                    )
-                    bc.lane_cond[w] = max(1.0, _matrix_opnorm1(c.Ja) * _matrix_opnorm1(c.Ca))
-                end
+        copyto!(c.C, bc.Cs[w])
+        copyto!(c.Ca, bc.Cas[w])
+        if _ball_krawczyk_rows!(c, εw, false)
+            cert, is_r = _finalize_krawczyk_box!(x₁, xw, Δbw, row, εw, real_system)
+            if cert
+                uniq = CDisk[CDisk(xw[i], εw[i]) for i in 1:n]
+                bc.lane_certs[w] = SolutionCertificate(
+                    0, true, is_r, 53,
+                    ComplexF64[b.m for b in x₁], copy(x₁), uniq
+                )
+                bc.lane_cond[w] = max(1.0, _matrix_opnorm1(c.Ja) * _matrix_opnorm1(c.Ca))
+            end
+        end
+    end
+    return nothing
+end
+
+@noinline function _batch_cert_finish_const_row!(
+        bc::_BatchCertState, c::CertifyCache, m::Int, real_system::Bool
+    )::Nothing
+    n = bc.n
+    Jb8 = bc.Jb8
+    J = c.J
+    x₁ = c.x₁
+    row = c.row
+    wcr = (c.schur_work::_SchurCertWork).cr::_ConstRowCertWork
+    cr = c.LU.const_row::LA.ConstRowSchurLU
+    spec = cr.spec
+    const_rows, nl_rows = spec.const_rows, spec.nl_rows
+    all_const_same = wcr.const_valid
+    if all_const_same
+        @inbounds for j in 1:n, i in 1:wcr.k
+            if Jb8[const_rows[i], j] !== CDiskVec8(wcr.J_const_snap[i, j])
+                all_const_same = false
+                break
+            end
+        end
+    end
+    @inbounds for w in 1:m
+        bc.lane_ok[w] || continue
+        if all_const_same
+            for j in 1:n, r in 1:wcr.m
+                ri = nl_rows[r]
+                J[ri, j] = lane(Jb8[ri, j], w)
             end
         else
-            wbs = bc.bs_works[w]
-            bs = c.LU.block_schur::LA.BlockSchurLU
-            if _block_schur_krawczyk_rows!(row, wbs, bs, J, εw)
-                cert, is_r = _finalize_krawczyk_box!(x₁, xw, Δbw, row, εw, real_system)
-                if cert
-                    uniq = CDisk[CDisk(xw[i], εw[i]) for i in 1:n]
-                    bc.lane_certs[w] = SolutionCertificate(
-                        0, true, is_r, 53,
-                        ComplexF64[b.m for b in x₁], copy(x₁), uniq
-                    )
-                    anorm = maximum(wbs.col_l1; init = 0.0)
-                    bc.lane_cond[w] = max(1.0, anorm * _block_schur_cinv_norm1(wbs, bs))
-                end
+            for idx in eachindex(J)
+                J[idx] = lane(Jb8[idx], w)
+            end
+        end
+        xw = bc.xs[w]
+        Δbw = bc.Δbs[w]
+        εw = bc.εs[w]
+        if _const_row_krawczyk_rows!(
+                row, wcr, spec,
+                bc.Sinvs[w], bc.Sinvas[w], bc.J21s[w], bc.J21as[w],
+                J, εw, all_const_same
+            )
+            cert, is_r = _finalize_krawczyk_box!(x₁, xw, Δbw, row, εw, real_system)
+            if cert
+                uniq = CDisk[CDisk(xw[i], εw[i]) for i in 1:n]
+                bc.lane_certs[w] = SolutionCertificate(
+                    0, true, is_r, 53,
+                    ComplexF64[b.m for b in x₁], copy(x₁), uniq
+                )
+                anorm = maximum(wcr.col_l1; init = 0.0)
+                bc.lane_cond[w] = max(1.0, anorm * _const_row_cinv_norm1(wcr, spec, bc.Sinvas[w], bc.J21as[w]))
+            end
+        end
+    end
+    return nothing
+end
+
+@noinline function _batch_cert_finish_block_schur!(
+        bc::_BatchCertState, c::CertifyCache, m::Int, real_system::Bool
+    )::Nothing
+    Jb8 = bc.Jb8
+    J = c.J
+    x₁ = c.x₁
+    row = c.row
+    bs = c.LU.block_schur::LA.BlockSchurLU
+    n = bc.n
+    @inbounds for w in 1:m
+        bc.lane_ok[w] || continue
+        for idx in eachindex(J)
+            J[idx] = lane(Jb8[idx], w)
+        end
+        xw = bc.xs[w]
+        Δbw = bc.Δbs[w]
+        εw = bc.εs[w]
+        wbs = bc.bs_works[w]
+        if _block_schur_krawczyk_rows!(row, wbs, bs, J, εw)
+            cert, is_r = _finalize_krawczyk_box!(x₁, xw, Δbw, row, εw, real_system)
+            if cert
+                uniq = CDisk[CDisk(xw[i], εw[i]) for i in 1:n]
+                bc.lane_certs[w] = SolutionCertificate(
+                    0, true, is_r, 53,
+                    ComplexF64[b.m for b in x₁], copy(x₁), uniq
+                )
+                anorm = maximum(wbs.col_l1; init = 0.0)
+                bc.lane_cond[w] = max(1.0, anorm * _block_schur_cinv_norm1(wbs, bs))
             end
         end
     end

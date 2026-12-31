@@ -556,7 +556,6 @@ struct CDiskVec{W} <: AbstractDisk
     r::NTuple{W, Float64}
 end
 
-const CDiskVec4 = CDiskVec{4}
 const CDiskVec8 = CDiskVec{8}
 
 @inline CDiskVec{W}(d::CDisk) where {W} =

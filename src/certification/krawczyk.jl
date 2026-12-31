@@ -574,8 +574,13 @@ function CertifyCache(F::InterpretedSystem; lu = nothing)
         )
     lu_sol = isnothing(lu) ? (m == n ? solver_lu(F, n) : solver_lu(F, m, n)) : SolverLU(lu)
     block = m > n || lu_sol.tag == LU_SPLIT ? LA.inverse_block(n) : nothing
-    sinv = m == n ? LA.structured_inv_work(lu_sol) : nothing
-    swork = m == n && sinv !== nothing ? _make_schur_cert_work(lu_sol) : nothing
+    is_struct_schur = m == n && (
+        lu_sol.tag == LU_CONST_ROW || lu_sol.tag == LU_BLOCK_SCHUR || lu_sol.tag == LA.LU_TRI_SCHUR
+    )
+    sinv = is_struct_schur ?
+        (@cold LA.structured_inv_work(lu_sol)::Union{Nothing, LA.StructInvWork}) : nothing
+    swork = sinv !== nothing ?
+        (@cold _make_schur_cert_work(lu_sol)::Union{Nothing, _SchurCertWork}) : nothing
     return CertifyCache(
         F, zeros(ComplexF64, m), zeros(ComplexF64, m, n), lu_sol, block, sinv, swork,
         zeros(ComplexF64, n, n), zeros(ComplexF64, n), zeros(ComplexF64, n),
@@ -590,7 +595,7 @@ end
 
 function _certify_inverse_into!(dst::Matrix{ComplexF64}, c::CertifyCache, lu::Union{SplitLU, SolverLU})
     if lu isa SolverLU && c.struct_inv !== nothing && LinearAlgebra.issuccess(lu)
-        return LA.structured_inverse!(dst, lu, c.struct_inv, c.e, c.Δ)
+        return @cold LA.structured_inverse!(dst, lu, c.struct_inv, c.e, c.Δ)::Matrix{ComplexF64}
     end
     split = lu isa SolverLU ? lu.split : lu
     if c.inverse_block !== nothing && split !== nothing && LinearAlgebra.issuccess(split)
@@ -2063,7 +2068,8 @@ function _certify_endpoint_f64!(
         real_system::Bool,
         pre_refined::Bool,
         refine_solution::Bool,
-        reuse_lu::Union{Nothing, SolverLU} = nothing,
+        reuse_lu::SolverLU = c.LU,
+        has_reuse_lu::Bool = false,
     )::SolutionCertificate
     c.last_residual = NaN
     c.last_cond = NaN
@@ -2078,11 +2084,11 @@ function _certify_endpoint_f64!(
     # When the caller just refined `x` at the exact target system, reuse its factored
     # `SolverLU` to form `C ≈ J(x)⁻¹` directly without re-evaluating `F+J` and refactoring.
     # Any stale-factor failure falls through transparently to fresh `jacobian_lu!`.
-    if (pre_refined || !refine_solution) && reuse_lu !== nothing &&
+    if (pre_refined || !refine_solution) && has_reuse_lu &&
             LA.compatible_solver_lu(reuse_lu, c.LU)
         if c.schur_work !== nothing
-            certified, real = _schur_certify_f64!(c, reuse_lu, x, p, real_system)
-            certified && return _make_f64_cert(c, index, real, x)
+            rc = @cold _schur_certify_f64_code!(c, reuse_lu, x, p, real_system)::Int
+            rc != 0 && return _make_f64_cert(c, index, rc == 2, x)
         end
         _certify_inverse!(c, reuse_lu)
         if all(isfinite, c.C)
@@ -2111,8 +2117,8 @@ function _certify_endpoint_f64!(
                 all(i -> abs(c.Δ[i]) <= 1.0e-10 * max(1.0, abs(x[i])), eachindex(x))
         end
         if fast_ok && c.schur_work !== nothing
-            certified, real = _schur_certify_f64!(c, c.LU, x, p, real_system)
-            certified && return _make_f64_cert(c, index, real, x)
+            rc = @cold _schur_certify_f64_code!(c, c.LU, x, p, real_system)::Int
+            rc != 0 && return _make_f64_cert(c, index, rc == 2, x)
         end
         if fast_ok && (_certify_inverse!(c, c.LU); all(isfinite, c.C))
             certified, real = ball_krawczyk!(c, x, p, real_system)
@@ -2153,11 +2159,14 @@ Certify one endpoint `x` of `cache.F(x; p) = 0`; see [`certify`](@ref).
         level::Symbol = :full, max_precision::Int = CERTIFY_MAX_PRECISION,
         real_system::Bool = is_real_cert_system(c.F, p),
         pre_refined::Bool = false, refine_solution::Bool = true,
-        reuse_lu::Union{Nothing, SolverLU} = nothing
+        @nospecialize(reuse_lu::Union{Nothing, SolverLU} = nothing)
     )::SolutionCertificate
     if x isa Vector{ComplexF64} && (p === nothing || p isa Vector{ComplexF64})
+        has_reuse_lu = reuse_lu !== nothing
+        lu_arg = has_reuse_lu ? (reuse_lu::SolverLU) : c.LU
         return _certify_endpoint_f64!(
-            c, x, p, index, level, max_precision, real_system, pre_refined, refine_solution, reuse_lu
+            c, x, p, index, level, max_precision, real_system,
+            pre_refined, refine_solution, lu_arg, has_reuse_lu
         )
     end
     if c.overdet !== nothing

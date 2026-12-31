@@ -1178,6 +1178,16 @@ function _schur_certify_f64!(
     return (false, false)
 end
 
+# Int-coded wrapper for 0-allocation `@cold` dispatch from `_certify_endpoint_f64!`:
+# `0` = not certified, `1` = certified (not proven real), `2` = certified real.
+@noinline function _schur_certify_f64_code!(
+        c::CertifyCache, lu::SolverLU, x̃::Vector{ComplexF64},
+        p::Union{Nothing, Vector{ComplexF64}}, real_system::Bool
+    )::Int
+    cert, is_r = _schur_certify_f64!(c, lu, x̃, p, real_system)
+    return cert ? (is_r ? 2 : 1) : 0
+end
+
 # Reuse the active factorized Schur preconditioner in `c.schur_work` (already populated by
 # `_schur_certify_f64!`) to test contraction on a widened uniqueness box `c.J` without
 # forming the dense inverse `c.C`.

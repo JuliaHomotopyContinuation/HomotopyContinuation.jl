@@ -299,7 +299,7 @@ function _widen_uniqueness!(cc::CertifyCache, p::Vector{ComplexF64}, cert::Solut
         # preconditioner (either factorized Schur or dense `cc.C`). A row
         # selection can change that invariant.
         rows_ok = if od === nothing && cc.last_cert_schur
-            schur_widen_krawczyk_rows!(cc, ε_try)
+            ModelKit.@cold schur_widen_krawczyk_rows!(cc, ε_try)::Bool
         else
             od === nothing ? widen_krawczyk_matrix!(cc) : ball_krawczyk_matrix!(cc)
             weighted_krawczyk_rows!(cc, ε_try)
