@@ -486,6 +486,79 @@ end
     return nothing
 end
 
+# Fast O(N log N) spatial pre-filter at an intermediate endgame boundary `r_e > 0`:
+# any Float64 endpoint that converged cleanly (`accuracy <= 1e-7`) and has no neighbour
+# within weighted ∞-norm distance `pre_tol = max(1e-3, 100 * rtol)` cannot collide with
+# another endpoint. Returns the sorted subset of indices `1:length(ok)` that still require
+# Newton–Kantorovich duplicate verification (typically empty on clean solves).
+function _boundary_conflict_candidates(
+        records::Vector{PathResult}, ok::Vector{Int},
+        xs::Vector{Vector{ComplexF64}}, weights::Vector{Float64}, rtol::Float64
+    )
+    N = length(ok)
+    n = length(weights)
+    pre_tol = max(1.0e-3, 100.0 * rtol)
+    inv_w = Float64[1.0 / weights[d] for d in 1:n]
+    a, b = Certification.projection_coefficients(n)
+    L = sum(a) + sum(b)
+    half_span = 0.5 * L * pre_tol
+
+    need = fill(false, N)
+    lo = Vector{Float64}(undef, N)
+    hi = Vector{Float64}(undef, N)
+    finite_idx = Int[]
+    sizehint!(finite_idx, N)
+    @inbounds for k in 1:N
+        rec = records[ok[k]]
+        xk = xs[k]
+        ℓ = 0.0
+        s = 0.0
+        fin = true
+        for d in 1:n
+            z = xk[d]
+            zr, zi = real(z), imag(z)
+            if !(isfinite(zr) && isfinite(zi))
+                fin = false
+                break
+            end
+            iw = inv_w[d]
+            ad, bd = a[d], b[d]
+            ℓ += (ad * zr + bd * zi) * iw
+            s += (ad + bd) * max(abs(zr), abs(zi)) * iw
+        end
+        if !fin || !isfinite(ℓ) || !isfinite(s)
+            need[k] = true
+            continue
+        end
+        r = half_span + 1.0e-12 * s
+        lo[k] = ℓ - r
+        hi[k] = ℓ + r
+        push!(finite_idx, k)
+        if rec.x_ext !== nothing || isempty(rec.attempts) ||
+                !(rec.attempts[end].accuracy <= 1.0e-4)
+            need[k] = true
+        end
+    end
+
+    # Check every pair whose 1D projections overlap against the exact weighted ∞-norm.
+    Certification.overlapping_pairs(finite_idx, lo, hi) do i, j
+        (need[i] && need[j]) && return
+        xi, xj = xs[i], xs[j]
+        far = false
+        @inbounds for d in 1:n
+            if abs(xi[d] - xj[d]) * inv_w[d] > pre_tol
+                far = true
+                break
+            end
+        end
+        if !far
+            need[i] = true
+            need[j] = true
+        end
+    end
+    return findall(need)
+end
+
 Base.@nospecializeinfer @noinline function endpoint_conflicts(
         @nospecialize(Hs::AbstractVector),
         records::Vector{PathResult}, @nospecialize(rtol::Real), @nospecialize(params = nothing),
@@ -498,19 +571,31 @@ Base.@nospecializeinfer @noinline function endpoint_conflicts(
     p_eff = params === nothing ? p1 : params
     has_ext = any(i -> records[i].x_ext !== nothing, ok)
     xs = [records[i].x_ext === nothing ? records[i].x : copy(records[i].x) for i in ok] # refined in place for Float64 records
+    ok_eval = ok
+    xs_eval = xs
+    weights_full = nothing
+    if r_e > 0.0 && length(ok) >= 2
+        weights_full = endpoint_weights(xs)
+        cand = _boundary_conflict_candidates(records, ok, xs, weights_full, Float64(rtol))
+        isempty(cand) && return Vector{Int}[], Int[], Int[]
+        if length(cand) < length(ok)
+            ok_eval = Int[ok[k] for k in cand]
+            xs_eval = Vector{ComplexF64}[xs[k] for k in cand]
+        end
+    end
     use_pool = dup_caches !== nothing && !isempty(dup_caches) &&
         (r_e == 0.0 || dup_caches[1].F === F1)
-    nw = use_pool ? min(length(dup_caches), length(Hs), length(ok)) : min(length(Hs), length(ok))
+    nw = use_pool ? min(length(dup_caches), length(Hs), length(ok_eval)) : min(length(Hs), length(ok_eval))
     Ws_cached = Ws_ref === nothing ? nothing : Ws_ref[]
     p_vec = isnothing(p_eff) ? nothing : Vector{ComplexF64}(p_eff)
-    D = if _can_batch_endpoint_estimates(Ws_cached, F1, p_vec, length(ok))
-        weights = endpoint_weights(xs)
-        est = Vector{NewtonEstimate}(undef, length(ok))
-        fallback = fill(false, length(ok))
-        _batch_endpoint_estimates!(est, fallback, Ws_cached, xs, p_vec::Vector{ComplexF64}, weights)
+    D = if _can_batch_endpoint_estimates(Ws_cached, F1, p_vec, length(ok_eval))
+        weights = weights_full === nothing ? endpoint_weights(xs_eval) : weights_full
+        est = Vector{NewtonEstimate}(undef, length(ok_eval))
+        fallback = fill(false, length(ok_eval))
+        _batch_endpoint_estimates!(est, fallback, Ws_cached, xs_eval, p_vec::Vector{ComplexF64}, weights)
         fb_idx = findall(fallback)
-        _run_scalar_dup_subset!(est, fb_idx, Hs, F1, xs, p_vec, weights, r_e, dup_caches, use_pool)
-        D_fast = find_duplicates(xs, est; weights)
+        _run_scalar_dup_subset!(est, fb_idx, Hs, F1, xs_eval, p_vec, weights, r_e, dup_caches, use_pool)
+        D_fast = find_duplicates(xs_eval, est; weights)
         # Re-verify any detected conflict cluster, unsure pair, or unconverged path using
         # exact double-double scalar `newton_estimate!` if it was fast-screened in Float64.
         recheck = BitSet()
@@ -530,17 +615,18 @@ Base.@nospecializeinfer @noinline function endpoint_conflicts(
         end
         if !isempty(recheck)
             rc_idx = collect(recheck)
-            _run_scalar_dup_subset!(est, rc_idx, Hs, F1, xs, p_vec, weights, r_e, dup_caches, use_pool)
-            D_fast = find_duplicates(xs, est; weights)
+            _run_scalar_dup_subset!(est, rc_idx, Hs, F1, xs_eval, p_vec, weights, r_e, dup_caches, use_pool)
+            D_fast = find_duplicates(xs_eval, est; weights)
         end
         D_fast
-    elseif !use_pool && (nw ≤ 1 || length(ok) < 2)
-        duplicates!(F1, xs, p_eff)
+    elseif !use_pool && (nw ≤ 1 || length(ok_eval) < 2)
+        weights_full === nothing ? duplicates!(F1, xs_eval, p_eff) :
+            duplicates!(F1, xs_eval, p_eff; weights = weights_full)
     else
-        weights = endpoint_weights(xs)
-        est = Vector{NewtonEstimate}(undef, length(ok))
+        weights = weights_full === nothing ? endpoint_weights(xs_eval) : weights_full
+        est = Vector{NewtonEstimate}(undef, length(ok_eval))
         if use_pool && nw == 1
-            _endpoint_estimates_single!(est, dup_caches[1], xs, p_vec, weights)
+            _endpoint_estimates_single!(est, dup_caches[1], xs_eval, p_vec, weights)
         else
             dcs_use = if use_pool
                 nw == length(dup_caches) ? dup_caches : view(dup_caches, 1:nw)
@@ -554,24 +640,24 @@ Base.@nospecializeinfer @noinline function endpoint_conflicts(
                     ) for w in 1:nw
                 ]
             end
-            each_path(dcs_use, length(ok)) do dc, k
-                est[k] = newton_estimate!(dc, xs[k], p_vec, weights)
+            each_path(dcs_use, length(ok_eval)) do dc, k
+                est[k] = newton_estimate!(dc, xs_eval[k], p_vec, weights)
             end
         end
-        find_duplicates(xs, est; weights)
+        find_duplicates(xs_eval, est; weights)
     end
     if !isempty(D.unconverged)
         # Tiny coordinates of regular endpoints converge with their own scale. Only otherwise
         # treat them as rounding noise.
-        strict = endpoint_weights(xs)
+        strict = weights_full === nothing ? endpoint_weights(xs) : weights_full
         weights = _floor_noise_scales(strict, xs)
-        weights == strict || (D = duplicates!(F1, xs, p_eff; weights))
+        weights == strict || (D = duplicates!(F1, xs_eval, p_eff; weights))
     end
-    conflicts = _conflict_groups(ok, D.cluster)
-    paired = sort!(unique!([ok[k] for k in [first.(D.unsure); last.(D.unsure)]]))
+    conflicts = _conflict_groups(ok_eval, D.cluster)
+    paired = sort!(unique!(Int[ok_eval[k] for k in [first.(D.unsure); last.(D.unsure)]]))
     # the detector has no radius for an unconverged endpoint: fall back to the tolerance
     # for its neighbours
-    loose = [ok[k] for k in D.unconverged]
+    loose = Int[ok_eval[k] for k in D.unconverged]
     if !isempty(loose)
         w_loose = _median_scale(xs)
         for c in clusters([r.x for r in records], ok; rtol, σ = w_loose)
@@ -579,7 +665,7 @@ Base.@nospecializeinfer @noinline function endpoint_conflicts(
         end
         sort!(paired)
     end
-    unsure = sort!(union(paired, loose))
+    unsure = sort!(unique!(Int[paired; loose]))
     # `paired`: the unsure records that may coincide with another endpoint (retracked like
     # conflicts); an unconverged endpoint alone (e.g. singular) is not helped by tracking it
     # again

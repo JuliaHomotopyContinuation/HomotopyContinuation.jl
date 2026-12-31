@@ -62,6 +62,12 @@ Base.promote_rule(::Type{ComplexVec{W}}, ::Type{<:Number}) where {W} = ComplexVe
     ntuple(k -> @inbounds(s + b[k]), Val(W))
 @inline _vsub_s(a::NTuple{W, Float64}, s::Float64) where {W} =
     ntuple(k -> @inbounds(a[k] - s), Val(W))
+@inline _vabs(a::NTuple{W, Float64}) where {W} =
+    ntuple(k -> @inbounds(abs(a[k])), Val(W))
+@inline _vsqrt(a::NTuple{W, Float64}) where {W} =
+    ntuple(k -> @inbounds(sqrt(a[k])), Val(W))
+@inline _vsplat(s::Float64, ::Val{W}) where {W} =
+    ntuple(_ -> s, Val(W))
 
 @inline _to_vec(t::NTuple{W, Float64}) where {W} =
     ntuple(k -> @inbounds(VecElement(t[k])), Val(W))
@@ -96,12 +102,51 @@ for W in (2, 4, 8)
     }
     attributes #0 = { alwaysinline }
     """
+    abs_ir = """
+    declare $vty @llvm.fabs.v$(W)f64($vty)
+    define $vty @entry($vty %a) #0 {
+      %r = call $vty @llvm.fabs.v$(W)f64($vty %a)
+      ret $vty %r
+    }
+    attributes #0 = { alwaysinline }
+    """
+    sqrt_ir = """
+    declare $vty @llvm.sqrt.v$(W)f64($vty)
+    define $vty @entry($vty %a) #0 {
+      %r = call $vty @llvm.sqrt.v$(W)f64($vty %a)
+      ret $vty %r
+    }
+    attributes #0 = { alwaysinline }
+    """
+    abs_up_ir = """
+    declare $vty @llvm.fabs.v$(W)f64($vty)
+    declare $vty @llvm.fmuladd.v$(W)f64($vty, $vty, $vty)
+    declare $vty @llvm.sqrt.v$(W)f64($vty)
+    define $vty @entry($vty %mr, $vty %mi) #0 {
+      %ar = call $vty @llvm.fabs.v$(W)f64($vty %mr)
+      %ai = call $vty @llvm.fabs.v$(W)f64($vty %mi)
+      %ii = fmul $vty %ai, %ai
+      %s = call $vty @llvm.fmuladd.v$(W)f64($vty %ar, $vty %ar, $vty %ii)
+      %lo = fcmp ogt $vty %s, <$(join(["double 0x01D0000000000000" for _ in 1:W], ", "))>
+      %hi = fcmp olt $vty %s, <$(join(["double 0x7E10000000000000" for _ in 1:W], ", "))>
+      %ok = and <$W x i1> %lo, %hi
+      %sq = call $vty @llvm.sqrt.v$(W)f64($vty %s)
+      %l1 = fadd $vty %ar, %ai
+      %mag = select <$W x i1> %ok, $vty %sq, $vty %l1
+      %res = fmul $vty %mag, <$(join(["double 0x3FF0000000000004" for _ in 1:W], ", "))>
+      ret $vty %res
+    }
+    attributes #0 = { alwaysinline }
+    """
     @eval begin
         @inline _vadd(a::$TT, b::$TT) = _from_vec(Base.llvmcall(($add_ir, "entry"), $VT, Tuple{$VT, $VT}, _to_vec(a), _to_vec(b)))
         @inline _vsub(a::$TT, b::$TT) = _from_vec(Base.llvmcall(($sub_ir, "entry"), $VT, Tuple{$VT, $VT}, _to_vec(a), _to_vec(b)))
         @inline _vmul(a::$TT, b::$TT) = _from_vec(Base.llvmcall(($mul_ir, "entry"), $VT, Tuple{$VT, $VT}, _to_vec(a), _to_vec(b)))
         @inline _vdiv(a::$TT, b::$TT) = _from_vec(Base.llvmcall(($div_ir, "entry"), $VT, Tuple{$VT, $VT}, _to_vec(a), _to_vec(b)))
         @inline _vneg(a::$TT) = _from_vec(Base.llvmcall(($neg_ir, "entry"), $VT, Tuple{$VT}, _to_vec(a)))
+        @inline _vabs(a::$TT) = _from_vec(Base.llvmcall(($abs_ir, "entry"), $VT, Tuple{$VT}, _to_vec(a)))
+        @inline _vsqrt(a::$TT) = _from_vec(Base.llvmcall(($sqrt_ir, "entry"), $VT, Tuple{$VT}, _to_vec(a)))
+        @inline _vabs_up_simd(mr::$TT, mi::$TT) = _from_vec(Base.llvmcall(($abs_up_ir, "entry"), $VT, Tuple{$VT, $VT}, _to_vec(mr), _to_vec(mi)))
         @inline _vfma(a::$TT, b::$TT, c::$TT) = _from_vec(Base.llvmcall(($fma_ir, "entry"), $VT, Tuple{$VT, $VT, $VT}, _to_vec(a), _to_vec(b), _to_vec(c)))
         @inline _vfnma(a::$TT, b::$TT, c::$TT) = _from_vec(Base.llvmcall(($fnma_ir, "entry"), $VT, Tuple{$VT, $VT, $VT}, _to_vec(a), _to_vec(b), _to_vec(c)))
         @inline _vscale(s::Float64, a::$TT) = _from_vec(Base.llvmcall(($mul_ir, "entry"), $VT, Tuple{$VT, $VT}, _splat_vec(s, Val($W)), _to_vec(a)))

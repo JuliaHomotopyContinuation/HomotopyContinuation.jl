@@ -57,6 +57,7 @@ const inverse_columns! = _inverse_columns!
 const StructInvWork = _StructInvWork
 const structured_inv_work = _structured_inv_work
 const structured_inverse! = _structured_inverse!
+const invert_inner_schur! = _invert_inner_schur!
 const compatible_solver_lu = _compatible_solver_lu
 const invert_split_lu! = _invert_split_lu!
 const condest_1norm_with_anorm! = _condest_1norm_with_anorm!

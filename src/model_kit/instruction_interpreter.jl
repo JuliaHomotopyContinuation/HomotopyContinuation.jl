@@ -1,5 +1,14 @@
 const _BatchScalar = Union{ComplexVec2, ComplexVec4, ComplexVec8}
 const _FastPolynomialScalar = Union{ComplexF64, _BatchScalar}
+const _FusedDiskScalar = Union{CDisk, CDiskVec4, CDiskVec8}
+const _FusedExecScalar = Union{_FastPolynomialScalar, _FusedDiskScalar}
+
+@inline function _all_consts_exact_f64(seq::InstructionSequence)::Bool
+    @inbounds for c in seq.constants
+        iszero(CDisk(c).r) || return false
+    end
+    return true
+end
 
 # A private program for polynomial values and Jacobians. An input may be a single-use
 # instruction instead of a tape read. Preserve the order of every operand.
@@ -827,8 +836,14 @@ function interpreter(
         variables::Vector{Symbol},
         parameters::Vector{Symbol} = Symbol[],
     ) where {V <: AbstractVector}
-    fused = !WASM_BUILD && V <: Vector{<:_FastPolynomialScalar} ?
-        _fused_program(sequence) : nothing
+    fused = if !WASM_BUILD && (
+            V <: Vector{<:_FastPolynomialScalar} ||
+            (V <: Vector{<:_FusedDiskScalar} && _all_consts_exact_f64(sequence))
+        )
+        _fused_program(sequence)
+    else
+        nothing
+    end
     return _interpreter(V, sequence, variables, parameters, fused)
 end
 
@@ -856,6 +871,10 @@ interpreter(
 function interpreter(::Type{V}, i::Interpreter) where {V <: AbstractVector}
     if !WASM_BUILD && V <: Vector{<:_FastPolynomialScalar} &&
             i.tape isa Vector{<:_FastPolynomialScalar}
+        return _interpreter(V, i.sequence, i.variables, i.parameters, i.fused)
+    end
+    if !WASM_BUILD && V <: Vector{<:_FusedDiskScalar} && i.fused !== nothing &&
+            _all_consts_exact_f64(i.sequence)
         return _interpreter(V, i.sequence, i.variables, i.parameters, i.fused)
     end
     return interpreter(V, i.sequence; variables = i.variables, parameters = i.parameters)
@@ -1167,7 +1186,7 @@ let
             )
         )
     end
-    @eval @noinline function _exec_fused!(tape::Vector{T}, program::_FusedProgram) where {T <: _FastPolynomialScalar}
+    @eval @noinline function _exec_fused!(tape::Vector{T}, program::_FusedProgram) where {T <: _FusedExecScalar}
         instructions = program.instructions
         lo = 1
         @inbounds for run in program.runs
@@ -1455,7 +1474,7 @@ end
     isnothing(U) || checkbounds(U, 1:seq.output_dim, 1:length(seq.variables_range))
 
     _load_tape_inputs!(I, x, t_val, parameters)
-    if !WASM_BUILD && I.fused !== nothing && I.tape isa Vector{<:_FastPolynomialScalar}
+    if !WASM_BUILD && I.fused !== nothing && I.tape isa Vector{<:_FusedExecScalar}
         tape = I.tape
         if tape isa Vector{ComplexF64}
             _exec_fused!(tape, I.fused)
@@ -1464,6 +1483,12 @@ end
         elseif tape isa Vector{ComplexVec2}
             _exec_fused!(tape, I.fused)
         elseif tape isa Vector{ComplexVec4}
+            _exec_fused!(tape, I.fused)
+        elseif tape isa Vector{CDisk}
+            _exec_fused!(tape, I.fused)
+        elseif tape isa Vector{CDiskVec4}
+            _exec_fused!(tape, I.fused)
+        elseif tape isa Vector{CDiskVec8}
             _exec_fused!(tape, I.fused)
         end
     elseif !seq.has_stages

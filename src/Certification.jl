@@ -10,14 +10,15 @@ import Serialization
 using ..ModelKit: ModelKit, System, InterpretedSystem, WASM_BUILD, USE_LAPACK,
     @cold, @native_nospecializeinfer,
     ComplexDF64, ComplexQD, BALL_U, up,
-    CDisk, DDDisk, abs_up, dd_abs_down, disk_dist_up, disk_dist_down,
+    CDisk, DDDisk, CDiskVec8, lane, abs_up, dd_abs_down, disk_dist_up, disk_dist_down,
     disk_mag, dddisk_mag,
     degrees, exponents_coefficients, expressions,
     nparameters, nvariables, parameters, variables,
     certification_system, quick_evaluator
 import ..ModelKit: is_real, worker_system
 
-using ..LA: LA, SplitLU, SplitDDLU, SplitDDQR, SolverLU, SolverDDLA, LU_SPLIT,
+using ..LA: LA, SplitLU, SplitDDLU, SplitDDQR, SolverLU, SolverDDLA,
+    LU_SPLIT, LU_CONST_ROW, LU_BLOCK_SCHUR,
     factorize!, inv_matrix!, with_single_blas_thread
 import ..LA: symbolic_system, batch_eval_system, batch_scaling, solver_lu
 
@@ -25,6 +26,8 @@ using ..Printing: Printing
 
 include("certification/point_sets.jl")
 include("certification/krawczyk.jl")
+include("certification/schur_krawczyk.jl")
+include("certification/batch_cert.jl")
 include("certification/row_relations.jl")
 include("certification/square_up.jl")
 include("certification/residual_scaling.jl")
@@ -72,5 +75,9 @@ const tighten_undecided_certificates! = _tighten_undecided_certificates!
 const widen_krawczyk_matrix! = _widen_krawczyk_matrix!
 const with_candidate = _with_candidate
 const write_certificate = _write_certificate
+const BatchCertState = _BatchCertState
+const batch_cert_state! = _batch_cert_state!
+const batch_cert_stage! = _batch_cert_stage!
+const batch_cert_eval! = _batch_cert_eval!
 
 end # module Certification

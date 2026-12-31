@@ -243,12 +243,19 @@ const FINAL_TAIL_CONTRACTION = 0.8
 
 @inline function _refine_endpoint_core!(
         T::Tracker, B::Union{Nothing, Extended}, x,
-        st::TrackState, target::Float64, max_iters::Int
+        st::TrackState, target::Float64, max_iters::Int,
+        pre_lu::Union{Nothing, SolverLU} = nothing,
+        init_accuracy::Float64 = NaN
     )
+    if max_iters == 0
+        return all(isfinite, x) ? (:success, weighted_norm(T.Δx, T.w)) : (:terminated_nonfinite, NaN)
+    end
     opts = T.options
     accuracy = NaN
     prev_a = NaN
-    allow_chord = size(T.U, 2) >= CHORD_CORRECT_MIN_N
+    have_pre_lu = B === nothing && pre_lu !== nothing && isfinite(init_accuracy) && init_accuracy <= 1.0e-4
+    active_lu = have_pre_lu ? pre_lu : T.LU
+    allow_chord = have_pre_lu || size(T.U, 2) >= CHORD_CORRECT_MIN_N
     # Keep the Float64 residual from the same evaluation as the final
     # Jacobian. The DD residual goes to T.u. The Taylor scratch vector
     # is free after the last step and has the right size on square systems.
@@ -265,12 +272,17 @@ const FINAL_TAIL_CONTRACTION = 0.8
         used_chord = false
         ok_c = false
         a = NaN
-        if allow_chord && k > 1 && isfinite(accuracy) && accuracy <= 1.0e-4
-            ok_c = B === nothing ? chord_newton_update!(T, x, 0.0, st; reuse_at = true, have_dd_residual = unchanged) :
+        try_pre_chord = (k == 1 && have_pre_lu)
+        if try_pre_chord || (allow_chord && k > 1 && isfinite(accuracy) && accuracy <= 1.0e-4)
+            ok_c = B === nothing ? chord_newton_update!(
+                    T, x, 0.0, st; reuse_at = k > 1,
+                    have_dd_residual = unchanged, lu = active_lu
+                ) :
                 extended_chord_newton_update!(T, B, B.x, 0.0, st; reuse_at = true)
             if ok_c
                 a_c = weighted_norm(T.Δx, T.w)
-                if isfinite(a_c) && (a_c < 0.05 * accuracy || a_c <= target)
+                ref_a = try_pre_chord ? init_accuracy : accuracy
+                if isfinite(a_c) && (a_c < 0.05 * ref_a || a_c <= target)
                     used_chord = true
                     a = a_c
                 end
@@ -283,6 +295,7 @@ const FINAL_TAIL_CONTRACTION = 0.8
                 ) :
                 extended_newton_update!(T, B, B.x, 0.0, st; reuse_at = k > 1)
             ok || break
+            B === nothing && (active_lu = T.LU)
             a = weighted_norm(T.Δx, T.w)
         end
         # Reject an O(1) / singular explosion on k == 1 when x already converged to newton_tol
@@ -302,11 +315,11 @@ const FINAL_TAIL_CONTRACTION = 0.8
         else
             B.x .-= B.Δx
         end
-        prev_a = accuracy
+        prev_a = try_pre_chord ? init_accuracy : accuracy
         accuracy = a
         if B === nothing && (
                 (unchanged && (!used_chord || a <= target)) ||
-                (k >= 2 && a <= 1.0e-14 && prev_a <= 1.0e-6)
+                ((k >= 2 || try_pre_chord) && a <= 1.0e-14 && prev_a <= 1.0e-6)
             )
             break
         end
@@ -330,7 +343,11 @@ end
 ) =
     _refine_endpoint_core!(T, B, x, st, target, max_iters)
 
-function refine_endpoint!(T::Tracker, x, st::TrackState)
+function refine_endpoint!(
+        T::Tracker, x, st::TrackState;
+        pre_lu::Union{Nothing, SolverLU} = nothing,
+        init_accuracy::Float64 = NaN
+    )
     opts = T.options
     opts.residual === :adaptive && T.rung[] == F64 && (T.rung[] = F64_DD_RESIDUAL)
     rung = T.rung[]
@@ -338,7 +355,7 @@ function refine_endpoint!(T::Tracker, x, st::TrackState)
     rung == DOUBLE_DOUBLE && return _refine_endpoint_ext!(T, dd_buffer(T), x, st, 1.0e-28, max_iters)
     rung == QUAD_DOUBLE &&
         return @cold _refine_endpoint_ext!(T, qd_buffer(T), x, st, 1.0e-56, max_iters)::Tuple{Symbol, Float64}
-    return _refine_endpoint_core!(T, nothing, x, st, FINAL_TARGET, max_iters)
+    return _refine_endpoint_core!(T, nothing, x, st, FINAL_TARGET, max_iters, pre_lu, init_accuracy)
 end
 
 @inline function _polish_ext_point!(

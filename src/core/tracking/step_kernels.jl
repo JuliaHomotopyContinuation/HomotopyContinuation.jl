@@ -148,10 +148,10 @@ end
     return true
 end
 
-# Chord Newton update: evaluate residual only and solve against the already-factored `T.LU`.
+# Chord Newton update: evaluate residual only and solve against an already-factored `lu`.
 function chord_newton_update!(
         T::Tracker, x, r, st::TrackState; reuse_at::Bool = true,
-        have_dd_residual::Bool = false
+        have_dd_residual::Bool = false, lu = T.LU
     )
     rung = T.rung[]
     H, S = T.homotopy, T.seg
@@ -165,7 +165,7 @@ function chord_newton_update!(
     else
         _chord_residual!(T.u, H, S, x, r, nothing, reuse_at) || return false
     end
-    LinearAlgebra.ldiv!(T.Δx, T.LU, T.u)
+    LinearAlgebra.ldiv!(T.Δx, lu, T.u)
     st.solves += 1
     return all(isfinite, T.Δx)
 end

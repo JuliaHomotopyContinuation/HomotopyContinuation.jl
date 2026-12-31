@@ -654,10 +654,12 @@ end
     return nothing
 end
 
-@inline function _reusable_tracker_lu(E::Endgame, T_src)::Union{Nothing, SolverLU}
+@inline function _reusable_tracker_lu(
+        E::Endgame, T_src, override_lu::Union{Nothing, SolverLU} = nothing
+    )::Union{Nothing, SolverLU}
     T_src === nothing && return nothing
     E.coord_scale === nothing || return nothing
-    lu = T_src.LU
+    lu = override_lu === nothing ? T_src.LU : override_lu
     lu isa SolverLU || return nothing
     (T_src.rung[] == F64 || T_src.rung[] == F64_DD_RESIDUAL) || return nothing
     LinearAlgebra.issuccess(lu) || return nothing

@@ -163,18 +163,20 @@ Base.@nospecializeinfer @noinline function restore_paused_tracker!(
     T
 end
 
-struct EndgameFinishSink{E} <: AbstractBatchSink
-    records::Vector{PathResult}
-    E::E
-    certs::Union{Nothing, Vector{Union{Nothing, SolutionCertificate}}}
-    deferred::Vector{Any}
-    pending_reg::Vector{Tuple{Int, TrackerResult, Float64}}
-    batch_regular::Bool
+mutable struct EndgameFinishSink{E} <: AbstractBatchSink
+    const records::Vector{PathResult}
+    const E::E
+    const certs::Union{Nothing, Vector{Union{Nothing, SolutionCertificate}}}
+    const deferred::Vector{Any}
+    const pending_reg::Vector{Tuple{Int, TrackerResult, Float64}}
+    const batch_regular::Bool
+    last_lu::Union{Nothing, SolverLU}
 end
 EndgameFinishSink(records, E, certs, deferred, batch_regular::Bool = false) =
     EndgameFinishSink(
     records, E, certs, deferred,
-    sizehint!(Tuple{Int, TrackerResult, Float64}[], batch_regular ? BATCH_CHUNK : 0), batch_regular
+    sizehint!(Tuple{Int, TrackerResult, Float64}[], batch_regular ? BATCH_CHUNK : 8),
+    batch_regular, nothing
 )
 
 @noinline function _emit_done!(sink::FirstPassSink, k::Int, r::TrackerResult)
@@ -222,25 +224,94 @@ end
 
 @noinline function _emit_done!(sink::EndgameFinishSink, i::Int, prefix::TrackerResult)
     if !is_success(prefix)
+        sink.last_lu = nothing
         sink.deferred[i] = prefix
         return nothing
     end
     # Capture the correction before the next lane overwrites confirm.Δx.
     pre_refined, acc = _check_pre_refined(sink.E.confirm, prefix, sink.E.σ)
     if sink.batch_regular && pre_refined && prefix.x_ext === nothing
+        sink.last_lu = nothing
         push!(sink.pending_reg, (i, prefix, acc))
-    else
-        _finish_or_defer!(sink, i, prefix, pre_refined, acc)
+        return nothing
     end
+    if !sink.batch_regular && pre_refined && prefix.x_ext === nothing &&
+            _try_stage_batch_cert!(sink, i, prefix, acc)
+        return nothing
+    end
+    _finish_or_defer!(sink, i, prefix, pre_refined, acc)
     return nothing
 end
 
-function _finish_or_defer!(sink, i, prefix, pre_refined, acc)
+@inline function _try_stage_batch_cert!(
+        sink::EndgameFinishSink, i::Int, prefix::TrackerResult, acc::Float64
+    )::Bool
+    E = sink.E
+    (E.cert_level !== :none && E.cert_cache !== nothing &&
+        E.coord_scale === nothing && E.denom_state === nothing) || return false
+    F_t, q_t = target_system_and_params(E.homotopy)
+    (F_t === E.certsys && (q_t === nothing || q_t isa Vector{ComplexF64})) || return false
+    cc = E.cert_cache::CertifyCache
+    bc = Certification.batch_cert_state!(cc)
+    bc === nothing && return false
+    reuse_lu = _reusable_tracker_lu(E, E.confirm, sink.last_lu)
+    reuse_lu === nothing && return false
+    w = length(sink.pending_reg) + 1
+    Certification.batch_cert_stage!(bc, cc, w, prefix.x, reuse_lu) || return false
+    sink.last_lu = nothing
+    push!(sink.pending_reg, (i, prefix, acc))
+    if w == 8
+        _flush_batch_cert!(sink)
+    end
+    return true
+end
+
+@noinline function _flush_batch_cert!(sink::EndgameFinishSink)
+    pending = sink.pending_reg
+    m = length(pending)
+    m == 0 && return nothing
+    E = sink.E
+    cc = E.cert_cache::CertifyCache
+    bc = Certification.batch_cert_state!(cc)::Certification.BatchCertState
+    _, q_t = target_system_and_params(E.homotopy)
+    p_eval = q_t === nothing ? nothing : (q_t::Vector{ComplexF64})
+    Certification.batch_cert_eval!(bc, cc, m, p_eval, E.real_system)
+    # Copy pending references locally before clearing so fallback `_finish_or_defer!` cannot alias.
+    @inbounds for w in 1:m
+        i, prefix, acc = pending[w]
+        cert = bc.lane_certs[w]
+        if cert !== nothing
+            rec = sink.records[i]
+            set_verdict!(
+                rec, EndgameResult(
+                    :regular, copy(prefix.x), 1, acc, NaN,
+                    0.0, _path_steps(prefix), :none, nothing
+                )
+            )
+            res = bc.lane_res[w]
+            cond = bc.lane_cond[w]
+            if !isnan(res) && !isnan(cond)
+                rec.residual = res
+                rec.cond = cond
+            end
+            sink.certs === nothing || (sink.certs[rec.start] = cert)
+        else
+            _finish_or_defer!(sink, i, prefix, true, acc; allow_reuse = false)
+        end
+    end
+    empty!(pending)
+    return nothing
+end
+
+function _finish_or_defer!(sink, i, prefix, pre_refined, acc; allow_reuse::Bool = true)
     E = sink.E
     E.steps = _path_steps(prefix)
     E.suspect = false
     _clear_last_cert!(E)
-    reuse_lu = pre_refined && prefix.x_ext === nothing ? _reusable_tracker_lu(E, E.confirm) : nothing
+    override_lu = sink.last_lu
+    sink.last_lu = nothing
+    reuse_lu = allow_reuse && pre_refined && prefix.x_ext === nothing ?
+        _reusable_tracker_lu(E, E.confirm, override_lu) : nothing
     result = regular_finish(E, prefix, pre_refined, acc, reuse_lu)
     if result === nothing
         sink.deferred[i] = prefix
@@ -260,6 +331,10 @@ end
 # A single remaining path uses the same scalar test as any unconfirmed lane.
 @noinline function _flush_endgame_sink!(sink::EndgameFinishSink, W::BatchWorkspace)
     pending = sink.pending_reg
+    if !sink.batch_regular
+        isempty(pending) || _flush_batch_cert!(sink)
+        return nothing
+    end
     for lo in 1:_width(W):length(pending)
         m = min(_width(W), length(pending) - lo + 1)
         mask = m == 1 ? 0 : _batch_regular_mask!(sink.E, W, pending, lo, m)

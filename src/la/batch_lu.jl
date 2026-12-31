@@ -466,6 +466,9 @@ end
     (t == b.tag && LinearAlgebra.issuccess(a)) || return false
     if t == LU_SPLIT
         return size(a.split::SplitLU) == size(b.split::SplitLU)
+    elseif t == LU_SCHUR
+        sa, sb = a.schur::SchurLU, b.schur::SchurLU
+        return length(sa.globals) == length(sb.globals) && length(sa.groups) == length(sb.groups)
     elseif t == LU_CONST_ROW
         return (a.const_row::ConstRowSchurLU).spec === (b.const_row::ConstRowSchurLU).spec
     elseif t == LU_BLOCK_SCHUR
@@ -474,6 +477,9 @@ end
             length(ba.blocks) == length(bb.blocks)
     elseif t == LU_TRI_SCHUR
         return (a.tri_schur::TriSchurLU).spec === (b.tri_schur::TriSchurLU).spec
+    elseif t == LU_BANDED
+        ba, bb = a.banded::BandedLU, b.banded::BandedLU
+        return ba.n == bb.n && ba.kl == bb.kl && ba.ku == bb.ku
     end
     return false
 end
