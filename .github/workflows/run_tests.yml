@@ -137,7 +137,7 @@ jobs:
           version: '1'
       - uses: julia-actions/cache@v3
       - run: bash test/compatibility/check.sh "$RUNNER_TEMP/comparison"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: v2-public-interface-comparison
