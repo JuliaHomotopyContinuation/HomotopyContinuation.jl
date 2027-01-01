@@ -41,7 +41,7 @@ mutable struct FiberPool
     index::PackedKDTree
     class_index::Union{Nothing, _BlockClassIndex, _DistanceIndex}
     lock::ReentrantLock
-    # Points whose path to the base parameters has no regular endpoint (at infinity,
+    # Orbits whose path to the base parameters has no regular endpoint (at infinity,
     # singular or excess). They are not sent there again.
     no_endpoint::BitSet
 end

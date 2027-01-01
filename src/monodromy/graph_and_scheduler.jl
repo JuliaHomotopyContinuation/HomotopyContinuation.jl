@@ -1326,7 +1326,7 @@ function _launch_workers(f, workers)
     end
 end
 
-# Solutions of another node that no edge to node 1 has matched with a solution there
+# Orbits of another node that no edge to node 1 has matched with an orbit there
 function _unmatched_to_base(G, v::Int)
     pool = G.nodes[v].pool
     matched(j) = any(G.active_edge_ids) do eid
@@ -1334,7 +1334,7 @@ function _unmatched_to_base(G, v::Int)
         (e.u == 1 && e.v == v && j <= length(e.bwd) && e.bwd[j] > 0) ||
             (e.u == v && e.v == 1 && j <= length(e.fwd) && e.fwd[j] > 0)
     end
-    return Int[j for j in eachindex(pool.points) if !(j in pool.no_endpoint) && !matched(j)]
+    return Int[j for j in 1:_pool_norbits(pool) if !(j in pool.no_endpoint) && !matched(j)]
 end
 
 function _transport_to_base!(w, G, @nospecialize(F_core), opts, stats)
@@ -1343,7 +1343,8 @@ function _transport_to_base!(w, G, @nospecialize(F_core), opts, stats)
         v == 1 && continue
         ids = _unmatched_to_base(G, v)
         isempty(ids) && continue
-        xs = Vector{ComplexF64}[copy(G.nodes[v].pool.points[j]) for j in ids]
+        pool = G.nodes[v].pool
+        xs = Vector{ComplexF64}[copy(pool.points[pool.orbit_rep_point[j]]) for j in ids]
         H = ParameterHomotopy(F_core, copy(G.nodes[v].pool.p), copy(base.p))
         R = solve(
             H, xs; targets = :regular, certify = :none, verify = :none,
@@ -1361,16 +1362,24 @@ function _transport_to_base!(w, G, @nospecialize(F_core), opts, stats)
                 base.mode, base.cert_level, base.auto_escalate_arb, base.real_system,
                 base.scale, true, w.cc, w.dc, copy(r.x), nothing, base.p; pre_refined = false,
             )
-            prep.ok || continue
-            _commit_candidate!(
-                base, prep, 0, w.cc, w.cand_buf, opts.comparison, w.lift_ctx
+            verdict, oid = _commit_prepared!(
+                base, prep, 0, stats, w.cc, w.cand_buf, opts.comparison, w.lift_ctx
             )
+            verdict === :new || continue
+            if opts.symmetry !== nothing
+                _, kc, ac = _close_orbit!(
+                    base, oid, opts.symmetry, F_core, w.cc, w.dc, w.cand_buf, w.lift_ctx
+                )
+                stats.krawczyk_certifications += kc
+                stats.arb_escalations += ac
+            end
+            _notify_new_orbit!(G, 1, oid, 0)
+            if opts.conjugation && base.real_system
+                _insert_conjugate!(
+                    G, 1, oid, 0, F_core, opts, stats, w.cc, w.dc, w.cand_buf, w.lift_ctx
+                )
+            end
         end
-    end
-    for eid in G.active_edge_ids
-        e = G.edges[eid]
-        e.u == 1 && _edge_sync_node_size!(e, true, length(base.points))
-        e.v == 1 && _edge_sync_node_size!(e, false, length(base.points))
     end
     return nothing
 end
