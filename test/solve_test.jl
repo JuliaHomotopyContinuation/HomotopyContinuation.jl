@@ -1640,3 +1640,87 @@ end
         eachindex(recs1)
     )
 end
+
+# A retrack that succeeds in Float64 must not keep the extended-precision point of an
+# earlier failed attempt: certification reads `x_ext` and would check the wrong point.
+@testset "retracked endpoints carry no stale extended-precision point" begin
+    # Lagrange equations of a maximum likelihood problem (11 equations, 9 unknowns)
+    @var p[1:6] l[1:3] u[1:6]
+    p0, p1, p2, p3, p4, p5 = p
+    f = [
+        p0 + p1 + p2 + p3 + p4 + p5 - 1,
+        20p0 * p2 * p4 - 10p0 * p3^2 - 8p1^2 * p4 + 4p1 * p2 * p3 - p2^3,
+        100p0 * p2 * p5 - 20p0 * p3 * p4 - 40p1^2 * p5 + 4p1 * p2 * p4 + 2p1 * p3^2 - p2^2 * p3,
+        100p0 * p3 * p5 - 40p0 * p4^2 - 20p1 * p2 * p5 + 4p1 * p3 * p4 + 2p2^2 * p4 - p2 * p3^2,
+        20p1 * p3 * p5 - 8p1 * p4^2 - 10p2^2 * p5 + 4p2 * p3 * p4 - p3^3,
+    ]
+    A = [
+        -3+im 9+6im -9-6im 9+5im 2-5im
+        -5+7im 5im -1+3im -7 -7+2im
+        -3-2im 1+4im 9+3im 1-5im 3+5im
+    ]
+    likelihood = [p[i] * sum(conj(A[j, k]) * differentiate(f[k], p[i]) * l[j] for j in 1:3, k in 1:5) - u[i] for i in 1:6]
+    F = System([likelihood; f], [p; l], u)
+    start_parameters = ComplexF64[
+        1.2234278559508496 + 0.14824187890443705im,
+        -3.7801576688836778 + 1.7813615338138642im,
+        -0.3504604606446421 - 6.008114377302947im,
+        1.2729731820685184 + 0.76818640373082im,
+        -8.204517609796383 - 4.085684140997358im,
+        2.3757240964863424 - 0.8648081585318335im,
+    ]
+    target_parameters = ComplexF64[
+        0.42679217934573893 + 0.35741750408395934im,
+        1.020545097571848 + 0.84284607971737im,
+        2.286391430959236 + 1.7516372841195966im,
+        1.4918194624361671 + 1.3909830861311339im,
+        0.9597123767161189 + 0.6547159510204813im,
+        0.1967395335267339 + 0.19617477552651438im,
+    ]
+    starts = [
+        ComplexF64[
+            0.0011383045416663029 - 0.006296704438149647im,
+            0.06761784763916097 - 0.03170044798343274im,
+            0.1617929559848292 - 0.029125596584564976im,
+            0.357895217345565 - 0.058242069960561534im,
+            0.3158261969679705 + 0.0799606184139952im,
+            0.09572947752080807 + 0.0454042005527137im,
+            -18.89395698011959 + 4.783656374127741im,
+            0.4736837759212438 - 3.8566728375487944im,
+            4.7036509678264515 + 12.726228136689183im,
+        ],
+        ComplexF64[
+            0.0045392319852100155 - 0.00019018908304318564im,
+            0.03706783974121225 - 0.06028764555392508im,
+            0.28104715780246636 + 0.056754940852711794im,
+            0.10497046344106958 - 0.14495968466754308im,
+            0.5691084936981265 + 0.07957044902256627im,
+            0.003266813331915246 + 0.06911212942923327im,
+            -1.4658554240538573 - 0.4975451181540393im,
+            -0.22843686141119837 - 0.9828209681139785im,
+            -1.4298871654954257 + 4.957565392785473im,
+        ],
+        ComplexF64[
+            0.005533543836417984 + 0.002723963102453747im,
+            0.04741973835501224 - 0.007128447776581432im,
+            0.18152478641077294 - 0.06335034464664302im,
+            0.35621373231245623 - 0.06764828491416029im,
+            0.3188099164191932 + 0.05805595397700585im,
+            0.09049828266614736 + 0.07734716025792515im,
+            12.624686615363938 - 4.0222553593697015im,
+            5.6768416649756706 + 0.5734556842628427im,
+            -8.200417069308575 - 17.10103596387763im,
+        ],
+    ]
+    H = ParameterHomotopy(F, start_parameters, target_parameters)
+    R = solve(
+        H, starts; targets = :regular, certify = :full, verify = :none,
+        endgame = nothing, tearing = :none, show_progress = false
+    )
+    @test nsolutions(R) == 3
+    @test isempty(R.unsure)
+    @test ndistinct_certified(R.certification) == 3
+    @test all(R.records) do r
+        r.x_ext === nothing || isapprox(ComplexF64.(r.x_ext), r.x; rtol = 1.0e-8)
+    end
+end
