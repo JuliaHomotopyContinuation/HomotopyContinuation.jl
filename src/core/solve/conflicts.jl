@@ -26,13 +26,14 @@ end
 
 Base.@nospecializeinfer function regular_conflicts(
         @nospecialize(Hs), records::Vector{PathResult},
-        @nospecialize(rtol::Real), @nospecialize(certs); @nospecialize(dup_caches = nothing)
+        @nospecialize(rtol::Real), @nospecialize(certs);
+        @nospecialize(dup_caches = nothing), @nospecialize(Ws_ref = nothing)
     )
     ok = [r.start for r in records if is_nonsingular(r)]
     if certs !== nothing && all(i -> certs[i] !== nothing && is_certified(certs[i]), ok)
         return cert_conflicts(ok, certs)
     end
-    endpoint_conflicts(Hs, records, rtol; dup_caches)
+    endpoint_conflicts(Hs, records, rtol; dup_caches, Ws_ref)
 end
 
 # Coordinate-wise pure median scale (no `1e-8 * max` outlier inflation so extreme roots at
@@ -195,28 +196,451 @@ end
     return est
 end
 
+const _DUP_BATCH_CHUNK = 64
+const _DUP_BATCH_OPTS = TrackerOptions()
+
+@inline function _batch_wnorm_lane(raw::AbstractMatrix{Float64}, w::Int, W_w::Int, inv_w::Vector{Float64}, n::Int)
+    wi = W_w + w
+    mx = 0.0
+    @inbounds for i in 1:n
+        re = raw[w, i]; im = raw[wi, i]
+        (isfinite(re) && isfinite(im)) || return Inf
+        r2 = muladd(re, re, im * im)
+        a = 0x1p-996 <= r2 < 0x1p996 ? sqrt(r2) : (r2 == 0.0 ? 0.0 : hypot(re, im))
+        v = a * inv_w[i]
+        v > mx && (mx = v)
+    end
+    return mx
+end
+
+@inline function _can_batch_endpoint_estimates(Ws, F1, p, nok::Int)
+    WASM_BUILD && return false
+    (Ws !== nothing && !isempty(Ws) && p !== nothing) || return false
+    W1 = first(Ws)
+    W1 isa BatchWorkspace || return false
+    W_w = _width(W1)
+    nok >= W_w || return false
+    return W1.F_sys === F1 && F1 isa ModelKit.InterpretedSystem &&
+        W1.m == W1.n && W1.scale_c === nothing && W1.scale_d === nothing &&
+        W1.has_direct_param_tape && W1.lu8.tag != BLU_SLOT && W1.lu8.tag != BLU_QR &&
+        length(p) == length(W1.p8)
+end
+
+@noinline function _batch_endpoint_chunk!(
+        W::BatchWorkspace{N}, est::Vector{NewtonEstimate}, fallback::Vector{Bool},
+        xs::Vector{Vector{ComplexF64}}, p::Vector{ComplexF64},
+        weights::Vector{Float64}, inv_w::Vector{Float64},
+        phases::Matrix{ComplexF64}, lo::Int, hi::Int,
+        u0::Vector{ComplexVec{N}}, x_save::Vector{ComplexVec{N}},
+        β1::Vector{Float64}, β2::Vector{Float64}, ωv::Vector{Float64}
+    ) where {N}
+    F = W.F_sys::ModelKit.InterpretedSystem
+    n = W.n
+    CV = ComplexVec{N}
+    raw_x = reinterpret(reshape, Float64, W.x8)
+    raw_u = reinterpret(reshape, Float64, W.u8)
+    raw_dx = reinterpret(reshape, Float64, W.Δx8)
+    raw_xs = reinterpret(reshape, Float64, x_save)
+    up = W.dy1
+    um = W.dy2
+    ρ = 1.0e-4
+    inv_ρ2 = 1.0 / (ρ * ρ)
+    safety = 4.0
+    i = lo
+    while i + N - 1 <= hi
+        fb_mask = 0
+        first_ok = 0
+        @inbounds for w in 1:N
+            xk = xs[i + w - 1]
+            fin = true
+            wi = N + w
+            for j in 1:n
+                zj = xk[j]
+                re, im = real(zj), imag(zj)
+                if !(isfinite(re) && isfinite(im))
+                    fin = false
+                    break
+                end
+                raw_x[w, j] = re
+                raw_x[wi, j] = im
+            end
+            if fin
+                first_ok == 0 && (first_ok = w)
+            else
+                fb_mask |= 1 << (w - 1)
+            end
+        end
+        if first_ok == 0
+            @inbounds for w in 1:N
+                fallback[i + w - 1] = true
+            end
+            i += N
+            continue
+        end
+        if fb_mask != 0
+            @inbounds for w in 1:N
+                ((fb_mask >> (w - 1)) & 1) == 0 && continue
+                wi = N + w; fwi = N + first_ok
+                for j in 1:n
+                    raw_x[w, j] = raw_x[first_ok, j]
+                    raw_x[wi, j] = raw_x[fwi, j]
+                end
+            end
+        end
+        # Step 1: 8-wide F+J + LU + Newton update (brings 1e-8 boundary points to ~1e-16).
+        _evaluate_factor!(W, _DUP_BATCH_OPTS, false)
+        batch_ldiv!(W.Δx8, W.lu8, W.u8)
+        all_fb = true
+        @inbounds for w in 1:N
+            if ((fb_mask >> (w - 1)) & 1) != 0 || !W.lu8.nonsingular[w]
+                fb_mask |= 1 << (w - 1)
+                β1[w] = Inf
+                continue
+            end
+            b1 = _batch_wnorm_lane(raw_dx, w, N, inv_w, n)
+            β1[w] = b1
+            if isfinite(b1) && b1 <= 1.0e-4
+                all_fb = false
+                wi = N + w
+                for j in 1:n
+                    raw_x[w, j] -= raw_dx[w, j]
+                    raw_x[wi, j] -= raw_dx[wi, j]
+                end
+            else
+                fb_mask |= 1 << (w - 1)
+            end
+        end
+        if all_fb
+            @inbounds for w in 1:N
+                fallback[i + w - 1] = true
+            end
+            i += N
+            continue
+        end
+        # Step 2: 8-wide chord check at updated x reusing hot W.lu8.
+        ModelKit.evaluate!(W.u8, F, W.x8, W.p8)
+        batch_ldiv!(W.Δx8, W.lu8, W.u8)
+        need_u0_reval = false
+        all_fb = true
+        @inbounds for w in 1:N
+            if ((fb_mask >> (w - 1)) & 1) != 0
+                β2[w] = Inf
+                continue
+            end
+            b2 = _batch_wnorm_lane(raw_dx, w, N, inv_w, n)
+            β2[w] = b2
+            if isfinite(b2) && b2 <= 1.0e-10
+                all_fb = false
+                b2 > 1.0e-13 && (need_u0_reval = true)
+                wi = N + w
+                for j in 1:n
+                    raw_x[w, j] -= raw_dx[w, j]
+                    raw_x[wi, j] -= raw_dx[wi, j]
+                end
+            else
+                fb_mask |= 1 << (w - 1)
+            end
+        end
+        if all_fb
+            @inbounds for w in 1:N
+                fallback[i + w - 1] = true
+            end
+            i += N
+            continue
+        end
+        copyto!(x_save, W.x8)
+        if need_u0_reval
+            ModelKit.evaluate!(u0, F, x_save, W.p8)
+        else
+            copyto!(u0, W.u8)
+        end
+        # Step 3: 8-wide central-difference ω probes along the exact two default directions.
+        fill!(ωv, 0.0)
+        @inbounds for k in 1:2
+            for j in 1:n
+                δ = ρ * weights[j] * phases[j, k]
+                W.x8[j] = ModelKit.op_add(x_save[j], δ)
+            end
+            ModelKit.evaluate!(up, F, W.x8, W.p8)
+            for j in 1:n
+                δ = ρ * weights[j] * phases[j, k]
+                W.x8[j] = ModelKit.op_sub(x_save[j], δ)
+            end
+            ModelKit.evaluate!(um, F, W.x8, W.p8)
+            for j in 1:n
+                u0j = u0[j]
+                W.u8[j] = ModelKit.op_sub(ModelKit.op_add(up[j], um[j]), ModelKit.op_add(u0j, u0j))
+            end
+            batch_ldiv!(W.Δx8, W.lu8, W.u8)
+            for w in 1:N
+                ((fb_mask >> (w - 1)) & 1) != 0 && continue
+                om = _batch_wnorm_lane(raw_dx, w, N, inv_w, n) * inv_ρ2
+                ωv[w] = max(ωv[w], om)
+            end
+        end
+        # Step 4: Strict fast-screen acceptance (h ≤ 0.1, r₋ ≤ 1e-7); anything else falls back to DD.
+        @inbounds for w in 1:N
+            idx = i + w - 1
+            if ((fb_mask >> (w - 1)) & 1) != 0
+                fallback[idx] = true
+                continue
+            end
+            xn = _batch_wnorm_lane(raw_xs, w, N, inv_w, n)
+            om = ωv[w]
+            β = max(β2[w], 4.0 * eps() * xn) + 4.0 * eps() * xn
+            h = β * (safety * om)
+            if isfinite(h) && h <= 0.1
+                e = NewtonEstimate(β, om, safety)
+                if isfinite(e.r₋) && e.r₋ <= 1.0e-7
+                    xk = xs[idx]
+                    wi = N + w
+                    for j in 1:n
+                        xk[j] = ComplexF64(raw_xs[w, j], raw_xs[wi, j])
+                    end
+                    est[idx] = e
+                    continue
+                end
+            end
+            fallback[idx] = true
+        end
+        i += N
+    end
+    @inbounds while i <= hi
+        fallback[i] = true
+        i += 1
+    end
+    return nothing
+end
+
+@noinline function _batch_endpoint_estimates!(
+        est::Vector{NewtonEstimate}, fallback::Vector{Bool},
+        Ws::AbstractVector{<:BatchWorkspace{N}},
+        xs::Vector{Vector{ComplexF64}}, p::Vector{ComplexF64},
+        weights::Vector{Float64}
+    ) where {N}
+    n = length(weights)
+    inv_w = Float64[1.0 / weights[j] for j in 1:n]
+    phases = Certification.probe_phases(n)
+    CV = ComplexVec{N}
+    M = length(xs)
+    nw = min(length(Ws), cld(M, _DUP_BATCH_CHUNK))
+    work = [
+        let W = Ws[w]
+            W.p_in_jac = false
+            @inbounds for j in eachindex(W.p8)
+                W.p8[j] = CV(p[j])
+            end
+            (
+                W,
+                Vector{CV}(undef, n),
+                Vector{CV}(undef, n),
+                Vector{Float64}(undef, N),
+                Vector{Float64}(undef, N),
+                Vector{Float64}(undef, N),
+            )
+        end for w in 1:nw
+    ]
+    nchunks = cld(M, _DUP_BATCH_CHUNK)
+    each_chunk(work, nchunks) do (W, u0, x_save, β1, β2, ωv), ch
+        lo = (ch - 1) * _DUP_BATCH_CHUNK + 1
+        hi = min(M, ch * _DUP_BATCH_CHUNK)
+        _batch_endpoint_chunk!(
+            W, est, fallback, xs, p, weights, inv_w, phases, lo, hi,
+            u0, x_save, β1, β2, ωv
+        )
+    end
+    return nothing
+end
+
+@noinline function _run_scalar_dup_subset!(
+        est::Vector{NewtonEstimate}, indices::Vector{Int},
+        Hs::AbstractVector, F1, xs::Vector{Vector{ComplexF64}},
+        p::Union{Nothing, Vector{ComplexF64}}, weights::Vector{Float64},
+        r_e::Real, dup_caches, use_pool::Bool
+    )
+    isempty(indices) && return nothing
+    nw = use_pool ? min(length(dup_caches), length(Hs), length(indices)) :
+        min(length(Hs), length(indices))
+    if nw <= 1
+        dc = use_pool ? dup_caches[1] : DuplicateCache(F1)
+        @inbounds for k in indices
+            est[k] = newton_estimate!(dc, xs[k], p, weights)
+        end
+    else
+        dcs_use = if use_pool
+            nw == length(dup_caches) ? dup_caches : view(dup_caches, 1:nw)
+        else
+            [
+                DuplicateCache(
+                    first(
+                        r_e != 0.0 ? slice_system_and_params(Hs[w], r_e) :
+                            target_system_and_params(Hs[w])
+                    )
+                ) for w in 1:nw
+            ]
+        end
+        each_path(dcs_use, length(indices)) do dc, j
+            k = indices[j]
+            est[k] = newton_estimate!(dc, xs[k], p, weights)
+        end
+    end
+    return nothing
+end
+
+# Fast O(N log N) spatial pre-filter at an intermediate endgame boundary `r_e > 0`:
+# any Float64 endpoint that converged cleanly (`accuracy <= 1e-7`) and has no neighbour
+# within weighted ∞-norm distance `pre_tol = max(1e-3, 100 * rtol)` cannot collide with
+# another endpoint. Returns the sorted subset of indices `1:length(ok)` that still require
+# Newton–Kantorovich duplicate verification (typically empty on clean solves).
+function _boundary_conflict_candidates(
+        records::Vector{PathResult}, ok::Vector{Int},
+        xs::Vector{Vector{ComplexF64}}, weights::Vector{Float64}, rtol::Float64
+    )
+    N = length(ok)
+    n = length(weights)
+    pre_tol = max(1.0e-3, 100.0 * rtol)
+    inv_w = Float64[1.0 / weights[d] for d in 1:n]
+    a, b = Certification.projection_coefficients(n)
+    L = sum(a) + sum(b)
+    half_span = 0.5 * L * pre_tol
+
+    need = fill(false, N)
+    lo = Vector{Float64}(undef, N)
+    hi = Vector{Float64}(undef, N)
+    finite_idx = Int[]
+    sizehint!(finite_idx, N)
+    @inbounds for k in 1:N
+        rec = records[ok[k]]
+        xk = xs[k]
+        ℓ = 0.0
+        s = 0.0
+        fin = true
+        for d in 1:n
+            z = xk[d]
+            zr, zi = real(z), imag(z)
+            if !(isfinite(zr) && isfinite(zi))
+                fin = false
+                break
+            end
+            iw = inv_w[d]
+            ad, bd = a[d], b[d]
+            ℓ += (ad * zr + bd * zi) * iw
+            s += (ad + bd) * max(abs(zr), abs(zi)) * iw
+        end
+        if !fin || !isfinite(ℓ) || !isfinite(s)
+            need[k] = true
+            continue
+        end
+        r = half_span + 1.0e-12 * s
+        lo[k] = ℓ - r
+        hi[k] = ℓ + r
+        push!(finite_idx, k)
+        if rec.x_ext !== nothing || isempty(rec.attempts) ||
+                !(rec.attempts[end].accuracy <= 1.0e-4)
+            need[k] = true
+        end
+    end
+
+    # Check every pair whose 1D projections overlap against the exact weighted ∞-norm.
+    Certification.overlapping_pairs(finite_idx, lo, hi) do i, j
+        (need[i] && need[j]) && return
+        xi, xj = xs[i], xs[j]
+        far = false
+        @inbounds for d in 1:n
+            if abs(xi[d] - xj[d]) * inv_w[d] > pre_tol
+                far = true
+                break
+            end
+        end
+        if !far
+            need[i] = true
+            need[j] = true
+        end
+    end
+    return findall(need)
+end
+
+@noinline function _batch_endpoint_conflicts(
+        Ws_cached, Hs::AbstractVector, F1,
+        xs_eval::Vector{Vector{ComplexF64}}, p_vec::Vector{ComplexF64},
+        weights_full::Union{Nothing, Vector{Float64}}, r_e::Float64,
+        dup_caches, use_pool::Bool
+    )
+    weights = weights_full === nothing ? endpoint_weights(xs_eval) : weights_full
+    est = Vector{NewtonEstimate}(undef, length(xs_eval))
+    fallback = fill(false, length(xs_eval))
+    _batch_endpoint_estimates!(est, fallback, Ws_cached, xs_eval, p_vec, weights)
+    fb_idx = findall(fallback)
+    _run_scalar_dup_subset!(est, fb_idx, Hs, F1, xs_eval, p_vec, weights, r_e, dup_caches, use_pool)
+    D_fast = find_duplicates(xs_eval, est; weights)
+    # Re-verify any detected conflict cluster, unsure pair, or unconverged path using
+    # exact double-double scalar `newton_estimate!` if it was fast-screened in Float64.
+    recheck = BitSet()
+    for k in eachindex(D_fast.cluster)
+        c = D_fast.cluster[k]
+        if c != k
+            fallback[k] || push!(recheck, k)
+            fallback[c] || push!(recheck, c)
+        end
+    end
+    for (a, b) in D_fast.unsure
+        fallback[a] || push!(recheck, a)
+        fallback[b] || push!(recheck, b)
+    end
+    for k in D_fast.unconverged
+        fallback[k] || push!(recheck, k)
+    end
+    if !isempty(recheck)
+        rc_idx = collect(recheck)
+        _run_scalar_dup_subset!(est, rc_idx, Hs, F1, xs_eval, p_vec, weights, r_e, dup_caches, use_pool)
+        D_fast = find_duplicates(xs_eval, est; weights)
+    end
+    return D_fast
+end
+
 Base.@nospecializeinfer @noinline function endpoint_conflicts(
         @nospecialize(Hs::AbstractVector),
         records::Vector{PathResult}, @nospecialize(rtol::Real), @nospecialize(params = nothing),
-        @nospecialize(r_e::Real = 0.0); @nospecialize(dup_caches = nothing)
+        @nospecialize(r_e::Real = 0.0); @nospecialize(dup_caches = nothing),
+        @nospecialize(Ws_ref = nothing)
     )
     ok = [r.start for r in records if is_nonsingular(r)]
     isempty(ok) && return Vector{Int}[], Int[], Int[]
+    r_e > 0.0 && length(ok) < 2 && return Vector{Int}[], Int[], Int[]
     F1, p1 = r_e != 0.0 ? slice_system_and_params(Hs[1], r_e) : target_system_and_params(Hs[1])
     p_eff = params === nothing ? p1 : params
     has_ext = any(i -> records[i].x_ext !== nothing, ok)
     xs = [records[i].x_ext === nothing ? records[i].x : copy(records[i].x) for i in ok] # refined in place for Float64 records
+    ok_eval = ok
+    xs_eval = xs
+    weights_full = nothing
+    if r_e > 0.0
+        weights_full = endpoint_weights(xs)
+        cand = _boundary_conflict_candidates(records, ok, xs, weights_full, Float64(rtol))
+        isempty(cand) && return Vector{Int}[], Int[], Int[]
+        if length(cand) < length(ok)
+            ok_eval = Int[ok[k] for k in cand]
+            xs_eval = Vector{ComplexF64}[xs[k] for k in cand]
+        end
+    end
     use_pool = dup_caches !== nothing && !isempty(dup_caches) &&
         (r_e == 0.0 || dup_caches[1].F === F1)
-    nw = use_pool ? min(length(dup_caches), length(Hs), length(ok)) : min(length(Hs), length(ok))
-    D = if !use_pool && (nw ≤ 1 || length(ok) < 2)
-        duplicates!(F1, xs, p_eff)
+    nw = use_pool ? min(length(dup_caches), length(Hs), length(ok_eval)) : min(length(Hs), length(ok_eval))
+    Ws_cached = Ws_ref === nothing ? nothing : Ws_ref[]
+    p_vec = isnothing(p_eff) ? nothing : Vector{ComplexF64}(p_eff)
+    D = if _can_batch_endpoint_estimates(Ws_cached, F1, p_vec, length(ok_eval))
+        @cold _batch_endpoint_conflicts(
+            Ws_cached, Hs, F1, xs_eval, p_vec::Vector{ComplexF64},
+            weights_full, Float64(r_e), dup_caches, use_pool
+        )::Certification.DuplicateResult
+    elseif !use_pool && (nw ≤ 1 || length(ok_eval) < 2)
+        weights_full === nothing ? duplicates!(F1, xs_eval, p_eff) :
+            duplicates!(F1, xs_eval, p_eff; weights = weights_full)
     else
-        weights = endpoint_weights(xs)
-        p = isnothing(p_eff) ? nothing : Vector{ComplexF64}(p_eff)
-        est = Vector{NewtonEstimate}(undef, length(ok))
+        weights = weights_full === nothing ? endpoint_weights(xs_eval) : weights_full
+        est = Vector{NewtonEstimate}(undef, length(ok_eval))
         if use_pool && nw == 1
-            _endpoint_estimates_single!(est, dup_caches[1], xs, p, weights)
+            _endpoint_estimates_single!(est, dup_caches[1], xs_eval, p_vec, weights)
         else
             dcs_use = if use_pool
                 nw == length(dup_caches) ? dup_caches : view(dup_caches, 1:nw)
@@ -230,24 +654,24 @@ Base.@nospecializeinfer @noinline function endpoint_conflicts(
                     ) for w in 1:nw
                 ]
             end
-            each_path(dcs_use, length(ok)) do dc, k
-                est[k] = newton_estimate!(dc, xs[k], p, weights)
+            each_path(dcs_use, length(ok_eval)) do dc, k
+                est[k] = newton_estimate!(dc, xs_eval[k], p_vec, weights)
             end
         end
-        find_duplicates(xs, est; weights)
+        find_duplicates(xs_eval, est; weights)
     end
     if !isempty(D.unconverged)
         # Tiny coordinates of regular endpoints converge with their own scale. Only otherwise
         # treat them as rounding noise.
-        strict = endpoint_weights(xs)
+        strict = weights_full === nothing ? endpoint_weights(xs) : weights_full
         weights = _floor_noise_scales(strict, xs)
-        weights == strict || (D = duplicates!(F1, xs, p_eff; weights))
+        weights == strict || (D = duplicates!(F1, xs_eval, p_eff; weights))
     end
-    conflicts = _conflict_groups(ok, D.cluster)
-    paired = sort!(unique!([ok[k] for k in [first.(D.unsure); last.(D.unsure)]]))
+    conflicts = _conflict_groups(ok_eval, D.cluster)
+    paired = sort!(unique!(Int[ok_eval[k] for k in [first.(D.unsure); last.(D.unsure)]]))
     # the detector has no radius for an unconverged endpoint: fall back to the tolerance
     # for its neighbours
-    loose = [ok[k] for k in D.unconverged]
+    loose = Int[ok_eval[k] for k in D.unconverged]
     if !isempty(loose)
         w_loose = _median_scale(xs)
         for c in clusters([r.x for r in records], ok; rtol, σ = w_loose)
@@ -255,7 +679,7 @@ Base.@nospecializeinfer @noinline function endpoint_conflicts(
         end
         sort!(paired)
     end
-    unsure = sort!(union(paired, loose))
+    unsure = sort!(unique!(Int[paired; loose]))
     # `paired`: the unsure records that may coincide with another endpoint (retracked like
     # conflicts); an unconverged endpoint alone (e.g. singular) is not helped by tracking it
     # again

@@ -140,15 +140,22 @@ end
     return nothing
 end
 
-@inline function _det_unstable_for_chord(st)
+@inline function _det_unstable_for_chord(st, n::Int = 0)
     p = st.history
     p === nothing && return false
     p.det_cap_active && return true
     p.det_trial_ok && p.det_has_curr || return false
     r2 = _det_ratio2(p.det_trial_a2, p.det_trial_e, p.det_curr_a2, p.det_curr_e)
-    (r2 < 0.5 || r2 > 2.0) && return true
     dot = muladd(p.det_curr_r, p.det_trial_r, p.det_curr_i * p.det_trial_i)
-    return dot <= 0.0 || dot * dot < 0.25 * p.det_curr_a2 * p.det_trial_a2
+    prod_a2 = p.det_curr_a2 * p.det_trial_a2
+    if n >= 25
+        # Smooth O(n) drift makes raw r2 ∈ [0.5, 2.0] and |Δarg(det)| < 60° false-reject
+        # ~70% of healthy high-dimensional steps; match `_det_trial_check`'s high-n guards.
+        (r2 < 0.0025 || r2 > 400.0) && return true
+        return dot < 0.0 && dot * dot > 0.94 * prod_a2
+    end
+    (r2 < 0.5 || r2 > 2.0) && return true
+    return dot <= 0.0 || dot * dot < 0.25 * prod_a2
 end
 
 @inline function _det_newton_update_state!(

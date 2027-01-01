@@ -521,6 +521,7 @@ else # !WASM_BUILD
     @inline _keep_batch_tail(H::OpaqueHomotopy) = H.base_keep_batch_tail || _is_arc_curved(H)
     @inline _is_param_homotopy(H::OpaqueHomotopy) = H.is_param
     @inline _is_curved_param(H::OpaqueHomotopy) = H.base_is_curved_param || _is_arc_curved(H)
+    @inline _is_arc_param(H::OpaqueHomotopy) = _is_arc_curved(H)
     @inline _is_geo_param(H::OpaqueHomotopy) = H.is_geo_param
     @inline allow_batch_schur(H::OpaqueHomotopy) = H.allow_batch_schur
     @inline _noise_level(H::OpaqueHomotopy) = H.noise_level

@@ -529,9 +529,152 @@ end
                 :_OverdetCertState, :_RootIndex, :_RootStore, :_SparseRow,
                 :_certificate_relation, :_tighten_undecided_certificates!,
                 :_dense_squaring_matrix, :_kd_insert_cert!,
+                :_BatchCertState, :_SchurCertWork,
             )
             @test isdefined(HC.Certification, priv)
             @test !isdefined(HC, priv)
         end
     end
+end
+
+@testset "Vectorized Krawczyk, Schur-reduced certification, and 8-wide batch cert" begin
+    HC = HomotopyContinuation
+    Cert = HC.Certification
+    rng = Random.Xoshiro(771)
+
+    # 1. _point_ball_mul! and _fill_abs_up! soundness across small and BLAS (n > 24) sizes.
+    for n in (6, 28)
+        C = randn(rng, ComplexF64, n, n)
+        Ca = zeros(Float64, n, n)
+        rb = [CDisk(randn(rng, ComplexF64), 1.0e-9 * rand(rng)) for _ in 1:n]
+        dst = Vector{CDisk}(undef, n)
+        tmp_c = Vector{ComplexF64}(undef, n)
+        tmp_r = Vector{Float64}(undef, n)
+        tmp_m = Vector{ComplexF64}(undef, n)
+        Cert._point_ball_mul!(dst, C, Ca, rb, tmp_c, tmp_r, tmp_m)
+        Cb = big.(C)
+        exact_m = Cb * [big(b.m) for b in rb]
+        exact_r = abs.(Cb) * [big(b.r) for b in rb]
+        @test all(i -> abs(big(dst[i].m) - exact_m[i]) + exact_r[i] <= dst[i].r, 1:n)
+        @test all(idx -> big(Ca[idx]) >= abs(big(C[idx])), eachindex(C))
+    end
+    # Extreme magnitudes and NaN in _fill_abs_up!
+    A_ext = ComplexF64[0.0 1.0e-300; 1.0e200 NaN + 0im]
+    Aa_ext = zeros(Float64, 2, 2)
+    Cert._fill_abs_up!(Aa_ext, A_ext)
+    @test Aa_ext[1, 1] == 0.0
+    @test isfinite(Aa_ext[1, 2]) && big(Aa_ext[1, 2]) >= abs(big(A_ext[1, 2]))
+    @test isfinite(Aa_ext[2, 1]) && big(Aa_ext[2, 1]) >= abs(big(A_ext[2, 1]))
+    @test isnan(Aa_ext[2, 2])
+
+    # 2. ConstRowSchurLU (Mode 1) and BlockSchurLU (Mode 2) Schur-reduced + 8-wide batch cert.
+    # Mode 1: dense linear constant rows + quadratic nonlinear equations (n >= 16 triggers ConstRowSchurLU).
+    @var y[1:16] q[1:6]
+    lin_eqs = [sum(((i * j) % 5 + (i == j ? 7 : 1)) * y[j] for j in 1:16) - q[i] for i in 1:6]
+    nl_eqs = [
+        y[i]^2 + 0.05 * sum(y[j] * y[mod1(j + 1, 16)] for j in 1:16) +
+            0.1 * y[mod1(i + 1, 16)] - 1 - 0.1 * i for i in 7:16
+    ]
+    F_cr = InterpretedSystem(System(vcat(lin_eqs, nl_eqs), y, q))
+    p_cr = ComplexF64[1.1 + 0.2im, -0.7 + 0.3im, 0.5 - 0.4im, 0.9 + 0.1im, -0.4 + 0.6im, 0.8 - 0.2im]
+    cc_cr = Cert.CertifyCache(F_cr)
+    @test cc_cr.LU.tag == HC.LA.LU_CONST_ROW
+    @test cc_cr.schur_work !== nothing
+    bc_cr = Cert.batch_cert_state!(cc_cr)
+    @test bc_cr !== nothing && bc_cr.mode == UInt8(1)
+
+    # Find 8 distinct roots via Newton and verify both scalar Schur and 8-wide batch certification.
+    roots_cr = Vector{ComplexF64}[]
+    u_tmp = zeros(ComplexF64, 16)
+    J_tmp = zeros(ComplexF64, 16, 16)
+    for k in 1:40
+        length(roots_cr) == 8 && break
+        x = randn(rng, ComplexF64, 16)
+        for _ in 1:25
+            evaluate_and_jacobian!(u_tmp, J_tmp, F_cr, x, p_cr)
+            x .-= J_tmp \ u_tmp
+        end
+        if norm(evaluate(F_cr, x, p_cr)) < 1.0e-12 &&
+                all(r -> norm(r - x) > 1.0e-4, roots_cr)
+            push!(roots_cr, x)
+        end
+    end
+    @test length(roots_cr) == 8
+    for (w, x) in enumerate(roots_cr)
+        evaluate_and_jacobian!(u_tmp, J_tmp, F_cr, x, p_cr)
+        HomotopyContinuation.factorize!(cc_cr.LU, J_tmp)
+        @test Cert.batch_cert_stage!(bc_cr, cc_cr, w, x, cc_cr.LU)
+    end
+    Cert.batch_cert_eval!(bc_cr, cc_cr, 8, p_cr, false)
+    @test all(w -> bc_cr.lane_certs[w] !== nothing && is_certified(bc_cr.lane_certs[w]), 1:8)
+    # Verify non-contracting point cleanly returns `nothing` on its lane without poisoning others.
+    bad_x = fill(ComplexF64(10.0, 10.0), 16)
+    evaluate_and_jacobian!(u_tmp, J_tmp, F_cr, roots_cr[1], p_cr)
+    HomotopyContinuation.factorize!(cc_cr.LU, J_tmp)
+    @test Cert.batch_cert_stage!(bc_cr, cc_cr, 1, bad_x, cc_cr.LU)
+    @test Cert.batch_cert_stage!(bc_cr, cc_cr, 2, roots_cr[2], cc_cr.LU)
+    Cert.batch_cert_eval!(bc_cr, cc_cr, 2, p_cr, false)
+    @test bc_cr.lane_certs[1] === nothing
+
+    # Scalar Schur certification + monodromy uniqueness widening (without populating dense C).
+    cert_cr = Cert.certify_endpoint!(cc_cr, roots_cr[1], p_cr, 1)
+    @test is_certified(cert_cr) && cc_cr.last_cert_schur && iszero(cc_cr.C)
+    u_cr_before = minimum(d -> d.r, cert_cr.uniqueness)
+    HC.Monodromy._widen_uniqueness!(cc_cr, p_cr, cert_cr)
+    @test minimum(d -> d.r, cert_cr.uniqueness) > 100 * u_cr_before &&
+        minimum(d -> d.r, cert_cr.uniqueness) >= 1.0e-8
+
+    # Mode 2: Block-arrow system triggering BlockSchurLU (4 disjoint 3x3 local blocks + 4 globals).
+    @var g[1:4] b[1:12]
+    bs_eqs = Expression[]
+    for blk in 1:4
+        o = 3 * (blk - 1)
+        push!(bs_eqs, b[o + 1]^2 + b[o + 2] + g[blk] - 1)
+        push!(bs_eqs, b[o + 2]^2 + b[o + 3] - g[mod1(blk + 1, 4)] - 2)
+        push!(bs_eqs, b[o + 3]^2 + b[o + 1] + 0.2 * g[blk] - 3)
+    end
+    for k in 1:4
+        push!(bs_eqs, g[k]^2 + 0.1 * sum(b[3 * (k - 1) + j] for j in 1:3) - (1.5 + 0.2 * k))
+    end
+    F_bs = InterpretedSystem(System(bs_eqs, vcat(g, b)))
+    cc_bs = Cert.CertifyCache(F_bs)
+    @test cc_bs.LU.tag == HC.LA.LU_BLOCK_SCHUR
+    bc_bs = Cert.batch_cert_state!(cc_bs)
+    @test bc_bs !== nothing && bc_bs.mode == UInt8(2)
+    u_bs = zeros(ComplexF64, 16)
+    J_bs = zeros(ComplexF64, 16, 16)
+    x_bs = randn(rng, ComplexF64, 16)
+    for _ in 1:30
+        evaluate_and_jacobian!(u_bs, J_bs, F_bs, x_bs)
+        x_bs .-= J_bs \ u_bs
+    end
+    @test norm(evaluate(F_bs, x_bs)) < 1.0e-12
+    evaluate_and_jacobian!(u_bs, J_bs, F_bs, x_bs)
+    HomotopyContinuation.factorize!(cc_bs.LU, J_bs)
+    @test Cert.batch_cert_stage!(bc_bs, cc_bs, 1, x_bs, cc_bs.LU)
+    Cert.batch_cert_eval!(bc_bs, cc_bs, 1, nothing, false)
+    @test bc_bs.lane_certs[1] !== nothing && is_certified(bc_bs.lane_certs[1])
+
+    # Scalar BlockSchur certification + monodromy uniqueness widening (without populating dense C).
+    @var g_p[1:4] b_p[1:12] param_p[1:4]
+    bs_p_eqs = Expression[]
+    for blk in 1:4
+        o = 3 * (blk - 1)
+        push!(bs_p_eqs, b_p[o + 1]^2 + b_p[o + 2] + g_p[blk] - 1)
+        push!(bs_p_eqs, b_p[o + 2]^2 + b_p[o + 3] - g_p[mod1(blk + 1, 4)] - 2)
+        push!(bs_p_eqs, b_p[o + 3]^2 + b_p[o + 1] + 0.2 * g_p[blk] - 3)
+    end
+    for k in 1:4
+        push!(bs_p_eqs, g_p[k]^2 + 0.1 * sum(b_p[3 * (k - 1) + j] for j in 1:3) - param_p[k])
+    end
+    F_bsp = InterpretedSystem(System(bs_p_eqs, vcat(g_p, b_p), param_p))
+    p_bsp = ComplexF64[1.5 + 0.2 * k for k in 1:4]
+    cc_bsp = Cert.CertifyCache(F_bsp)
+    @test cc_bsp.LU.tag == HC.LA.LU_BLOCK_SCHUR
+    cert_bs = Cert.certify_endpoint!(cc_bsp, x_bs, p_bsp, 1)
+    @test is_certified(cert_bs) && cc_bsp.last_cert_schur && iszero(cc_bsp.C)
+    u_bs_before = minimum(d -> d.r, cert_bs.uniqueness)
+    HC.Monodromy._widen_uniqueness!(cc_bsp, p_bsp, cert_bs)
+    @test minimum(d -> d.r, cert_bs.uniqueness) > 100 * u_bs_before &&
+        minimum(d -> d.r, cert_bs.uniqueness) >= 1.0e-8
 end

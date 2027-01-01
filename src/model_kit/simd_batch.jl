@@ -35,7 +35,8 @@ Base.promote_rule(::Type{ComplexVec{W}}, ::Type{<:Number}) where {W} = ComplexVe
 @inline Base.isfinite(z::ComplexVec{W}) where {W} =
     all(isfinite, z.r) && all(isfinite, z.i)
 
-# Primitive W-wide Float64 tuple arithmetic (LLVM auto-vectorizes to NEON/AVX2 FMAs)
+# Primitive W-wide Float64 tuple arithmetic (LLVM auto-vectorizes to NEON/AVX2 FMAs
+# without inflating per-caller Julia IR with VecElement boxing/unboxing).
 @inline _vadd(a::NTuple{W, Float64}, b::NTuple{W, Float64}) where {W} =
     ntuple(k -> @inbounds(a[k] + b[k]), Val(W))
 @inline _vsub(a::NTuple{W, Float64}, b::NTuple{W, Float64}) where {W} =
@@ -60,6 +61,50 @@ Base.promote_rule(::Type{ComplexVec{W}}, ::Type{<:Number}) where {W} = ComplexVe
     ntuple(k -> @inbounds(s + b[k]), Val(W))
 @inline _vsub_s(a::NTuple{W, Float64}, s::Float64) where {W} =
     ntuple(k -> @inbounds(a[k] - s), Val(W))
+@inline _vabs(a::NTuple{W, Float64}) where {W} =
+    ntuple(k -> @inbounds(abs(a[k])), Val(W))
+@inline _vsqrt(a::NTuple{W, Float64}) where {W} =
+    ntuple(k -> @inbounds(sqrt(a[k])), Val(W))
+@inline _vsplat(s::Float64, ::Val{W}) where {W} =
+    ntuple(_ -> s, Val(W))
+
+@inline _to_vec8(t::NTuple{8, Float64}) =
+    ntuple(k -> @inbounds(VecElement(t[k])), Val(8))
+@inline _to_vec8_neg(t::NTuple{8, Float64}) =
+    ntuple(k -> @inbounds(VecElement(-t[k])), Val(8))
+@inline _from_vec8(v::NTuple{8, VecElement{Float64}}) =
+    ntuple(k -> @inbounds(v[k].value), Val(8))
+@inline _splat_vec8(s::Float64) =
+    ntuple(_ -> VecElement(s), Val(8))
+
+# Guarantee native `<8 x double>` FMA lowering on the hot `BATCH_W = 8` path via direct
+# LLVM intrinsic `ccall` (zero IR parsing, zero stub emission, and no IR inflation on W=2,4).
+const _VT8 = NTuple{8, VecElement{Float64}}
+@inline _vfma(a::NTuple{8, Float64}, b::NTuple{8, Float64}, c::NTuple{8, Float64}) =
+    _from_vec8(ccall("llvm.fmuladd.v8f64", llvmcall, _VT8, (_VT8, _VT8, _VT8), _to_vec8(a), _to_vec8(b), _to_vec8(c)))
+@inline _vfnma(a::NTuple{8, Float64}, b::NTuple{8, Float64}, c::NTuple{8, Float64}) =
+    _from_vec8(ccall("llvm.fmuladd.v8f64", llvmcall, _VT8, (_VT8, _VT8, _VT8), _to_vec8_neg(a), _to_vec8(b), _to_vec8(c)))
+@inline _vfma_s(s::Float64, b::NTuple{8, Float64}, c::NTuple{8, Float64}) =
+    _from_vec8(ccall("llvm.fmuladd.v8f64", llvmcall, _VT8, (_VT8, _VT8, _VT8), _splat_vec8(s), _to_vec8(b), _to_vec8(c)))
+@inline _vfnma_s(s::Float64, b::NTuple{8, Float64}, c::NTuple{8, Float64}) =
+    _from_vec8(ccall("llvm.fmuladd.v8f64", llvmcall, _VT8, (_VT8, _VT8, _VT8), _splat_vec8(-s), _to_vec8(b), _to_vec8(c)))
+
+# Branchless SIMD complex modulus upper bound for `CDiskVec{W}` (never reached during
+# precompile). Uses `ifelse` on the normal exponent window so LLVM lowers directly to
+# vector `fabs`/`fmuladd`/`sqrt`/`fcmp`/`select` with zero `Base.llvmcall` stubs.
+@inline function _vabs_up_simd(mr::NTuple{W, Float64}, mi::NTuple{W, Float64}) where {W}
+    return ntuple(Val(W)) do k
+        @inbounds begin
+            ar = abs(mr[k])
+            ai = abs(mi[k])
+            s = muladd(ar, ar, ai * ai)
+            ok = (s > 0x1p-996) & (0x1p996 > s)
+            sq = sqrt(ifelse(ok, s, 1.0))
+            mag = ifelse(ok, sq, ar + ai)
+            mag * (1.0 + 0x1p-50)
+        end
+    end
+end
 
 # Base arithmetic for generic Taylor / helper compatibility
 @inline Base.:+(a::ComplexVec{W}, b::ComplexVec{W}) where {W} = op_add(a, b)

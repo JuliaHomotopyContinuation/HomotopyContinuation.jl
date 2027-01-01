@@ -976,7 +976,7 @@ the confirmation (`solve` confirms it if its cluster is not complete).
     E.steps = 0
     E.cost_units = 0
     E.suspect = false
-    E.last_cert = nothing
+    _clear_last_cert!(E)
     x_in = x_arg
     x = Vector{ComplexF64}(x_arg)
     o = E.options

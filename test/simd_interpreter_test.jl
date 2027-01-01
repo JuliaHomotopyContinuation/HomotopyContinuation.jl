@@ -120,4 +120,76 @@
             end
         end
     end
+
+    @testset "CDiskVec8 SIMD ball evaluation and fused execution" begin
+        MK = ModelKit
+        # Edge-case soundness of _vabs_up_simd: exact >= hypot(re, im) for all finite inputs.
+        mr = (0.0, 3.0, -1.0e-300, 1.0e200, 1.0e-160, 1.0e160, Inf, NaN)
+        mi = (0.0, -4.0, 2.0e-300, -1.0e200, -1.0e-160, 2.0e160, 1.0, 1.0)
+        res = MK._vabs_up_simd(mr, mi)
+        @test res[1] == 0.0
+        for k in 2:6
+            exact = hypot(big(mr[k]), big(mi[k]))
+            @test isfinite(res[k]) && big(res[k]) >= exact
+            @test res[k] <= 2.0 * Float64(exact)
+        end
+        @test isinf(res[7]) && res[7] > 0
+        @test isnan(res[8])
+
+        # Fused CDisk / CDiskVec8 evaluation matches scalar CDisk and encloses exact values.
+        # Use 8 variables (>= 48 instructions) so `_fused_program` is built for both eval & jac.
+        @var u[1:8] c[1:3]
+        S_disk = System(
+            [
+                sum((j + i) * u[mod1(i + j, 8)] * u[mod1(i + 2j, 8)] for j in 1:6) +
+                    u[i]^2 - c[mod1(i, 3)] for i in 1:8
+            ],
+            u,
+            c,
+        )
+        F_disk = InterpretedSystem(S_disk)
+        tapes1 = MK.build_tapes(F_disk.cache, Vector{MK.CDisk})
+        tapes8 = MK.build_tapes(F_disk.cache, Vector{MK.CDiskVec8})
+        @test tapes1.eval.fused !== nothing && tapes1.jac.fused !== nothing
+        @test tapes8.eval.fused !== nothing && tapes8.jac.fused !== nothing
+
+        rng_d = Random.Xoshiro(2026)
+        p_val = randn(rng_d, ComplexF64, 3)
+        p1 = MK.CDisk.(p_val)
+        p8 = MK.CDiskVec8.(p1)
+        xs = [randn(rng_d, ComplexF64, 8) for _ in 1:8]
+        rs = [1.0e-7 .* (0.5 .+ rand(rng_d, 8)) for _ in 1:8]
+        xb8 = [
+            MK.CDiskVec8(
+                ntuple(w -> real(xs[w][i]), Val(8)),
+                ntuple(w -> imag(xs[w][i]), Val(8)),
+                ntuple(w -> rs[w][i], Val(8)),
+            ) for i in 1:8
+        ]
+        rb8 = Vector{MK.CDiskVec8}(undef, 8)
+        Jb8 = Matrix{MK.CDiskVec8}(undef, 8, 8)
+        MK.evaluate_and_jacobian!(rb8, Jb8, tapes8, xb8, p8)
+
+        rb1 = Vector{MK.CDisk}(undef, 8)
+        Jb1 = Matrix{MK.CDisk}(undef, 8, 8)
+        u_pt = Vector{ComplexF64}(undef, 8)
+        J_pt = Matrix{ComplexF64}(undef, 8, 8)
+        for w in 1:8
+            xb1 = [MK.CDisk(xs[w][i], rs[w][i]) for i in 1:8]
+            MK.evaluate_and_jacobian!(rb1, Jb1, tapes1, xb1, p1)
+            # Sample a corner inside the disk and verify containment in the SIMD enclosure.
+            x_pert = [xs[w][i] + 0.5 * rs[w][i] * cis(0.7 * i + w) for i in 1:8]
+            evaluate_and_jacobian!(u_pt, J_pt, F_disk, x_pert, p_val)
+            for i in 1:8
+                d8 = MK.lane(rb8[i], w)
+                @test abs(d8.m - rb1[i].m) <= 1.0e-14 * max(1.0, abs(rb1[i].m))
+                @test abs(u_pt[i] - d8.m) <= d8.r
+                for j in 1:8
+                    dj8 = MK.lane(Jb8[i, j], w)
+                    @test abs(dj8.m - Jb1[i, j].m) <= 1.0e-14 * max(1.0, abs(Jb1[i, j].m))
+                    @test abs(J_pt[i, j] - dj8.m) <= dj8.r
+                end
+            end
+        end
+    end
 end

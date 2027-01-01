@@ -2,6 +2,8 @@
 function set_verdict!(rec::PathResult, res::EndgameResult)
     rec.endgame, rec.kind, rec.winding, rec.x, rec.x_ext =
         res, res.kind, res.winding, res.x, res.x_ext
+    rec.residual = NaN
+    rec.cond = NaN
     return rec.status = res.kind === :regular ? :success :
         res.kind === :failed ? :endgame_failed : res.kind
 end
@@ -203,7 +205,7 @@ Base.@nospecializeinfer @noinline function _endgame_stage_impl!(
     # regular endpoints: distinct? Two paths at the same regular point jumped inside the
     # endgame zone (its trackers use `options`): their endgames run again from the boundary
     # points with the retrack settings, as in step 2
-    conflicts, unsure, paired = regular_conflicts(Hs, records, rtol, certs; dup_caches)
+    conflicts, unsure, paired = regular_conflicts(Hs, records, rtol, certs; dup_caches, Ws_ref)
     if (!isempty(conflicts) || !isempty(paired)) && !isempty(retrack)
         sclusters, conflicts, unsure, paired = Base.inferencebarrier(_endgame_retrack_conflicts!)(
             records, Hs, starts, options, retrack, eo, r_e, rtol, certify, s_eg, chart_templates,
@@ -217,7 +219,7 @@ Base.@nospecializeinfer @noinline function _endgame_stage_impl!(
         )
         sclusters = eo.check_cycles || deflation.enabled ?
             singular_clusters!(records, eo.cluster_rtol, E.σ) : SingularCluster[]
-        conflicts, unsure, paired = regular_conflicts(Hs, records, rtol, certs; dup_caches)
+        conflicts, unsure, paired = regular_conflicts(Hs, records, rtol, certs; dup_caches, Ws_ref)
     end
     if deflation.enabled && !isempty(sclusters)
         sclusters = Base.inferencebarrier(_deflate_clusters_impl!)(
@@ -393,6 +395,11 @@ function _run_endgame_record!(
     res = endgame(Ew, xb, r_e; defer_singular, prefix_in, skip_regular_finish, allow_endgame_detour)
     rec.valuation = Ew.valuation
     set_verdict!(rec, res)
+    if res.kind === :regular && Ew.coord_scale === nothing && rec.x_ext === nothing &&
+            !isnan(Ew.last_residual) && !isnan(Ew.last_cond)
+        rec.residual = Ew.last_residual
+        rec.cond = Ew.last_cond
+    end
     certs === nothing || (certs[rec.start] = res.kind === :regular ? Ew.last_cert : nothing)
     counter === nothing || Progress.advance_paths!(counter; _outcome_counts((rec,), 1:1)...)
     return res

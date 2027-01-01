@@ -109,6 +109,8 @@ struct DuplicateCache{S}
     x4::Vector{ModelKit.ComplexVec4}
     p4::Vector{ModelKit.ComplexVec4}
     u4::Vector{ModelKit.ComplexVec4}
+    p_cached::Vector{ComplexF64}
+    p_valid::Base.RefValue{Bool}
 end
 function DuplicateCache(F; lu = nothing)
     m, n = size(F)
@@ -121,8 +123,32 @@ function DuplicateCache(F; lu = nothing)
         zeros(ComplexF64, n), zeros(ComplexF64, n), zeros(ComplexF64, n),
         zeros(ComplexF64, m), zeros(ComplexF64, m),
         zeros(ComplexDF64, n), zeros(ComplexDF64, np), zeros(ComplexDF64, m), _probe_phases(n),
-        fill(z4, n), fill(z4, np), fill(z4, m)
+        fill(z4, n), fill(z4, np), fill(z4, m),
+        zeros(ComplexF64, np), Ref(false)
     )
+end
+
+@inline function _sync_dup_params!(c::DuplicateCache, p)
+    isnothing(p) && return nothing
+    pc = c.p_cached
+    if c.p_valid[] && length(pc) == length(p)
+        same = true
+        @inbounds for j in eachindex(pc, p)
+            if !isequal(pc[j], ComplexF64(p[j]))
+                same = false
+                break
+            end
+        end
+        same && return nothing
+    end
+    @inbounds for j in eachindex(pc, p)
+        pj = ComplexF64(p[j])
+        pc[j] = pj
+        c.pd[j] = ComplexDF64(pj)
+        c.p4[j] = ModelKit.ComplexVec4(pj)
+    end
+    c.p_valid[] = true
+    return nothing
 end
 
 # Newton update Δ = J⁻¹ F(x) with the current LU and a double-double residual
@@ -155,14 +181,27 @@ function newton_estimate!(
         refine::Int = 3, probes::Int = 2, ρ::Float64 = 1.0e-4, safety::Float64 = 4.0
     )
     F = c.F
-    isnothing(p) || (c.pd .= p)
+    _sync_dup_params!(c, p)
     prev = Inf
     nrm_final = nothing
+    is_sq = size(c.U, 1) == size(c.U, 2)
     for k in 1:max(refine, 1)
-        jacobian_lu!(c, x, p) || return NewtonEstimate(Inf, Inf, Inf, 0.0)
-        k > refine && break # refine = 0: estimate at x as given
-        dd_update!(c, x, p)
-        nrm = wnorm(c.Δ, w)
+        need_lu = true
+        nrm = Inf
+        if k > 1 && is_sq && prev <= 1.0e-4
+            dd_update!(c, x, p)
+            nrm_c = wnorm(c.Δ, w)
+            if isfinite(nrm_c) && (nrm_c < 0.05 * prev || nrm_c <= 1.0e-12)
+                need_lu = false
+                nrm = nrm_c
+            end
+        end
+        if need_lu
+            jacobian_lu!(c, x, p) || return NewtonEstimate(Inf, Inf, Inf, 0.0)
+            k > refine && break # refine = 0: estimate at x as given
+            dd_update!(c, x, p)
+            nrm = wnorm(c.Δ, w)
+        end
         (isfinite(nrm) && nrm < prev) || break
         if F isa InterpretedSystem && x isa Vector{ComplexF64} && nrm ≤ 1.0e-10
             # At a stationary point the last solve already computed β.
@@ -211,9 +250,6 @@ function newton_estimate!(
         if isnothing(p)
             ModelKit.evaluate!(u4, F, x4, nothing)
         else
-            @inbounds for j in eachindex(p4)
-                p4[j] = ModelKit.ComplexVec4(ComplexF64(p[j]))
-            end
             ModelKit.evaluate!(u4, F, x4, p4)
         end
         inv_ρ2 = 1.0 / (ρ * ρ)

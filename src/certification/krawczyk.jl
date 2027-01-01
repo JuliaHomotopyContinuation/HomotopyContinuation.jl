@@ -358,6 +358,144 @@ mutable struct _OverdetCertState
     in_basis::BitVector
 end
 
+mutable struct _ConstRowCertWork
+    const k::Int
+    const m::Int
+    const invB::Matrix{ComplexF64}
+    const invBa::Matrix{Float64}
+    const K::Matrix{ComplexF64}
+    const Ka::Matrix{Float64}
+    const k_col_l1::Vector{Float64}
+    const invB_col_l1::Vector{Float64}
+    const_valid::Bool
+    const J_const_snap::Matrix{CDisk}
+    const E1::Matrix{Float64}
+    const E2::Matrix{Float64}
+    const const_col_l1::Vector{Float64}
+    const Sinv::Matrix{ComplexF64}
+    const Sinva::Matrix{Float64}
+    const J21::Matrix{ComplexF64}
+    const J21a::Matrix{Float64}
+    const J21_cur::Matrix{ComplexF64}
+    const J21_cura::Matrix{Float64}
+    const Smid::Matrix{ComplexF64}
+    const Smida::Matrix{Float64}
+    const Ms::Matrix{ComplexF64}
+    const f1::Vector{CDisk}
+    const f2::Vector{CDisk}
+    const y1::Vector{CDisk}
+    const y2::Vector{CDisk}
+    const d2::Vector{CDisk}
+    const d1::Vector{CDisk}
+    const m_k::Vector{ComplexF64}
+    const r_k::Vector{Float64}
+    const m_m::Vector{ComplexF64}
+    const r_m::Vector{Float64}
+    const eps1::Vector{Float64}
+    const eps2::Vector{Float64}
+    const e_top::Vector{Float64}
+    const k_eps2::Vector{Float64}
+    const t_k::Vector{Float64}
+    const v_m::Vector{Float64}
+    const w_m::Vector{Float64}
+    const r2::Vector{Float64}
+    const r1::Vector{Float64}
+    const s_row_w::Vector{Float64}
+    const j21_row_w::Vector{Float64}
+    const col_l1::Vector{Float64}
+end
+
+struct _BlockCertSlice
+    m::Int
+    l::Int
+    d::Int
+    other_cols::Vector{Int}
+    Y::Matrix{ComplexF64}
+    TR::Matrix{ComplexF64}
+    T::Matrix{ComplexF64}
+    Ta::Matrix{Float64}
+    R::Matrix{ComplexF64}
+    Ra::Matrix{Float64}
+    W::Matrix{ComplexF64}
+    Wa::Matrix{Float64}
+    fb::Vector{CDisk}
+    tb::Vector{CDisk}
+    m_l::Vector{ComplexF64}
+    r_l::Vector{Float64}
+    m_d::Vector{ComplexF64}
+    r_d::Vector{Float64}
+    Jloc_m::Matrix{ComplexF64}
+    Jloc_r::Matrix{Float64}
+    Jloc_a::Matrix{Float64}
+    Jglob_m::Matrix{ComplexF64}
+    Jglob_r::Matrix{Float64}
+    Jglob_a::Matrix{Float64}
+    TR_Jloc::Matrix{ComplexF64}
+    TR_Jloca::Matrix{Float64}
+    TR_Jglob::Matrix{ComplexF64}
+    TR_Jgloba::Matrix{Float64}
+    eps_l::Vector{Float64}
+    rad_in::Vector{Float64}
+    e_loc::Vector{Float64}
+end
+
+mutable struct _BlockSchurCertWork
+    const n::Int
+    const g::Int
+    const slices::Vector{_BlockCertSlice}
+    const grow_other_cols::Vector{Int}
+    const Sinv::Matrix{ComplexF64}
+    const Sinva::Matrix{Float64}
+    const Smid::Matrix{ComplexF64}
+    const Smida::Matrix{Float64}
+    const Ms::Matrix{ComplexF64}
+    const sb::Vector{CDisk}
+    const dg::Vector{CDisk}
+    const m_g::Vector{ComplexF64}
+    const r_g_buf::Vector{Float64}
+    const eps_g::Vector{Float64}
+    const v_g::Vector{Float64}
+    const w_g::Vector{Float64}
+    const r_g::Vector{Float64}
+    const w_col_l1::Vector{Float64}
+    const s_col_w::Vector{Float64}
+    const col_l1::Vector{Float64}
+end
+
+struct _SchurCertWork
+    tag::UInt8
+    cr::Union{Nothing, _ConstRowCertWork}
+    bs::Union{Nothing, _BlockSchurCertWork}
+end
+
+const _CERT_BATCH_W = 8
+
+mutable struct _BatchCertState
+    const n::Int
+    const mode::UInt8
+    const tapes8::ModelKit.Tapes{Vector{CDiskVec8}, CDiskVec8}
+    const xb8::Vector{CDiskVec8}
+    const rb8::Vector{CDiskVec8}
+    const Jb8::Matrix{CDiskVec8}
+    const p8::Vector{CDiskVec8}
+    p8_valid::Bool
+    const p_snap::Vector{ComplexF64}
+    const xs::Vector{Vector{ComplexF64}}
+    const Δbs::Vector{Vector{CDisk}}
+    const εs::Vector{Vector{Float64}}
+    const Cs::Vector{Matrix{ComplexF64}}
+    const Cas::Vector{Matrix{Float64}}
+    const Sinvs::Vector{Matrix{ComplexF64}}
+    const Sinvas::Vector{Matrix{Float64}}
+    const J21s::Vector{Matrix{ComplexF64}}
+    const J21as::Vector{Matrix{Float64}}
+    const bs_works::Vector{_BlockSchurCertWork}
+    const lane_ok::Vector{Bool}
+    const lane_certs::Vector{Union{Nothing, SolutionCertificate}}
+    const lane_res::Vector{Float64}
+    const lane_cond::Vector{Float64}
+end
+
 """
     CertifyCache(F::InterpretedSystem)
 
@@ -371,6 +509,8 @@ mutable struct CertifyCache
     const U::Matrix{ComplexF64}
     const LU::SolverLU
     const inverse_block::Union{Nothing, LA.InverseBlock}
+    const struct_inv::Union{Nothing, LA.StructInvWork}
+    const schur_work::Union{Nothing, _SchurCertWork}
     const C::Matrix{ComplexF64}
     const Δ::Vector{ComplexF64}
     const e::Vector{ComplexF64}
@@ -396,12 +536,18 @@ mutable struct CertifyCache
     const S::Matrix{Float64}
     const ε::Vector{Float64}
     const row::Vector{Float64}
+    const kv_v::Vector{Float64}
+    const kv_w::Vector{Float64}
     # double-double disk residual
     const eval_dd::ModelKit.Interpreter{Vector{DDDisk}}
     const xdd::Vector{DDDisk}
     const rdd::Vector{DDDisk}
     const arb::_CertArbDict
     const overdet::Union{Nothing, _OverdetCertState}
+    batch_cert::Union{Nothing, _BatchCertState}
+    last_residual::Float64
+    last_cond::Float64
+    last_cert_schur::Bool
 end
 
 function CertifyCache(F::InterpretedSystem; lu = nothing)
@@ -428,25 +574,37 @@ function CertifyCache(F::InterpretedSystem; lu = nothing)
         )
     lu_sol = isnothing(lu) ? (m == n ? solver_lu(F, n) : solver_lu(F, m, n)) : SolverLU(lu)
     block = m > n || lu_sol.tag == LU_SPLIT ? LA.inverse_block(n) : nothing
+    is_struct_schur = m == n && (
+        lu_sol.tag == LU_CONST_ROW || lu_sol.tag == LU_BLOCK_SCHUR || lu_sol.tag == LA.LU_TRI_SCHUR
+    )
+    sinv = is_struct_schur ?
+        (@cold LA.structured_inv_work(lu_sol)::Union{Nothing, LA.StructInvWork}) : nothing
+    swork = sinv !== nothing ?
+        (@cold _make_schur_cert_work(lu_sol)::Union{Nothing, _SchurCertWork}) : nothing
     return CertifyCache(
-        F, zeros(ComplexF64, m), zeros(ComplexF64, m, n), lu_sol, block,
+        F, zeros(ComplexF64, m), zeros(ComplexF64, m, n), lu_sol, block, sinv, swork,
         zeros(ComplexF64, n, n), zeros(ComplexF64, n), zeros(ComplexF64, n),
         zeros(ComplexDF64, n), zeros(ComplexDF64, np), zeros(ComplexDF64, m),
         tapes_ball, tapes_ball.eval, tapes_ball.jac,
         zeros(CDisk, n), zeros(CDisk, n), zeros(CDisk, n), zeros(CDisk, n),
         zeros(CDisk, n, n), zeros(ComplexF64, n, n), zeros(n, n), zeros(n, n), zeros(n, n),
-        zeros(ComplexF64, n, n), zeros(n, n), zeros(n, n), zeros(n), zeros(n),
-        eval_dd, xdd, rdd, arb, od
+        zeros(ComplexF64, n, n), zeros(n, n), zeros(n, n), zeros(n), zeros(n), zeros(n), zeros(n),
+        eval_dd, xdd, rdd, arb, od, nothing, NaN, NaN, false
     )
 end
 
-function _certify_inverse!(c::CertifyCache, lu::Union{SplitLU, SolverLU})
+function _certify_inverse_into!(dst::Matrix{ComplexF64}, c::CertifyCache, lu::Union{SplitLU, SolverLU})
+    if lu isa SolverLU && c.struct_inv !== nothing && LinearAlgebra.issuccess(lu)
+        return @cold LA.structured_inverse!(dst, lu, c.struct_inv, c.e, c.Δ)::Matrix{ComplexF64}
+    end
     split = lu isa SolverLU ? lu.split : lu
     if c.inverse_block !== nothing && split !== nothing && LinearAlgebra.issuccess(split)
-        return LA.inverse_columns!(c.C, split, c.inverse_block)
+        return LA.inverse_columns!(dst, split, c.inverse_block)
     end
-    return inv_matrix!(c.C, lu, c.e, c.Δ)
+    return inv_matrix!(dst, lu, c.e, c.Δ)
 end
+_certify_inverse!(c::CertifyCache, lu::Union{SplitLU, SolverLU}) =
+    _certify_inverse_into!(c.C, c, lu)
 
 certify_cache(F::InterpretedSystem) =
     get!(() -> CertifyCache(F), F.cache.other, CertifyCache)::CertifyCache
@@ -633,6 +791,77 @@ end
     return CDisk(m, up(fma(γ, S, R) * (1 + γ)))
 end
 
+# Vectorized branchless upper bound `dst[k] = abs_up(src[k])` for normal magnitudes
+# (`1e-150 <= max(|re|, |im|) <= 1e150` or exact zero), falling back to scalar `abs_up`
+# if any entry hits subnormal/overflow/NaN.
+@inline function _fill_abs_up!(dst::Matrix{Float64}, src::Matrix{ComplexF64})
+    scale = 1.0 + 0x1p-51
+    slow = false
+    @inbounds for k in eachindex(dst, src)
+        z = src[k]
+        re = abs(real(z))
+        im = abs(imag(z))
+        dst[k] = sqrt(muladd(re, re, im * im)) * scale
+        mx = max(re, im)
+        slow |= (mx > 1.0e150) | ((mx < 1.0e-150) & (mx != 0.0)) | isnan(mx)
+    end
+    if slow
+        @inbounds for k in eachindex(dst, src)
+            dst[k] = abs_up(src[k])
+        end
+    end
+    return dst
+end
+
+# Column-major rigorous point-matrix times Euclidean-disk vector product `Δb = C * rb`.
+# Populates `Ca[k] = abs_up(C[k])` once so `_ball_krawczyk_rows!` reuses `Ca`.
+function _point_ball_mul!(
+        Δb::Vector{CDisk}, C::Matrix{ComplexF64}, Ca::Matrix{Float64},
+        rb::Vector{CDisk}, m_buf::Vector{ComplexF64}, r_buf::Vector{Float64},
+        b_mid::Vector{ComplexF64}
+    )
+    n = length(rb)
+    _fill_abs_up!(Ca, C)
+    γ = (3n + 6) * BALL_U
+    g = 1.0 + γ
+    fill!(r_buf, 0.0)
+    if USE_LAPACK && n > 24
+        @inbounds for k in 1:n
+            b_mid[k] = rb[k].m
+        end
+        LinearAlgebra.mul!(m_buf, C, b_mid)
+        @inbounds for k in 1:n
+            bk = rb[k]
+            rk = up(fma(γ, abs_up(bk.m), bk.r))
+            rk == 0.0 && continue
+            @simd ivdep for i in 1:n
+                r_buf[i] = muladd(Ca[i, k], rk, r_buf[i])
+            end
+        end
+    else
+        fill!(m_buf, zero(ComplexF64))
+        @inbounds for k in 1:n
+            bk = rb[k]
+            bm = bk.m
+            rk = up(fma(γ, abs_up(bm), bk.r))
+            bm_r, bm_i = real(bm), imag(bm)
+            @simd ivdep for i in 1:n
+                c = C[i, k]
+                cr, ci = real(c), imag(c)
+                mi = m_buf[i]
+                mr = fma(-ci, bm_i, fma(cr, bm_r, real(mi)))
+                mm = fma(ci, bm_r, fma(cr, bm_i, imag(mi)))
+                m_buf[i] = ComplexF64(mr, mm)
+                r_buf[i] = muladd(Ca[i, k], rk, r_buf[i])
+            end
+        end
+    end
+    @inbounds for i in 1:n
+        Δb[i] = CDisk(m_buf[i], up(r_buf[i] * g))
+    end
+    return Δb
+end
+
 # Concurrent calls to BLAS for small products can dominate certification.
 # The cache supplies distinct square matrices. Update two columns together
 # to reuse A. Each component still uses at most 2n roundings per dot product,
@@ -721,6 +950,92 @@ end
     return up(row * (1 + (2n + 4) * BALL_U))
 end
 
+# Fused Krawczyk contraction test for `ball_krawczyk!`: computes `Mm = C * mid(J) - I`
+# once and bounds the nonnegative radius contribution `Σ_j (γ |C||Jm| + |C|Jr)_{ij} ε_j`
+# via two O(n²) matvecs `v = (γ|Jm| + Jr) ε`, `w = |C| v` instead of two O(n³) products.
+function _ball_krawczyk_rows!(c::CertifyCache, ε::Vector{Float64}, init_C::Bool)::Bool
+    J, C = c.J, c.C
+    n = size(J, 1)
+    Jm, Jr, Ja, Ca, Mm, row, v, w = c.Jm, c.Jr, c.Ja, c.Ca, c.Mm, c.row, c.kv_v, c.kv_w
+    init_C && _fill_abs_up!(Ca, C)
+    scale = 1.0 + 0x1p-51
+    slow_J = false
+    @inbounds for k in eachindex(J)
+        jk = J[k]
+        jm = jk.m
+        Jm[k] = jm
+        Jr[k] = jk.r
+        re = abs(real(jm))
+        im = abs(imag(jm))
+        Ja[k] = sqrt(muladd(re, re, im * im)) * scale
+        mx = max(re, im)
+        slow_J |= (mx > 1.0e150) | ((mx < 1.0e-150) & (mx != 0.0)) | isnan(mx)
+    end
+    if slow_J
+        @inbounds for k in eachindex(J)
+            Ja[k] = abs_up(Jm[k])
+        end
+    end
+    _cert_product!(Mm, C, Jm)
+    @inbounds for i in 1:n
+        Mm[i, i] -= 1
+    end
+    γ = (3n + 6) * BALL_U
+    g_v = 1.0 + (2n + 4) * BALL_U
+    g_w = 1.0 + (n + 4) * BALL_U
+    @inbounds begin
+        fill!(v, 0.0)
+        for j in 1:n
+            ej = ε[j]
+            @simd ivdep for k in 1:n
+                v[k] = muladd(muladd(γ, Ja[k, j], Jr[k, j]), ej, v[k])
+            end
+        end
+        for k in 1:n
+            v[k] = up(v[k] * g_v)
+        end
+        fill!(w, 0.0)
+        for k in 1:n
+            vk = v[k]
+            vk == 0.0 && continue
+            @simd ivdep for i in 1:n
+                w[i] = muladd(Ca[i, k], vk, w[i])
+            end
+        end
+        fill!(row, 0.0)
+        slow_M = false
+        for j in 1:n
+            ej = ε[j]
+            for i in 1:n
+                z = Mm[i, j]
+                re = abs(real(z))
+                im = abs(imag(z))
+                row[i] = muladd(sqrt(muladd(re, re, im * im)) * scale, ej, row[i])
+                mx = max(re, im)
+                slow_M |= (mx > 1.0e150) | ((mx < 1.0e-150) & (mx != 0.0)) | isnan(mx)
+            end
+        end
+        if slow_M
+            fill!(row, 0.0)
+            for j in 1:n
+                ej = ε[j]
+                for i in 1:n
+                    row[i] = muladd(abs_up(Mm[i, j]), ej, row[i])
+                end
+            end
+        end
+        ok = true
+        for i in 1:n
+            wi = up(w[i] * g_w)
+            diag_err = BALL_U * abs(real(Mm[i, i])) * ε[i]
+            r = up((row[i] + wi + diag_err) * g_v)
+            row[i] = r
+            ok &= isfinite(r) && r < ε[i]
+        end
+        return ok
+    end
+end
+
 # Fill c.row[i] = upper bound of Σⱼ |Mᵢⱼ| εⱼ and return true iff ‖E⁻¹ M E‖ < 1.
 function weighted_krawczyk_rows!(c::CertifyCache, ε, ε_lo = ε)
     row = c.row
@@ -801,10 +1116,7 @@ function ball_krawczyk!(
             _select_cert_rows!(rb, ods.rb_full, S)
         end
     end
-    rbm = reshape(rb, n, 1)
-    @inbounds for i in 1:n
-        Δb[i] = point_ball_dot(C, rbm, i, 1)
-    end
+    _point_ball_mul!(Δb, C, c.Ca, rb, c.Δ, c.kv_v, c.e)
     @inbounds for i in 1:n
         e = BALL_INFLATION * max(disk_mag(Δb[i]), eps() * abs(x̃[i]), floatmin(Float64))
         (isfinite(e) && e > 0) || return (false, false)
@@ -821,8 +1133,7 @@ function ball_krawczyk!(
             ModelKit.evaluate_and_jacobian!(nothing, ods.Jb_full, c.tapes_ball, xb, p)
             _select_cert_rows!(J, ods.Jb_full, S)
         end
-        ball_krawczyk_matrix!(c)
-        if weighted_krawczyk_rows!(c, ε)
+        if _ball_krawczyk_rows!(c, ε, false)
             certified = conj_inside = true
             @inbounds for i in 1:n
                 a = CDisk(x̃[i]) - Δb[i]
@@ -1734,6 +2045,19 @@ end
     SolutionCertificate(index, true, real, prec, ComplexF64[b.m for b in enc], enc, uniq, arb_enc, arb_uniq)
 end
 
+@inline function _matrix_opnorm1(A::Matrix{Float64})
+    m, n = size(A)
+    anorm = 0.0
+    @inbounds for j in 1:n
+        col = 0.0
+        @simd for i in 1:m
+            col += A[i, j]
+        end
+        col > anorm && (anorm = col)
+    end
+    return anorm
+end
+
 function _certify_endpoint_f64!(
         c::CertifyCache,
         x::Vector{ComplexF64},
@@ -1744,7 +2068,12 @@ function _certify_endpoint_f64!(
         real_system::Bool,
         pre_refined::Bool,
         refine_solution::Bool,
+        reuse_lu::SolverLU = c.LU,
+        has_reuse_lu::Bool = false,
     )::SolutionCertificate
+    c.last_residual = NaN
+    c.last_cond = NaN
+    c.last_cert_schur = false
     if c.overdet !== nothing
         return @cold _certify_overdet_dispatch!(
             c, c.overdet::_OverdetCertState,
@@ -1752,6 +2081,32 @@ function _certify_endpoint_f64!(
         )::SolutionCertificate
     end
     all(isfinite, x) || return SolutionCertificate(index, x)
+    # When the caller just refined `x` at the exact target system, reuse its factored
+    # `SolverLU` to form `C ≈ J(x)⁻¹` directly without re-evaluating `F+J` and refactoring.
+    # Any stale-factor failure falls through transparently to fresh `jacobian_lu!`.
+    if (pre_refined || !refine_solution) && has_reuse_lu &&
+            LA.compatible_solver_lu(reuse_lu, c.LU)
+        if c.schur_work !== nothing
+            rc = @cold _schur_certify_f64_code!(c, reuse_lu, x, p, real_system)::Int
+            rc != 0 && return _make_f64_cert(c, index, rc == 2, x)
+        end
+        _certify_inverse!(c, reuse_lu)
+        if all(isfinite, c.C)
+            certified, real = ball_krawczyk!(c, x, p, real_system)
+            if certified
+                # `certification_system(c.F)` is `exact_system(c.F)` (identical values, exact literals),
+                # so `c.rb[i].m` and `c.Ja` give the exact target residual and ‖J(x)‖₁.
+                res = 0.0
+                @inbounds for i in eachindex(c.rb)
+                    a = abs(c.rb[i].m)
+                    a > res && (res = a)
+                end
+                c.last_residual = res
+                c.last_cond = max(1.0, _matrix_opnorm1(c.Ja) * _matrix_opnorm1(c.Ca))
+                return _make_f64_cert(c, index, real, x)
+            end
+        end
+    end
     fast_ok = false
     if jacobian_lu!(c, x, p)
         if pre_refined || !refine_solution
@@ -1761,9 +2116,19 @@ function _certify_endpoint_f64!(
             fast_ok = all(isfinite, c.Δ) &&
                 all(i -> abs(c.Δ[i]) <= 1.0e-10 * max(1.0, abs(x[i])), eachindex(x))
         end
+        if fast_ok && c.schur_work !== nothing
+            rc = @cold _schur_certify_f64_code!(c, c.LU, x, p, real_system)::Int
+            rc != 0 && return _make_f64_cert(c, index, rc == 2, x)
+        end
         if fast_ok && (_certify_inverse!(c, c.LU); all(isfinite, c.C))
             certified, real = ball_krawczyk!(c, x, p, real_system)
-            certified && return _make_f64_cert(c, index, real, x)
+            if certified
+                c.last_residual = maximum(abs, c.u; init = 0.0)
+                if all(isfinite, c.U)
+                    c.last_cond = max(1.0, _matrix_opnorm1(c.Ja) * _matrix_opnorm1(c.Ca))
+                end
+                return _make_f64_cert(c, index, real, x)
+            end
         end
     end
     work = copy(x)
@@ -1793,11 +2158,15 @@ Certify one endpoint `x` of `cache.F(x; p) = 0`; see [`certify`](@ref).
         @nospecialize(p), index::Int;
         level::Symbol = :full, max_precision::Int = CERTIFY_MAX_PRECISION,
         real_system::Bool = is_real_cert_system(c.F, p),
-        pre_refined::Bool = false, refine_solution::Bool = true
+        pre_refined::Bool = false, refine_solution::Bool = true,
+        @nospecialize(reuse_lu::Union{Nothing, SolverLU} = nothing)
     )::SolutionCertificate
     if x isa Vector{ComplexF64} && (p === nothing || p isa Vector{ComplexF64})
+        has_reuse_lu = reuse_lu !== nothing
+        lu_arg = has_reuse_lu ? (reuse_lu::SolverLU) : c.LU
         return _certify_endpoint_f64!(
-            c, x, p, index, level, max_precision, real_system, pre_refined, refine_solution
+            c, x, p, index, level, max_precision, real_system,
+            pre_refined, refine_solution, lu_arg, has_reuse_lu
         )
     end
     if c.overdet !== nothing

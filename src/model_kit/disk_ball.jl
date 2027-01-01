@@ -31,13 +31,13 @@ underflow-safe across the full IEEE 754 exponent range.
     re = abs(real(z))
     im = abs(imag(z))
     mx = max(re, im)
-    if mx <= 1.0e150 && mx >= 1.0e-150
+    if mx <= 1.0e150 && (mx >= 1.0e-150 || mx == 0.0)
         # re*re + im*im has ≤ 2 roundings (+ ≤ 2^-1075 subnormal error << u * mx^2),
         # sqrt has ≤ 1 rounding => fl(sqrt) ≥ |z| * (1 - 2.1u). Multiplying by 1 + 4u
         # guarantees result ≥ |z| even after final multiplication rounding.
+        # Exact zero maps to 0.0 cleanly without branching to the cold hypot path.
         return sqrt(muladd(re, re, im * im)) * (1.0 + 0x1p-51)
     end
-    iszero(mx) && return 0.0
     return fma(hypot(re, im), 1.0 + 0x1p-50, floatmin(Float64))
 end
 
@@ -278,6 +278,27 @@ end
     r = up(fma(B, a.r, fma(A, b.r, fma(a.r, b.r, 4 * BALL_U * (A * B)))))
     return CDisk(a.m * b.m, r)
 end
+@inline function op_mul(a::ComplexF64, b::CDisk)
+    A = abs_up(a)
+    return CDisk(a * b.m, up(fma(A, b.r, 4 * BALL_U * (A * l1(b.m)))))
+end
+@inline function op_muladd(a::ComplexF64, b::CDisk, c::CDisk)
+    ar, ai = reim(a); br, bi = reim(b.m); cr, ci = reim(c.m)
+    mr = fma(-ai, bi, fma(ar, br, cr))
+    mi = fma(ar, bi, fma(ai, br, ci))
+    m = ComplexF64(mr, mi)
+    A = abs_up(a)
+    return CDisk(m, up(fma(A, b.r, c.r + fma(4 * BALL_U * A, l1(b.m), 2 * BALL_U * l1(m)))))
+end
+@inline function op_submul(a::ComplexF64, b::CDisk, c::CDisk)
+    ar, ai = reim(a); br, bi = reim(b.m); cr, ci = reim(c.m)
+    mr = fma(ai, bi, fma(-ar, br, cr))
+    mi = fma(-ar, bi, fma(-ai, br, ci))
+    m = ComplexF64(mr, mi)
+    A = abs_up(a)
+    return CDisk(m, up(fma(A, b.r, c.r + fma(4 * BALL_U * A, l1(b.m), 2 * BALL_U * l1(m)))))
+end
+@inline _op_inv4(a::CDisk, b::CDisk, c::CDisk, d::CDisk) = (inv(a), inv(b), inv(c), inv(d))
 @inline function op_sqr(a::CDisk)
     A = abs_up(a.m)
     # op_sqr(ComplexF64) has Euclidean midpoint error ≤ √(3.1^2 + 1) u |m|^2 + 2η < 4u A^2 + floatmin
@@ -524,3 +545,113 @@ end
     end
     return exp(z) - one(DDDisk)
 end
+
+###############################################################################
+## CDiskVec{W}: W-wide cross-path SIMD Euclidean complex disks
+###############################################################################
+
+struct CDiskVec{W} <: AbstractDisk
+    mr::NTuple{W, Float64}
+    mi::NTuple{W, Float64}
+    r::NTuple{W, Float64}
+end
+
+const CDiskVec8 = CDiskVec{8}
+
+@inline CDiskVec{W}(d::CDisk) where {W} =
+    CDiskVec{W}(_vsplat(real(d.m), Val(W)), _vsplat(imag(d.m), Val(W)), _vsplat(d.r, Val(W)))
+@inline CDiskVec{W}(d::CDiskVec{W}) where {W} = d
+@inline CDiskVec{W}(x::Number) where {W} = CDiskVec{W}(CDisk(x))
+
+@inline Base.zero(::Type{CDiskVec{W}}) where {W} =
+    CDiskVec{W}(_vsplat(0.0, Val(W)), _vsplat(0.0, Val(W)), _vsplat(0.0, Val(W)))
+@inline Base.one(::Type{CDiskVec{W}}) where {W} =
+    CDiskVec{W}(_vsplat(1.0, Val(W)), _vsplat(0.0, Val(W)), _vsplat(0.0, Val(W)))
+@inline Base.convert(::Type{CDiskVec{W}}, d::CDiskVec{W}) where {W} = d
+@inline Base.convert(::Type{CDiskVec{W}}, x::Number) where {W} = CDiskVec{W}(x)
+Base.promote_rule(::Type{CDiskVec{W}}, ::Type{<:Number}) where {W} = CDiskVec{W}
+@inline _nodisk(::Type{CDiskVec{W}}) where {W} = CDiskVec{W}(NODISK)
+@inline lane(d::CDiskVec, k::Int) = @inbounds CDisk(ComplexF64(d.mr[k], d.mi[k]), d.r[k])
+
+@inline _vup(r::NTuple{W, Float64}) where {W} =
+    _vfma_s(1.0 + 0x1p-49, r, _vsplat(floatmin(Float64), Val(W)))
+
+@inline _vabs_up(mr::NTuple{W, Float64}, mi::NTuple{W, Float64}) where {W} =
+    _vabs_up_simd(mr, mi)
+
+@inline Base.:-(a::CDiskVec{W}) where {W} = CDiskVec{W}(_vneg(a.mr), _vneg(a.mi), a.r)
+@inline function Base.:+(a::CDiskVec{W}, b::CDiskVec{W}) where {W}
+    mr = _vadd(a.mr, b.mr)
+    mi = _vadd(a.mi, b.mi)
+    l1v = _vadd(_vabs(mr), _vabs(mi))
+    return CDiskVec{W}(mr, mi, _vup(_vfma_s(BALL_U, l1v, _vadd(a.r, b.r))))
+end
+@inline function Base.:-(a::CDiskVec{W}, b::CDiskVec{W}) where {W}
+    mr = _vsub(a.mr, b.mr)
+    mi = _vsub(a.mi, b.mi)
+    l1v = _vadd(_vabs(mr), _vabs(mi))
+    return CDiskVec{W}(mr, mi, _vup(_vfma_s(BALL_U, l1v, _vadd(a.r, b.r))))
+end
+@inline function Base.:*(a::CDiskVec{W}, b::CDiskVec{W}) where {W}
+    A = _vabs_up(a.mr, a.mi)
+    B = _vabs_up(b.mr, b.mi)
+    mr = _vfnma(a.mi, b.mi, _vmul(a.mr, b.mr))
+    mi = _vfma(a.mr, b.mi, _vmul(a.mi, b.mr))
+    r = _vup(_vfma(B, a.r, _vfma(A, b.r, _vfma(a.r, b.r, _vscale(4 * BALL_U, _vmul(A, B))))))
+    return CDiskVec{W}(mr, mi, r)
+end
+@inline function op_mul(a::ComplexF64, b::CDiskVec{W}) where {W}
+    ar, ai = reim(a)
+    A = abs_up(a)
+    mr = _vfnma_s(ai, b.mi, _vscale(ar, b.mr))
+    mi = _vfma_s(ar, b.mi, _vscale(ai, b.mr))
+    l1b = _vadd(_vabs(b.mr), _vabs(b.mi))
+    r = _vup(_vfma_s(A, b.r, _vscale(4 * BALL_U * A, l1b)))
+    return CDiskVec{W}(mr, mi, r)
+end
+@inline function op_muladd(a::ComplexF64, b::CDiskVec{W}, c::CDiskVec{W}) where {W}
+    ar, ai = reim(a)
+    A = abs_up(a)
+    mr = _vfnma_s(ai, b.mi, _vfma_s(ar, b.mr, c.mr))
+    mi = _vfma_s(ar, b.mi, _vfma_s(ai, b.mr, c.mi))
+    l1b = _vadd(_vabs(b.mr), _vabs(b.mi))
+    l1m = _vadd(_vabs(mr), _vabs(mi))
+    r = _vup(_vfma_s(A, b.r, _vadd(c.r, _vfma_s(4 * BALL_U * A, l1b, _vscale(2 * BALL_U, l1m)))))
+    return CDiskVec{W}(mr, mi, r)
+end
+@inline function op_submul(a::ComplexF64, b::CDiskVec{W}, c::CDiskVec{W}) where {W}
+    ar, ai = reim(a)
+    A = abs_up(a)
+    mr = _vfma_s(ai, b.mi, _vfnma_s(ar, b.mr, c.mr))
+    mi = _vfnma_s(ar, b.mi, _vfnma_s(ai, b.mr, c.mi))
+    l1b = _vadd(_vabs(b.mr), _vabs(b.mi))
+    l1m = _vadd(_vabs(mr), _vabs(mi))
+    r = _vup(_vfma_s(A, b.r, _vadd(c.r, _vfma_s(4 * BALL_U * A, l1b, _vscale(2 * BALL_U, l1m)))))
+    return CDiskVec{W}(mr, mi, r)
+end
+@inline _op_inv4(a::CDiskVec{W}, b::CDiskVec{W}, c::CDiskVec{W}, d::CDiskVec{W}) where {W} =
+    (inv(a), inv(b), inv(c), inv(d))
+@inline function op_sqr(a::CDiskVec{W}) where {W}
+    A = _vabs_up(a.mr, a.mi)
+    mr = _vfnma(a.mi, a.mi, _vmul(a.mr, a.mr))
+    mi = _vmul(_vadd(a.mr, a.mr), a.mi)
+    r = _vup(_vfma(_vadd(_vadd(A, A), a.r), a.r, _vscale(4 * BALL_U, _vmul(A, A))))
+    return CDiskVec{W}(mr, mi, r)
+end
+
+@inline function _pack_cdisk_lanes(ds::NTuple{W, CDisk}) where {W}
+    return CDiskVec{W}(
+        ntuple(w -> @inbounds(real(ds[w].m)), Val(W)),
+        ntuple(w -> @inbounds(imag(ds[w].m)), Val(W)),
+        ntuple(w -> @inbounds(ds[w].r), Val(W)),
+    )
+end
+@noinline Base.inv(a::CDiskVec{W}) where {W} =
+    _pack_cdisk_lanes(ntuple(w -> inv(lane(a, w)), Val(W)))
+@noinline Base.exp(a::CDiskVec{W}) where {W} =
+    _pack_cdisk_lanes(ntuple(w -> exp(lane(a, w)), Val(W)))
+@noinline Base.expm1(a::CDiskVec{W}) where {W} =
+    _pack_cdisk_lanes(ntuple(w -> expm1(lane(a, w)), Val(W)))
+@inline rot_i(a::CDiskVec{W}) where {W} = CDiskVec{W}(_vneg(a.mi), a.mr, a.r)
+@inline _half_disk(a::CDiskVec{W}) where {W} =
+    CDiskVec{W}(_vscale(0.5, a.mr), _vscale(0.5, a.mi), _vup(_vscale(0.5, a.r)))

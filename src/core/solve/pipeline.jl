@@ -768,7 +768,9 @@ Base.@nospecializeinfer @noinline function _solve_core_impl(
         dcs = pool.dcs
     end
     forcing = endgame !== nothing && endgame.boundary_forcing
-    opts_first = endgame === nothing ? options : _first_pass_boundary_options(options, forcing)
+    skip_polish = endgame !== nothing && r_e > 0.0 && m_sys == n_sys && csys !== nothing
+    opts_first = endgame === nothing ? options :
+        _first_pass_boundary_options(options, forcing; skip_boundary_polish = skip_polish)
     records = Vector{PathResult}(undef, length(starts))
     try
         first_pass(
@@ -803,7 +805,7 @@ Base.@nospecializeinfer @noinline function _solve_core_impl(
                     retrack, r_e, params, rtol, seconds, scale, detour_waypoints, detours,
                     retry
                 )::Bool
-                conflicts, unsure, paired = endpoint_conflicts(Hs, records, rtol, params, r_e)
+                conflicts, unsure, paired = endpoint_conflicts(Hs, records, rtol, params, r_e; Ws_ref)
                 if verify !== :none
                     changed = [records[i] for i in retry if haskey(detour_waypoints, i)]
                     reverse_check!(
@@ -852,7 +854,13 @@ Base.@nospecializeinfer @noinline function _solve_core_impl(
             records[i].start_solution = Vector{ComplexF64}(starts[i])
             records[i].boundary = r_e
         end
-        fill_residuals && _fill_residuals!(records, csys, q_t, n)
+        if fill_residuals
+            reuse_res = endgame !== nothing && csys !== nothing &&
+                !(F_t isa SquaredSystem) && let (mc, nc) = size(csys)
+                mc == nc
+            end
+            _fill_residuals!(records, csys, q_t, n; reuse_filled = reuse_res)
+        end
         Result(
             records, conflicts, unsure, expected, retracked, seconds, cert, endgame,
             sclusters, :none, targets
@@ -1153,7 +1161,7 @@ Base.@nospecializeinfer @noinline function _retrack_stages_impl!(
         @nospecialize(scale), @nospecialize(Ws_ref), detours::DetourOptions,
         @nospecialize(Ts_retrack), @nospecialize(dup_caches)
     )
-    conflicts, unsure, paired = endpoint_conflicts(Hs, records, rtol, params, r_e; dup_caches)
+    conflicts, unsure, paired = endpoint_conflicts(Hs, records, rtol, params, r_e; dup_caches, Ws_ref)
     if isempty(conflicts) && isempty(paired) && all(is_nonsingular, records)
         return (conflicts, unsure, paired, Int[], Dict{Int, Vector{ComplexF64}}())
     end
@@ -1268,7 +1276,7 @@ Base.@nospecializeinfer @noinline function _retrack_stages_active!(
         end
         seconds[:retrack] += time() - t0
         push!(retracked, length(todo))
-        conflicts, unsure, paired = endpoint_conflicts(Hs, records, rtol, params, r_e; dup_caches)
+        conflicts, unsure, paired = endpoint_conflicts(Hs, records, rtol, params, r_e; dup_caches, Ws_ref)
     end
     function _scalar_retrack_pass!(
             ids::Vector{Int}, opts_p::TrackerOptions, stage::Int;

@@ -123,11 +123,13 @@ mutable struct BatchWorkspace{N}
     banded_input::Union{Nothing, BandedTapePlan}
     direct_jac::Bool
     p_in_jac::Bool
+    arc_chord_ready::Bool
     immediate_thresh::Int
     slope_gen::Int
     # Preallocated SIMD evaluation buffers
     x8::Vector{ComplexVec{N}}
     p8::Vector{ComplexVec{N}}
+    p_arc::Vector{ComplexVec{N}}
     t8::Base.RefValue{ComplexVec{N}}
     omc8::Base.RefValue{ComplexVec{N}}
     dt8::Base.RefValue{ComplexVec{N}}
@@ -152,6 +154,9 @@ mutable struct BatchWorkspace{N}
     qH::Vector{ComplexF64}
     pq::Vector{ComplexF64}
     p_slope_sc::Vector{ComplexF64}
+    p_arc_perp::Vector{ComplexF64}
+    p_arc_bend::Vector{ComplexF64}
+    p_arc_quad::Vector{ComplexF64}
     # Active slot pool + queues
     slots::Vector{BatchSlot}
     free_slots::Vector{Int}
@@ -843,9 +848,9 @@ function BatchWorkspace(H_op::_BatchWorkspaceHomotopy, ::Val{N}) where {N}
     vtable = _make_batch_vtable(H_raw, batch_work, Val(N))
     W = BatchWorkspace{N}(
         H_op, m, n, np, F_int, F_sys, has_direct_param_tape, vtable,
-        lu8, schur_input, block_schur_input, tri_schur_input, banded_input, false, false,
+        lu8, schur_input, block_schur_input, tri_schur_input, banded_input, false, false, false,
         immediate_thresh, 0,
-        fill(z, n), fill(z, np), Ref(z), Ref(z), Ref(z), batch_work, bw_ref, bw_ptr,
+        fill(z, n), fill(z, np), ComplexVec{N}[], Ref(z), Ref(z), Ref(z), batch_work, bw_ref, bw_ptr,
         fill(z, m), fill(z, m, n), fill(z, n),
         fill(z, n), fill(z, m),
         TaylorVector{1}(ComplexVec{N}, n),
@@ -855,6 +860,7 @@ function BatchWorkspace(H_op::_BatchWorkspaceHomotopy, ::Val{N}) where {N}
         TaylorVector{4}(ComplexVec{N}, np),
         scale_c, scale_d,
         ComplexF64[], ComplexF64[], ComplexF64[], ComplexF64[],
+        ComplexF64[], ComplexF64[], ComplexF64[],
         slots,
         collect(pool:-1:1),
         sizehint!(Int[], pool),

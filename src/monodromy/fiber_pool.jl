@@ -296,9 +296,15 @@ function _widen_uniqueness!(cc::CertifyCache, p::Vector{ComplexF64}, cert::Solut
             ModelKit.evaluate_and_jacobian!(nothing, cc.J, cc.tapes_ball, cc.xb, p)
         end
         # For a square system the preceding 53-bit proof used the same
-        # inverse. A row selection can change that invariant.
-        od === nothing ? widen_krawczyk_matrix!(cc) : ball_krawczyk_matrix!(cc)
-        if weighted_krawczyk_rows!(cc, ε_try)
+        # preconditioner (either factorized Schur or dense `cc.C`). A row
+        # selection can change that invariant.
+        rows_ok = if od === nothing && cc.last_cert_schur
+            ModelKit.@cold schur_widen_krawczyk_rows!(cc, ε_try)::Bool
+        else
+            od === nothing ? widen_krawczyk_matrix!(cc) : ball_krawczyk_matrix!(cc)
+            weighted_krawczyk_rows!(cc, ε_try)
+        end
+        if rows_ok
             ok = true
             @inbounds for i in 1:n
                 center = box[i].m

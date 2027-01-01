@@ -80,13 +80,18 @@ mutable struct TapeCache
     predictor2::Union{Nothing, TaylorTape{ComplexVec2}}
     predictor4::Union{Nothing, TaylorTape{ComplexVec4}}
     predictor::Union{Nothing, TaylorTape{ComplexVec8}}
+    arc_predictor_plan::Union{Nothing, _PredictorPlan}
+    arc_predictor2::Union{Nothing, TaylorTape{ComplexVec2}}
+    arc_predictor4::Union{Nothing, TaylorTape{ComplexVec4}}
+    arc_predictor::Union{Nothing, TaylorTape{ComplexVec8}}
     other::Dict{Type, Any}
 end
 _convert_tapes(V, eval, jac) =
     Tapes(interpreter(V, eval), jac === nothing ? nothing : interpreter(V, jac))
 TapeCache(eval::Interpreter{Vector{ComplexF64}}, jac) = TapeCache(
     Tapes(eval, jac), _convert_tapes(ComplexDF64, eval, jac), nothing,
-    nothing, nothing, nothing, nothing, nothing, nothing, nothing, Dict{Type, Any}(),
+    nothing, nothing, nothing, nothing, nothing, nothing, nothing,
+    nothing, nothing, nothing, nothing, Dict{Type, Any}(),
 )
 
 build_tapes(C::TapeCache, ::Type{V}) where {V} = _convert_tapes(V, C.f64.eval, C.f64.jac)
@@ -104,16 +109,37 @@ function _new_predictor_tape(C::TapeCache, ::Type{T}) where {T <: _BatchScalar}
     isnothing(plan) && (C.predictor_plan = plan = _predictor_plan(seq))
     return _predictor_tape(seq, T, plan)
 end
+_arc_predictor_tape(C::TapeCache) = _arc_predictor_tape(C, ComplexVec8)
+function _new_arc_predictor_tape(C::TapeCache, ::Type{T}) where {T <: _BatchScalar}
+    seq = C.f64.eval.sequence
+    (seq.is_poly_ops || seq.is_rat_ops) || return TaylorTape{T}(seq)
+    plan = C.arc_predictor_plan
+    isnothing(plan) && (C.arc_predictor_plan = plan = _predictor_plan(seq; param_deg = 2))
+    return _predictor_tape(seq, T, plan)
+end
+function _warm_predictor_plan!(C::TapeCache; arc::Bool = false)
+    seq = C.f64.eval.sequence
+    (seq.is_poly_ops || seq.is_rat_ops) || return nothing
+    isnothing(C.predictor_plan) && (C.predictor_plan = _predictor_plan(seq))
+    if arc && isnothing(C.arc_predictor_plan)
+        C.arc_predictor_plan = _predictor_plan(seq; param_deg = 2)
+    end
+    return nothing
+end
 
-for (T, simd, pred) in (
-        (ComplexVec2, :simd2, :predictor2),
-        (ComplexVec4, :simd4, :predictor4),
-        (ComplexVec8, :simd8, :predictor),
+for (T, simd, pred, apred) in (
+        (ComplexVec2, :simd2, :predictor2, :arc_predictor2),
+        (ComplexVec4, :simd4, :predictor4, :arc_predictor4),
+        (ComplexVec8, :simd8, :predictor, :arc_predictor),
     )
     @eval begin
         function _predictor_tape(C::TapeCache, ::Type{$T})
             t = C.$pred
             return t === nothing ? (C.$pred = _new_predictor_tape(C, $T)) : t
+        end
+        function _arc_predictor_tape(C::TapeCache, ::Type{$T})
+            t = C.$apred
+            return t === nothing ? (C.$apred = _new_arc_predictor_tape(C, $T)) : t
         end
         function tapes(C::TapeCache, ::Type{Vector{$T}})
             t = C.$simd
@@ -485,6 +511,8 @@ function worker_system(F::InterpretedSystem)
         interpreter(ComplexF64, F.eval_ComplexF64),
         interpreter(ComplexF64, F.jac_ComplexF64)
     )
+    cache.predictor_plan = F.cache.predictor_plan
+    cache.arc_predictor_plan = F.cache.arc_predictor_plan
     worker = InterpretedSystem(F.system, cache)
     # Prepare certification sequences once serially before spawning workers; CertifyCache
     # forks private evaluation tapes from these immutable sequences. Skip eager exactification

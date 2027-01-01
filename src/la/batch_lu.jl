@@ -87,6 +87,403 @@ function _inverse_columns!(C::Matrix{ComplexF64}, F::SplitLU, work::_InverseBloc
     return C
 end
 
+# Preallocated block-inverse workspace for structured Schur LU factorizations
+# (`ConstRowSchurLU`, `BlockSchurLU`, `TriSchurLU`): inverts the small inner Schur
+# complement once via `_inverse_columns!` / `inv_matrix!` and assembles the full
+# approximate inverse via bulk matrix products instead of `n` scalar `ldiv!` calls.
+struct _StructInvWork
+    block::Union{Nothing, _InverseBlock}
+    Sinv::Matrix{ComplexF64}
+    M1::Matrix{ComplexF64}
+    M2::Matrix{ComplexF64}
+    M3::Matrix{ComplexF64}
+    M4::Matrix{ComplexF64}
+    M5::Matrix{ComplexF64}
+    M6::Matrix{ComplexF64}
+    es::Vector{ComplexF64}
+    Δs::Vector{ComplexF64}
+end
+
+function _structured_inv_work(F::SolverLU)
+    WASM_BUILD && return nothing
+    t = F.tag
+    if t == LU_CONST_ROW
+        cr = F.const_row::ConstRowSchurLU
+        k, m = cr.spec.k, cr.spec.m
+        (k > 0 && m > 0) || return nothing
+        Kmat = Matrix{ComplexF64}(undef, k, m)
+        Kr, Ki = cr.spec.Kr, cr.spec.Ki
+        @inbounds for idx in eachindex(Kmat)
+            Kmat[idx] = ComplexF64(Kr[idx], Ki[idx])
+        end
+        return _StructInvWork(
+            _inverse_block(m),
+            Matrix{ComplexF64}(undef, m, m),
+            Kmat,
+            Matrix{ComplexF64}(undef, m, k),
+            Matrix{ComplexF64}(undef, m, k),
+            Matrix{ComplexF64}(undef, k, m),
+            Matrix{ComplexF64}(undef, k, k),
+            Matrix{ComplexF64}(undef, 0, 0),
+            Vector{ComplexF64}(undef, m),
+            Vector{ComplexF64}(undef, m),
+        )
+    elseif t == LU_BLOCK_SCHUR
+        bs = F.block_schur::BlockSchurLU
+        g = length(bs.globals)
+        (g > 0 && !isempty(bs.blocks)) || return nothing
+        n = bs.n
+        maxm = 0; maxl = 0; maxd = 0
+        for blk in bs.blocks
+            bm = length(blk.rows); bl = length(blk.lcols)
+            bm > maxm && (maxm = bm)
+            bl > maxl && (maxl = bl)
+            (bm - bl) > maxd && (maxd = bm - bl)
+        end
+        return _StructInvWork(
+            _inverse_block(g),
+            Matrix{ComplexF64}(undef, g, g),
+            Matrix{ComplexF64}(undef, g, n),
+            Matrix{ComplexF64}(undef, maxl, n),
+            Matrix{ComplexF64}(undef, maxl, g),
+            Matrix{ComplexF64}(undef, maxm, maxm),
+            Matrix{ComplexF64}(undef, max(1, maxd), maxm),
+            Matrix{ComplexF64}(undef, g, maxm),
+            Vector{ComplexF64}(undef, g),
+            Vector{ComplexF64}(undef, g),
+        )
+    elseif t == LU_TRI_SCHUR
+        ts = F.tri_schur::TriSchurLU
+        k, g = ts.spec.k, ts.spec.g
+        (k > 0 && g > 0) || return nothing
+        return _StructInvWork(
+            _inverse_block(g),
+            Matrix{ComplexF64}(undef, g, g),
+            Matrix{ComplexF64}(undef, k, k),
+            Matrix{ComplexF64}(undef, k, g),
+            Matrix{ComplexF64}(undef, g, k),
+            Matrix{ComplexF64}(undef, g, k),
+            Matrix{ComplexF64}(undef, k, g),
+            Matrix{ComplexF64}(undef, 0, 0),
+            Vector{ComplexF64}(undef, g),
+            Vector{ComplexF64}(undef, g),
+        )
+    end
+    return nothing
+end
+
+@inline function _invert_inner_schur!(Sinv::Matrix{ComplexF64}, S::SplitLU, work::_StructInvWork)
+    if work.block !== nothing && !S.use_lapack && LinearAlgebra.issuccess(S)
+        return _inverse_columns!(Sinv, S, work.block)
+    end
+    return inv_matrix!(Sinv, S, work.es, work.Δs)
+end
+
+@noinline function _inv_const_row!(
+        C::Matrix{ComplexF64}, F::ConstRowSchurLU, work::_StructInvWork,
+        e::Vector{ComplexF64}, Δ::Vector{ComplexF64}
+    )
+    if F.use_dense[]
+        return inv_matrix!(C, F.dense_lu::SplitLU, e, Δ)
+    end
+    spec = F.spec
+    k, m = spec.k, spec.m
+    const_rows, nl_rows = spec.const_rows, spec.nl_rows
+    p1_cols, p2_cols = spec.p1_cols, spec.p2_cols
+    invBr, invBi = spec.invBr, spec.invBi
+    r11, c11 = spec.j11_row_ptr, spec.j11_col_idx
+    vr, vi = F.j11_vr, F.j11_vi
+    Sinv, Kmat, W, X21, X12, X11 = work.Sinv, work.M1, work.M2, work.M3, work.M4, work.M5
+    _invert_inner_schur!(Sinv, F.lu, work)
+    @inbounds begin
+        for c in 1:k, r in 1:m
+            sr = 0.0; si = 0.0
+            for p in Int(r11[r]):(Int(r11[r + 1]) - 1)
+                l = Int(c11[p])
+                ar, ai = vr[p], vi[p]
+                br, bi = invBr[l, c], invBi[l, c]
+                sr = muladd(ar, br, muladd(-ai, bi, sr))
+                si = muladd(ar, bi, muladd(ai, br, si))
+            end
+            W[r, c] = ComplexF64(sr, si)
+        end
+        LinearAlgebra.mul!(X21, Sinv, W, -1.0 + 0.0im, 0.0 + 0.0im)
+        LinearAlgebra.mul!(X12, Kmat, Sinv, -1.0 + 0.0im, 0.0 + 0.0im)
+        for idx in eachindex(X11)
+            X11[idx] = ComplexF64(invBr[idx], invBi[idx])
+        end
+        LinearAlgebra.mul!(X11, Kmat, X21, -1.0 + 0.0im, 1.0 + 0.0im)
+        for c in 1:k
+            col = const_rows[c]
+            for i in 1:k
+                C[p1_cols[i], col] = X11[i, c]
+            end
+            for j in 1:m
+                C[p2_cols[j], col] = X21[j, c]
+            end
+        end
+        for r in 1:m
+            col = nl_rows[r]
+            for i in 1:k
+                C[p1_cols[i], col] = X12[i, r]
+            end
+            for j in 1:m
+                C[p2_cols[j], col] = Sinv[j, r]
+            end
+        end
+    end
+    return C
+end
+
+@noinline function _inv_block_schur!(
+        C::Matrix{ComplexF64}, F::BlockSchurLU, work::_StructInvWork,
+        e::Vector{ComplexF64}, Δ::Vector{ComplexF64}
+    )
+    if F.fallback[]
+        return inv_matrix!(C, F.dense, e, Δ)
+    end
+    n = F.n
+    globals = F.globals
+    g = length(globals)
+    grows = F.global_rows
+    Sinv, Xg, Z, Umat, Yblk, Rblk, Xgsub =
+        work.Sinv, work.M1, work.M2, work.M3, work.M4, work.M5, work.M6
+    _invert_inner_schur!(Sinv, F.lu, work)
+    @inbounds begin
+        for blk in F.blocks
+            rows = blk.rows
+            m = length(rows); l = length(blk.lcols)
+            Lr, Li, piv = blk.Lr, blk.Li, blk.piv
+            Yb = view(Yblk, 1:m, 1:m)
+            fill!(Yb, zero(ComplexF64))
+            for j in 1:m
+                Yb[j, j] = one(ComplexF64)
+            end
+            for k in 1:l
+                p = piv[k]
+                if p != k
+                    for j in 1:m
+                        Yb[k, j], Yb[p, j] = Yb[p, j], Yb[k, j]
+                    end
+                end
+            end
+            for k in 1:l, j in 1:m
+                yk = Yb[k, j]
+                (real(yk) == 0.0 && imag(yk) == 0.0) && continue
+                yr, yi = reim(yk)
+                for i in (k + 1):m
+                    lr, li = Lr[i, k], Li[i, k]
+                    zi = Yb[i, j]
+                    Yb[i, j] = ComplexF64(
+                        muladd(-lr, yr, muladd(li, yi, real(zi))),
+                        muladd(-lr, yi, muladd(-li, yr, imag(zi))),
+                    )
+                end
+            end
+            lcols = blk.lcols
+            for j in 1:m
+                col = rows[j]
+                for i in 1:l
+                    C[lcols[i], col] = Yb[i, j]
+                end
+            end
+            d = m - l
+            if d > 0
+                s_off = blk.s_offset
+                Rb = view(Rblk, 1:d, 1:m)
+                for j in 1:m, i in 1:d
+                    Rb[i, j] = Yb[l + i, j]
+                end
+                Sb = view(Sinv, 1:g, (s_off + 1):(s_off + d))
+                Xb = view(Xgsub, 1:g, 1:m)
+                LinearAlgebra.mul!(Xb, Sb, Rb)
+                for j in 1:m
+                    col = rows[j]
+                    for i in 1:g
+                        Xg[i, col] = Xb[i, j]
+                    end
+                end
+            else
+                for j in 1:m
+                    col = rows[j]
+                    for i in 1:g
+                        Xg[i, col] = zero(ComplexF64)
+                    end
+                end
+            end
+        end
+        if !isempty(grows)
+            ng = length(grows)
+            g_off = g - ng
+            for j in 1:ng
+                col = grows[j]
+                for i in 1:g
+                    Xg[i, col] = Sinv[i, g_off + j]
+                end
+            end
+        end
+        for col in 1:n, i in 1:g
+            C[globals[i], col] = Xg[i, col]
+        end
+        for blk in F.blocks
+            rows = blk.rows
+            m = length(rows); l = length(blk.lcols); lcols = blk.lcols
+            Lr, Li, Ur, Ui = blk.Lr, blk.Li, blk.Ur, blk.Ui
+            Um = view(Umat, 1:l, 1:g)
+            for j in 1:g, i in 1:l
+                Um[i, j] = ComplexF64(Ur[j, i], Ui[j, i])
+            end
+            Zb = view(Z, 1:l, 1:n)
+            LinearAlgebra.mul!(Zb, Um, Xg, -1.0 + 0.0im, 0.0 + 0.0im)
+            for j in 1:m
+                col = rows[j]
+                for i in 1:l
+                    Zb[i, col] += C[lcols[i], col]
+                end
+            end
+            for col in 1:n
+                for k in l:-1:1
+                    ir, ii = Lr[k, k], Li[k, k]
+                    rk, ik = reim(Zb[k, col])
+                    zr = muladd(rk, ir, -ik * ii)
+                    zi = muladd(rk, ii, ik * ir)
+                    Zb[k, col] = ComplexF64(zr, zi)
+                    for i in 1:(k - 1)
+                        ur, ui = Lr[i, k], Li[i, k]
+                        ci = Zb[i, col]
+                        Zb[i, col] = ComplexF64(
+                            muladd(-ur, zr, muladd(ui, zi, real(ci))),
+                            muladd(-ur, zi, muladd(-ui, zr, imag(ci))),
+                        )
+                    end
+                end
+                for i in 1:l
+                    C[lcols[i], col] = Zb[i, col]
+                end
+            end
+        end
+    end
+    return C
+end
+
+@noinline function _inv_tri_schur!(
+        C::Matrix{ComplexF64}, F::TriSchurLU, work::_StructInvWork,
+        e::Vector{ComplexF64}, Δ::Vector{ComplexF64}
+    )
+    if F.fallback[]
+        return inv_matrix!(C, F.dense, e, Δ)
+    end
+    spec = F.spec
+    k, g = spec.k, spec.g
+    tri_rows, tri_cols = spec.tri_rows, spec.tri_cols
+    rem_rows, rem_cols = spec.rem_rows, spec.rem_cols
+    l_rp, l_ci = spec.l_row_ptr, spec.l_col_idx
+    b_rp, b_ci = spec.b_row_ptr, spec.b_col_idx
+    l_vr, l_vi = F.l_vr, F.l_vi
+    b_vr, b_vi = F.b_vr, F.b_vi
+    inv_dr, inv_di = F.inv_dr, F.inv_di
+    Wr, Wi = F.Wr, F.Wi
+    Sinv, Linv, Wmat, Mmat, X21, X12 =
+        work.Sinv, work.M1, work.M2, work.M3, work.M4, work.M5
+    _invert_inner_schur!(Sinv, F.lu, work)
+    @inbounds begin
+        fill!(Linv, zero(ComplexF64))
+        for c in 1:k
+            Linv[c, c] = ComplexF64(inv_dr[c], inv_di[c])
+            for i in (c + 1):k
+                sr = 0.0; si = 0.0
+                for p in Int(l_rp[i]):(Int(l_rp[i + 1]) - 1)
+                    j = Int(l_ci[p])
+                    j < c && continue
+                    ar, ai = l_vr[p], l_vi[p]
+                    xr, xi = reim(Linv[j, c])
+                    sr = muladd(-ar, xr, muladd(ai, xi, sr))
+                    si = muladd(-ar, xi, muladd(-ai, xr, si))
+                end
+                if sr != 0.0 || si != 0.0
+                    dr, di = inv_dr[i], inv_di[i]
+                    Linv[i, c] = ComplexF64(muladd(sr, dr, -si * di), muladd(sr, di, si * dr))
+                end
+            end
+        end
+        for c in 1:k, r in 1:g
+            sr = 0.0; si = 0.0
+            for p in Int(b_rp[r]):(Int(b_rp[r + 1]) - 1)
+                j = Int(b_ci[p])
+                j < c && continue
+                ar, ai = b_vr[p], b_vi[p]
+                xr, xi = reim(Linv[j, c])
+                sr = muladd(ar, xr, muladd(-ai, xi, sr))
+                si = muladd(ar, xi, muladd(ai, xr, si))
+            end
+            Mmat[r, c] = ComplexF64(sr, si)
+        end
+        LinearAlgebra.mul!(X21, Sinv, Mmat, -1.0 + 0.0im, 0.0 + 0.0im)
+        for idx in eachindex(Wmat)
+            Wmat[idx] = ComplexF64(Wr[idx], Wi[idx])
+        end
+        LinearAlgebra.mul!(X12, Wmat, Sinv, -1.0 + 0.0im, 0.0 + 0.0im)
+        LinearAlgebra.mul!(Linv, Wmat, X21, -1.0 + 0.0im, 1.0 + 0.0im)
+        for c in 1:k
+            col = tri_rows[c]
+            for i in 1:k
+                C[tri_cols[i], col] = Linv[i, c]
+            end
+            for r in 1:g
+                C[rem_cols[r], col] = X21[r, c]
+            end
+        end
+        for r in 1:g
+            col = rem_rows[r]
+            for i in 1:k
+                C[tri_cols[i], col] = X12[i, r]
+            end
+            for j in 1:g
+                C[rem_cols[j], col] = Sinv[j, r]
+            end
+        end
+    end
+    return C
+end
+
+function _structured_inverse!(
+        C::Matrix{ComplexF64}, F::SolverLU, work::_StructInvWork,
+        e::Vector{ComplexF64}, Δ::Vector{ComplexF64}
+    )
+    t = F.tag
+    if t == LU_CONST_ROW
+        return _inv_const_row!(C, F.const_row::ConstRowSchurLU, work, e, Δ)
+    elseif t == LU_BLOCK_SCHUR
+        return _inv_block_schur!(C, F.block_schur::BlockSchurLU, work, e, Δ)
+    elseif t == LU_TRI_SCHUR
+        return _inv_tri_schur!(C, F.tri_schur::TriSchurLU, work, e, Δ)
+    end
+    return inv_matrix!(C, F, e, Δ)
+end
+
+@inline function _compatible_solver_lu(a::SolverLU, b::SolverLU)::Bool
+    t = a.tag
+    (t == b.tag && LinearAlgebra.issuccess(a)) || return false
+    if t == LU_SPLIT
+        return size(a.split::SplitLU) == size(b.split::SplitLU)
+    elseif t == LU_SCHUR
+        sa, sb = a.schur::SchurLU, b.schur::SchurLU
+        return length(sa.globals) == length(sb.globals) && length(sa.groups) == length(sb.groups)
+    elseif t == LU_CONST_ROW
+        return (a.const_row::ConstRowSchurLU).spec === (b.const_row::ConstRowSchurLU).spec
+    elseif t == LU_BLOCK_SCHUR
+        ba, bb = a.block_schur::BlockSchurLU, b.block_schur::BlockSchurLU
+        return ba.n == bb.n && length(ba.globals) == length(bb.globals) &&
+            length(ba.blocks) == length(bb.blocks)
+    elseif t == LU_TRI_SCHUR
+        return (a.tri_schur::TriSchurLU).spec === (b.tri_schur::TriSchurLU).spec
+    elseif t == LU_BANDED
+        ba, bb = a.banded::BandedLU, b.banded::BandedLU
+        return ba.n == bb.n && ba.kl == bb.kl && ba.ku == bb.ku
+    end
+    return false
+end
+
 # ---------------------------------------------------------------------------
 # W-wide SIMD SplitLU (`BatchSplitLU{W}`)
 # ---------------------------------------------------------------------------

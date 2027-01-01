@@ -62,6 +62,7 @@ function init_batch_homotopy!(W::BatchWorkspace, H::ParameterHomotopy)
         W.pq[j] = H.p[j] - H.q[j]
     end
     W.slope_gen = 0
+    W.arc_chord_ready = false
     return nothing
 end
 
@@ -83,6 +84,46 @@ end
     return nothing
 end
 
+# Outlined single-loop parameter packing helpers so LLVM cleanly vectorizes all
+# lanes to native SIMD FMAs and aligned vector stores in both JIT and pkgimages.
+@noinline function _pack_linear_base!(
+        dest::Vector{ComplexVec{N}}, offset::Int,
+        base::Vector{ComplexF64}, dq::Vector{ComplexF64},
+        s_tup::NTuple{N, Float64},
+    ) where {N}
+    lanes = Val(N)
+    @inbounds for j in eachindex(dq)
+        bj = base[j]; dqj = dq[j]
+        bjr, bji = real(bj), imag(bj)
+        dqr, dqi = real(dqj), imag(dqj)
+        dest[offset + j] = ComplexVec(
+            ntuple(w -> muladd(s_tup[w], dqr, bjr), lanes),
+            ntuple(w -> muladd(s_tup[w], dqi, bji), lanes),
+        )
+    end
+    return dest
+end
+
+@noinline function _pack_linear_mixed!(
+        dest::Vector{ComplexVec{N}}, offset::Int,
+        pH::Vector{ComplexF64}, qH::Vector{ComplexF64}, dq::Vector{ComplexF64},
+        s_tup::NTuple{N, Float64}, m_tup::NTuple{N, UInt64},
+    ) where {N}
+    lanes = Val(N)
+    @inbounds for j in eachindex(dq)
+        pj = pH[j]; qj = qH[j]; dqj = dq[j]
+        pjr_u = reinterpret(UInt64, real(pj)); qjr_u = reinterpret(UInt64, real(qj))
+        pji_u = reinterpret(UInt64, imag(pj)); qji_u = reinterpret(UInt64, imag(qj))
+        xr = pjr_u ⊻ qjr_u; xi = pji_u ⊻ qji_u
+        dqr, dqi = real(dqj), imag(dqj)
+        dest[offset + j] = ComplexVec(
+            ntuple(w -> muladd(s_tup[w], dqr, reinterpret(Float64, qjr_u ⊻ (xr & m_tup[w]))), lanes),
+            ntuple(w -> muladd(s_tup[w], dqi, reinterpret(Float64, qji_u ⊻ (xi & m_tup[w]))), lanes),
+        )
+    end
+    return dest
+end
+
 # Fill chord parameters at the remaining chord fractions, matching `set_line!`
 # directly into `dest[offset + j]`.
 function _pack_batch_params_into!(
@@ -95,48 +136,19 @@ function _pack_batch_params_into!(
     pH, qH = W.pH, W.qH
     d = ca - cb
     lanes = Val(N)
-    @inbounds begin
+    return @inbounds begin
         c_tup = ntuple(w -> is_chord ? (cb + r_buf[w] * d) : r_buf[w], lanes)
         fp_tup = ntuple(w -> (c_tup[w] - 1.0)^2 < c_tup[w] * c_tup[w], lanes)
         s_tup = ntuple(w -> ifelse(fp_tup[w], c_tup[w] - 1.0, c_tup[w]), lanes)
-        all_fp = all(fp_tup)
-        any_fp = any(fp_tup)
-        if all_fp
-            for j in eachindex(pq)
-                pj = pH[j]; dq = pq[j]
-                pjr, pji = real(pj), imag(pj)
-                dqr, dqi = real(dq), imag(dq)
-                dest[offset + j] = ComplexVec(
-                    ntuple(w -> muladd(s_tup[w], dqr, pjr), lanes),
-                    ntuple(w -> muladd(s_tup[w], dqi, pji), lanes),
-                )
-            end
-        elseif !any_fp
-            for j in eachindex(pq)
-                qj = qH[j]; dq = pq[j]
-                qjr, qji = real(qj), imag(qj)
-                dqr, dqi = real(dq), imag(dq)
-                dest[offset + j] = ComplexVec(
-                    ntuple(w -> muladd(s_tup[w], dqr, qjr), lanes),
-                    ntuple(w -> muladd(s_tup[w], dqi, qji), lanes),
-                )
-            end
+        if all(fp_tup)
+            return _pack_linear_base!(dest, offset, pH, pq, s_tup)
+        elseif !any(fp_tup)
+            return _pack_linear_base!(dest, offset, qH, pq, s_tup)
         else
             m_tup = ntuple(w -> fp_tup[w] ? ~UInt64(0) : UInt64(0), lanes)
-            for j in eachindex(pq)
-                pj = pH[j]; qj = qH[j]; dq = pq[j]
-                pjr_u = reinterpret(UInt64, real(pj)); qjr_u = reinterpret(UInt64, real(qj))
-                pji_u = reinterpret(UInt64, imag(pj)); qji_u = reinterpret(UInt64, imag(qj))
-                xr = pjr_u ⊻ qjr_u; xi = pji_u ⊻ qji_u
-                dqr, dqi = real(dq), imag(dq)
-                dest[offset + j] = ComplexVec(
-                    ntuple(w -> muladd(s_tup[w], dqr, reinterpret(Float64, qjr_u ⊻ (xr & m_tup[w]))), lanes),
-                    ntuple(w -> muladd(s_tup[w], dqi, reinterpret(Float64, qji_u ⊻ (xi & m_tup[w]))), lanes),
-                )
-            end
+            return _pack_linear_mixed!(dest, offset, pH, qH, pq, s_tup, m_tup)
         end
     end
-    return dest
 end
 
 @inline function _pack_batch_params!(
@@ -148,26 +160,163 @@ end
 end
 
 function _set_chord_slopes!(
-        W::BatchWorkspace,
+        W::BatchWorkspace, H::ParameterHomotopy,
         ca::Float64, cb::Float64, is_chord::Bool
     )
     p_sc = W.p_slope_sc
     d = ca - cb
     pH, qH = W.pH, W.qH
-    @inbounds for j in 1:W.np
-        sl = is_chord ? (-d * W.pq[j]) : (qH[j] - pH[j])
-        p_sc[j] = sl
-        W.tp_lin.data[2, j] = eltype(W.p8)(sl)
+    np = W.np
+    if _curved(H)
+        d2 = d * d
+        α = H.bend[]
+        weights = H.arc_weights::Vector{Float64}
+        length(W.p_arc) == 2 * np || resize!(W.p_arc, 2 * np)
+        length(W.p_arc_perp) == np || resize!(W.p_arc_perp, np)
+        length(W.p_arc_bend) == np || resize!(W.p_arc_bend, np)
+        length(W.p_arc_quad) == np || resize!(W.p_arc_quad, np)
+        p_perp = W.p_arc_perp
+        p_bend = W.p_arc_bend
+        p_quad = W.p_arc_quad
+        @inbounds for j in 1:np
+            dqj = W.pq[j]
+            dr, di = reim(dqj)
+            αj = α * weights[j]
+            p_sc[j] = -d * dqj
+            p_perp[j] = ComplexF64(αj * di, -αj * dr)
+            p_bend[j] = ComplexF64(d * αj * di, -d * αj * dr)
+            qval = αj * d2
+            p_quad[j] = ComplexF64(-qval * di, qval * dr)
+        end
+        W.arc_chord_ready = true
+    else
+        W.arc_chord_ready = false
+        @inbounds for j in 1:np
+            sl = is_chord ? (-d * W.pq[j]) : (qH[j] - pH[j])
+            p_sc[j] = sl
+            W.tp_lin.data[2, j] = eltype(W.p8)(sl)
+        end
     end
     W.slope_gen = Threads.atomic_add!(_SLOPE_GEN_COUNTER, 1) + 1
     return nothing
 end
 
 @inline set_batch_chord!(
-    W::BatchWorkspace, ::ParameterHomotopy,
+    W::BatchWorkspace, H::ParameterHomotopy,
     ca::Float64, cb::Float64, is_chord::Bool
 ) =
-    _set_chord_slopes!(W, ca, cb, is_chord)
+    _set_chord_slopes!(W, H, ca, cb, is_chord)
+
+@noinline function _pack_arc_base!(
+        dest::Vector{ComplexVec{N}}, offset::Int,
+        base::Vector{ComplexF64}, dq::Vector{ComplexF64}, perp::Vector{ComplexF64},
+        s_tup::NTuple{N, Float64}, cv_tup::NTuple{N, Float64},
+    ) where {N}
+    lanes = Val(N)
+    @inbounds for j in eachindex(dq)
+        bj = base[j]; dqj = dq[j]; pj = perp[j]
+        bjr, bji = real(bj), imag(bj)
+        dqr, dqi = real(dqj), imag(dqj)
+        pr, pi = real(pj), imag(pj)
+        dest[offset + j] = ComplexVec(
+            ntuple(w -> muladd(cv_tup[w], pr, muladd(s_tup[w], dqr, bjr)), lanes),
+            ntuple(w -> muladd(cv_tup[w], pi, muladd(s_tup[w], dqi, bji)), lanes),
+        )
+    end
+    return dest
+end
+
+@noinline function _pack_arc_mixed!(
+        dest::Vector{ComplexVec{N}}, offset::Int,
+        pH::Vector{ComplexF64}, qH::Vector{ComplexF64},
+        dq::Vector{ComplexF64}, perp::Vector{ComplexF64},
+        s_tup::NTuple{N, Float64}, cv_tup::NTuple{N, Float64}, m_tup::NTuple{N, UInt64},
+    ) where {N}
+    lanes = Val(N)
+    @inbounds for j in eachindex(dq)
+        pj = pH[j]; qj = qH[j]; dqj = dq[j]; pej = perp[j]
+        pjr_u = reinterpret(UInt64, real(pj)); qjr_u = reinterpret(UInt64, real(qj))
+        pji_u = reinterpret(UInt64, imag(pj)); qji_u = reinterpret(UInt64, imag(qj))
+        xr = pjr_u ⊻ qjr_u; xi = pji_u ⊻ qji_u
+        dqr, dqi = real(dqj), imag(dqj)
+        per, pei = real(pej), imag(pej)
+        dest[offset + j] = ComplexVec(
+            ntuple(
+                w -> muladd(
+                    cv_tup[w], per,
+                    muladd(s_tup[w], dqr, reinterpret(Float64, qjr_u ⊻ (xr & m_tup[w])))
+                ), lanes
+            ),
+            ntuple(
+                w -> muladd(
+                    cv_tup[w], pei,
+                    muladd(s_tup[w], dqi, reinterpret(Float64, qji_u ⊻ (xi & m_tup[w])))
+                ), lanes
+            ),
+        )
+    end
+    return dest
+end
+
+@noinline function _pack_arc_p1!(
+        dest::Vector{ComplexVec{N}}, offset::Int,
+        s::Vector{ComplexF64}, bend::Vector{ComplexF64},
+        z_tup::NTuple{N, Float64},
+    ) where {N}
+    lanes = Val(N)
+    @inbounds for j in eachindex(s)
+        sj = s[j]; bj = bend[j]
+        sr, si = real(sj), imag(sj)
+        br, bi = real(bj), imag(bj)
+        dest[offset + j] = ComplexVec(
+            ntuple(w -> muladd(z_tup[w], br, sr), lanes),
+            ntuple(w -> muladd(z_tup[w], bi, si), lanes),
+        )
+    end
+    return dest
+end
+
+function _pack_arc_params_into!(
+        dest::Vector{ComplexVec{N}}, offset::Int,
+        W::BatchWorkspace, ca::Float64, cb::Float64
+    ) where {N}
+    N == _width(W) || throw(DimensionMismatch("invalid parameter batch width"))
+    r_buf = W.r_buf
+    d = ca - cb
+    lanes = Val(N)
+    return @inbounds begin
+        c_tup = ntuple(w -> r_buf[w] == 1.0 ? ca : muladd(r_buf[w], d, cb), lanes)
+        fp_tup = ntuple(w -> c_tup[w] > 0.5, lanes)
+        s_tup = ntuple(w -> ifelse(fp_tup[w], c_tup[w] - 1.0, c_tup[w]), lanes)
+        cv_tup = ntuple(w -> c_tup[w] * (1.0 - c_tup[w]), lanes)
+        if all(fp_tup)
+            return _pack_arc_base!(dest, offset, W.pH, W.pq, W.p_arc_perp, s_tup, cv_tup)
+        elseif !any(fp_tup)
+            return _pack_arc_base!(dest, offset, W.qH, W.pq, W.p_arc_perp, s_tup, cv_tup)
+        else
+            m_tup = ntuple(w -> fp_tup[w] ? ~UInt64(0) : UInt64(0), lanes)
+            return _pack_arc_mixed!(dest, offset, W.pH, W.qH, W.pq, W.p_arc_perp, s_tup, cv_tup, m_tup)
+        end
+    end
+end
+
+function _pack_arc_p1_from_r!(W::BatchWorkspace{N}, ca::Float64, cb::Float64) where {N}
+    r_buf = W.r_buf
+    d = ca - cb
+    lanes = Val(N)
+    z_tup = @inbounds ntuple(
+        w -> 2.0 * (r_buf[w] == 1.0 ? ca : muladd(r_buf[w], d, cb)) - 1.0, lanes
+    )
+    _pack_arc_p1!(W.p_arc, W.np, W.p_slope_sc, W.p_arc_bend, z_tup)
+    return nothing
+end
+
+@inline function _can_fast_arc_predictor(W::BatchWorkspace)::Bool
+    F_sys = W.F_sys
+    F_sys === nothing && return false
+    seq = F_sys.cache.f64.eval.sequence
+    return W.arc_chord_ready && W.slope_gen > 0 && (seq.is_poly_ops || seq.is_rat_ops)
+end
 
 # Curved edges carry per-coordinate quadratic arc weights `_arc_weight(j)`.
 # Compute the arc scalars once per path. The width is known at compile time.
@@ -343,7 +492,18 @@ end
     )
     W.p_in_jac = false
     if _curved(H)
-        _pack_arc_params!(W, ca, cb, H.bend[], H.arc_weights::Vector{Float64}, for_taylor)
+        if W.arc_chord_ready
+            if !for_taylor
+                _pack_arc_params_into!(W.p8, 0, W, ca, cb)
+            elseif _can_fast_arc_predictor(W)
+                _pack_arc_params_into!(W.p_arc, 0, W, ca, cb)
+                _pack_arc_p1_from_r!(W, ca, cb)
+            else
+                _pack_arc_params!(W, ca, cb, H.bend[], H.arc_weights::Vector{Float64}, true)
+            end
+        else
+            _pack_arc_params!(W, ca, cb, H.bend[], H.arc_weights::Vector{Float64}, for_taylor)
+        end
         return nothing
     elseif H.path === :geometric
         _pack_geo_params!(W, H, ca, cb, is_chord, for_taylor)
@@ -392,10 +552,29 @@ end
 
 # Separate curved-arc SIMD Taylor evaluation behind a runtime barrier so straight-line
 # parameter batch tracking does not eagerly compile curved-arc kernels during precompile.
-@noinline function _batch_taylor_arc!(W::BatchWorkspace, K::Int, incremental::Bool)
+@noinline function _batch_taylor_arc!(
+        W::BatchWorkspace, K::Int, incremental::Bool
+    )
     F_sys = W.F_sys
     if F_sys !== nothing
-        if F_sys.cache.f64.eval.sequence.is_poly_ops
+        seq = F_sys.cache.f64.eval.sequence
+        if _is_arc_param(W.homotopy) && _can_fast_arc_predictor(W)
+            tape = ModelKit.arc_predictor_tape(F_sys.cache, eltype(W.p8))
+            tag = (objectid(W), W.slope_gen)
+            if K == 1
+                ModelKit.execute_arc_predictor_fast!(
+                    W.u8, Val(1), tape, W.tx1, W.p_arc, W.p_arc_quad, tag, incremental
+                )
+            elseif K == 2
+                ModelKit.execute_arc_predictor_fast!(
+                    W.u8, Val(2), tape, W.tx2, W.p_arc, W.p_arc_quad, tag, incremental
+                )
+            else
+                ModelKit.execute_arc_predictor_fast!(
+                    W.u8, Val(3), tape, W.tx3, W.p_arc, W.p_arc_quad, tag, incremental
+                )
+            end
+        elseif seq.is_poly_ops
             t = ModelKit.tapes(F_sys.cache, typeof(W.p8))
             if K == 1
                 ModelKit.arc_predict!(W.u8, t, Val(1), W.tx1, W.tp_arc)
@@ -554,6 +733,17 @@ end
                 W.tp_lin.data[1, j] = W.p8[j]
             end
         end
+    elseif incremental_rows && W isa BatchWorkspace && _is_arc_param(H) && _can_fast_arc_predictor(W)
+        # `_fire_newton!` / `_fire_init!` already packed valid `p0` for every lane in
+        # `W.p8` (or `jac.tape` when `W.p_in_jac`) matching `W.r_buf`; reuse `p0` and
+        # only compute the affine `p1` slice into `W.p_arc`.
+        if W.p_in_jac
+            jac = ModelKit.tapes((W.F_sys::ModelKit.InterpretedSystem).cache, typeof(W.p8)).jac
+            copyto!(W.p_arc, 1, jac.tape, first(jac.sequence.parameters_range), W.np)
+        else
+            copyto!(W.p_arc, 1, W.p8, 1, W.np)
+        end
+        _pack_arc_p1_from_r!(W, ca, cb)
     elseif incremental_rows && W isa BatchWorkspace && _is_geo_param(H)
         # Reuse the exponential values from the Jacobian evaluation.
         _pack_geo_taylor_from_p8!(W, H, ca, cb)
@@ -570,8 +760,10 @@ end
 # Large linear parameter vectors can go straight into a fused Jacobian tape.
 @inline function _prepare_batch_jacobian!(A, cfg)
     lu8 = A.lu8
+    is_arc = _is_arc_param(A.homotopy)
     direct_p = !WASM_BUILD && A isa BatchWorkspace && A.np >= 32 &&
-        A.has_direct_param_tape && !_is_curved_param(A.homotopy) &&
+        A.has_direct_param_tape &&
+        (!_is_curved_param(A.homotopy) || (is_arc && A.arc_chord_ready)) &&
         let F_sys = A.F_sys::ModelKit.InterpretedSystem
         F_sys.cache.f64.eval.sequence.is_poly_ops || F_sys.cache.f64.eval.sequence.is_rat_ops
     end &&
@@ -583,10 +775,12 @@ end
     if direct_p
         jac = ModelKit.tapes((A.F_sys::ModelKit.InterpretedSystem).cache, typeof(A.p8)).jac
         if jac.fused !== nothing && !jac.sequence.has_param_stage && !jac.sequence.has_t_stage
-            _pack_batch_params_into!(
-                jac.tape, first(jac.sequence.parameters_range) - 1,
-                A, cfg.ca, cfg.cb, cfg.is_chord
-            )
+            p0_off = first(jac.sequence.parameters_range) - 1
+            if is_arc
+                _pack_arc_params_into!(jac.tape, p0_off, A, cfg.ca, cfg.cb)
+            else
+                _pack_batch_params_into!(jac.tape, p0_off, A, cfg.ca, cfg.cb, cfg.is_chord)
+            end
             A.p_in_jac = true
             return nothing
         end

@@ -598,23 +598,65 @@ end
 
 # Only pass the two chord bounds through the dynamic tracker dispatch.
 @noinline function _retire_at_end!(
-        W::BatchWorkspace, T_sc::Tracker, @nospecialize(sink),
-        ca::Float64, cb::Float64, sid::Int
+        A::_BatchBuffers, W::BatchWorkspace, T_sc::Tracker, @nospecialize(sink),
+        ca::Float64, cb::Float64, sid::Int, w::Int
     )
     slot = W.slots[sid]
     st = slot.st
+    if T_sc.options.final_newton == 0
+        status = all(isfinite, st.x) ? :success : :terminated_nonfinite
+        accuracy = slot.last_nrm
+        τ = slot.τ
+        k = _release_batch_slot!(W, sid)
+        if status === :success
+            _emit_endpoint!(sink, k, st, status, accuracy)
+        else
+            _emit_endpoint!(sink, k, st, status, accuracy, T_sc.s, T_sc.options, τ)
+        end
+        return nothing
+    end
     set_active_path!(T_sc.homotopy, slot.path_idx)
     set_segment!(T_sc.seg, T_sc.homotopy, ca, cb)
     T_sc.rung[] = F64
     copyto!(T_sc.M, slot.M)
     copyto!(T_sc.w, slot.w)
-    status, accuracy = refine_endpoint!(T_sc, st.x, st)
+    # Reuse the just-factored batch LU at `r' == 0.0` (unscaled square systems) so
+    # `refine_endpoint!` starts with a cheap F-only chord solve instead of a full scalar
+    # F+J evaluation and re-factorization, and hands the same LU to `certify_endpoint!`.
+    pre_lu = T_sc.LU
+    has_pre_lu = false
+    init_acc = slot.last_nrm
+    if A isa BatchWorkspace && W.m == W.n && W.scale_d === nothing && W.scale_c === nothing &&
+            T_sc.LU isa SolverLU && isfinite(init_acc) && init_acc <= 1.0e-4
+        if _slot_factors(A)
+            if LinearAlgebra.issuccess(slot.lu) && LA.compatible_solver_lu(slot.lu, T_sc.LU)
+                pre_lu = slot.lu
+                has_pre_lu = true
+            end
+        elseif try_extract_lane!(T_sc.LU, A.lu8, w) && LinearAlgebra.issuccess(T_sc.LU)
+            pre_lu = T_sc.LU
+            has_pre_lu = true
+        end
+    end
+    fac_before = st.factorizations
+    status, accuracy = refine_endpoint!(
+        T_sc, st.x, st; pre_lu, has_pre_lu, init_accuracy = init_acc
+    )
+    # If `pre_lu` was `slot.lu` and no fresh scalar factorization ran, let `EndgameFinishSink`
+    # reuse `slot.lu` synchronously during `_emit_endpoint!` before `slot` returns to the pool.
+    reused_slot_lu = has_pre_lu && pre_lu !== T_sc.LU && st.factorizations == fac_before
+    if reused_slot_lu && sink isa EndgameFinishSink
+        sink.last_lu = pre_lu
+    end
     τ = slot.τ
     k = _release_batch_slot!(W, sid)
     if status === :success
         _emit_endpoint!(sink, k, st, status, accuracy)
     else
         _emit_endpoint!(sink, k, st, status, accuracy, T_sc.s, T_sc.options, τ)
+    end
+    if sink isa EndgameFinishSink
+        sink.last_lu = nothing
     end
     return nothing
 end
@@ -1385,8 +1427,9 @@ end
         copyto!(st.x, slot.x̂)
         st.r = 0.0
         st.accepted += 1
+        slot.last_nrm = nrm
         _batch_update_weights!(slot, opts, cfg.s)
-        _retire_at_end!(W, T_sc, sink, cfg.ca, cfg.cb, sid)
+        _retire_at_end!(A, W, T_sc, sink, cfg.ca, cfg.cb, sid, w)
         return 0
     end
     slot.last_nrm = nrm

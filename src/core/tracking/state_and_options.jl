@@ -227,10 +227,26 @@ end
 
 # Honor EndgameOptions.boundary_forcing on the boundary first pass so
 # `boundary_forcing = false` also disables early interior Newton stopping.
-@inline function _first_pass_boundary_options(options::TrackerOptions, forcing::Bool)
-    _pade_predictor(options) || return options
-    options.regular.early_newton == forcing && return options
-    return with_options(options; regular = with_options(options.regular; early_newton = forcing))
+# When `skip_boundary_polish` is true (intermediate boundary `r_e > 0` on a square
+# interpreted system where `endpoint_conflicts` immediately runs double-double Newton
+# refinement via `duplicates!`), set `final_newton = 0` to avoid polishing every path twice.
+@inline function _first_pass_boundary_options(
+        options::TrackerOptions, forcing::Bool; skip_boundary_polish::Bool = false
+    )
+    need_early = _pade_predictor(options) && options.regular.early_newton != forcing
+    need_fn = skip_boundary_polish && options.final_newton > 0
+    (need_early || need_fn) || return options
+    if need_early && need_fn
+        return with_options(
+            options;
+            regular = with_options(options.regular; early_newton = forcing),
+            final_newton = 0,
+        )
+    elseif need_early
+        return with_options(options; regular = with_options(options.regular; early_newton = forcing))
+    else
+        return with_options(options; final_newton = 0)
+    end
 end
 
 const ExtPoint = Union{Nothing, Vector{ComplexDF64}, Vector{ComplexQD}}

@@ -26,7 +26,7 @@ using ..Certification: Certification, CERTIFY_MAX_PRECISION,
     kd_find_first, kd_gather_cert!, kd_gather_scaled!, kd_insert_id!,
     kd_is_finite_enc, kd_vec_coord, ncertified, ndistinct_certified,
     newton_estimate!, refine!, refine_dd_batch, reindex_certificate,
-    row_scale_spec, solutions, square_up, stats, uf_find,
+    row_scale_spec, schur_widen_krawczyk_rows!, solutions, square_up, stats, uf_find,
     uf_union!, weighted_krawczyk_rows!, widen_krawczyk_matrix!, wnorm
 import ..Certification: certify, kd_store_coord, kd_store_rad, ncertified_distinct
 using ..StartSystems: checked_bezout_product
