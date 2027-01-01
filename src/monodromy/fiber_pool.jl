@@ -41,6 +41,9 @@ mutable struct FiberPool
     index::PackedKDTree
     class_index::Union{Nothing, _BlockClassIndex, _DistanceIndex}
     lock::ReentrantLock
+    # Points whose path to the base parameters has no regular endpoint (at infinity,
+    # singular or excess). They are not sent there again.
+    no_endpoint::BitSet
 end
 
 function FiberPool(
@@ -71,6 +74,7 @@ function FiberPool(
         PackedKDTree(n; is_complex = true, has_radii = true),
         nothing,
         ReentrantLock(),
+        BitSet(),
     )
 end
 
@@ -179,6 +183,7 @@ function _clear_pool!(pool::FiberPool)
     empty!(pool.orbit_members)
     empty!(pool.discovered_via)
     empty!(pool.arrivals)
+    empty!(pool.no_endpoint)
     empty!(pool.index)
     pool.class_index = nothing
     pool.scale_init = false

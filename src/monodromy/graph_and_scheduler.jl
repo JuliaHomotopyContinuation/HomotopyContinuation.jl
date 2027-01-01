@@ -322,13 +322,19 @@ function _refresh_mesh!(G, p, opts; hold = false)
     n = length(G.nodes)
     !hold && n < opts.max_active_nodes && return _grow_mesh!(G, p, opts.edges_per_pair)
     keep, orbits = _best_active_node(G)
+    _keeps_base(G) && (keep = 1)
     newest = last(G.active_node_ids)
     # Leave the scale of the base point. Otherwise all loops contain a node of this scale.
-    G.wide_rounds > 0 && _pool_norbits(G.nodes[newest].pool) == orbits && (keep = newest)
+    !_keeps_base(G) && G.wide_rounds > 0 && _pool_norbits(G.nodes[newest].pool) == orbits && (keep = newest)
     drop = first(
         u for u in G.active_node_ids if u != keep &&
             (n == 2 || u != G.protected_node)
     )
+    if _keeps_base(G) && n >= 3   # replace the random node with the fewest solutions, oldest first
+        others = [u for u in reverse(G.active_node_ids) if u != 1]
+        best = others[argmax([length(G.nodes[u].pool.points) for u in others])]
+        drop = last(u for u in others if u != best)
+    end
     # Keep at least one real parameter node active across mesh refreshes when conjugation
     # is active on the default sampler so complex-conjugate discovery stays live after Round 1.
     if opts.conjugation && isnothing(opts.parameter_sampler) &&
@@ -557,9 +563,11 @@ function _pop_edge_batch!(e::MonodromyEdge, is_fwd::Bool, max_batch::Int, ids::V
     return ids
 end
 
+_keeps_base(G::MonodromyGraph) = G.protected_node == 1 && _arc_mesh(G.graph_kind)
+
 function _target_reached(G::MonodromyGraph, opts::MonodromyOptions)
     opts.expected_orbits === nothing && opts.expected === nothing && return 0
-    for nid in G.active_node_ids
+    for nid in (_keeps_base(G) ? (1,) : G.active_node_ids)
         pool = G.nodes[nid].pool
         opts.expected_orbits !== nothing && _pool_norbits(pool) < opts.expected_orbits && continue
         opts.expected !== nothing && length(pool.points) < opts.expected && continue
@@ -1318,6 +1326,55 @@ function _launch_workers(f, workers)
     end
 end
 
+# Solutions of another node that no edge to node 1 has matched with a solution there
+function _unmatched_to_base(G, v::Int)
+    pool = G.nodes[v].pool
+    matched(j) = any(G.active_edge_ids) do eid
+        e = G.edges[eid]
+        (e.u == 1 && e.v == v && j <= length(e.bwd) && e.bwd[j] > 0) ||
+            (e.u == v && e.v == 1 && j <= length(e.fwd) && e.fwd[j] > 0)
+    end
+    return Int[j for j in eachindex(pool.points) if !(j in pool.no_endpoint) && !matched(j)]
+end
+
+function _transport_to_base!(w, G, @nospecialize(F_core), opts, stats)
+    base = G.nodes[1].pool
+    for v in G.active_node_ids
+        v == 1 && continue
+        ids = _unmatched_to_base(G, v)
+        isempty(ids) && continue
+        xs = Vector{ComplexF64}[copy(G.nodes[v].pool.points[j]) for j in ids]
+        H = ParameterHomotopy(F_core, copy(G.nodes[v].pool.p), copy(base.p))
+        R = solve(
+            H, xs; targets = :regular, certify = :none, verify = :none,
+            tearing = :none, detours = :local, workers = 1, show_progress = false
+        )
+        stats.tracked_paths += length(xs)
+        for r in R.records
+            if !is_nonsingular(r)
+                if !is_failed(r)   # at infinity, singular or excess: no regular endpoint at p0
+                    push!(G.nodes[v].pool.no_endpoint, ids[r.start])
+                end
+                continue
+            end
+            prep = _prepare_candidate(
+                base.mode, base.cert_level, base.auto_escalate_arb, base.real_system,
+                base.scale, true, w.cc, w.dc, copy(r.x), nothing, base.p; pre_refined = false,
+            )
+            prep.ok || continue
+            _commit_candidate!(
+                base, prep, 0, w.cc, w.cand_buf, opts.comparison, w.lift_ctx
+            )
+        end
+    end
+    for eid in G.active_edge_ids
+        e = G.edges[eid]
+        e.u == 1 && _edge_sync_node_size!(e, true, length(base.points))
+        e.v == 1 && _edge_sync_node_size!(e, false, length(base.points))
+    end
+    return nothing
+end
+
 Base.@nospecializeinfer @noinline function _worker_graph_loop!(
         w::_MonodromyWorker,
         @nospecialize(sched::_SchedulerState), @nospecialize(F_core),
@@ -1374,7 +1431,14 @@ Base.@nospecializeinfer @noinline function _worker_graph_loop!(
                     # Graph saturated with zero in-flight chunks!
                     _save_discovery!(progress)
                     stats.completed_cycles += G.round_cycles
+                    if _keeps_base(G) && _target_reached(G, opts) == 0
+                        _transport_to_base!(w, G, F_core, opts, stats)
+                    end
                     best_nid, cur_orbs, cur_sols = _best_active_node(G)
+                    if _keeps_base(G)   # progress and the stop decision are about p0 alone
+                        pool1 = G.nodes[1].pool
+                        best_nid, cur_orbs, cur_sols = 1, _pool_norbits(pool1), length(pool1.points)
+                    end
                     hit_nid = _target_reached(G, opts)
                     if hit_nid != 0
                         sched.winning_nid = hit_nid
@@ -2028,7 +2092,7 @@ Base.@nospecializeinfer @noinline function _run_monodromy_loop!(
             _launch_workers(run!, workers)
         end
         sched.status === :interrupted || _save_discovery!(progress)
-        win_nid = sched.winning_nid == 0 ? first(_best_active_node(G)) : sched.winning_nid
+        win_nid = _keeps_base(G) ? 1 : sched.winning_nid == 0 ? first(_best_active_node(G)) : sched.winning_nid
         status = sched.status
         trace_err = sched.trace_err
     end
