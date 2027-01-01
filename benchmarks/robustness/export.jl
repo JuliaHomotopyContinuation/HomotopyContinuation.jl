@@ -7,7 +7,7 @@ function export_reference(io, dir, inputs = nothing, limit = 64)
     row(io, :system, :start, :input_id, :proof, :steps, :rejections, :tier, :bits, :endpoint)
     return eachcase(inputs, limit) do d, ids
         ref = deserialize(joinpath(dir, d.name * ".jls"))
-        ws = HC.CertifiedTrackerWorkspace(HC._prepare_certified_problem(d.F))
+        ws = HC.CertifiedPathTracking.CertifiedTrackerWorkspace(HC.CertifiedPathTracking._prepare_certified_problem(d.F))
         boxes = validate_reference(ws, d, ids, ref)
         for (i, p) in zip(ids, ref.paths)
             row(

@@ -32,11 +32,11 @@ function run_S13(opts)
         settings = if strict
             o = TrackerOptions(;
                 β_τ = 0.25, max_steps = 20_000, max_dd_steps = 6_000,
-                max_qd_steps = 1_000, max_cost_units = 200_000, regular = HC._STRICT_RULES
+                max_qd_steps = 1_000, max_cost_units = 200_000, regular = HC.HCCore._STRICT_RULES
             )
             (;
                 targets = :regular, endgame = nothing, options = o,
-                retrack = (HC.with_options(o; β_τ = 0.1),), detours = :none, verify = :all, certify = :mild,
+                retrack = (HC.HCCore.with_options(o; β_τ = 0.1),), detours = :none, verify = :all, certify = :mild,
             )
         else
             (;)

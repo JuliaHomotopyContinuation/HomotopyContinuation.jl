@@ -28,9 +28,9 @@ end
 
 # Bind a reference to the equations, the directed route and the entire ordered
 # input, including starts that can affect scaling but were not sampled.
-signature(d, ids) = HC._checkpoint_hash(
+signature(d, ids) = HC.Checkpoints._checkpoint_hash(
     (
-        :linear, HC._checkpoint_hash(d.F),
+        :linear, HC.Checkpoints._checkpoint_hash(d.F),
         d.p₀, d.p₁, d.start, ids,
     )
 )

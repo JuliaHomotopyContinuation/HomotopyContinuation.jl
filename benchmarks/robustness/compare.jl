@@ -6,14 +6,14 @@ const REPORT_TOL = 1.0e-8
 
 function point_box(ws, x, p)
     all(isfinite, x) || return nothing
-    ok, b, _, _ = HC._certify_point_box!(ws, 0, x, p)
+    ok, b, _, _ = HC.CertifiedPathTracking._certify_point_box!(ws, 0, x, p)
     if ok && maximum(b.radius) <= 1.0e-11 * max(1.0, norm(b.center, Inf))
         return b
     end
     # In a poorly conditioned system, a valid enclosure can be much wider
     # than the requested accuracy. Refine before measuring any displacement.
-    seed = [HC.Acb(z; prec = 256) for z in x]
-    ok, b, _, _ = HC._certify_point_box!(ws, 0, seed, p; start_precision = 256)
+    seed = [HC.CertifiedPathTracking.Acb(z; prec = 256) for z in x]
+    ok, b, _, _ = HC.CertifiedPathTracking._certify_point_box!(ws, 0, seed, p; start_precision = 256)
     return ok ? b : nothing
 end
 
@@ -22,8 +22,8 @@ function classify(gold, point, x)
     # Point certification can do Newton iterations. Do not silently reward a
     # poor approximation just because these iterations found a nearby root.
     distance(x, point.center) <= REPORT_TOL || return :inaccurate
-    HC._same_checkpoint_root(gold, point) && return :match
-    HC.boxes_disjoint(gold, point) && return :wrong_root
+    HC.CertifiedPathTracking._same_checkpoint_root(gold, point) && return :match
+    HC.CertifiedPathTracking.boxes_disjoint(gold, point) && return :wrong_root
     return :unresolved
 end
 
@@ -49,9 +49,9 @@ function validate_reference(ws, d, ids, ref)
                 (start, path.start_box, anchors),
                 (endpoint, path.end_box, ends),
             )
-            !isnothing(box) && HC._same_checkpoint_root(expected, box) ||
+            !isnothing(box) && HC.CertifiedPathTracking._same_checkpoint_root(expected, box) ||
                 error("Could not confirm $(d.name) start $i at a reference endpoint")
-            all(b -> HC.boxes_disjoint(b, box), prior) ||
+            all(b -> HC.CertifiedPathTracking.boxes_disjoint(b, box), prior) ||
                 error("Could not separate $(d.name) start $i from earlier roots")
             push!(prior, box)
         end
@@ -65,11 +65,11 @@ function validate_reference(ws, d, ids, ref)
 end
 
 function variants(d, workers)
-    opts = HC._regular_tracking_options(HC.first_pass_options(:default))
+    opts = HC.HCCore._regular_tracking_options(HC.HCCore.first_pass_options(:default))
     h = opts.initial_step
     ids = collect(eachindex(d.start))
     trial(tag; step = h, order = ids, nw = workers, boundary = 0.1) =
-        (; tag, order, nw, boundary, options = HC.with_options(opts; initial_step = step))
+        (; tag, order, nw, boundary, options = HC.HCCore.with_options(opts; initial_step = step))
     runs = [
         trial(:base), trial(:prev; step = prevfloat(h)), trial(:next; step = nextfloat(h)),
         trial(:smaller; step = 0.99h), trial(:larger; step = 1.01h),
@@ -113,7 +113,7 @@ work(r) = (;
 row(io, fields...) = println(io, join(fields, '\t'))
 
 function compare_case(summary, details, d, ref, trials)
-    ws = HC.CertifiedTrackerWorkspace(HC._prepare_certified_problem(d.F))
+    ws = HC.CertifiedPathTracking.CertifiedTrackerWorkspace(HC.CertifiedPathTracking._prepare_certified_problem(d.F))
     verified = validate_reference(ws, d, ref.ids, ref)
     proof = Dict(zip(ref.ids, ref.paths))
     base = Dict{Int, PathResult}()
