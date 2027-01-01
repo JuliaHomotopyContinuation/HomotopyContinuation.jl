@@ -3,7 +3,7 @@ using Test, HomotopyContinuation, HomotopyContinuation.ModelKit, Random
 @testset "Default stop rule for parameter graphs" begin
     @test MonodromyOptions().stopping === :connected
     @test MonodromyOptions().graph === :arc_grid
-    @test MonodromyOptions().max_active_nodes == 2
+    @test MonodromyOptions().max_active_nodes == 3
     @test MonodromyOptions().edges_per_pair == 3
     @test MonodromyOptions(expected = 3).stopping === :rounds
     @test MonodromyOptions(target_solutions_count = 3).stopping === :rounds
