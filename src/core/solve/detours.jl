@@ -503,7 +503,7 @@ Base.@nospecializeinfer @noinline function recover_midpath_blowups!(
         st_ref = TrackState(Tk.x̂, 0.0)
         ok_ref = true
         for _ in 1:3
-            if newton_update!(Tk, x_end, Float64(r_e), st_ref)
+            if newton_update!(Tk, x_end, PathTime(r_e), st_ref)
                 x_end .-= Tk.Δx
             else
                 ok_ref = false

@@ -6,7 +6,7 @@ using Arblib: Acb, AcbRefVector
 import LinearAlgebra
 import Random
 
-using ..ModelKit: ModelKit, AbstractHomotopy, CDisk, ComplexDF64,
+using ..ModelKit: ModelKit, sort!, sort, sortperm, AbstractHomotopy, CDisk, ComplexDF64,
     Expression, InterpretedSystem, Symbolic, System, Variable,
     quick_evaluator, with_exact_program, abs_down, certification_system,
     degrees, denominator, disk_mag,

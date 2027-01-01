@@ -59,7 +59,8 @@ function _commit_probe!(st, rules::RegularPathOptions = _REGULAR_OFF)
     return nothing
 end
 
-function _probe_test!(st, w, is_init, getz)
+# `z` is the probed update minus the Newton update.
+function _probe_test!(st, w, is_init::Bool, z::Vector{ComplexF64})
     f = _fixed_probe(st)
     w = _probe_scale(st, w)
     is_init || _has_probe(st) || return false
@@ -72,22 +73,22 @@ function _probe_test!(st, w, is_init, getz)
     reversed_strong = false
     @inbounds for i in eachindex(w)
         v = _probe_dir(i)
-        b = getz(i) / w[i] - v
+        b = z[i] / w[i] - v
         if is_init
             a[i] = b
         else
             f === nothing || (f.trial[i] = b)
             dot = real(conj(a[i]) * b)
-            u, z = abs2(a[i]), abs2(b)
+            u, s = abs2(a[i]), abs2(b)
             cross += dot
             aa += u
-            bb += z
-            if dot < 0 && min(u, z) > abs2(v)
+            bb += s
+            if dot < 0 && min(u, s) > abs2(v)
                 reversed = true
                 # Require genuine curvature blow-up (|W_i| > 1, 8x larger than |v_i|) and
                 # near-exact sign flip (>139°) on mid-path steps so benign O(1) cross-terms
                 # on n=24..48+ systems do not cause false rejections.
-                reversed_strong |= min(u, z) > 1.0 && dot * dot > 0.5625 * u * z
+                reversed_strong |= min(u, s) > 1.0 && dot * dot > 0.5625 * u * s
             end
         end
     end
@@ -99,7 +100,7 @@ function _probe_test!(st, w, is_init, getz)
 end
 
 # Store a fresh trial signature without testing (used when arming W on a newly dangerous step).
-function _probe_arm_store!(st, w, getz)
+function _probe_arm_store!(st, w, z::Vector{ComplexF64})
     f = _fixed_probe(st)
     if f === nothing
         _freeze_probe!(st, w)
@@ -107,30 +108,12 @@ function _probe_arm_store!(st, w, getz)
     end
     ws = f.scale
     @inbounds for i in eachindex(ws)
-        f.trial[i] = getz(i) / ws[i] - _probe_dir(i)
+        f.trial[i] = z[i] / ws[i] - _probe_dir(i)
     end
     p = _regular_history!(st)
     resize!(p.signature, length(ws))
     p.probe_pending_arm = true
     return false
-end
-
-# Only the storage layout differs. Specialize the reader so each path uses
-# the same test and an inlined, allocation-free access to its update.
-@inline function _probe_test_batch!(
-        st, w, is_init::Bool, u::AbstractMatrix{Float64},
-        d::AbstractMatrix{Float64}, lane::Int, nw::Int, arm_only::Bool = false
-    )
-    getz(i) = @inbounds ComplexF64(u[lane, i] - d[lane, i], u[lane + nw, i] - d[lane + nw, i])
-    return arm_only ? _probe_arm_store!(st, w, getz) : _probe_test!(st, w, is_init, getz)
-end
-
-@inline function _probe_test_scalar_lane!(
-        st, w, u::Vector{ComplexF64},
-        d::AbstractMatrix{Float64}, lane::Int, nw::Int, arm_only::Bool = false
-    )
-    getz(i) = @inbounds u[i] - ComplexF64(d[lane, i], d[lane + nw, i])
-    return arm_only ? _probe_arm_store!(st, w, getz) : _probe_test!(st, w, false, getz)
 end
 
 @inline function _probe_action(rules, st, danger)
@@ -187,10 +170,16 @@ end
         LinearAlgebra.ldiv!(T.ẋ, T.LU, u_probe)
     end
     st.solves += 1
-    if arm_only
-        return _probe_arm_store!(st, T.w, i -> T.ẋ[i] - d[i])
-    end
-    return _probe_test!(st, T.w, is_init, i -> T.ẋ[i] - d[i])
+    T.ẋ .-= d
+    return arm_only ? _probe_arm_store!(st, T.w, T.ẋ) : _probe_test!(st, T.w, is_init, T.ẋ)
+end
+
+# A signature from a lower precision can be rounding noise. The test then fails for every
+# step length, so measure it again at the accepted point when the precision increases.
+@noinline function reanchor_probe!(T, st, rules::RegularPathOptions)
+    T.rung[] > F64_DD_RESIDUAL && _check_probe(rules, st) && _has_probe(st) &&
+        _scalar_probe!(T, st, true)
+    return nothing
 end
 
 @noinline function _extended_probe!(T, st, is_init::Bool, F, B, d, arm_only::Bool = false)
@@ -212,8 +201,6 @@ end
         LinearAlgebra.ldiv!(z, B.LU, u_ext)
     end
     st.solves += 1
-    if arm_only
-        return _probe_arm_store!(st, T.w, i -> ComplexF64(z[i]) - d[i])
-    end
-    return _probe_test!(st, T.w, is_init, i -> ComplexF64(z[i]) - d[i])
+    T.ẋ .= ComplexF64.(z) .- d
+    return arm_only ? _probe_arm_store!(st, T.w, T.ẋ) : _probe_test!(st, T.w, is_init, T.ẋ)
 end

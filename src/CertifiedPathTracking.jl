@@ -6,7 +6,7 @@ import LinearAlgebra
 using MultiFloats: Float64x2
 import Random
 
-using ..ModelKit: ModelKit,
+using ..ModelKit: ModelKit, sort!, sort,
     ComplexDF64, BALL_U, up, down,
     CDisk, DDDisk, abs_up, abs_down, dd_abs_down,
     disk_mag, dddisk_mag, TaylorModel3,

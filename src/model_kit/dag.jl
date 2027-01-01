@@ -1791,9 +1791,40 @@ mahajan_vinay_det(M::AbstractMatrix) = _mahajan_vinay_det_expr(M)
     return nothing
 end
 
+# A map from node ids to values. All value types share one dictionary type.
+# Mutable, because a dynamic call would otherwise copy it to the heap.
+mutable struct IdMap{V}
+    const slots::Dict{Int, Int}
+    const values::Vector{V}
+end
+IdMap{V}() where {V} = IdMap{V}(Dict{Int, Int}(), V[])
+Base.isempty(m::IdMap) = isempty(m.values)
+Base.empty!(m::IdMap) = (empty!(m.slots); empty!(m.values); m)
+Base.haskey(m::IdMap, id::Integer) = haskey(m.slots, Int(id))
+Base.getindex(m::IdMap, id::Integer) = m.values[m.slots[Int(id)]]
+function Base.get(m::IdMap, id::Integer, default)
+    slot = get(m.slots, Int(id), 0)
+    return slot == 0 ? default : m.values[slot]
+end
+function value_slot!(m::IdMap, id::Int)
+    slot = get(m.slots, id, 0)
+    slot == 0 || return slot
+    slot = length(m.values) + 1
+    resize!(m.values, slot)
+    return m.slots[id] = slot
+end
+Base.setindex!(m::IdMap, value, id::Integer) = (m.values[value_slot!(m, Int(id))] = value; m)
+# The value is on the heap already. A specialized method would copy it.
+Base.setindex!(m::IdMap{Any}, @nospecialize(value), id::Integer) =
+    (m.values[value_slot!(m, Int(id))] = value; m)
+
+# The ids of all nodes below `root_ids`. Iterates from children to parents.
 function _reachable_dag_ids(root_ids; min_id::Int32 = Int32(1))
-    seen = Set{Int32}()
-    stack = Int32[id for id in root_ids if id >= min_id]
+    seen = BitSet()
+    stack = Int32[]
+    for id in root_ids
+        push!(stack, id)
+    end
     while !isempty(stack)
         id = pop!(stack)
         (id < min_id || id in seen) && continue
@@ -1801,6 +1832,22 @@ function _reachable_dag_ids(root_ids; min_id::Int32 = Int32(1))
         _each_dag_child(cid -> cid >= min_id && push!(stack, cid), _node(id))
     end
     return seen
+end
+_expression_ids(exs) = Int32[Expression(e).id for e in exs]
+
+# The position of each variable, by node id.
+function _id_positions(vars)
+    positions = Dict{Int, Int}()
+    for (k, v) in enumerate(vars)
+        positions[Int(v.expr_id)] = k
+    end
+    return positions
+end
+_variable_ids(vars) = BitSet(Int[Expression(v).id for v in vars])
+# `vars` without the variables in `excluded`, in the same order.
+function _without(vars, excluded)
+    ids = _variable_ids(excluded)
+    return Variable[v for v in vars if !(v.expr_id in ids)]
 end
 
 _has_exact_literals(nd::Node) = is_exact_num(nd.num) &&
@@ -1817,7 +1864,7 @@ Count distinct expression nodes reachable from one expression or a collection.
 Shared subexpressions count once.
 """
 dag_node_count(ex::Symbolic) = length(_reachable_dag_ids((Expression(ex).id,)))
-dag_node_count(exs) = length(_reachable_dag_ids(Expression(e).id for e in exs))
+dag_node_count(exs) = length(_reachable_dag_ids(_expression_ids(exs)))
 
 """
     variables(expr; parameters = Variable[])
@@ -1837,13 +1884,13 @@ true
 """
 variables(x::Symbolic; parameters = Variable[]) = variables([Expression(x)]; parameters)
 function variables(exs::AbstractArray{<:Symbolic}; parameters = Variable[])
-    vset = Set{Variable}()
-    for id in _reachable_dag_ids(Expression(e).id for e in exs)
-        nd = _node(id)
-        nd.kind === NK_VAR && push!(vset, _make_var(nd.aux, id))
+    out = Variable[]
+    for id in _reachable_dag_ids(_expression_ids(exs))
+        nd = _node(Int32(id))
+        nd.kind === NK_VAR && push!(out, _make_var(nd.aux, Int32(id)))
     end
-    out = sort!(collect(vset))
-    return isempty(parameters) ? out : setdiff!(out, parameters)
+    sort!(out)
+    return isempty(parameters) ? out : _without(out, parameters)
 end
 nvariables(x::Symbolic; kwargs...) = length(variables(x; kwargs...))
 nvariables(exs::AbstractArray{<:Symbolic}; kwargs...) = length(variables(exs; kwargs...))
@@ -1852,7 +1899,7 @@ nvariables(exs::AbstractArray{<:Symbolic}; kwargs...) = length(variables(exs; kw
 ## DAG-Memoized `subs` & `rationalize_literals`
 ########################
 
-function _seed_id_map!(d::Dict{Int, V}, val_conv::F, rules...) where {V, F}
+function _seed_id_map!(d::IdMap, val_conv::F, rules...) where {F}
     for r in rules
         if r isa Pair
             k, v = r.first, r.second
@@ -1873,7 +1920,7 @@ function _seed_id_map!(d::Dict{Int, V}, val_conv::F, rules...) where {V, F}
     return d
 end
 
-function _rewrite_dag!(memo::Dict{Int, Expression}, id::Int32, exactify::Bool)::Expression
+function _rewrite_dag!(memo::IdMap{Expression}, id::Int32, exactify::Bool)::Expression
     iid = Int(id)
     haskey(memo, iid) && return memo[iid]
     nd = _node(id)
@@ -1941,8 +1988,8 @@ function _rewrite_dag!(memo::Dict{Int, Expression}, id::Int32, exactify::Bool)::
     end
     return memo[iid] = res
 end
-_subs_dag!(memo::Dict{Int, Expression}, id::Int32) = _rewrite_dag!(memo, id, false)
-_exactify_dag!(memo::Dict{Int, Expression}, id::Int32) = _rewrite_dag!(memo, id, true)
+_subs_dag!(memo::IdMap{Expression}, id::Int32) = _rewrite_dag!(memo, id, false)
+_exactify_dag!(memo::IdMap{Expression}, id::Int32) = _rewrite_dag!(memo, id, true)
 
 const SymbolicSubRule = Union{Pair{<:Symbolic}, Pair{<:AbstractArray{<:Symbolic}}, AbstractDict}
 
@@ -1970,12 +2017,12 @@ true
 ```
 """
 function subs(ex::Symbolic, r1::SymbolicSubRule, rules::SymbolicSubRule...)
-    memo = _seed_id_map!(Dict{Int, Expression}(), Expression, r1, rules...)
+    memo = _seed_id_map!(IdMap{Expression}(), Expression, r1, rules...)
     return isempty(memo) ? Expression(ex) : _subs_dag!(memo, Expression(ex).id)
 end
 subs(exs::AbstractArray{<:Symbolic}) = Expression.(exs)
 function subs(exs::AbstractArray{<:Symbolic}, r1::SymbolicSubRule, rules::SymbolicSubRule...)
-    memo = _seed_id_map!(Dict{Int, Expression}(), Expression, r1, rules...)
+    memo = _seed_id_map!(IdMap{Expression}(), Expression, r1, rules...)
     return isempty(memo) ? Expression.(exs) : map(e -> _subs_dag!(memo, Expression(e).id), exs)
 end
 
@@ -1984,9 +2031,9 @@ end
 
 Replace the floating point numbers in the expression `f` by exact numbers of the same value.
 """
-rationalize_literals(ex::Symbolic) = _exactify_dag!(Dict{Int, Expression}(), Expression(ex).id)
+rationalize_literals(ex::Symbolic) = _exactify_dag!(IdMap{Expression}(), Expression(ex).id)
 function rationalize_literals(exs::AbstractArray{<:Symbolic})
-    memo = Dict{Int, Expression}()
+    memo = IdMap{Expression}()
     return map(e -> _exactify_dag!(memo, Expression(e).id), exs)
 end
 
@@ -2006,7 +2053,7 @@ end
     return a^b
 end
 
-function _eval_dag!(memo::Dict{Int, Any}, id::Int32)
+function _eval_dag!(memo::IdMap{Any}, id::Int32)
     iid = Int(id)
     haskey(memo, iid) && return memo[iid]
     nd = _node(id)
@@ -2039,7 +2086,7 @@ function _eval_dag!(memo::Dict{Int, Any}, id::Int32)
     return memo[iid] = val
 end
 
-_seed_eval_memo(rules...) = _seed_id_map!(Dict{Int, Any}(), identity, rules...)
+_seed_eval_memo(rules...) = _seed_id_map!(IdMap{Any}(), identity, rules...)
 
 function _narrow_array(A::AbstractArray)
     isempty(A) && return A
@@ -2185,7 +2232,7 @@ struct _SerializedDAG
 end
 
 function _pack_dag_roots(root_ids::AbstractVector{Int32})::_SerializedDAG
-    orig_to_local = Dict{Int, Int32}()
+    orig_to_local = IdMap{Int32}()
     kinds, nums, syms = UInt8[], LitNum[], Symbol[]
     auxs, aux2s = Int32[], Int32[]
     add_ids, add_coeffs, add_lens = Int32[], LitNum[], Int32[]

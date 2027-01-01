@@ -16,9 +16,11 @@
 # - Under `WASM_BUILD` (WasmGC, no `@cfunction`), `_TrackerHomotopy` aliases
 #   `ParameterHomotopy{ModelKit.InterpretedSystem}` directly with zero indirection.
 
-@inline _split_time(t::Float64) = (t, false)
+# The homotopy whose kernels run.
+kernel_homotopy(H::AbstractHomotopy) = H
+
 @inline _split_time(t::Real) = (Float64(t), false)
-@inline _split_time(t::StartTime) = (t.t, true)
+@inline _split_time(t::PathTime) = (t.value, t.from_start)
 
 @static if WASM_BUILD
 
@@ -85,11 +87,7 @@ else # !WASM_BUILD
         )::Cvoid where {H, S}
         h = _unbox_handle(H, hp)
         s = _unbox_handle(S, sp)
-        if at_start
-            set_remaining!(s, h, StartTime(at_val))
-        else
-            set_remaining!(s, h, at_val)
-        end
+        set_remaining!(s, h, homotopy_time(S, PathTime(at_val, at_start)))
         nothing
     end
 
@@ -104,11 +102,8 @@ else # !WASM_BUILD
         u = unsafe_pointer_to_objref(up)::Vector{E}
         U = unsafe_pointer_to_objref(Up)::Matrix{E}
         x = unsafe_pointer_to_objref(xp)::Vector{E}
-        if at_start
-            _homotopy_eval_and_jac!(u, U, h, s, x, StartTime(at_val), nothing, reuse)
-        else
-            _homotopy_eval_and_jac!(u, U, h, s, x, at_val, nothing, reuse)
-        end
+        at = homotopy_time(S, PathTime(at_val, at_start))
+        _homotopy_eval_and_jac!(u, U, h, s, x, at, nothing, reuse)
         nothing
     end
 
@@ -124,11 +119,8 @@ else # !WASM_BUILD
         U = unsafe_pointer_to_objref(Up)::Matrix{E}
         x = unsafe_pointer_to_objref(xp)::Vector{E}
         b = unsafe_pointer_to_objref(bp)::B
-        if at_start
-            _homotopy_eval_and_jac!(u, U, h, s, x, StartTime(at_val), b, reuse)
-        else
-            _homotopy_eval_and_jac!(u, U, h, s, x, at_val, b, reuse)
-        end
+        at = homotopy_time(S, PathTime(at_val, at_start))
+        _homotopy_eval_and_jac!(u, U, h, s, x, at, b, reuse)
         nothing
     end
 
@@ -141,19 +133,11 @@ else # !WASM_BUILD
         s = _unbox_handle(S, sp)
         u = unsafe_pointer_to_objref(up)::Vector{E}
         x = unsafe_pointer_to_objref(xp)::Vector{E}
-        if at_start
-            clk = StartTime(at_val)
-            if REUSE
-                homotopy_eval!(u, h, s, x, clk, nothing; reuse_at = reuse)
-            else
-                homotopy_eval!(u, h, s, x, clk, nothing)
-            end
+        at = homotopy_time(S, PathTime(at_val, at_start))
+        if REUSE
+            homotopy_eval!(u, h, s, x, at, nothing; reuse_at = reuse)
         else
-            if REUSE
-                homotopy_eval!(u, h, s, x, at_val, nothing; reuse_at = reuse)
-            else
-                homotopy_eval!(u, h, s, x, at_val, nothing)
-            end
+            homotopy_eval!(u, h, s, x, at, nothing)
         end
         nothing
     end
@@ -169,19 +153,11 @@ else # !WASM_BUILD
         u = unsafe_pointer_to_objref(up)::Vector{E}
         x = unsafe_pointer_to_objref(xp)::Vector{E}
         b = unsafe_pointer_to_objref(bp)::B
-        if at_start
-            clk = StartTime(at_val)
-            if REUSE
-                homotopy_eval!(u, h, s, x, clk, b; reuse_at = reuse)
-            else
-                homotopy_eval!(u, h, s, x, clk, b)
-            end
+        at = homotopy_time(S, PathTime(at_val, at_start))
+        if REUSE
+            homotopy_eval!(u, h, s, x, at, b; reuse_at = reuse)
         else
-            if REUSE
-                homotopy_eval!(u, h, s, x, at_val, b; reuse_at = reuse)
-            else
-                homotopy_eval!(u, h, s, x, at_val, b)
-            end
+            homotopy_eval!(u, h, s, x, at, b)
         end
         nothing
     end
@@ -193,11 +169,7 @@ else # !WASM_BUILD
         )::Cvoid where {H, S}
         h = _unbox_handle(H, hp)
         s = _unbox_handle(S, sp)
-        if at_start
-            _homotopy_prepare_taylor!(h, s, StartTime(at_val), nothing, reuse)
-        else
-            _homotopy_prepare_taylor!(h, s, at_val, nothing, reuse)
-        end
+        _homotopy_prepare_taylor!(h, s, homotopy_time(S, PathTime(at_val, at_start)), nothing, reuse)
         nothing
     end
 
@@ -209,11 +181,7 @@ else # !WASM_BUILD
         h = _unbox_handle(H, hp)
         s = _unbox_handle(S, sp)
         b = unsafe_pointer_to_objref(bp)::B
-        if at_start
-            _homotopy_prepare_taylor!(h, s, StartTime(at_val), b, reuse)
-        else
-            _homotopy_prepare_taylor!(h, s, at_val, b, reuse)
-        end
+        _homotopy_prepare_taylor!(h, s, homotopy_time(S, PathTime(at_val, at_start)), b, reuse)
         nothing
     end
 
@@ -229,10 +197,9 @@ else # !WASM_BUILD
         if inc == (K > 1) && H <: ParameterHomotopy{ModelKit.InterpretedSystem} && M == 4 &&
                 _is_curved_param(h) && h.F.cache.f64.eval.sequence.is_poly_ops
             ModelKit.arc_predict!(u, h.F.cache.f64, Val(K), tx, s.tp)
-        elseif at_start
-            homotopy_taylor!(u, Val(K), h, s, tx, StartTime(at_val), nothing, inc)
         else
-            homotopy_taylor!(u, Val(K), h, s, tx, at_val, nothing, inc)
+            at = homotopy_time(S, PathTime(at_val, at_start))
+            homotopy_taylor!(u, Val(K), h, s, tx, at, nothing, inc)
         end
         nothing
     end
@@ -248,11 +215,7 @@ else # !WASM_BUILD
         u = unsafe_pointer_to_objref(up)::Vector{E}
         tx = ModelKit.TaylorVector{M, E}(unsafe_pointer_to_objref(txp)::Matrix{E})
         b = unsafe_pointer_to_objref(bp)::B
-        if at_start
-            homotopy_taylor!(u, Val(K), h, s, tx, StartTime(at_val), b, inc)
-        else
-            homotopy_taylor!(u, Val(K), h, s, tx, at_val, b, inc)
-        end
+        homotopy_taylor!(u, Val(K), h, s, tx, homotopy_time(S, PathTime(at_val, at_start)), b, inc)
         nothing
     end
 
@@ -439,6 +402,7 @@ else # !WASM_BUILD
     """
     mutable struct OpaqueHomotopy <: AbstractHomotopy
         const inner::AbstractHomotopy
+        const kernel::AbstractHomotopy
         const inner_ref::Any
         const inner_ptr::Ptr{Cvoid}
         const dims::Tuple{Int, Int}
@@ -466,18 +430,19 @@ else # !WASM_BUILD
 
     function OpaqueHomotopy(H::T) where {T <: AbstractHomotopy}
         H isa OpaqueHomotopy && return H
-        href, hptr = _box_handle(H)
+        K = kernel_homotopy(H)
+        href, hptr = _box_handle(K)
         bend_ref = (H isa ParameterHomotopy && H.path === :arc) ? H.bend : nothing
         # For `path = :arc`, base linear/curved flags reflect the `bend[] == 0` state;
         # live `bend_ref[]` overrides them dynamically in `homotopy_is_linear_t`,
         # `_keep_batch_tail`, and `_is_curved_param`.
-        base_lin = bend_ref !== nothing ? true : homotopy_is_linear_t(H)
+        base_lin = bend_ref !== nothing ? true : homotopy_is_linear_t(K)
         base_keep = bend_ref !== nothing ? false : _keep_batch_tail(H)
         base_curved = bend_ref !== nothing ? false : _is_curved_param(H)
         OpaqueHomotopy(
-            H, href, hptr,
+            H, K, href, hptr,
             size(H),
-            homotopy_param_dim(H),
+            homotopy_param_dim(K),
             Float64(_noise_level(H)),
             bend_ref,
             base_lin,
@@ -485,9 +450,9 @@ else # !WASM_BUILD
             _can_probe(H),
             supports_complex_detours(H),
             supports_extended_precision(H),
-            _has_reuse_homotopy_eval(H),
+            _has_reuse_homotopy_eval(K),
             base_keep,
-            _is_param_homotopy(H),
+            _is_param_homotopy(K),
             base_curved,
             _is_geo_param(H),
             _has_custom_active_path(T),
@@ -505,6 +470,7 @@ else # !WASM_BUILD
     @inline solver_homotopy(H::OpaqueHomotopy) = H
     @inline solver_homotopy(H::AbstractHomotopy) = OpaqueHomotopy(H)
     @inline unwrap_homotopy(H::OpaqueHomotopy) = H.inner
+    kernel_homotopy(H::OpaqueHomotopy) = H.kernel
 
     Base.show(io::IO, H::OpaqueHomotopy) =
         print(io, "OpaqueHomotopy(", size(H, 1), " equations, ", size(H, 2), " variables)")
@@ -545,10 +511,10 @@ else # !WASM_BUILD
     target_system_and_params(H::OpaqueHomotopy) = target_system_and_params(H.inner)
     slice_system_and_params(H::OpaqueHomotopy, r_e::Real) = slice_system_and_params(H.inner, r_e)
     slice_params_ext(H::OpaqueHomotopy, r_e::Real) = slice_params_ext(H.inner, r_e)
-    make_extended_aux(::Type{E}, H::OpaqueHomotopy) where {E} = make_extended_aux(E, H.inner)
-    _extended_log_ratios(::Type{E}, H::OpaqueHomotopy) where {E} = _extended_log_ratios(E, H.inner)
+    make_extended_aux(::Type{E}, H::OpaqueHomotopy) where {E} = make_extended_aux(E, H.kernel)
+    _extended_log_ratios(::Type{E}, H::OpaqueHomotopy) where {E} = _extended_log_ratios(E, H.kernel)
     _update_ext_log_ratios!(L::Vector{E}, H::OpaqueHomotopy) where {E} =
-        _update_ext_log_ratios!(L, H.inner)
+        _update_ext_log_ratios!(L, H.kernel)
     @inline function set_active_start!(H::OpaqueHomotopy, x)
         H.has_active_start && set_active_start!(H.inner, x)
         nothing
@@ -570,9 +536,9 @@ else # !WASM_BUILD
     homotopy_chart_spec(H::OpaqueHomotopy, x::AbstractVector{ComplexF64}, σ::Vector{Float64}; kwargs...) =
         homotopy_chart_spec(H.inner, x, σ; kwargs...)
     can_batch_track(H::OpaqueHomotopy, opts::TrackerOptions) = can_batch_track(H.inner, opts)
-    batch_eval_target(H::OpaqueHomotopy) = batch_eval_target(H.inner)
-    batch_scaling(H::OpaqueHomotopy) = batch_scaling(H.inner)
-    batch_param_dim(H::OpaqueHomotopy) = batch_param_dim(H.inner)
+    batch_eval_target(H::OpaqueHomotopy) = batch_eval_target(H.kernel)
+    batch_scaling(H::OpaqueHomotopy) = batch_scaling(H.kernel)
+    batch_param_dim(H::OpaqueHomotopy) = batch_param_dim(H.kernel)
 
     # ---------------------------------------------------------------------------
     # OpaqueSegment
@@ -609,7 +575,7 @@ else # !WASM_BUILD
     _probe_inputs(H::OpaqueHomotopy, S::OpaqueSegment) = _probe_inputs(H.inner, S.inner)
 
     function make_segment(H::OpaqueHomotopy)::OpaqueSegment
-        _make_opaque_segment(H.inner, H.base_linear_t, H.has_reuse)
+        _make_opaque_segment(H.kernel, H.base_linear_t, H.has_reuse)
     end
     function _make_opaque_segment(H::HT, linear::Bool, reuse::Bool) where {HT <: AbstractHomotopy}
         S = make_segment(H)
@@ -654,7 +620,7 @@ else # !WASM_BUILD
         S
     end
     @inline function set_remaining!(S::OpaqueSegment, H::AbstractHomotopy, at)
-        set_remaining!(S.inner, H, at)
+        set_remaining!(S.inner, H, homotopy_time(typeof(S.inner), at))
         S
     end
 
@@ -662,7 +628,7 @@ else # !WASM_BUILD
     @inline _vtable(S::OpaqueSegment, ::OpaqueHomotopy, ::Nothing) = S.f64
     @noinline function _init_dd_vtable!(S::OpaqueSegment, H::OpaqueHomotopy, B::_DDBuffer)::_ScalarVTable{ComplexDF64, _DDBuffer}
         vt = _build_scalar_vtable(
-            typeof(H.inner), typeof(S.inner), ComplexDF64, _DDBuffer,
+            typeof(H.kernel), typeof(S.inner), ComplexDF64, _DDBuffer,
             S.f64_taylor_is_linear, H.has_reuse, typeof(B.aux)
         )
         S.dd = vt
@@ -674,7 +640,7 @@ else # !WASM_BUILD
     end
     @noinline function _init_qd_vtable!(S::OpaqueSegment, H::OpaqueHomotopy, B::_QDBuffer)::_ScalarVTable{ComplexQD, _QDBuffer}
         vt = _build_scalar_vtable(
-            typeof(H.inner), typeof(S.inner), ComplexQD, _QDBuffer,
+            typeof(H.kernel), typeof(S.inner), ComplexQD, _QDBuffer,
             S.f64_taylor_is_linear, H.has_reuse, typeof(B.aux)
         )
         S.qd = vt
@@ -686,7 +652,7 @@ else # !WASM_BUILD
     end
 
     @noinline function _init_mixed_res!(S::OpaqueSegment, H::OpaqueHomotopy, B::DDResidualBuf)::Ptr{Cvoid}
-        ptr = _build_mixed_res_ptr(typeof(H.inner), typeof(S.inner), H.has_reuse, typeof(B.aux))
+        ptr = _build_mixed_res_ptr(typeof(H.kernel), typeof(S.inner), H.has_reuse, typeof(B.aux))
         S.mixed_res = ptr
         S.mixed_init = true
         ptr
@@ -699,7 +665,7 @@ else # !WASM_BUILD
             S::OpaqueSegment, H::OpaqueHomotopy, ::Type{E},
             ::Type{B}
         )::NTuple{3, Ptr{Cvoid}} where {E, B}
-        ptrs = _taylor_ptrs(typeof(H.inner), typeof(S.inner), E, B, Val(false))
+        ptrs = _taylor_ptrs(typeof(H.kernel), typeof(S.inner), E, B, Val(false))
         if B === Nothing
             S.f64_taylor_full = ptrs
         elseif B === _DDBuffer
@@ -729,7 +695,7 @@ else # !WASM_BUILD
             u::Vector{ComplexF64}, U::Matrix{ComplexF64},
             H::OpaqueHomotopy, S::OpaqueSegment, x::AbstractVector, at, ::Nothing, reuse_at::Bool
         )
-        _homotopy_eval_and_jac!(u, U, H.inner, S.inner, x, at, nothing, reuse_at)
+        _homotopy_eval_and_jac!(u, U, H.kernel, S.inner, x, homotopy_time(typeof(S.inner), at), nothing, reuse_at)
         nothing
     end
     @inline function _homotopy_eval_and_jac!(
@@ -781,10 +747,11 @@ else # !WASM_BUILD
             x::AbstractVector, at, ::Nothing, reuse_at::Bool
         )
         S.f64.eval_res == C_NULL && return false
+        time = homotopy_time(typeof(S.inner), at)
         if H.has_reuse
-            homotopy_eval!(u, H.inner, S.inner, x, at, nothing; reuse_at)
+            homotopy_eval!(u, H.kernel, S.inner, x, time, nothing; reuse_at)
         else
-            homotopy_eval!(u, H.inner, S.inner, x, at, nothing)
+            homotopy_eval!(u, H.kernel, S.inner, x, time, nothing)
         end
         true
     end
@@ -903,7 +870,7 @@ else # !WASM_BUILD
             M == 4 ? S.f64.taylor[K] : C_NULL
         end
         if ptr == C_NULL
-            homotopy_taylor!(u, Val(K), H.inner, S.inner, tx, at, nothing, incremental)
+            homotopy_taylor!(u, Val(K), H.kernel, S.inner, tx, homotopy_time(typeof(S.inner), at), nothing, incremental)
             return nothing
         end
         tx_data = tx.data
@@ -942,7 +909,7 @@ else # !WASM_BUILD
             M == 4 ? vt.taylor[K] : C_NULL
         end
         if ptr == C_NULL
-            homotopy_taylor!(u, Val(K), H.inner, S.inner, tx, at, B, incremental)
+            homotopy_taylor!(u, Val(K), H.kernel, S.inner, tx, homotopy_time(typeof(S.inner), at), B, incremental)
             return nothing
         end
         tx_data = tx.data

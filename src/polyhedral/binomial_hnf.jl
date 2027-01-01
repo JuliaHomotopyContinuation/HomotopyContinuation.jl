@@ -539,7 +539,10 @@ function _build_unique_monomial_table(
         eq_ptr[i] = Int32(length(term_monom) + 1)
         mi = size(A, 2)
         for k in 1:mi
-            key = Vector{Int32}(@view A[:, k])
+            key = Vector{Int32}(undef, n)
+            for j in 1:n
+                key[j] = A[j, k]
+            end
             uid = get(col_to_id, key, Int32(0))
             if uid == 0
                 n_uniq += 1

@@ -5,7 +5,10 @@ import LinearAlgebra
 using MultiFloats: Float64x2, Float64x4
 import Random
 
-using ..ModelKit: ModelKit, ComplexDF64
+using ..ModelKit: ModelKit, sort!, ComplexDF64,
+    TapeBuilder, NO_REF, append_program!, attach_programs!, blend_ref!, blend_variable,
+    constant_ref!, emit!, finish_program, output_refs, parameter_ref, power_ref!, variable_ref,
+    OP_MUL, OP_MULMULSUB, OP_MULSUB, OP_SUB, OP_SUBMUL
 using ..LA: LA, with_single_blas_thread
 using ..Printing: Printing
 using ..Progress: Progress
@@ -15,7 +18,7 @@ using ..Certification: CertificationResult, SolutionCertificate, SquaredSystem,
 
 using ..HCCore:
     AbstractAbInitioPlan, AbstractLinearBlendHomotopy, AbstractStartSystem,
-    ChartSpec, CHART_VALUATION_MIN, DEFAULT_FIRST_PASS,
+    AbstractTapeBlendHomotopy, ChartSpec, CHART_VALUATION_MIN, DEFAULT_FIRST_PASS,
     DeflationOptions, DetourOptions, EndgameOptions, EndgameResult,
     InterruptTask, ParameterHomotopy, PathResult, Result, ResultIterator,
     SingularCluster, SolveOptions, Solver,
@@ -39,7 +42,7 @@ using ..HCCore:
     solve_options_verify_sym, solve_options_workers, solve_seed, specialize_parameters,
     stream_pool, stream_requested, stream_solve, throw_underdetermined,
     torn_plan, unwrap_interpreted_system, unwrap_modelkit_system,
-    with_fields, with_interrupt_recovery, with_run_info
+    with_fields, with_interrupt_recovery, with_run_info, worker_kernel
 
 import ..HCCore:
     ab_initio_starts, ab_initio_stream_pools, ab_initio_system,

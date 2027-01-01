@@ -781,7 +781,7 @@ end
         pert = ComplexDF64(δ * sc[i] * phase[i])
         B.x[i] = x_base === nothing ? (B.x[i] + pert) : (ComplexDF64(x_base[i]) + pert)
     end
-    extended_newton_update!(T, B, B.x, 0.0, reg_state; reuse_at) || return (false, 0.0, 0.0)
+    extended_newton_update!(T, B, B.x, PathTime(0.0), reg_state; reuse_at) || return (false, 0.0, 0.0)
     n1 = 0.0
     @inbounds for i in 1:n
         a = Float64(abs(B.Δx[i])) / sc[i]
@@ -789,7 +789,7 @@ end
         B.x[i] -= B.Δx[i]
     end
     (isfinite(n1) && n1 > 0.0) || return (false, n1, 0.0)
-    extended_newton_update!(T, B, B.x, 0.0, reg_state; reuse_at = true) || return (false, n1, 0.0)
+    extended_newton_update!(T, B, B.x, PathTime(0.0), reg_state; reuse_at = true) || return (false, n1, 0.0)
     n2 = 0.0
     @inbounds for i in 1:n
         a = Float64(abs(B.Δx[i])) / sc[i]
@@ -840,7 +840,7 @@ function _dd_linear_singular_check!(E::Endgame, x_in::AbstractVector)
         end
         prev_n = Inf
         for k in 1:4
-            extended_newton_update!(T, B, B.x, 0.0, E.reg_state; reuse_at = true) || break
+            extended_newton_update!(T, B, B.x, PathTime(0.0), E.reg_state; reuse_at = true) || break
             nk = 0.0
             @inbounds for i in 1:n
                 a = Float64(abs(B.Δx[i])) / sc[i]

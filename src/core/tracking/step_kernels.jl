@@ -99,7 +99,7 @@ predict_extended!(T::Tracker, B::Extended{E}, h::Float64) where {E} =
 )
 
 # Factor H_x at (x, t) and return the Newton update solving H_x Δx = H in T.Δx (and B.Δx
-# on extended rungs), in the precision of the current rung. `r = 1 - t` or `StartTime(t)`.
+# on extended rungs), in the precision of the current rung. `r` is a `PathTime`.
 @noinline _qd_newton_update!(T::Tracker, x, r, st::TrackState, reuse_at::Bool)::Bool =
     extended_newton_update!(T, qd_buffer(T), x, r, st; reuse_at)
 
@@ -289,7 +289,7 @@ function float64_taylor_coefficients!(
         _copy_tx_rows!(T.tx3.data, X, Val(3))
         return _f64_taylor_order!(T, Val(3), T.tx3, at, st)
     end
-    return _f64_taylor_full!(T, st, ord, _has_reuse_homotopy_eval(T.homotopy) ? 0.0 : at)
+    return _f64_taylor_full!(T, st, ord, _has_reuse_homotopy_eval(T.homotopy) ? PathTime(0.0) : at)
 end
 
 @noinline function _ext_taylor_seed_other!(L::Extended, @nospecialize(x_in::AbstractVector))
@@ -405,10 +405,10 @@ end
 end
 
 @noinline function _extended_taylor_curved_same!(
-        T::Tracker, B::Extended{E, LA}, at_arg,
+        T::Tracker, B::Extended{E, LA},
         st::TrackState, order::Int
     ) where {E, LA}
-    at = at_arg === nothing ? B.at_f64 : at_arg
+    at = PathTime(B.at_f64)
     _ext_taylor_order!(T, B, Val(1), B.tx, at, st, nothing) || return false
     order == 1 && return true
     _ext_taylor_order!(T, B, Val(2), B.tx, at, st, nothing) || return false
@@ -439,11 +439,9 @@ end
     _ext_taylor_seed_bx!(B.tx.data, T.tx.data, x_in)
     _homotopy_prepare_taylor!(T.homotopy, T.seg, at, B, reuse_at)
     homotopy_is_linear_t(T.homotopy) && return _ext_taylor_linear_orders!(T, B, at, st, order, nothing)
-    if at isa Float64
-        B.at_f64 = at
-        return @cold _extended_taylor_curved_same!(T, B, nothing, st, order)::Bool
-    end
-    return @cold _extended_taylor_curved_same!(T, B, at, st, order)::Bool
+    # Only a linear path counts its time from the start.
+    B.at_f64 = remaining_time(at)
+    return @cold _extended_taylor_curved_same!(T, B, st, order)::Bool
 end
 
 @noinline function _extended_taylor_coefficients_mixed!(
@@ -517,7 +515,7 @@ function target_newton_update!(
         set_segment!(T.seg, T.homotopy, 1, 0)
         T.rung[] = _ENDGAME_RESIDUAL
     end
-    return newton_update!(T, x, 0.0, st)
+    return newton_update!(T, x, PathTime(0.0), st)
 end
 
 # x refined by one Newton update at (complex) remaining time c of the whole path, and dx/dc
@@ -561,7 +559,7 @@ end
     )
     LinearAlgebra.issuccess(Q.LU) || return nothing
     use_buffer || (Q.x .= x)
-    extended_taylor_coefficients!(T, Q, Q.x, 1.0, st; order = 1) || return nothing
+    extended_taylor_coefficients!(T, Q, Q.x, PathTime(1.0), st; order = 1) || return nothing
     x1 = ComplexF64.(Q.x)
     x_dd = ComplexDF64.(Q.x)
     c_dx_dd = ComplexDF64[convert(ComplexDF64, -Q.tx.data[2, i]) for i in eachindex(x1)]
@@ -584,10 +582,10 @@ function _refine_with_derivative_impl!(
     use_scaled_chord = !iszero(c) && (scaled_out || !(c isa Real))
     at = if use_scaled_chord
         set_segment!(T.seg, T.homotopy, c, 0)
-        1.0
+        PathTime(1.0)
     else
         set_segment!(T.seg, T.homotopy, 1, 0)
-        Float64(real(c))
+        PathTime(real(c))
     end
     c_div = (use_scaled_chord && !scaled_out) ? ComplexF64(c) : nothing
     T.rung[] = rung
@@ -656,7 +654,7 @@ function scaled_derivative_dd!(
         T.rung[] = rung
         try
             if rung < DOUBLE_DOUBLE
-                if LinearAlgebra.issuccess(T.LU) && taylor_coefficients!(T, x, 1.0, st; order = 1)
+                if LinearAlgebra.issuccess(T.LU) && taylor_coefficients!(T, x, PathTime(1.0), st; order = 1)
                     x1 = Vector{ComplexF64}(x)
                     c_dx_dd = ComplexDF64[ComplexDF64(-T.tx.data[2, i]) for i in eachindex(x1)]
                     return (x1, ComplexDF64.(x1), c_dx_dd)
@@ -665,7 +663,7 @@ function scaled_derivative_dd!(
                 D = dd_buffer(T)
                 if LinearAlgebra.issuccess(D.LU)
                     use_buffer || (D.x .= x)
-                    if extended_taylor_coefficients!(T, D, D.x, 1.0, st; order = 1)
+                    if extended_taylor_coefficients!(T, D, D.x, PathTime(1.0), st; order = 1)
                         x1 = ComplexF64.(D.x)
                         c_dx_dd = ComplexDF64[-D.tx.data[2, i] for i in eachindex(x1)]
                         return (x1, copy(D.x), c_dx_dd)
@@ -689,8 +687,8 @@ end
 function path_series(T::Tracker, x, r; h = nothing)
     set_segment!(T.seg, T.homotopy, 1, 0)
     st = T.scratch_st
-    rf = Float64(r)
-    newton_update!(T, x, rf, st) && taylor_coefficients!(T, x, rf, st) ||
+    at = PathTime(r)
+    newton_update!(T, x, at, st) && taylor_coefficients!(T, x, at, st) ||
         return nothing
     return (; X = copy(T.tx.data), τ = T.τ[], x̂ = h === nothing ? nothing : copy(predict!(T, h)))
 end
@@ -864,7 +862,7 @@ function correct!(T::Tracker, r′, st::TrackState, rules::RegularPathOptions = 
     rung == DOUBLE_DOUBLE && return correct_extended!(T, dd_buffer(T), r′, st, rules)
     rung == QUAD_DOUBLE && return @cold correct_extended!(T, qd_buffer(T), r′, st, rules)::Tuple{Bool, Float64, Float64, Int}
     opts = T.options
-    interior = rung == F64 && !st.start_clock && r′ isa Float64 && r′ > 0
+    interior = rung == F64 && !st.start_clock && remaining_time(r′) > 0
     use_det = _use_det(rules)
     need_remember = _check_probe(rules, st) || rules.triggered_probe
     prev = Inf

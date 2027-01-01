@@ -7,7 +7,7 @@ import LinearAlgebra
 import Random
 
 import ..ModelKit: is_real, worker_system, certification_system
-using ..ModelKit: ModelKit, AbstractHomotopy, Expression, Homotopy,
+using ..ModelKit: ModelKit, sort!, sort, sortperm, AbstractHomotopy, Expression, Homotopy,
     InterpretedHomotopy, InterpretedSystem, Symbolic, System, Variable,
     expressions, is_homogeneous, nparameters, nvariables, parameters,
     subs, variable_groups, variables,

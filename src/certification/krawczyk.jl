@@ -516,6 +516,7 @@ mutable struct CertifyCache
     const e::Vector{ComplexF64}
     const xd::Vector{ComplexDF64}
     const pd::Vector{ComplexDF64}
+    const no_parameters::Vector{ComplexF64}
     const ud::Vector{ComplexDF64}
     # Float64 disk Krawczyk
     const tapes_ball::ModelKit.Tapes{Vector{CDisk}, CDisk}
@@ -584,7 +585,7 @@ function CertifyCache(F::InterpretedSystem; lu = nothing)
     return CertifyCache(
         F, zeros(ComplexF64, m), zeros(ComplexF64, m, n), lu_sol, block, sinv, swork,
         zeros(ComplexF64, n, n), zeros(ComplexF64, n), zeros(ComplexF64, n),
-        zeros(ComplexDF64, n), zeros(ComplexDF64, np), zeros(ComplexDF64, m),
+        zeros(ComplexDF64, n), zeros(ComplexDF64, np), ComplexF64[], zeros(ComplexDF64, m),
         tapes_ball, tapes_ball.eval, tapes_ball.jac,
         zeros(CDisk, n), zeros(CDisk, n), zeros(CDisk, n), zeros(CDisk, n),
         zeros(CDisk, n, n), zeros(ComplexF64, n, n), zeros(n, n), zeros(n, n), zeros(n, n),
@@ -2061,7 +2062,7 @@ end
 function _certify_endpoint_f64!(
         c::CertifyCache,
         x::Vector{ComplexF64},
-        p::Union{Nothing, Vector{ComplexF64}},
+        p::Vector{ComplexF64},
         index::Int,
         level::Symbol,
         max_precision::Int,
@@ -2165,7 +2166,7 @@ Certify one endpoint `x` of `cache.F(x; p) = 0`; see [`certify`](@ref).
         has_reuse_lu = reuse_lu !== nothing
         lu_arg = has_reuse_lu ? (reuse_lu::SolverLU) : c.LU
         return _certify_endpoint_f64!(
-            c, x, p, index, level, max_precision, real_system,
+            c, x, p === nothing ? c.no_parameters : p, index, level, max_precision, real_system,
             pre_refined, refine_solution, lu_arg, has_reuse_lu
         )
     end
@@ -2184,7 +2185,7 @@ Certify one endpoint `x` of `cache.F(x; p) = 0`; see [`certify`](@ref).
         )::SolutionCertificate
     end
     return _certify_endpoint_f64!(
-        c, x̃, p === nothing ? nothing : Vector{ComplexF64}(p),
+        c, x̃, p === nothing ? c.no_parameters : Vector{ComplexF64}(p),
         index, level, max_precision, real_system, pre_refined, refine_solution
     )
 end
@@ -2255,55 +2256,6 @@ end
     return true
 end
 
-"""
-    distinct_classes(certs) -> (classes, undecided)
-
-Union of certified endpoints proven to be the same zero (an enclosure inside the other's
-uniqueness polydisk). `undecided` lists overlapping pairs proven neither equal nor distinct.
-"""
-function distinct_classes(certs::AbstractVector{SolutionCertificate})
-    if length(certs) >= 1024
-        result = _indexed_classes(certs)
-        isnothing(result) || return result
-    end
-    return _distinct_classes_sweep(certs)
-end
-
-function _distinct_classes_sweep(certs::AbstractVector{SolutionCertificate})
-    N = length(certs)
-    idx = [i for i in 1:N if certs[i].certified]
-    classes = zeros(Int, N)
-    undecided = Tuple{Int, Int}[]
-    isempty(idx) && return classes, undecided
-    n = length(certs[idx[1]].enclosure)
-    a, b = projection_coefficients(n)
-    s = map(1:n) do i
-        v = sort!([abs(certs[k].solution[i]) for k in idx])
-        m = v[(length(v) + 1) ÷ 2]
-        m > 0 ? m : (v[end] > 0 ? v[end] : 1.0)
-    end
-    lo, hi = zeros(N), zeros(N)
-    for k in idx
-        lo[k], hi[k] = projection_interval(certs[k].enclosure, a, b, s)
-    end
-    parent = collect(1:N)
-    candidates = Tuple{Int, Int}[]
-    overlapping_pairs(idx, lo, hi) do i, j
-        relation = _certificate_relation(certs[i], certs[j])
-        if relation === :same
-            uf_union!(parent, i, j)
-        elseif relation === :undecided
-            push!(candidates, (i, j))
-        end
-    end
-    for k in idx
-        classes[k] = uf_find(parent, k)
-    end
-    for (i, j) in candidates
-        classes[i] == classes[j] || push!(undecided, (i, j))
-    end
-    return classes, undecided
-end
 
 @noinline function _acb_mid_to_qd(V::Union{Arblib.AcbRefVector, Arblib.AcbMatrix})
     n = size(V, 1)

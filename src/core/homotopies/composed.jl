@@ -1580,6 +1580,7 @@ else # !WASM_BUILD
         const tx3::ModelKit.TaylorVector{3, ComplexF64}
         const tx4::ModelKit.TaylorVector{4, ComplexF64}
     end
+    @inline homotopy_time(::Type{_ScaledHomotopySeg}, at::PathTime) = at
 
     mutable struct _ScaledHomotopyExt{E, BEXT}
         const c::Vector{E}
@@ -2018,6 +2019,7 @@ else # !WASM_BUILD
         const u_in::Vector{ComplexF64}
         const U_in::Matrix{ComplexF64}
     end
+    @inline homotopy_time(::Type{_PatchedHomotopySeg}, at::PathTime) = at
 
     mutable struct _PatchedHomotopyExt{E, BEXT}
         const A::Matrix{E}
@@ -2520,6 +2522,7 @@ else # !WASM_BUILD
         const tx3::ModelKit.TaylorVector{3, ComplexF64}
         const tx4::ModelKit.TaylorVector{4, ComplexF64}
     end
+    @inline homotopy_time(::Type{_SlicedHomotopySeg}, at::PathTime) = at
 
     mutable struct _SlicedHomotopyExt{E, BEXT}
         const Y::Matrix{E}

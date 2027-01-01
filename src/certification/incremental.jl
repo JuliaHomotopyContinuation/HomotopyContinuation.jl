@@ -107,8 +107,7 @@ function _insert_certificate!(
         cache::Union{Nothing, CertifyCache} = d.cache
     )
     uncertain = false
-    c_orig = c
-    leaf_u = _kd_gather_cert_for_insert!(d.candidates, d.index, c.enclosure)
+    _kd_candidates!(d.candidates, _kd_set_box!(d.index, c.enclosure))
     real_sys = nothing
     for id in d.candidates
         other = d.roots[id]
@@ -128,11 +127,7 @@ function _insert_certificate!(
         uncertain |= relation === :undecided
     end
     push!(d.roots, c)
-    if c === c_orig
-        _kd_commit_cert_path!(d.index, d.roots, length(d.roots), c.enclosure, leaf_u)
-    else
-        _kd_insert_cert!(d.index, d.roots, length(d.roots), c.enclosure)
-    end
+    _kd_insert!(_kd_set_box!(d.index, c.enclosure), d.roots, length(d.roots))
     d.undecided |= uncertain
     return (true, uncertain ? :undecided : :certified_distinct, c.index, copy(c.solution))
 end

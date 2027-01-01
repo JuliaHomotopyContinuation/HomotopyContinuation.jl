@@ -82,9 +82,9 @@ function _coordinate_scales(scale, xs::Vector{Vector{ComplexF64}})
         end
         hi = maximum(v)
         m = if isodd(k)
-            partialsort!(v, mid)
+            sort!(v)[mid]
         else
-            partialsort!(v, mid:(mid + 1))
+            sort!(v)
             (v[mid] + v[mid + 1]) / 2
         end
         w[i] = scale(m, hi)
@@ -293,7 +293,7 @@ function newton_estimates!(
         weights = endpoint_weights(xs), kwargs...
     )
     F = F isa System ? InterpretedSystem(F) : F
-    p = isnothing(p) ? nothing : Vector{ComplexF64}(p)
+    p = isnothing(p) ? ComplexF64[] : Vector{ComplexF64}(p)
     c = DuplicateCache(F)
     return [newton_estimate!(c, x, p, weights; kwargs...) for x in xs]
 end
@@ -318,6 +318,18 @@ The number of groups of equal points.
 """
 nclusters(D::DuplicateResult) = count(i -> D.cluster[i] == i, eachindex(D.cluster))
 
+struct _EstimateBalls{V <: AbstractVector{<:AbstractVector}}
+    points::V
+    estimates::Vector{NewtonEstimate}
+    weights::Vector{Float64}
+end
+@inline function _kd_store_coord(b::_EstimateBalls, id::Int, ax::Int32)::Float64
+    z = @inbounds b.points[id][(ax + 1) >> 1]
+    return isodd(ax) ? real(z) : imag(z)
+end
+@inline _kd_store_rad(b::_EstimateBalls, id::Int, ax::Int32)::Float64 =
+    nextfloat(@inbounds(b.estimates[id].r₋ * b.weights[(ax + 1) >> 1]))
+
 """
     find_duplicates(xs, estimates; weights = endpoint_weights(xs)) -> DuplicateResult
 
@@ -331,29 +343,29 @@ function find_duplicates(
     N = length(xs)
     w = weights
     n = length(w)
-    a, b = projection_coefficients(n)
-    L = sum(a) + sum(b)
-    unconverged = [i for i in 1:N if !is_converged(est[i])]
-    idx = [i for i in 1:N if is_converged(est[i])]
-    lo, hi = zeros(N), zeros(N)
-    for k in idx
-        x = xs[k]
-        ℓ = sum(i -> a[i] * real(x[i]) / w[i] + b[i] * imag(x[i]) / w[i], 1:n)
-        # distance ≥ |Δℓ| / L; widen by a relative 1e-12 against rounding in ℓ
-        r = L * est[k].r₋ + 1.0e-12 * sum(i -> (a[i] + b[i]) * abs(x[i]) / w[i], 1:n)
-        lo[k], hi[k] = ℓ - r, ℓ + r
-    end
+    length(est) == N && all(x -> length(x) >= n, xs) ||
+        throw(DimensionMismatch("points, estimates and weights differ in length"))
+    unconverged = Int[i for i in 1:N if !is_converged(est[i])]
+    ids = Int32[i for i in 1:N if is_converged(est[i])]
     parent = collect(1:N)
     unsure = Tuple{Int, Int}[]
-    overlapping_pairs(idx, lo, hi) do i, j
+    scales = collect(Float64, w)
+    for (i, j) in overlapping_boxes(_EstimateBalls(xs, collect(est), scales), ids, scales)
         ei, ej = est[i], est[j]
-        d = maximum(k -> abs(xs[i][k] - xs[j][k]) / w[k], 1:n)
+        xi, xj = xs[i], xs[j]
+        d = 0.0
+        for k in 1:n
+            δ = xi[k] - xj[k]
+            # The modulus is at most the sum of the parts, so most coordinates need no `hypot`.
+            (abs(real(δ)) + abs(imag(δ))) * (1.0 + 1.0e-12) <= d * w[k] && continue
+            d = max(d, abs(δ) / w[k])
+        end
         distinct = d > ei.r₋ + ej.r₋
         same = d + ei.r₋ ≤ ej.r₊ || d + ej.r₋ ≤ ei.r₊
         if same && !distinct
             uf_union!(parent, i, j)
         elseif !distinct
-            push!(unsure, minmax(i, j))
+            push!(unsure, (i, j))
         end
     end
     return DuplicateResult([uf_find(parent, i) for i in 1:N], sort!(unsure), unconverged)

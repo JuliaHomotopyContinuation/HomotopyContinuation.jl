@@ -77,20 +77,11 @@ struct IRStatement
     args::NTuple{4, IRArg}
 end
 
-struct _IRVNKey
-    op::OpType
-    a1::IRArg
-    a2::IRArg
-    a3::IRArg
-    a4::IRArg
-end
-Base.hash(k::_IRVNKey, h::UInt) =
-    hash(k.a4, hash(k.a3, hash(k.a2, hash(k.a1, hash(k.op, h)))))
-Base.isequal(x::_IRVNKey, y::_IRVNKey) =
-    x.op === y.op && isequal(x.a1, y.a1) && isequal(x.a2, y.a2) &&
-    isequal(x.a3, y.a3) && isequal(x.a4, y.a4)
-
-const _IRVN = Dict{_IRVNKey, IRStatementRef}
+# Value numbering: the hash of an operation with ordered arguments and its statement. The
+# arguments stay in the statement, which is compared on a hit.
+const _IRVN = Dict{Int, Int}
+operation_hash(op::OpType, (a1, a2, a3, a4)::NTuple{4, IRArg}) =
+    hash(a4, hash(a3, hash(a2, hash(a1, hash(op, UInt(0)))))) % Int
 
 struct IntermediateRepresentation
     statements::Vector{IRStatement}
@@ -145,33 +136,36 @@ end
 end
 @inline _ord2(a::IRArg, b::IRArg) = _ir_arg_lt(b, a) ? (b, a) : (a, b)
 
+# The arguments in an order that is the same for equal operations.
+@noinline function ordered_args(op::OpType, (k1, k2, k3, k4)::NTuple{4, IRArg})::NTuple{4, IRArg}
+    if op === OP_ADD || op === OP_MUL || op === OP_MULADD || op === OP_MULSUB || op === OP_SUBMUL
+        k1, k2 = _ord2(k1, k2)
+    elseif op === OP_ADD3 || op === OP_MUL3
+        k1, k2 = _ord2(k1, k2); k2, k3 = _ord2(k2, k3); k1, k2 = _ord2(k1, k2)
+    elseif op === OP_ADD4 || op === OP_MUL4
+        k1, k2 = _ord2(k1, k2); k3, k4 = _ord2(k3, k4)
+        k1, k3 = _ord2(k1, k3); k2, k4 = _ord2(k2, k4); k2, k3 = _ord2(k2, k3)
+    elseif op === OP_MULMULADD || op === OP_MULMULSUB
+        k1, k2 = _ord2(k1, k2); k3, k4 = _ord2(k3, k4)
+        if op === OP_MULMULADD && (_ir_arg_lt(k3, k1) || (k3 == k1 && _ir_arg_lt(k4, k2)))
+            k1, k2, k3, k4 = k3, k4, k1, k2
+        end
+    end
+    return (k1, k2, k3, k4)
+end
+same_operation(st::IRStatement, op::OpType, args::NTuple{4, IRArg}) =
+    st.op === op && all(map(isequal, ordered_args(op, st.args), args))
+
 @noinline function _add_op_ref!(
         ir::IntermediateRepresentation, op::OpType,
         a1::IRArg, a2::IRArg, a3::IRArg, a4::IRArg
     )::IRStatementRef
     if ir.use_vn && op !== OP_IDENTITY
-        vn = ir.vn
-        k1, k2, k3, k4 = a1, a2, a3, a4
-        if op === OP_ADD || op === OP_MUL || op === OP_MULADD || op === OP_MULSUB || op === OP_SUBMUL
-            k1, k2 = _ord2(k1, k2)
-        elseif op === OP_ADD3 || op === OP_MUL3
-            k1, k2 = _ord2(k1, k2); k2, k3 = _ord2(k2, k3); k1, k2 = _ord2(k1, k2)
-        elseif op === OP_ADD4 || op === OP_MUL4
-            k1, k2 = _ord2(k1, k2); k3, k4 = _ord2(k3, k4)
-            k1, k3 = _ord2(k1, k3); k2, k4 = _ord2(k2, k4); k2, k3 = _ord2(k2, k3)
-        elseif op === OP_MULMULADD || op === OP_MULMULSUB
-            k1, k2 = _ord2(k1, k2); k3, k4 = _ord2(k3, k4)
-            if op === OP_MULMULADD && (_ir_arg_lt(k3, k1) || (k3 == k1 && _ir_arg_lt(k4, k2)))
-                k1, k2, k3, k4 = k3, k4, k1, k2
-            end
-        end
-        key = _IRVNKey(op, k1, k2, k3, k4)
-        existing = get(vn, key, IRStatementRef(0))
-        existing.i != 0 && return existing
-        ref = IRStatementRef(length(ir) + 1)
-        push!(ir.statements, IRStatement(op, ref, (a1, a2, a3, a4)))
-        vn[key] = ref
-        return ref
+        args = ordered_args(op, (a1, a2, a3, a4))
+        key = operation_hash(op, args)
+        known = get(ir.vn, key, 0)
+        known != 0 && same_operation(ir.statements[known], op, args) && return IRStatementRef(known)
+        known == 0 && (ir.vn[key] = length(ir) + 1)
     end
     ref = IRStatementRef(length(ir) + 1)
     push!(ir.statements, IRStatement(op, ref, (a1, a2, a3, a4)))
@@ -345,9 +339,9 @@ const _UOP_TO_OP = (
 
 # Count parent references to each reachable DAG node (including through `defs`) so single-use
 # `NK_MUL` children inside `NK_ADD` fuse into `OP_MULADD` / `OP_MULMULADD`.
-function _count_dag_uses(exprs::Vector{Expression}, def_map::Dict{Int, Expression})
+function _count_dag_uses(exprs::Vector{Expression}, def_map::IdMap{Expression})
     uses = Dict{Int, Int}()
-    visited = Set{Int}()
+    visited = BitSet()
     stack = Int32[]
     @inline function _touch!(cid::Int32)
         icid = Int(cid)
@@ -401,8 +395,8 @@ function _can_reorder_product(nd::Node, counts::Dict{Int, Int})
 end
 
 function _lower_mul_factors!(
-        ir::IntermediateRepresentation, nd::Node, memo::Dict{Int, IRArg},
-        def_map::Dict{Int, Expression}, uses::_ProductOrder,
+        ir::IntermediateRepresentation, nd::Node, memo::IdMap{IRArg},
+        def_map::IdMap{Expression}, uses::_ProductOrder,
     )
     nums, denoms = IRArg[], IRArg[]
     sign, c = 1, nd.num
@@ -422,8 +416,8 @@ function _lower_mul_factors!(
 end
 
 function _lower_dag_node!(
-        ir::IntermediateRepresentation, id::Int32, memo::Dict{Int, IRArg},
-        def_map::Dict{Int, Expression}, uses::_ProductOrder,
+        ir::IntermediateRepresentation, id::Int32, memo::IdMap{IRArg},
+        def_map::IdMap{Expression}, uses::_ProductOrder,
     )::IRArg
     iid = Int(id)
     haskey(memo, iid) && return memo[iid]
@@ -462,7 +456,7 @@ function _lower_dag_node!(
                 tnd = _node(tid)
                 itid = Int(tid)
                 if tnd.kind === NK_MUL && !haskey(memo, itid) && get(uses.counts, itid, 0) <= 1 &&
-                        all(e > 0 for (_, e) in tnd.mul_factors)
+                        all(f -> last(f) > 0, tnd.mul_factors)
                     sign_m, nums_m, _ = _lower_mul_factors!(ir, tnd, memo, def_map, uses)
                     dest = sign_m == -1 ? (is_neg ? pos : neg) : tlist
                     if isempty(nums_m)
@@ -536,7 +530,7 @@ function intermediate_representation(
         optimize_products::Bool = false,
     )
     exs = exprs isa Vector{Expression} ? exprs : Expression[Expression(e) for e in exprs]
-    def_map = Dict{Int, Expression}()
+    def_map = IdMap{Expression}()
     for (lhs, rhs) in defs
         def_map[Int(lhs.expr_id)] = rhs
     end
@@ -555,7 +549,7 @@ end
 
 function _lower_ir(exs, defs, def_map, output_dim, uses)
     ir = IntermediateRepresentation(output_dim)
-    memo = Dict{Int, IRArg}()
+    memo = IdMap{IRArg}()
     for (lhs, rhs) in defs
         get(uses.counts, Int(lhs.expr_id), 0) > 0 || continue
         memo[Int(lhs.expr_id)] = _lower_dag_node!(ir, rhs.id, memo, def_map, uses)
@@ -824,20 +818,23 @@ end
     end
 end
 
+# One key for the derivative of node or variable `key` in the direction of color `c`.
+@inline _color_key(c::Int, key::Int, ncolors::Int) = key * (ncolors + 1) + c
+
 function _emit_forward_ad_ir!(
         ir::IntermediateRepresentation, primal_len::Int, dep_x::BitVector, fwd_needed::BitVector,
         var_sym_to_idx::Dict{Symbol, Int}, col_color::Vector{Int}, nfwd::Int,
         fwd_entries::Vector{Tuple{Int, Int}}, out_ref_by_eq::Vector{IRArg}, odim::Int,
     )
     n = length(col_color)
-    tang = Dict{Tuple{Int, Int}, IRArg}()
+    tang = IdMap{IRArg}()
     nwords = cld(nfwd, 64)
     node_cmask = zeros(UInt64, nwords, primal_len)
     var_cmask = zeros(UInt64, nwords, n)
     for j in 1:n
         c = col_color[j]
         if c > 0
-            tang[(c, -j)] = IR_ONE
+            tang[_color_key(c, -j, nfwd)] = IR_ONE
             var_cmask[((c - 1) >> 6) + 1, j] |= (UInt64(1) << ((c - 1) & 63))
         end
     end
@@ -896,19 +893,19 @@ function _emit_forward_ad_ir!(
                 for k in 1:n_act
                     s, pk = ps[k]
                     (s == want && keys4[k] != 0 && !_ir_is_none(pk)) || continue
-                    tk = get(tang, (c, keys4[k]), IR_EMPTY)
+                    tk = get(tang, _color_key(c, keys4[k], nfwd), IR_EMPTY)
                     _ir_is_none(tk) && continue
                     acc = want == 1 ? muladd!(ir, pk, tk, acc) : submul!(ir, pk, tk, acc)
                 end
             end
-            _ir_is_none(acc) || (tang[(c, idx)] = acc)
+            _ir_is_none(acc) || (tang[_color_key(c, idx, nfwd)] = acc)
         end
     end
 
     for (i, j) in fwd_entries
         ref = out_ref_by_eq[i]
         val = if ref.kind === IR_REF
-            get(tang, (col_color[j], Int(ref.ref)), IR_EMPTY)
+            get(tang, _color_key(col_color[j], Int(ref.ref), nfwd), IR_EMPTY)
         elseif ref.kind === IR_SYM && get(var_sym_to_idx, ref.sym, 0) == j
             IR_ONE
         else
@@ -922,17 +919,18 @@ end
 
 @noinline function _acc_adj_ir!(
         ir::IntermediateRepresentation,
-        adj::Dict{Tuple{Int, Int}, IRArg},
+        adj::IdMap{IRArg}, ncolors::Int,
         node_colors::Vector{Vector{Int}},
         c::Int, key::Int, s::Int,
         g::IRArg, p::IRArg,
     )
     (key == 0 || _ir_is_none(g) || _ir_is_none(p) || _ir_is_zero(g) || _ir_is_zero(p)) && return nothing
-    cur = get(adj, (c, key), IR_EMPTY)
+    adj_key = _color_key(c, key, ncolors)
+    cur = get(adj, adj_key, IR_EMPTY)
     if _ir_is_none(cur) && key > 0
         push!(node_colors[key], c)
     end
-    adj[(c, key)] = s == 1 ? muladd!(ir, g, p, cur) : submul!(ir, g, p, cur)
+    adj[adj_key] = s == 1 ? muladd!(ir, g, p, cur) : submul!(ir, g, p, cur)
     return nothing
 end
 
@@ -942,7 +940,8 @@ function _emit_reverse_ad_ir!(
         rev_entries::Vector{Tuple{Int, Int}}, primal_assignments::Vector{Tuple{Int, IRArg}},
         odim::Int,
     )
-    adj = Dict{Tuple{Int, Int}, IRArg}()
+    adj = IdMap{IRArg}()
+    ncolors = maximum(row_color; init = 0)
     node_colors = [Int[] for _ in 1:primal_len]
 
     @inline function _key_of(arg::IRArg)::Int
@@ -962,10 +961,10 @@ function _emit_reverse_ad_ir!(
         c = row_color[eq_idx]
         c > 0 || continue
         if ref.kind === IR_REF && rev_dep_x[Int(ref.ref)]
-            _acc_adj_ir!(ir, adj, node_colors, c, Int(ref.ref), 1, IR_ONE, IR_ONE)
+            _acc_adj_ir!(ir, adj, ncolors, node_colors, c, Int(ref.ref), 1, IR_ONE, IR_ONE)
         elseif ref.kind === IR_SYM
             k = _key_of(ref)
-            k != 0 && _acc_adj_ir!(ir, adj, node_colors, c, k, 1, IR_ONE, IR_ONE)
+            k != 0 && _acc_adj_ir!(ir, adj, ncolors, node_colors, c, k, 1, IR_ONE, IR_ONE)
         end
     end
 
@@ -979,16 +978,16 @@ function _emit_reverse_ad_ir!(
         n_act, p1, p2, p3, p4 = _ir_local_partials!(ir, stmt.op, stmt.target, a, b, d, e, keys4...)
         ps = (p1, p2, p3, p4)
         for c in cs
-            g = adj[(c, idx)]
+            g = adj[_color_key(c, idx, ncolors)]
             for k in 1:n_act
                 s, pk = ps[k]
-                _acc_adj_ir!(ir, adj, node_colors, c, keys4[k], s, g, pk)
+                _acc_adj_ir!(ir, adj, ncolors, node_colors, c, keys4[k], s, g, pk)
             end
         end
     end
 
     for (i, j) in rev_entries
-        val = get(adj, (row_color[i], -j), IR_EMPTY)
+        val = get(adj, _color_key(row_color[i], -j, ncolors), IR_EMPTY)
         (_ir_is_none(val) || _ir_is_zero(val)) && continue
         _assign_ir_output!(ir, odim + (j - 1) * odim + i, val)
     end
@@ -1093,7 +1092,10 @@ function _colored_jacobian_ir(
 
     primal_len = length(ir.statements)
     n == 0 && return ir
-    var_sym_to_idx = Dict{Symbol, Int}(Symbol(v) => j for (j, v) in enumerate(vars))
+    var_sym_to_idx = Dict{Symbol, Int}()
+    for (j, v) in enumerate(vars)
+        var_sym_to_idx[Symbol(v)] = j
+    end
 
     nwords = cld(n, 64)
     dep_masks = zeros(UInt64, nwords, primal_len)
@@ -1137,7 +1139,10 @@ function _colored_jacobian_ir(
         end
     end
 
-    nnz_entries = Tuple{Int, Int}[(i, j) for j in 1:n for i in 1:odim if sp[i, j]]
+    nnz_entries = Tuple{Int, Int}[]
+    for j in 1:n, i in 1:odim
+        sp[i, j] && push!(nnz_entries, (i, j))
+    end
     isempty(nnz_entries) && return ir
 
     full_row_masks, full_row_nnz = _ir_build_line_masks(sp, true)
@@ -1170,8 +1175,10 @@ function _colored_jacobian_ir(
             ) : nothing
         if bires !== nothing
             bi_rc, bi_cc, bi_nr, bi_nf, req_f, _ = bires
-            bi_fe = Tuple{Int, Int}[e for e in nnz_entries if req_f[e[1], e[2]]]
-            bi_re = Tuple{Int, Int}[e for e in nnz_entries if !req_f[e[1], e[2]]]
+            bi_fe, bi_re = Tuple{Int, Int}[], Tuple{Int, Int}[]
+            for (i, j) in nnz_entries
+                push!(req_f[i, j] ? bi_fe : bi_re, (i, j))
+            end
             bi_fneed = _ir_fwd_needed(ir, primal_len, dep_x, bi_fe, out_ref_by_eq)
             bi_rdep, _ = _ir_rev_dep_x(dep_masks, primal_len, bi_re)
             work_bi = _ir_count_rev_work(ir, primal_len, bi_rdep, bi_rc, bi_nr, primal_assignments) +
@@ -1242,22 +1249,11 @@ end
         end
     end
     if changed && !isempty(ir.vn)
-        entries = Vector{Pair{_IRVNKey, IRStatementRef}}(undef, length(ir.vn))
-        j = 0
-        for (k, ref) in ir.vn
-            j += 1
-            nk = _IRVNKey(
-                k.op,
-                _promote_ir_arg(k.a1, src, dst),
-                _promote_ir_arg(k.a2, src, dst),
-                _promote_ir_arg(k.a3, src, dst),
-                _promote_ir_arg(k.a4, src, dst),
-            )
-            @inbounds entries[j] = nk => ref
-        end
+        known = Int[i for (_, i) in ir.vn]
         empty!(ir.vn)
-        for (nk, ref) in entries
-            ir.vn[nk] = ref
+        for i in known
+            st = stmts[i]
+            ir.vn[operation_hash(st.op, ordered_args(st.op, st.args))] = i
         end
     end
     return ir

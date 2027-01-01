@@ -8,9 +8,9 @@ end
 # Equations and definitions can use the same subexpressions. Factor each
 # node once, with the same preferred variables for the whole system.
 function _horner_rows(exprs, vars, defs)
-    prefer = Set{Int}(Int(v.expr_id) for v in vars)
+    prefer = _variable_ids(vars)
     isnothing(defs) || foreach(d -> push!(prefer, Int(first(d).expr_id)), defs)
-    memo = Dict{Int, Expression}()
+    memo = IdMap{Expression}()
     rows = Expression[_horner_dag!(memo, e.id, prefer) for e in exprs]
     hdefs = isnothing(defs) ? nothing : Pair{Variable, Expression}[
             lhs => _horner_dag!(memo, rhs.id, prefer) for (lhs, rhs) in defs
@@ -56,8 +56,8 @@ function _try_symbolic_jacobian(exprs, n)
     degrees = Dict{Int, Int}()
     for ex in exprs
         # Children have smaller IDs than parents. Only the cost is per row.
-        for id in sort!(collect(_reachable_dag_ids((ex.id,))))
-            nd = _node(id)
+        for id in _reachable_dag_ids((ex.id,))
+            nd = _node(Int32(id))
             d = 0
             if nd.kind === NK_VAR
                 d = 1
@@ -78,7 +78,7 @@ function _try_symbolic_jacobian(exprs, n)
                 return false
             end
             d <= 8 && work <= 32768 || return false
-            degrees[Int(id)] = d
+            degrees[id] = d
         end
     end
     return has_products

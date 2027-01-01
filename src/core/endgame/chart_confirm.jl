@@ -604,7 +604,7 @@ regular zeros.
     prev_step = Inf
     stall_cnt = 0
     for it in 1:max_iters
-        _homotopy_eval_and_jac!(D.u, D.U, E.homotopy, T.seg, D.x, 0.0, D, it > 1)
+        _homotopy_eval_and_jac!(D.u, D.U, E.homotopy, T.seg, D.x, PathTime(0.0), D, it > 1)
         factorize!(D.LU, D.U)
         LinearAlgebra.issuccess(D.LU) || return nothing
         LinearAlgebra.ldiv!(D.Δx, D.LU, D.u)

@@ -38,6 +38,16 @@ function _build_op_runs(instrs::Vector{Instruction})
     return runs
 end
 
+# The Taylor programs of a sequence. Solves of one system share the sequence, so they build
+# each program once. A plan (`_RowPlan`) is read-only.
+const TaylorPlanKey = Tuple{Tuple{Int, Int, Bool, Bool}, Bool, Int, Int}
+struct TaylorPlans
+    lock::ReentrantLock
+    keys::Vector{TaylorPlanKey}
+    plans::Vector{Any}
+end
+TaylorPlans() = TaylorPlans(ReentrantLock(), TaylorPlanKey[], Any[])
+
 struct InstructionSequence
     instructions::Vector{Instruction}
     @static if WASM_BUILD
@@ -71,6 +81,7 @@ struct InstructionSequence
     param_runs::Vector{OpRun}
     t_runs::Vector{OpRun}
     x_runs::Vector{OpRun}
+    taylor_plans::TaylorPlans
 end
 
 function Base.show(io::IO, instr::Instruction)
@@ -117,8 +128,9 @@ end
 
 @inline function _slice_stage(instrs::Vector{Instruction}, lo::Int, hi::Int, stop::Instruction)
     lo <= hi || return Instruction[]
-    v = instrs[lo:hi]
-    push!(v, stop)
+    v = Vector{Instruction}(undef, hi - lo + 2)
+    copyto!(v, 1, instrs, lo, hi - lo + 1)
+    v[end] = stop
     return v
 end
 
@@ -166,17 +178,22 @@ function instruction_sequence(
     input_block_size = tape_index
     initial_space = length(ir)
 
-    instructions = map(ir) do stmt
-        prev = Int32(1)
-        op = stmt.op
-        args = ntuple(Val(4)) do i
-            arg = stmt.args[i]
-            prev = arg.kind === IR_NONE ? prev :
-                should_use_index_not_reference(op, i) ? Int32(_lit_as_int(arg.lit)) :
-                arg.kind === IR_REF ? Int32(arg.ref + Int32(input_block_size)) :
-                arg_index_map[arg]
-        end
-        Instruction(args, op, Int32(stmt.target.i + input_block_size))
+    # A missing argument repeats the one before it.
+    function input_index(op::OpType, args::NTuple{4, IRArg}, i::Int, previous::Int32)
+        arg = args[i]
+        arg.kind === IR_NONE && return previous
+        should_use_index_not_reference(op, i) && return Int32(_lit_as_int(arg.lit))
+        arg.kind === IR_REF && return Int32(arg.ref + Int32(input_block_size))
+        return arg_index_map[arg]
+    end
+    instructions = Instruction[]
+    sizehint!(instructions, initial_space)
+    for stmt in ir
+        i1 = input_index(stmt.op, stmt.args, 1, Int32(1))
+        i2 = input_index(stmt.op, stmt.args, 2, i1)
+        i3 = input_index(stmt.op, stmt.args, 3, i2)
+        i4 = input_index(stmt.op, stmt.args, 4, i3)
+        push!(instructions, Instruction((i1, i2, i3, i4), stmt.op, Int32(stmt.target.i + input_block_size)))
     end
 
     max_raw_slot = max(input_block_size + initial_space, 1)
@@ -198,7 +215,7 @@ function instruction_sequence(
     if !compact
         tape_space_needed = input_block_size + initial_space
         updated_assignments = Tuple{Int, Int}[
-            (k, Int(rs)) for ((k, _), rs) in zip(ir.assignments, raw_assigned_slots)
+            (first(ir.assignments[m]), Int(rs)) for (m, rs) in enumerate(raw_assigned_slots)
         ]
     else
         instructions, tape_space_needed, index_map =
@@ -207,7 +224,7 @@ function instruction_sequence(
             max_raw_slot, const_end, param_end, t_end
         )
         updated_assignments = Tuple{Int, Int}[
-            (k, Int(index_map[rs])) for ((k, _), rs) in zip(ir.assignments, raw_assigned_slots)
+            (first(ir.assignments[m]), Int(index_map[rs])) for (m, rs) in enumerate(raw_assigned_slots)
         ]
     end
 
@@ -245,8 +262,10 @@ function _finish_instruction_sequence!(
     t_runs = _build_op_runs(t_instrs)
     x_runs = _build_op_runs(x_instrs)
 
-    u_assignments = Tuple{Int, Int}[(i, k) for (i, k) in updated_assignments if i <= odim]
-    U_assignments = Tuple{Int, Int}[(i - odim, k) for (i, k) in updated_assignments if i > odim]
+    u_assignments, U_assignments = Tuple{Int, Int}[], Tuple{Int, Int}[]
+    for (i, k) in updated_assignments
+        i <= odim ? push!(u_assignments, (i, k)) : push!(U_assignments, (i - odim, k))
+    end
     U_rc_assignments = Vector{Tuple{Int32, Int32, Int32}}(undef, length(U_assignments))
     @inbounds for (m, (j, k)) in enumerate(U_assignments)
         col_m1, row_m1 = divrem(j - 1, odim)
@@ -260,7 +279,7 @@ function _finish_instruction_sequence!(
         length(u_assignments) == odim, length(U_assignments) == odim * length(variables_range),
         is_poly_ops, is_rat_ops, has_stages, has_param_stage, has_t_stage,
         const_instrs, param_instrs, t_instrs, x_instrs,
-        all_runs, const_runs, param_runs, t_runs, x_runs,
+        all_runs, const_runs, param_runs, t_runs, x_runs, TaylorPlans(),
     )
 end
 
@@ -394,7 +413,7 @@ function _schedule_stage(instructions, live_out_slots, max_slot, reg_cap)
         op_ids[u] = Int(instructions[u].op) + 1
     end
 
-    stacks = [Int[] for _ in 1:5, _ in 1:_GH_NOPS]
+    stacks = Matrix{Vector{Int}}(undef, 5, _GH_NOPS) # most stay unused
     bucket_cnt = zeros(Int, 5, _GH_NOPS)
     op_cnt = zeros(Int, _GH_NOPS)
     op_mask = zeros(UInt8, _GH_NOPS)
@@ -404,6 +423,7 @@ function _schedule_stage(instructions, live_out_slots, max_slot, reg_cap)
     @inline function push_ready!(u::Int, b::Int, oid::Int)
         return @inbounds begin
             cur_bucket[u] = Int8(b)
+            isassigned(stacks, b, oid) || (stacks[b, oid] = Int[])
             push!(stacks[b, oid], u)
             bucket_cnt[b, oid] += 1
             op_cnt[oid] += 1
@@ -423,6 +443,7 @@ function _schedule_stage(instructions, live_out_slots, max_slot, reg_cap)
                 bkt_mask[old_b] &= ~(UInt64(1) << (oid - 1))
                 empty!(stacks[old_b, oid])
             end
+            isassigned(stacks, new_b, oid) || (stacks[new_b, oid] = Int[])
             push!(stacks[new_b, oid], u)
             bucket_cnt[new_b, oid] += 1
             op_mask[oid] |= UInt8(1) << (new_b - 1)

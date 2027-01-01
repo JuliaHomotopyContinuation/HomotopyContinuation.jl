@@ -1,11 +1,12 @@
 module PolyhedralHomotopy
 
 import LinearAlgebra
-import MixedSubdivisions: MixedSubdivisions, mixed_volume
+include("polyhedral/mixed_subdivisions.jl")
+import .MixedSubdivisions: MixedSubdivisions, mixed_volume
 using MultiFloats: Float64x2
 import Random
 
-using ..ModelKit: ModelKit, ComplexDF64, ComplexQD
+using ..ModelKit: ModelKit, sort!, ComplexDF64, ComplexQD
 using ..LA: SolverLU, factorize!, schur_layout,
     solver_lu, batch_eval_system, with_single_blas_thread
 using ..Printing: Printing

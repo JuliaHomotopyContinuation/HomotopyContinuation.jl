@@ -39,6 +39,7 @@ mutable struct FiberPool
     # Point id => (start, last incoming segment), or (seed, nothing).
     arrivals::Dict{Int, _PoolArrival}
     index::PackedKDTree
+    match_buf::Vector{Int}
     class_index::Union{Nothing, _BlockClassIndex, _DistanceIndex}
     lock::ReentrantLock
 end
@@ -68,7 +69,8 @@ function FiberPool(
         Vector{Int}[],
         Int[],
         Dict{Int, _PoolArrival}(),
-        PackedKDTree(n; is_complex = true, has_radii = true),
+        PackedKDTree(n),
+        Int[],
         nothing,
         ReentrantLock(),
     )
@@ -117,48 +119,29 @@ end
     return max(est.r₋, 1.0e-8) * @inbounds(pool.scale[j])
 end
 
-function _index_pool_point!(pool::FiberPool, pid::Int)
-    if pool.mode === :certified
-        c = @inbounds pool.certs[pid]
-        ok = c.certified && !isempty(c.enclosure) && kd_is_finite_enc(c.enclosure) &&
-            kd_is_finite_enc(c.uniqueness)
-        if ok
-            @inbounds for j in 1:pool.n
-                e = c.enclosure[j]
-                u = c.uniqueness[j]
-                r_u = min(0.5 * u.r, 1.0e-2 * max(1.0, abs(e.m))) + abs(u.m - e.m)
-                if !isfinite(r_u)
-                    ok = false
-                    break
-                end
-            end
-        end
-        if ok
-            kd_insert_id!(pool.index, _FiberPoolStore(pool), pid)
-        else
-            pool.index.n_items += 1
-            push!(pool.index.wide_ids, pid)
-        end
-    else
-        est = @inbounds pool.estimates[pid]
-        x = @inbounds pool.points[pid]
-        ok = is_converged(est) && isfinite(est.r₋) && all(isfinite, x)
-        if ok
-            rm = max(est.r₋, 1.0e-8)
-            @inbounds for j in 1:pool.n
-                if !isfinite(rm * pool.scale[j])
-                    ok = false
-                    break
-                end
-            end
-        end
-        if ok
-            kd_insert_id!(pool.index, _FiberPoolStore(pool), pid)
-        else
-            pool.index.n_items += 1
-            push!(pool.index.wide_ids, pid)
-        end
+function _set_scaled_box!(T::PackedKDTree, x::AbstractVector{ComplexF64}, r::Float64, scale::Vector{Float64})
+    ok = isfinite(r)
+    @inbounds for j in eachindex(x)
+        T.center[2j - 1], T.center[2j] = reim(x[j])
+        T.radius[2j - 1] = T.radius[2j] = r * scale[j]
+        ok &= isfinite(x[j]) && isfinite(r * scale[j])
     end
+    T.finite = ok
+    return T
+end
+
+function _index_pool_point!(pool::FiberPool, pid::Int)
+    store = _FiberPoolStore(pool)
+    index = pool.index
+    ok = pool.mode !== :certified ||
+        (pool.certs[pid].certified && kd_is_finite_enc(pool.certs[pid].uniqueness))
+    ok && for ax in Int32(1):Int32(index.rdim)
+        c = index.center[ax] = kd_store_coord(store, pid, ax)
+        r = index.radius[ax] = kd_store_rad(store, pid, ax)
+        ok &= isfinite(c) && isfinite(r) && r >= 0.0
+    end
+    index.finite = ok
+    kd_insert!(index, store, pid)
     return nothing
 end
 
@@ -259,9 +242,16 @@ function _fast_match_orbit(pool::FiberPool, x::AbstractVector{ComplexF64}, accur
     isempty(pool.points) && return 0
     (isfinite(accuracy) && accuracy <= 1.0e-8 && all(isfinite, x)) || return 0
     r_tol = max(1.0e-6, 16.0 * accuracy)
-    return kd_find_first(pool.index, x, r_tol) do pid
-        _in_half_uniqueness(pool, pid, x, accuracy) ? @inbounds(pool.point_to_orbit[pid]) : 0
+    T = pool.index
+    @inbounds for j in eachindex(x)
+        T.center[2j - 1], T.center[2j] = reim(x[j])
+        T.radius[2j - 1] = T.radius[2j] = r_tol * max(1.0, abs(x[j]))
     end
+    T.finite = true
+    for pid in kd_candidates!(pool.match_buf, T)
+        _in_half_uniqueness(pool, pid, x, accuracy) && return pool.point_to_orbit[pid]
+    end
+    return 0
 end
 
 # Rigorously widen the uniqueness box of a newly certified prec=53 `SolutionCertificate`
@@ -549,7 +539,7 @@ function _match_or_insert_certified!(
     extra_arb = 0
     cert = prep.cert::SolutionCertificate
     if cert.certified && !isempty(cert.enclosure)
-        kd_gather_cert!(cand_buf, pool.index, cert.enclosure)
+        kd_candidates!(cand_buf, kd_set_box!(pool.index, cert.enclosure))
     else
         kd_collect_all!(cand_buf, pool.index)
     end
@@ -570,7 +560,7 @@ function _match_or_insert_numerical!(
     _ensure_scale!(pool, x)
     est = prep.est
     r_est = (is_converged(est) && isfinite(est.r₋)) ? max(est.r₋, 1.0e-8) : Inf
-    kd_gather_scaled!(cand_buf, pool.index, x, r_est, pool.scale)
+    kd_candidates!(cand_buf, _set_scaled_box!(pool.index, x, r_est, pool.scale))
     for pid in cand_buf
         e_old = pool.estimates[pid]
         d = _wnorm_diff(x, pool.points[pid], pool.scale)

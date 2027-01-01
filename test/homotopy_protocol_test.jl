@@ -36,11 +36,6 @@ module _HomotopyProtocolTest
         return GeneralInterpretedHomotopy(H_int, F_target, nothing, F_slice)
     end
 
-    @inline function _ext_c_and_dc(::Type{E}, S::LinearTimeSeg, at::HomotopyContinuation.HCCore.StartTime) where {E}
-        caE = convert(E, S.seg[1])
-        dcE = convert(E, S.seg[2]) - caE
-        return (caE + convert(real(E), at.t) * dcE, dcE)
-    end
     @inline function _ext_c_and_dc(::Type{E}, S::LinearTimeSeg, r::Float64) where {E}
         if !S.chord
             return (convert(E, r), convert(E, -1))
@@ -76,10 +71,6 @@ module _HomotopyProtocolTest
     end
     function HomotopyContinuation.HCCore.set_remaining!(S::LinearTimeSeg, ::GeneralInterpretedHomotopy, r::Float64)
         S.c = S.chord ? S.seg[2] + r * (S.seg[1] - S.seg[2]) : ComplexF64(r)
-        return S
-    end
-    function HomotopyContinuation.HCCore.set_remaining!(S::LinearTimeSeg, ::GeneralInterpretedHomotopy, clock::HomotopyContinuation.HCCore.StartTime)
-        S.c = S.seg[1] + clock.t * S.dc
         return S
     end
     @inline function HomotopyContinuation.HCCore.homotopy_eval_and_jac!(
@@ -335,7 +326,7 @@ end
         has_res = HomotopyContinuation.HCCore._chord_residual!(A.u, A.homotopy, A.seg, start, 0.25, nothing, false)
         @test has_res == (idx == 2)
         is_lin = HomotopyContinuation.HCCore.homotopy_is_linear_t(A.homotopy)
-        for at in (0.25, HomotopyContinuation.HCCore.StartTime(1.0e-20))
+        for at in (0.25, HomotopyContinuation.HCCore.PathTime(1.0e-20, true))
             check_calls(A, A, start, is_lin ? A.tx1 : A.tx, at, nothing)
             for B in (HomotopyContinuation.HCCore.dd_buffer(A), HomotopyContinuation.HCCore.qd_buffer(A))
                 B.x .= start
@@ -656,7 +647,7 @@ end
     F_lb = InterpretedSystem(System([y1^2 + y2 - 3, y1 + y2^2 - 3], [y1, y2]))
     H_td, _ = HC.total_degree_start_system(F_lb; seed = 1)
     W_td = HC.HCCore.BatchWorkspace(H_td, Val(8))
-    @test W_td.vtable.eval_values != C_NULL
+    @test HC.HCCore.has_packed_residual(W_td)
     function _chord_alloc(W)
         fill!(W.r_buf, 0.5)
         HC.HCCore.pack_batch_homotopy!(W, W.homotopy, 1.0, 0.0, false, false)
@@ -664,6 +655,12 @@ end
         @allocated HC.HCCore.batch_eval_chord!(W, true)
     end
     @test _chord_alloc(W_td) == 0
+    fill!(reinterpret(Float64, W_td.x8), 0.3)
+    HC.HCCore.batch_eval_chord!(W_td, true)
+    chord_values = collect(reinterpret(Float64, W_td.u8))
+    HC.HCCore.batch_eval_and_jac!(W_td, W_td.homotopy)
+    @test !all(iszero, chord_values)
+    @test chord_values ≈ reinterpret(Float64, W_td.u8) rtol = 1.0e-14
 
     # 4. First-class InterpretedHomotopyWrapper (nonlinear in t, parameterized, SIMD, charts, Krawczyk :full)
     @var z1 z2 t a

@@ -21,7 +21,7 @@ end
 # even if the residual is large. Check the original rows in this case.
 function _consistent_start(T::Tracker, x)
     length(T.u) == length(x) && return true
-    _homotopy_eval_and_jac!(T.u, T.U, T.homotopy, T.seg, x, 1.0, nothing, false)
+    _homotopy_eval_and_jac!(T.u, T.U, T.homotopy, T.seg, x, PathTime(1.0), nothing, false)
     for i in eachindex(T.u)
         scale = 0.0
         for j in eachindex(x)
@@ -76,7 +76,7 @@ end
     elseif x₀ isa AbstractVector{ComplexQD}
         @cold _init_ext_start_qd!(T, x₀, st)::Bool
     else
-        ok = newton_update!(T, st.x, st.r, st) && taylor_coefficients!(T, st.x, st.r, st)
+        ok = newton_update!(T, st.x, path_time(st), st) && taylor_coefficients!(T, st.x, path_time(st), st)
         ok || (@cold _init_escalate!(T, st)::Bool)
     end
     if check_start
@@ -245,18 +245,6 @@ end
     return false
 end
 
-@noinline function _drive_line_start_clock!(
-        T::Tracker, st::TrackState, opts::TrackerOptions,
-        limit::Int, pause::Bool, @nospecialize(blowup_σ::Union{Nothing, Vector{Float64}}),
-        blowup_thresh::Float64, dd_limit::Int, @nospecialize(extension::Union{Nothing, RetryExtension}),
-        steps_entry::Int
-    )
-    return _drive_line_core!(
-        T, st, opts, limit, pause, blowup_σ, blowup_thresh, dd_limit,
-        extension, steps_entry, Val(true)
-    )
-end
-
 # The caller owns the tracker until resumption: its SegmentState, Taylor coefficients,
 # precision, weights and trust region stay on T alongside the TrackState checkpoint `st`.
 @native_nospecializeinfer function drive_line(
@@ -279,25 +267,18 @@ end
         return st
     end
     steps_entry = st.accepted + st.rejected
-    if st.start_clock
-        return @cold _drive_line_start_clock!(
-            T, st, opts, limit, pause, blowup_σ,
-            blowup_thresh, dd_limit, extension, steps_entry
-        )
-    end
     _drive_line_core!(
         T, st, opts, limit, pause, blowup_σ, blowup_thresh, dd_limit,
-        extension, steps_entry, Val(false)
+        extension, steps_entry
     )
 end
 
 @native_nospecializeinfer @noinline function _drive_line_core!(
         T::Tracker{H, Seg, L, Tag}, st::TrackState, opts::TrackerOptions{Tag},
         limit::Int, pause::Bool, @nospecialize(blowup_σ::Union{Nothing, Vector{Float64}}),
-        blowup_thresh::Float64, dd_limit::Int, extension::Union{Nothing, RetryExtension{Tag}},
-        steps_entry::Int,
-        ::Val{SC}
-    ) where {H, Seg, L, Tag, SC}
+        blowup_thresh::Float64, dd_limit::Int, @nospecialize(extension::Union{Nothing, RetryExtension}),
+        steps_entry::Int
+    ) where {H, Seg, L, Tag}
     status = :success
     max_level = max(MAX_LEVEL[opts.max_precision], precision_level(T))
     x = st.x
@@ -324,7 +305,7 @@ end
             pause && return st
             status = :max_steps
             if extension !== nothing
-                ext = extension::RetryExtension
+                ext = extension::RetryExtension{Tag}
                 if ext.stop === nothing
                     stop = _line_result(T, st, status, steps_entry)
                     _can_extend(stop) || return stop
@@ -356,19 +337,13 @@ end
         if _need_start_clock(Δs, st, segment_endpoints(T.seg)[1], T.homotopy)
             st.t = 1 - st.r
             st.start_clock = true
-            if !SC
-                return @cold _drive_line_start_clock!(
-                    T, st, opts, limit, pause, blowup_σ,
-                    blowup_thresh, dd_limit, extension, steps_entry
-                )
-            end
         end
         if rung_now == DOUBLE_DOUBLE
             st.dd_steps += 1
         elseif rung_now == QUAD_DOUBLE
             st.qd_steps += 1
         end
-        use_sc = SC && st.start_clock
+        use_sc = st.start_clock
         if _step_too_small(Δs, st, opts)
             status = :step_size_too_small
             break
@@ -376,7 +351,7 @@ end
         st.cost_units += _rung_cost_weight(rung_now)
         t′ = use_sc ? min(st.t + Δs, 0.5) : 0.0
         r′ = use_sc ? 1 - t′ : max(0.0, st.r - Δs)
-        at = SC ? (st.start_clock ? StartTime(t′) : r′) : r′
+        at = use_sc ? PathTime(t′, true) : PathTime(r′)
         h = use_sc ? t′ - st.t : st.r - r′
         # Record the limited trial for path_info, even if the corrector rejects it.
         st.last_trial_step = h
@@ -418,7 +393,7 @@ end
             st.mixed_backoff = min(st.mixed_backoff * 2, 16)
             st.clean_steps = 0
             st.rejected += 1
-            here = SC ? (st.start_clock ? StartTime(st.t) : st.r) : st.r
+            here = path_time(st)
             if !(@cold _qd_retry_mixed!(T, qd_buffer(T), here, st)::Bool)
                 status = :terminated_nonfinite
                 break
@@ -500,9 +475,10 @@ end
             end
             st.r = r′
             st.t = t′
-            SC && (st.start_clock &= st.t < 0.5)
+            st.start_clock &= st.t < 0.5
             update_weights!(T, x)
             _commit_history!(st, h, rules)
+            rung > rung_now && reanchor_probe!(T, st, rules)
             if use_det
                 if rung != rung_now
                     _det_reanchor!(
@@ -519,7 +495,7 @@ end
                     end
                 end
             end
-            t_now = (SC && st.start_clock) ? st.t : 1.0 - st.r
+            t_now = st.start_clock ? st.t : 1.0 - st.r
             _advance_step!(
                 st, t_now, opts, T.τ[], iters, nrm, Θ, rung, h,
                 regular_f64 ? rules : _REGULAR_OFF, in_endgame_seg, κ̂
@@ -532,8 +508,7 @@ end
                 if clean
                     st.clean_steps += 1
                     if st.clean_steps ≥ st.deesc_threshold
-                        at_now = SC ? (st.start_clock ? StartTime(st.t) : st.r) : st.r
-                        @cold try_deescalate!(T, at_now, st)
+                        @cold try_deescalate!(T, path_time(st), st)
                     end
                 else
                     st.clean_steps = 0
@@ -544,7 +519,7 @@ end
                 return st
             end
         else
-            here = SC && st.start_clock ? StartTime(st.t) : st.r
+            here = path_time(st)
             retry = _retry_step!(T, st, opts, h, here, nrm, Θ, converged, max_level)
             if retry !== :retry
                 status = retry
@@ -616,7 +591,9 @@ end
     else
         @cold _qd_escalate!(T, qd_buffer(T), old, st.x, here, st)::Bool
     end
-    return ok ? :retry : :terminated_nonfinite
+    ok || return :terminated_nonfinite
+    reanchor_probe!(T, st, _active_rules(T.homotopy, opts))
+    return :retry
 end
 
 @inline function _initial_checkpoint!(st, opts, τ, t)

@@ -74,39 +74,6 @@ function BatchSlot(m::Int, n::Int, lu)
 end
 BatchSlot(n::Int, lu) = BatchSlot(n, n, lu)
 
-# When an arc drains, the Newton and Taylor queues can have very few
-# live lanes. Keep the same slots and queue order but evaluate a narrower
-# polynomial tape and solve the corresponding dense systems together.
-mutable struct _ArcBatch{N}
-    homotopy::ParameterHomotopy{ModelKit.InterpretedSystem}
-    m::Int
-    n::Int
-    F_int::ModelKit.InterpretedSystem
-    lu8::BatchSplitLU{N}
-    x8::Vector{ComplexVec{N}}
-    p8::Vector{ComplexVec{N}}
-    u8::Vector{ComplexVec{N}}
-    Δx8::Vector{ComplexVec{N}}
-    dy1::Vector{ComplexVec{N}}
-    dy2::Vector{ComplexVec{N}}
-    tx1::TaylorVector{1, ComplexVec{N}}
-    tx2::TaylorVector{2, ComplexVec{N}}
-    tx3::TaylorVector{3, ComplexVec{N}}
-    tp_arc::TaylorVector{4, ComplexVec{N}}
-    scale_c::Nothing
-    scale_d::Nothing
-    pH::Vector{ComplexF64}
-    qH::Vector{ComplexF64}
-    pq::Vector{ComplexF64}
-    slots::Vector{BatchSlot}
-    batch_ids::Vector{Int}
-    conv_lanes::Vector{Int}
-    r_buf::Vector{Float64}
-    fp_buf::Vector{Bool}
-    s_buf::Vector{Float64}
-    tapes::ModelKit.Tapes{Vector{ComplexVec{N}}, ComplexVec{N}}
-end
-
 mutable struct BatchWorkspace{N}
     homotopy::_TrackerHomotopy
     m::Int
@@ -129,7 +96,6 @@ mutable struct BatchWorkspace{N}
     # Preallocated SIMD evaluation buffers
     x8::Vector{ComplexVec{N}}
     p8::Vector{ComplexVec{N}}
-    p_arc::Vector{ComplexVec{N}}
     t8::Base.RefValue{ComplexVec{N}}
     omc8::Base.RefValue{ComplexVec{N}}
     dt8::Base.RefValue{ComplexVec{N}}
@@ -155,8 +121,6 @@ mutable struct BatchWorkspace{N}
     pq::Vector{ComplexF64}
     p_slope_sc::Vector{ComplexF64}
     p_arc_perp::Vector{ComplexF64}
-    p_arc_bend::Vector{ComplexF64}
-    p_arc_quad::Vector{ComplexF64}
     # Active slot pool + queues
     slots::Vector{BatchSlot}
     free_slots::Vector{Int}
@@ -177,38 +141,12 @@ mutable struct BatchWorkspace{N}
     probe_x::Vector{ComplexF64}
     probe_p::Vector{ComplexF64}
     active::Int
-    pair::Union{Nothing, _ArcBatch{2}}
-    quad::Union{Nothing, _ArcBatch{4}}
     qr_det_lu::Union{Nothing, BatchSplitLU{N}}
 end
 
-const _BatchBuffers = Union{BatchWorkspace, _ArcBatch}
 @inline _width(::BatchWorkspace{N}) where {N} = N
-@inline _width(::_ArcBatch{N}) where {N} = N
-
-function _ArcBatch(W::BatchWorkspace, ::Val{N}) where {N}
-    T = ComplexVec{N}
-    n, np = W.n, W.np
-    H_param = unwrap_homotopy(W.homotopy)::ParameterHomotopy{ModelKit.InterpretedSystem}
-    F_sys = W.F_sys::ModelKit.InterpretedSystem
-    return _ArcBatch{N}(
-        H_param, n, n, F_sys, BatchSplitLU{N}(n),
-        zeros(T, n), zeros(T, np), zeros(T, n), zeros(T, n), zeros(T, n), zeros(T, n),
-        TaylorVector{1}(T, n), TaylorVector{2}(T, n), TaylorVector{3}(T, n),
-        TaylorVector{4}(T, np), nothing, nothing, W.pH, W.qH, W.pq,
-        W.slots, W.batch_ids, W.conv_lanes, W.r_buf, W.fp_buf, W.s_buf,
-        ModelKit.tapes(F_sys.cache, Vector{T})
-    )
-end
 
 @inline _batch_buffers(W::BatchWorkspace, m, opts) = W
-
-function _evaluate_factor!(A::_ArcBatch, opts::TrackerOptions)
-    ModelKit.execute!(A.u8, A.lu8.M, A.tapes.jac, A.x8, A.p8)
-    LA.factor_batch_split!(A.lu8)
-    return nothing
-end
-@inline _evaluate_factor!(A::_ArcBatch, opts::TrackerOptions, ::Bool) = _evaluate_factor!(A, opts)
 
 @inline extract_lane!(slot::SolverLU, lu::BatchSplitLU, w::Int) =
     extract_lane!(slot.split::SplitLU, lu, w)
@@ -536,7 +474,7 @@ else # !WASM_BUILD
         end
     end
 
-    init_batch_homotopy!(W::BatchWorkspace, H::OpaqueHomotopy) = init_batch_homotopy!(W, H.inner)
+    init_batch_homotopy!(W::BatchWorkspace, H::OpaqueHomotopy) = init_batch_homotopy!(W, H.kernel)
 
     @inline function set_batch_chord!(
             W::BatchWorkspace{N}, H::OpaqueHomotopy,
@@ -586,7 +524,7 @@ else # !WASM_BUILD
             W::BatchWorkspace{N}, H::OpaqueHomotopy, ::Val{K}, tx,
             incremental::Bool
         ) where {N, K}
-        batch_taylor!(W, H.inner, Val(K), tx, incremental)
+        batch_taylor!(W, H.kernel, Val(K), tx, incremental)
         nothing
     end
     @inline batch_taylor!(
@@ -726,7 +664,7 @@ function BatchWorkspace(H_op::_BatchWorkspaceHomotopy, ::Val{N}) where {N}
     # Groups of 2–3 and 4–7 paths fit in one pool. Larger groups use
     # the full pool and refill slots as paths finish.
     pool = N == BATCH_W ? BATCH_POOL : 2N - 1
-    H_raw = unwrap_homotopy(H_op)
+    H_raw = kernel_homotopy(H_op)
     F_int = batch_eval_target(H_op)
     (F_int === nothing && !_supports_custom_batch(H_raw)) &&
         throw(ArgumentError("homotopy $(typeof(H_raw)) does not support batch tracking"))
@@ -850,7 +788,7 @@ function BatchWorkspace(H_op::_BatchWorkspaceHomotopy, ::Val{N}) where {N}
         H_op, m, n, np, F_int, F_sys, has_direct_param_tape, vtable,
         lu8, schur_input, block_schur_input, tri_schur_input, banded_input, false, false, false,
         immediate_thresh, 0,
-        fill(z, n), fill(z, np), ComplexVec{N}[], Ref(z), Ref(z), Ref(z), batch_work, bw_ref, bw_ptr,
+        fill(z, n), fill(z, np), Ref(z), Ref(z), Ref(z), batch_work, bw_ref, bw_ptr,
         fill(z, m), fill(z, m, n), fill(z, n),
         fill(z, n), fill(z, m),
         TaylorVector{1}(ComplexVec{N}, n),
@@ -860,7 +798,7 @@ function BatchWorkspace(H_op::_BatchWorkspaceHomotopy, ::Val{N}) where {N}
         TaylorVector{4}(ComplexVec{N}, np),
         scale_c, scale_d,
         ComplexF64[], ComplexF64[], ComplexF64[], ComplexF64[],
-        ComplexF64[], ComplexF64[], ComplexF64[],
+        ComplexF64[],
         slots,
         collect(pool:-1:1),
         sizehint!(Int[], pool),
@@ -875,7 +813,7 @@ function BatchWorkspace(H_op::_BatchWorkspaceHomotopy, ::Val{N}) where {N}
         jac_row_ptr, jac_col_idx, jac_slot_idx,
         jac_tape, jac_p_offset,
         zeros(ComplexF64, n), zeros(ComplexF64, np),
-        0, nothing, nothing, qr_det_lu,
+        0, qr_det_lu,
     )
     init_batch_homotopy!(W, H_op)
     return W
@@ -980,7 +918,7 @@ end
     return nothing
 end
 
-function _pack_batch_x!(W::_BatchBuffers, m::Int, use_xhat::Bool)
+function _pack_batch_x!(W::BatchWorkspace, m::Int, use_xhat::Bool)
     raw_x = reinterpret(reshape, Float64, W.x8)
     slots = W.slots
     batch_ids = W.batch_ids
@@ -1031,7 +969,7 @@ end
     return nothing
 end
 
-@inline function _scale_u!(W::_BatchBuffers)
+@inline function _scale_u!(W::BatchWorkspace)
     c = W.scale_c
     c === nothing && return nothing
     u8 = W.u8

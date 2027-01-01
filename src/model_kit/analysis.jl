@@ -122,7 +122,7 @@ end
 
 Analyze the SSA instruction graph of `T` for dependency classes and polynomial degrees.
 """
-analyze_taylor_tape(T::TaylorTape) = _analyze_ssa(T.sequence, T.instructions, size(T.tape, 2))
+analyze_taylor_tape(T::TaylorTape) = analyze_sequence(T.sequence)
 
 """
     analyze_sequence(seq::InstructionSequence) -> TapeAnalysis

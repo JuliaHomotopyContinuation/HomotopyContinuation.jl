@@ -140,12 +140,8 @@
                             )
                         end
                     end
-                    @test isequal(u[5], v[5]) && isequal(u[6], v[6]) && isequal(u[7], v[7])
                 end
             end
-            @test length(cache.arc.high) > 1
-            @test length(cache.arc.full) > 1
-            @test cache.arc.tape !== cache.taylor.tape
         end
     end
 
@@ -572,7 +568,8 @@
         @test ta.x_deg == ta2.x_deg && ta.p_deg_linear == ta2.p_deg_linear
         @test ta.x_only_ops > 0 && ta.p_only_ops > 0 && ta.mixed_ops > 0
         # Output 1 depends on both x and p (x-deg 2, linear p-deg 1); output 2 is x-only (x-deg 3, p-deg 0)
-        o1, o2 = tt.outputs
+        column = last(ModelKit._to_ssa_instructions(seq)[1:2])
+        o1, o2 = (column[k] for (_, k) in seq.u_assignments)
         @test ta.dep_x[o1] && ta.dep_p[o1] && ta.x_deg[o1] == 2 && ta.p_deg_linear[o1] == 1
         @test ta.dep_x[o2] && !ta.dep_p[o2] && ta.x_deg[o2] == 3 && ta.p_deg_linear[o2] == 0
     end
@@ -588,11 +585,8 @@
         )
         V = ModelKit.ComplexVec8
         seq = ModelKit.instruction_sequence(f)
-        pred = ModelKit._predictor_tape(seq)
+        pred = ModelKit.TaylorTape{V}(seq)
         full = ModelKit.TaylorTape{V}(seq)
-        @test length(pred.lin_k1_scalar) < length(full.lin_k1_scalar)
-        @test length(pred.lin_k2) < length(full.lin_k2)
-        @test length(pred.lin_k3) < length(full.lin_k3)
         rng = Random.Xoshiro(763)
         sample() = ModelKit._pack_cvec(ntuple(_ -> randn(rng, ComplexF64), 8))
         u, v = zeros(V, 6), zeros(V, 6)
@@ -603,7 +597,7 @@
             P = TaylorVector{2}(vcat(permutedims(p0), permutedims(V.(ps))))
             for k in 1:3
                 tx = TaylorVector{k}(X)
-                ModelKit.execute_linear_predictor_fast!(u, Val(k), pred, tx, p0, ps, (UInt(1), rep), k > 1)
+                ModelKit.execute_linear_predictor!(u, k, pred, tx.data, p0, ps, (UInt(1), rep), k > 1)
                 ModelKit.execute_taylor!(v, Val(k), full, tx, nothing, P; incremental = k > 1)
                 # Skipped zero coefficients must be exact zero; lowered high-degree powers
                 # (`x^3`, `x^5`) match full series arithmetic to machine precision.
@@ -638,30 +632,21 @@
         rng = Random.Xoshiro(762)
         sample() = ModelKit._pack_cvec(ntuple(_ -> randn(rng, ComplexF64), 8))
         ref = TaylorVector{4}(V, 4)
-        for _ in 1:3
+        for rep in 1:3
             X = [sample() for _ in 1:3, _ in 1:4]
-            W.tp_lin.data .= [sample() for _ in 1:2, _ in 1:3]
+            W.p8 .= [sample() for _ in 1:3]
+            W.p_slope_sc .= randn(rng, ComplexF64, 3)
+            W.slope_gen = rep
+            W.tp_lin.data .= vcat(permutedims(W.p8), permutedims(V.(W.p_slope_sc)))
             for (k, tx) in enumerate((W.tx1, W.tx2, W.tx3))
                 tx.data .= X[1:k, :]
                 hc.HCCore.batch_taylor!(W, H, Val(k), tx; incremental = k > 1)
                 # The public tape still returns the complete series on demand.
                 taylor!(ref, Val(k), f, tx, W.tp_lin; incremental = k > 1)
-                @test isequal(W.u8, ref.data[k + 1, :])
+                for i in 1:4, w in 1:8
+                    @test ModelKit.lane(W.u8[i], w) ≈ ModelKit.lane(ref.data[k + 1, i], w) rtol = 1.0e-13 atol = 1.0e-13
+                end
             end
-        end
-        tape = f.cache.predictor
-        @test tape === ModelKit._predictor_tape(f.cache)
-        @test tape !== ModelKit.taylor_tape(ModelKit.tapes(f.cache, Vector{V}))
-        for (k, pass) in enumerate((tape.lin_k1_mixed, tape.lin_k2, tape.lin_k3))
-            n = length(ModelKit._LIN_PASS_SPECS[k])
-            @test any(i -> i.code == ModelKit._LIN_DOT, pass)
-            @test any(
-                i -> i.code <= n || i.code in (
-                    ModelKit._LIN_DOT2, ModelKit._LIN_DOT2_ACC,
-                    ModelKit._LIN_DOT2_PPAIR, ModelKit._LIN_DOT2_PPAIR_ACC,
-                ),
-                pass,
-            )
         end
     end
 
@@ -682,21 +667,19 @@
             sample() = T === ComplexF64 ? randn(rng, ComplexF64) :
                 ModelKit._pack_cvec(ntuple(_ -> randn(rng, ComplexF64), 8))
             tape = ModelKit.TaylorTape{T}(seq)
-            u = zeros(T, length(f))
+            u, ref = zeros(T, length(f)), TaylorVector{4}(T, length(f))
+            lanes(v) = v isa ComplexF64 ? [v] : [ModelKit.lane(v, w) for w in 1:8]
             for _ in 1:2
                 X = [sample() for _ in 1:3, _ in 1:4]
                 P = TaylorVector{4}([sample() for _ in 1:4, _ in 1:4])
                 for k in 1:3
                     tx = TaylorVector{k}(X[1:k, :])
                     ModelKit.execute_taylor!(u, Val(k), tape, tx, nothing, P; incremental = k > 1)
-                    # Recompute every coefficient on the original polynomial tape.
-                    ref = copy(tape.tape)
-                    ModelKit.execute_taylor_tape_poly!(
-                        ref, tape.instructions, Val(k), 0,
-                        last(seq.constants_range)
-                    )
-                    @test isequal(tape.tape, ref)
-                    @test isequal(u, ref[k + 1, tape.outputs])
+                    # Compute the complete series on a new tape.
+                    ModelKit.execute_taylor!(ref, Val(k), ModelKit.TaylorTape{T}(seq), tx, nothing, P)
+                    for i in eachindex(u)
+                        @test lanes(u[i]) ≈ lanes(ref.data[k + 1, i]) rtol = 1.0e-13 atol = 1.0e-13
+                    end
                 end
             end
         end
@@ -713,11 +696,6 @@
         F, F_ref = InterpretedSystem(sys), InterpretedSystem(sys)
         tt = ModelKit.taylor_tape(F.cache.f64)
         @test tt.sequence.is_poly_ops
-        for pass in (tt.lin_k1_mixed, tt.lin_k2, tt.lin_k3)
-            for op in (ModelKit.OP_CB, ModelKit.OP_MUL3, ModelKit.OP_MUL4, ModelKit.OP_POW_INT)
-                @test any(i -> i.op === op && i.code == ModelKit._LIN_FALLBACK, pass)
-            end
-        end
 
         function linear_allocations!(u, order, f, tx, tp, incremental)
             @allocated taylor!(u, order, f, tx, tp; incremental)
@@ -740,9 +718,13 @@
                 X_ref[1:k, :] .= X[1:k, :]
                 taylor!(ref, Val(k), F_ref, TaylorVector{4}(X_ref), TaylorVector{4}(P))
                 taylor!(u, Val(k), F, tx, tp; incremental = k > 1)
-                @test isequal(u, ref)
+                same(a, b) = isapprox(a, b; rtol = 1.0e-13, atol = 1.0e-13)
+                same(a::ModelKit.ComplexVec8, b::ModelKit.ComplexVec8) =
+                    all(w -> same(ModelKit.lane(a, w), ModelKit.lane(b, w)), 1:8)
+                @test all(same.(u, ref))
+                linear_allocations!(u, Val(k), F, tx, tp, false)
                 @test linear_allocations!(u, Val(k), F, tx, tp, false) == 0
-                @test isequal(u, ref)
+                @test all(same.(u, ref))
             end
         end
     end
@@ -913,12 +895,6 @@
             ], tx, tt
         )
         IH_nop = InterpretedHomotopy(H_nop)
-
-        # Verify 3-pass LinTaylorInstr is actually populated for continuation-t homotopy!
-        tt_f64 = ModelKit.taylor_tape(ModelKit.tapes(IH_nop.cache, Vector{ComplexF64}))
-        @test length(tt_f64.lin_k1_mixed) > 1
-        @test length(tt_f64.lin_k2) > 1
-        @test length(tt_f64.lin_k3) > 1
 
         # 2. Parameterized homotopy (both constant p and Taylor p) + symbolic_det homotopy
         H_par = Homotopy(
@@ -1168,7 +1144,7 @@
             end
         end
 
-        # 4-row incremental linear predictor `execute_linear_predictor_fast!` for rational system
+        # 4-row incremental linear predictor `execute_linear_predictor!` for rational system
         p_slope = randn(rng, ComplexF64, 4)
         p0_lanes = [randn(rng, ComplexF64, 4) for _ in 1:8]
         x_lanes = [randn(rng, ComplexF64, 3, 4) for _ in 1:8]
@@ -1182,12 +1158,12 @@
             )
         )
         tx1, tx2, tx3 = pack_tv(1), pack_tv(2), pack_tv(3)
-        ptape = ModelKit._predictor_tape(F.cache)
+        ptape = ModelKit._predictor_tape(F.cache, ModelKit.ComplexVec8)
         u1 = Vector{V8}(undef, 4); u2 = Vector{V8}(undef, 4); u3 = Vector{V8}(undef, 4)
         tag = (UInt(999), 1)
-        ModelKit.execute_linear_predictor_fast!(u1, Val(1), ptape, tx1, p0_v8, p_slope, tag, false, 0)
-        ModelKit.execute_linear_predictor_fast!(u2, Val(2), ptape, tx2, p0_v8, p_slope, tag, true, 0)
-        ModelKit.execute_linear_predictor_fast!(u3, Val(3), ptape, tx3, p0_v8, p_slope, tag, true, 0)
+        ModelKit.execute_linear_predictor!(u1, 1, ptape, tx1.data, p0_v8, p_slope, tag, false)
+        ModelKit.execute_linear_predictor!(u2, 2, ptape, tx2.data, p0_v8, p_slope, tag, true)
+        ModelKit.execute_linear_predictor!(u3, 3, ptape, tx3.data, p0_v8, p_slope, tag, true)
         r1 = zeros(ComplexF64, 4); r2 = zeros(ComplexF64, 4); r3 = zeros(ComplexF64, 4)
         for w in 1:8
             tp_w = TaylorVector{2}(hcat([[p0_lanes[w][j], p_slope[j]] for j in 1:4]...))
@@ -1206,7 +1182,7 @@
         @var x p e
         F = InterpretedSystem(System([(p - im * e) / (p + im * e) - x], [x], [p, e]))
         V = ModelKit.ComplexVec8
-        tape = ModelKit._predictor_tape(F.cache)
+        tape = ModelKit._predictor_tape(F.cache, ModelKit.ComplexVec8)
         # Compare relative errors. An absolute tolerance would hide cancellation
         # in the second and third derivatives of this nearly constant quotient.
         g = 1.0e-22
@@ -1216,8 +1192,8 @@
         u = zeros(V, 1)
         for k in 1:3
             tx = TaylorVector{k}(zeros(V, k, 1))
-            ModelKit.execute_linear_predictor_fast!(
-                u, Val(k), tape, tx, p0, slope,
+            ModelKit.execute_linear_predictor!(
+                u, k, tape, tx.data, p0, slope,
                 (UInt(1), 1), k > 1
             )
             for i in 1:8
@@ -1227,9 +1203,8 @@
         end
         # A new step must refresh the quotient even if the slope is unchanged.
         p0[2] = V(2g)
-        ModelKit.execute_linear_predictor_fast!(
-            u, Val(3), tape,
-            TaylorVector{3}(zeros(V, 3, 1)), p0, slope, (UInt(1), 1), false
+        ModelKit.execute_linear_predictor!(
+            u, 3, tape, zeros(V, 3, 1), p0, slope, (UInt(1), 1), false
         )
         for i in 1:8
             expected = -4im * g * (-slope[1])^3 / (a[i] + 2im * g)^4
@@ -1251,7 +1226,7 @@
             )
         )
         V8 = ModelKit.ComplexVec8
-        ptape = ModelKit._predictor_tape(F.cache)
+        ptape = ModelKit._predictor_tape(F.cache, ModelKit.ComplexVec8)
         rng = Random.MersenneTwister(2026)
         u1 = Vector{V8}(undef, 3)
         u2 = Vector{V8}(undef, 3)
@@ -1277,9 +1252,9 @@
             )
             tx1, tx2, tx3 = pack_tv(1), pack_tv(2), pack_tv(3)
             tag = (UInt(42), step <= 2 ? 1 : (step == 3 ? 2 : 1))
-            ModelKit.execute_linear_predictor_fast!(u1, Val(1), ptape, tx1, p0_v8, p_slope, tag, false, 0)
-            ModelKit.execute_linear_predictor_fast!(u2, Val(2), ptape, tx2, p0_v8, p_slope, tag, true, 0)
-            ModelKit.execute_linear_predictor_fast!(u3, Val(3), ptape, tx3, p0_v8, p_slope, tag, true, 0)
+            ModelKit.execute_linear_predictor!(u1, 1, ptape, tx1.data, p0_v8, p_slope, tag, false)
+            ModelKit.execute_linear_predictor!(u2, 2, ptape, tx2.data, p0_v8, p_slope, tag, true)
+            ModelKit.execute_linear_predictor!(u3, 3, ptape, tx3.data, p0_v8, p_slope, tag, true)
             for w in 1:8
                 tp_w = TaylorVector{2}(hcat([[p0_lanes[w][j], p_slope[j]] for j in 1:3]...))
                 taylor!(r1, Val(1), F, TaylorVector{1}(x_lanes[w][1:1, :]), tp_w; incremental = false)

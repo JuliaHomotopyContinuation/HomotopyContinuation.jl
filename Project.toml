@@ -7,7 +7,6 @@ authors = ["Sascha Timme <me@saschatimme.com>", "Paul Breiding <pbrdng@gmail.com
 DynamicPolynomials = "7c1d4256-1411-5781-91ec-d7bc3513ac07"
 Arblib = "fb37089c-8514-4489-9461-98f9c8763369"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
-MixedSubdivisions = "291d046c-3347-11e9-1e74-c3d251d406c6"
 Mmap = "a63ad114-7e13-5084-954f-fe012c677804"
 MultiFloats = "bdf0d083-296b-4888-a5b6-7498122e68a5"
 MultivariatePolynomials = "102ac46a-7ee4-5c85-9060-abc95bfdeaa3"
@@ -16,9 +15,6 @@ Preferences = "21216c6a-2e73-6563-6e65-726566657250"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 SHA = "ea8e919c-243c-51af-8825-aaa63cd721ce"
 Serialization = "9e88b42a-f829-5b0c-bbe9-9e923198166b"
-
-[sources]
-MixedSubdivisions = {url = "https://github.com/saschatimme/MixedSubdivisions.jl.git", rev = "67889741ede7d7c86cf53a35dec955cd8d067bb3"}
 
 [weakdeps]
 SemialgebraicSets = "8e049039-38e8-557d-ae3a-bc521ccf6204"
@@ -31,7 +27,6 @@ DynamicPolynomials = "0.5, 0.6, 0.7"
 SemialgebraicSets = "0.3"
 Arblib = "1.2"
 LinearAlgebra = "1"
-MixedSubdivisions = "2"
 Mmap = "1"
 MultiFloats = "3.3"
 MultivariatePolynomials = "0.5, 0.6"

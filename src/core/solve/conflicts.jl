@@ -187,7 +187,7 @@ end
 
 @noinline function _endpoint_estimates_single!(
         est::Vector{NewtonEstimate}, dc,
-        xs::Vector{Vector{ComplexF64}}, p::Union{Nothing, Vector{ComplexF64}},
+        xs::Vector{Vector{ComplexF64}}, p::Vector{ComplexF64},
         weights::Vector{Float64}
     )
     @inbounds for k in eachindex(est)
@@ -627,10 +627,10 @@ Base.@nospecializeinfer @noinline function endpoint_conflicts(
         (r_e == 0.0 || dup_caches[1].F === F1)
     nw = use_pool ? min(length(dup_caches), length(Hs), length(ok_eval)) : min(length(Hs), length(ok_eval))
     Ws_cached = Ws_ref === nothing ? nothing : Ws_ref[]
-    p_vec = isnothing(p_eff) ? nothing : Vector{ComplexF64}(p_eff)
-    D = if _can_batch_endpoint_estimates(Ws_cached, F1, p_vec, length(ok_eval))
+    p_vec = isnothing(p_eff) ? ComplexF64[] : Vector{ComplexF64}(p_eff)
+    D = if p_eff !== nothing && _can_batch_endpoint_estimates(Ws_cached, F1, p_vec, length(ok_eval))
         @cold _batch_endpoint_conflicts(
-            Ws_cached, Hs, F1, xs_eval, p_vec::Vector{ComplexF64},
+            Ws_cached, Hs, F1, xs_eval, p_vec,
             weights_full, Float64(r_e), dup_caches, use_pool
         )::Certification.DuplicateResult
     elseif !use_pool && (nw ≤ 1 || length(ok_eval) < 2)

@@ -166,19 +166,20 @@ diagonal start system directly in `O(n)` without a second `InterpretedSystem`, s
 SIMD batch tracking, `ComplexDF64`/`ComplexQD` rungs, and unweighted
 `ℙ^n` projective chart compactification.
 """
-struct TotalDegreeHomotopy{S} <: AbstractLinearBlendHomotopy
+struct TotalDegreeHomotopy{S} <: AbstractTapeBlendHomotopy
     F::S
     degrees::Vector{Int}
-    γ::Vector{ComplexF64}
+    γ::SubArray{ComplexF64, 1, Vector{ComplexF64}, Tuple{UnitRange{Int}}, true} # into kernel.p
     chart_spec::Union{Nothing, ChartSpec}
     jac_subset_F::Bool
+    kernel::ParameterHomotopy{ModelKit.InterpretedSystem}
 end
 
 Base.show(io::IO, H::TotalDegreeHomotopy) =
     print(io, "TotalDegreeHomotopy(degrees = ", Printing.short_list(H.degrees), ")")
 
 checkpoint_start_data(H::TotalDegreeHomotopy) =
-    (:total_degree, Checkpoints.content_hash(H.F.system), H.degrees, H.γ)
+    (:total_degree, Checkpoints.content_hash(H.F.system), H.degrees, Vector(H.γ))
 
 function _td_jac_subset_F(F, chart_spec::Union{Nothing, ChartSpec})
     chart_spec === nothing || return false
@@ -202,23 +203,87 @@ function TotalDegreeHomotopy(
     length(γ) == n || throw(DimensionMismatch("Expected $n γ phases, got $(length(γ))"))
     degs = Int[Int(d) for d in degrees]
     all(>=(1), degs) || throw(ArgumentError("All degrees must be ≥ 1, got $degs"))
+    kernel = ParameterHomotopy(
+        ModelKit.InterpretedSystem(_td_blend_system(F, degs, chart_spec)),
+        ComplexF64[γ; 0], ComplexF64[zeros(n); 1]
+    )
     return TotalDegreeHomotopy(
-        F, degs, Vector{ComplexF64}(γ), chart_spec,
-        _td_jac_subset_F(F, chart_spec)
+        F, degs, view(kernel.p, 1:n), chart_spec, _td_jac_subset_F(F, chart_spec), kernel
     )
 end
 
-function worker_homotopy(H::TotalDegreeHomotopy)
-    return TotalDegreeHomotopy(ModelKit.worker_system(H.F), H.degrees, H.γ, H.chart_spec, H.jac_subset_F)
+# `h_i = b f_i + a_i g_i` with the parameters `(a, b)`: `(γ, 0)` at the start and `(0, 1)` at
+# the target.
+function _td_blend_system(F::ModelKit.InterpretedSystem, degs::Vector{Int}, spec::Union{Nothing, ChartSpec})
+    n = length(degs)
+    x = ModelKit.variables(F.system)
+    f = ModelKit.expressions(F.system)
+    parameters = ModelKit.Variable[blend_variable(i) for i in 1:(n + 1)]
+    b = ModelKit.Expression(parameters[end])
+    p = spec === nothing ? 0 : spec.pivots[1]
+    z = p == 0 ? one(ModelKit.Expression) : ModelKit.Expression(x[p])
+    h = Vector{ModelKit.Expression}(undef, n)
+    for i in 1:n
+        s = i == p ? one(z) : ModelKit.Expression(x[i])
+        p == 0 || (s = ModelKit.Expression(spec.σ[i]) * s)
+        h[i] = b * f[i] + ModelKit.Expression(parameters[i]) * (s^degs[i] - z^degs[i])
+    end
+    S = ModelKit.System(h, x, parameters, nothing, ModelKit.definitions(F.system))
+    return attach_programs!(
+        S, _td_blend_program(F.eval_ComplexF64.sequence, degs, spec, false),
+        _td_blend_program(F.jac_ComplexF64.sequence, degs, spec, true)
+    )
 end
 
-make_homotopy_work(::Type{E}, H::TotalDegreeHomotopy) where {E} =
-    ModelKit.TaylorVector{4}(E, length(H.degrees))
-@inline homotopy_work_type(::Type{E}, ::Type{<:TotalDegreeHomotopy}) where {E} =
-    ModelKit.TaylorVector{4, E}
+function _td_blend_program(seq::ModelKit.InstructionSequence, degs::Vector{Int}, spec::Union{Nothing, ChartSpec}, need_jac::Bool)
+    n = length(degs)
+    # The start terms are `s_i^d_i - z^d_i` with `z = 1` or the pivot variable of the chart.
+    p = spec === nothing ? 0 : spec.pivots[1]
+    B = TapeBuilder(length(seq.constants) + (p == 0 ? n + 1 : 4n), n + 1, n)
+    outputs = output_refs(seq, append_program!(B, seq))
+    b = parameter_ref(B, n + 1)
+    z = p == 0 ? constant_ref!(B, 1.0) : variable_ref(B, p)
+    for i in 1:n
+        d, a = degs[i], parameter_ref(B, i)
+        scale = p == 0 ? 1.0 : spec.σ[i]
+        s = variable_ref(B, i)
+        isone(scale) || i == p || (s = emit!(B, OP_MUL, constant_ref!(B, scale), s, s, s))
+        s_low = d == 1 || i == p ? NO_REF : power_ref!(B, s, d - 1)
+        z_low = d == 1 || p == 0 ? NO_REF : power_ref!(B, z, d - 1)
+        g = if i == p
+            top = constant_ref!(B, scale^d)
+            d == 1 ? emit!(B, OP_SUB, top, z, z, z) : emit!(B, OP_SUBMUL, z_low, z, top, top)
+        elseif d == 1
+            emit!(B, OP_SUB, s, z, z, z)
+        elseif p == 0
+            emit!(B, OP_MULSUB, s_low, s, z, z)
+        else
+            emit!(B, OP_MULMULSUB, s_low, s, z_low, z)
+        end
+        outputs[i, 1] = blend_ref!(B, b, outputs[i, 1], a, g)
+        need_jac || continue
+        for j in 1:n
+            g_j = NO_REF
+            if j == p || j == i
+                g_j = constant_ref!(B, j == p ? -Float64(d) : d * scale)
+                low = j == p ? z_low : s_low
+                low == NO_REF || (g_j = emit!(B, OP_MUL, g_j, low, low, low))
+            end
+            outputs[i, j + 1] = blend_ref!(B, b, outputs[i, j + 1], a, g_j)
+        end
+    end
+    return finish_program(B, outputs)
+end
+
+function worker_homotopy(H::TotalDegreeHomotopy)
+    kernel = worker_kernel(H)
+    return TotalDegreeHomotopy(
+        ModelKit.worker_system(H.F), H.degrees, view(kernel.p, 1:length(H.degrees)),
+        H.chart_spec, H.jac_subset_F, kernel
+    )
+end
 
 is_chart_homotopy(H::TotalDegreeHomotopy) = H.chart_spec !== nothing
-@inline blend_taylor_buf(::TotalDegreeHomotopy, work) = work
 
 function homotopy_chart_spec(
         H::TotalDegreeHomotopy, x::AbstractVector{ComplexF64},
@@ -269,165 +334,6 @@ function chart_homotopy(
         return nothing
     return TotalDegreeHomotopy(F_chart, H.degrees, H.γ; chart_spec = spec)
 end
-
-# Core O(n) start-term blend for evaluation & Jacobian (affine or ℙ^n chart)
-function _td_blend_eval_and_jac!(
-        u::AbstractVector{T},
-        U::Union{Nothing, AbstractMatrix{T}},
-        H::TotalDegreeHomotopy,
-        x::AbstractVector{T},
-        c::T,
-        omc::T,
-    ) where {T}
-    if T <: Complex && iszero(c)
-        return nothing
-    end
-    degs = H.degrees
-    γ = H.γ
-    n = length(degs)
-    spec = H.chart_spec
-    omc_zero = T <: Complex && iszero(omc)
-    if U !== nothing
-        if omc_zero
-            fill!(U, zero(T))
-        elseif T === ComplexF64 && imag(omc) == 0.0
-            s = real(omc)
-            @inbounds for idx in eachindex(U)
-                z = U[idx]
-                U[idx] = ComplexF64(s * real(z), s * imag(z))
-            end
-        else
-            @inbounds for idx in eachindex(U)
-                U[idx] = omc * U[idx]
-            end
-        end
-    end
-    if spec === nothing
-        @inbounds for i in 1:n
-            di = degs[i]
-            cγ = c * convert(T, γ[i])
-            xi = x[i]
-            p_dm1 = _td_pow(xi, di - 1)
-            gi = p_dm1 * xi - one(T)
-            u[i] = omc_zero ? (cγ * gi) : (omc * u[i] + cγ * gi)
-            if U !== nothing
-                U[i, i] = U[i, i] + cγ * (di * p_dm1)
-            end
-        end
-    else
-        p = spec.pivots[1]
-        σ = spec.σ
-        zp = x[p]
-        @inbounds for i in 1:n
-            di = degs[i]
-            cγ = c * convert(T, γ[i])
-            zp_dm1 = _td_pow(zp, di - 1)
-            zp_d = zp_dm1 * zp
-            if i == p
-                σp_d = _td_pow(convert(T, σ[p]), di)
-                u[i] = omc_zero ? (cγ * (σp_d - zp_d)) : (omc * u[i] + cγ * (σp_d - zp_d))
-                if U !== nothing
-                    U[i, p] = U[i, p] - cγ * (di * zp_dm1)
-                end
-            else
-                σi = σ[i]
-                zi_s = σi * x[i]
-                zi_dm1 = _td_pow(zi_s, di - 1)
-                zi_d = zi_dm1 * zi_s
-                u[i] = omc_zero ? (cγ * (zi_d - zp_d)) : (omc * u[i] + cγ * (zi_d - zp_d))
-                if U !== nothing
-                    U[i, i] = U[i, i] + cγ * ((di * σi) * zi_dm1)
-                    U[i, p] = U[i, p] - cγ * (di * zp_dm1)
-                end
-            end
-        end
-    end
-    return nothing
-end
-
-function _td_blend_taylor!(
-        u::AbstractVector{T},
-        ::Val{K},
-        H::TotalDegreeHomotopy,
-        tf::AbstractMatrix{T},
-        tx::AbstractMatrix{T},
-        c0::T,
-        omc0::T,
-        c1::T,
-    ) where {K, T}
-    degs = H.degrees
-    γ = H.γ
-    n = length(degs)
-    spec = H.chart_spec
-    zT = zero(T)
-    if spec === nothing
-        @inbounds for i in 1:n
-            di = degs[i]
-            γi = convert(T, γ[i])
-            x0 = tx[1, i]
-            x1 = K >= 2 ? tx[2, i] : zT
-            x2 = K >= 3 ? tx[3, i] : zT
-            j0, j1, j2, j3 = _td_pow_jet(x0, x1, x2, di, Val(K))
-            tg_km1, tg_k = if K == 1
-                (γi * (j0 - one(T)), γi * j1)
-            elseif K == 2
-                (γi * j1, γi * j2)
-            else
-                (γi * j2, γi * j3)
-            end
-            u[i] = omc0 * tf[K + 1, i] + c0 * tg_k + c1 * (tg_km1 - tf[K, i])
-        end
-    else
-        p = spec.pivots[1]
-        σ = spec.σ
-        zp0 = tx[1, p]
-        zp1 = K >= 2 ? tx[2, p] : zT
-        zp2 = K >= 3 ? tx[3, p] : zT
-        @inbounds for i in 1:n
-            di = degs[i]
-            γi = convert(T, γ[i])
-            p0, p1, p2, p3 = _td_pow_jet(zp0, zp1, zp2, di, Val(K))
-            if i == p
-                σp_d = _td_pow(convert(T, σ[p]), di)
-                tg_km1, tg_k = if K == 1
-                    (γi * (σp_d - p0), -γi * p1)
-                elseif K == 2
-                    (-γi * p1, -γi * p2)
-                else
-                    (-γi * p2, -γi * p3)
-                end
-            else
-                σi = σ[i]
-                z0 = σi * tx[1, i]
-                z1 = K >= 2 ? σi * tx[2, i] : zT
-                z2 = K >= 3 ? σi * tx[3, i] : zT
-                a0, a1, a2, a3 = _td_pow_jet(z0, z1, z2, di, Val(K))
-                tg_km1, tg_k = if K == 1
-                    (γi * (a0 - p0), γi * (a1 - p1))
-                elseif K == 2
-                    (γi * (a1 - p1), γi * (a2 - p2))
-                else
-                    (γi * (a2 - p2), γi * (a3 - p3))
-                end
-            end
-            u[i] = omc0 * tf[K + 1, i] + c0 * tg_k + c1 * (tg_km1 - tf[K, i])
-        end
-    end
-    return nothing
-end
-
-@inline blend_eval_and_jac!(u, U, H::TotalDegreeHomotopy, x, c, omc, ::Any) =
-    _td_blend_eval_and_jac!(u, U, H, x, c, omc)
-
-@inline blend_taylor!(
-    u, ::Val{K}, H::TotalDegreeHomotopy, tf, tx, c0, omc0, c1, ::Any, ::Bool
-) where {K} =
-    _td_blend_taylor!(u, Val(K), H, tf, tx.data, c0, omc0, c1)
-@inline blend_taylor!(
-    u, ::Val{K}, H::TotalDegreeHomotopy, tf, tx, c0, omc0, c1, ::Any;
-    incremental::Bool = false
-) where {K} =
-    _td_blend_taylor!(u, Val(K), H, tf, tx.data, c0, omc0, c1)
 
 ##############################################################################
 # 4. Exact Total Degrees, `bezout_number`, `total_degree`, & Start Constructors

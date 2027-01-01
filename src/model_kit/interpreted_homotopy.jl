@@ -72,7 +72,7 @@ function taylor!(
     ) where {M}
     tt = taylor_tape(tapes(H.cache, x, t_, p))
     execute_taylor!(
-        u, Order, tt, x, _coerce_t_jet(eltype(tt.tape), _normalize_t_jet(t_)), p,
+        u, Order, tt, x, _coerce_t_jet(eltype(tapes(H.cache, x, t_, p).eval.tape), _normalize_t_jet(t_)), p,
         incremental, assign_highest_order_only
     )
     return u

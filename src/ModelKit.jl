@@ -255,6 +255,8 @@ else
     end
 end
 
+include("./model_kit/sorting.jl")
+using .Sorting: sort!, sort, sortperm
 include("./model_kit/numbers.jl")
 include("./model_kit/dag.jl")
 include("./model_kit/polynomial.jl")
@@ -273,12 +275,14 @@ include("./model_kit/acb.jl")
 include("./model_kit/disk_ball.jl")
 include("./model_kit/instruction_sequence.jl")
 include("./model_kit/instruction_interpreter.jl")
+include("./model_kit/row_programs.jl")
 include("./model_kit/taylor_model.jl")
 include("./model_kit/directional_ad.jl")
 include("./model_kit/analysis.jl")
 include("./model_kit/abstract_system_homotopy.jl")
 include("./model_kit/interpreted_system.jl")
 include("./model_kit/affine_composition.jl")
+include("./model_kit/blend_tape.jl")
 include("./model_kit/interpreted_homotopy.jl")
 
 # Package-internal ModelKit API (unexported; non-underscore bindings used across submodules)
@@ -304,9 +308,7 @@ const tm_mag = _tm_mag
 const appended_evaluator = _appended_evaluator
 const affine_evaluator = _affine_evaluator
 const arc_predict! = _arc_predict!
-const arc_predictor_tape = _arc_predictor_tape
 const predictor_tape = _predictor_tape
-const warm_predictor_plan! = _warm_predictor_plan!
 const extract_jacobian! = _extract_jacobian!
 const matches_parameter_degrees = _matches_parameter_degrees
 const dd_sum = _dd_sum

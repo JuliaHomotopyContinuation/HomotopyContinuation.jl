@@ -276,10 +276,10 @@ const FINAL_TAIL_CONTRACTION = 0.8
         try_pre_chord = (k == 1 && have_pre_lu)
         if try_pre_chord || (allow_chord && k > 1 && isfinite(accuracy) && accuracy <= 1.0e-4)
             ok_c = B === nothing ? chord_newton_update!(
-                    T, x, 0.0, st; reuse_at = k > 1,
+                    T, x, PathTime(0.0), st; reuse_at = k > 1,
                     have_dd_residual = unchanged, lu = active_lu
                 ) :
-                extended_chord_newton_update!(T, B, B.x, 0.0, st; reuse_at = true)
+                extended_chord_newton_update!(T, B, B.x, PathTime(0.0), st; reuse_at = true)
             if ok_c
                 a_c = weighted_norm(T.Δx, T.w)
                 ref_a = try_pre_chord ? init_accuracy : accuracy
@@ -291,10 +291,10 @@ const FINAL_TAIL_CONTRACTION = 0.8
         end
         if !used_chord
             ok = B === nothing ? newton_update!(
-                    T, x, 0.0, st; reuse_at = k > 1,
+                    T, x, PathTime(0.0), st; reuse_at = k > 1,
                     have_dd_residual = ok_c || unchanged, float_residual
                 ) :
-                extended_newton_update!(T, B, B.x, 0.0, st; reuse_at = k > 1)
+                extended_newton_update!(T, B, B.x, PathTime(0.0), st; reuse_at = k > 1)
             ok || break
             B === nothing && (active_lu = T.LU)
             a = weighted_norm(T.Δx, T.w)
@@ -387,17 +387,17 @@ end
     )
     T.rung[] = rung
     B.x .= x₀
-    return extended_newton_update!(T, B, B.x, st.r, st) && taylor_coefficients!(T, B.x, st.r, st)
+    return extended_newton_update!(T, B, B.x, path_time(st), st) && taylor_coefficients!(T, B.x, path_time(st), st)
 end
 
 @noinline function _init_escalate_ext!(T::Tracker, B::Extended, st::TrackState)
     B.x .= st.x
-    extended_newton_update!(T, B, B.x, st.r, st) || return false
+    extended_newton_update!(T, B, B.x, path_time(st), st) || return false
     # If the Float64 start point is already inside Newton's basin, polish B.x to native
     # extended precision so initial Taylor coefficients are not contaminated by 1e-16·κ noise.
     if weighted_norm(T.Δx, T.w) ≤ T.options.newton_tol
         B.x .-= B.Δx
-        if extended_newton_update!(T, B, B.x, st.r, st) &&
+        if extended_newton_update!(T, B, B.x, path_time(st), st) &&
                 weighted_norm(T.Δx, T.w) ≤ T.options.newton_tol
             B.x .-= B.Δx
         end
@@ -405,7 +405,7 @@ end
             st.x[i] = ComplexF64(B.x[i])
         end
     end
-    return taylor_coefficients!(T, B.x, st.r, st)
+    return taylor_coefficients!(T, B.x, path_time(st), st)
 end
 
 @noinline function _init_escalate!(T::Tracker, st::TrackState)

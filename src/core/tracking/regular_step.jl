@@ -234,6 +234,7 @@ end
     return step, q, has_q, τ_fwd, promote
 end
 
+@inline path_time(st) = st.start_clock ? PathTime(st.t, true) : PathTime(st.r)
 @inline _need_start_clock(step, st, from, H) =
     !st.start_clock && step < 4eps() * st.r && st.r > 0.5 && from == 1 && homotopy_is_linear_t(H)
 

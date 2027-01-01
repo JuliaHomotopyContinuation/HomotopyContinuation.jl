@@ -423,6 +423,11 @@ mutable struct _QRDetProj
     M::Matrix{ComplexF64}
     lu::SplitLU
     valid::Bool
+    Vr::Matrix{Float64}
+    Vi::Matrix{Float64}
+    τr::Vector{Float64}
+    τi::Vector{Float64}
+    exp_new::Vector{Int}
 end
 
 function _QRDetProj(m::Int, n::Int)
@@ -432,7 +437,7 @@ function _QRDetProj(m::Int, n::Int)
         ones(Float64, m), zeros(Int, m), 0,
         Vector{Float64}(undef, m), Vector{Float64}(undef, m),
         Matrix{Float64}(undef, n, n), Matrix{Float64}(undef, n, n),
-        Matrix{ComplexF64}(undef, n, n), SplitLU(n), false
+        Matrix{ComplexF64}(undef, n, n), SplitLU(n), false, zeros(m, n), zeros(m, n), zeros(n), zeros(n), zeros(Int, m)
     )
 end
 
@@ -440,7 +445,7 @@ function Base.copy(q::_QRDetProj)
     return _QRDetProj(
         q.m, q.n, copy(q.Qr), copy(q.Qi), copy(q.rs), copy(q.rs_exp), q.rs_exp_sum,
         similar(q.br), similar(q.bi), similar(q.Mr), similar(q.Mi), similar(q.M),
-        SplitLU(q.n), q.valid
+        SplitLU(q.n), q.valid, zeros(q.m, q.n), zeros(q.m, q.n), zeros(q.n), zeros(q.n), zeros(Int, q.m)
     )
 end
 

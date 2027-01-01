@@ -11,7 +11,6 @@ const HomotopyBatch = _HomotopyBatch
 const init_batch_work! = _init_batch_work!
 const batch_work = _batch_work
 const batch_lanes = _width
-const batch_width = _batch_width
 const batch_group = _batch_group
 const chord_c_omc_dc = _chord_c_omc_dc
 const has_reuse_homotopy_eval = _has_reuse_homotopy_eval
@@ -145,11 +144,11 @@ function precompile_warm_dd!(H::AbstractHomotopy, x0::AbstractVector)
     D_w = dd_buffer(T_w)
     D_w.x̂ .= x0
     T_w.rung[] = DOUBLE_DOUBLE
-    extended_newton_update!(T_w, D_w, D_w.x̂, 1.0, st_w)
-    taylor_coefficients!(T_w, D_w.x̂, 1.0, st_w)
+    extended_newton_update!(T_w, D_w, D_w.x̂, PathTime(1.0), st_w)
+    taylor_coefficients!(T_w, D_w.x̂, PathTime(1.0), st_w)
     _rule_a_violated(T_w)
-    _refresh_tau_cold!(T_w, st_w, 1.0, 0.0, 1.0, 0.0, 1)
-    _dd_escalate!(T_w, st_w.x, 1.0, st_w)
+    _refresh_tau_cold!(T_w, st_w, PathTime(1.0), 0.0, 1.0, 0.0, 1)
+    _dd_escalate!(T_w, st_w.x, PathTime(1.0), st_w)
     _det_init!(st_w, D_w.LU, length(x0))
     return nothing
 end
@@ -163,7 +162,7 @@ function precompile_warm_homotopy_dd!(H::AbstractHomotopy, start_pt)
     D_w = dd_buffer(T_w)
     D_w.x̂ .= st_w.x
     T_w.rung[] = DOUBLE_DOUBLE
-    extended_newton_update!(T_w, D_w, D_w.x̂, 1.0, st_w)
-    taylor_coefficients!(T_w, D_w.x̂, 1.0, st_w)
+    extended_newton_update!(T_w, D_w, D_w.x̂, PathTime(1.0), st_w)
+    taylor_coefficients!(T_w, D_w.x̂, PathTime(1.0), st_w)
     return nothing
 end

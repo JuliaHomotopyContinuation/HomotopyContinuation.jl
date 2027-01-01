@@ -584,7 +584,7 @@ end
     end
 end
 
-@inline function _batch_qr_reflector_col!(
+@noinline function _batch_qr_reflector_col!(
         F::BatchQR{W}, raw, raw_tau, raw_iv1, k::Int,
     ) where {W}
     m, M, invd, norm2, ok = F.m, F.M, F.invd, F.norm2, F.nonsingular

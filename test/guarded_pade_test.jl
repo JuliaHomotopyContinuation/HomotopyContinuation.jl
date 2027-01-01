@@ -191,7 +191,7 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
         w = [2.0]
         hc.HCCore._freeze_probe!(st, w)
         v = hc.HCCore._probe_dir(1)
-        probe(z, init = false) = hc.HCCore._probe_test!(st, w, init, i -> 2 * (v + z))
+        probe(z, init = false) = hc.HCCore._probe_test!(st, w, init, [2 * (v + z)])
         @test !probe(1.0, true)
         w[1] = 100.0
         @test hc.HCCore._probe_scale(st, w) == [2.0]
@@ -274,14 +274,14 @@ using HomotopyContinuation, HomotopyContinuation.ModelKit, LinearAlgebra, Random
             end
         end
         st = hc.TrackState(ones(ComplexF64, 2), 1.0, 0.8)
-        @test !hc.HCCore._probe_test!(st, ones(2), true, hc.HCCore._probe_dir)
-        @test !hc.HCCore._probe_test!(st, ones(2), false, i -> hc.HCCore._probe_dir(i) - 1)
-        @test !hc.HCCore._probe_test!(st, ones(2), false, i -> NaN + im)
+        @test !hc.HCCore._probe_test!(st, ones(2), true, hc.HCCore._probe_dir.(1:2))
+        @test !hc.HCCore._probe_test!(st, ones(2), false, hc.HCCore._probe_dir.(1:2) .- 1)
+        @test !hc.HCCore._probe_test!(st, ones(2), false, fill(NaN + 1.0im, 2))
         # A constant component dominates the global dot product. Check
         # the individual reversal only above the displacement at both ends.
         probe(v, init) = hc.HCCore._probe_test!(
             st, ones(2), init,
-            i -> hc.HCCore._probe_dir(i) + (i == 1 ? v : 100.0)
+            hc.HCCore._probe_dir.(1:2) .+ [v, 100.0]
         )
         @test !probe(0.5, true)
         @test !probe(-0.1, false)
@@ -886,13 +886,13 @@ end
             @test S.pt == ComplexF64[1.1, 0.1]
             @test S.tp_lin.data[2, :] == ComplexF64[0.9, 0.9]
             for B in (hc.HCCore.dd_buffer(T), hc.HCCore.qd_buffer(T))
-                for at in (1.0, hc.HCCore.StartTime(1.0e-18), 0.25, 0.0)
+                for at in (1.0, hc.HCCore.PathTime(1.0e-18, true), 0.25, 0.0)
                     hc.HCCore.extended_taylor_params!(B, S, H, at)
                     D = B.tp_lin.data
                     @test abs(D[1, 1] - D[1, 2] - 1) < 1.0e-30
                     @test abs(D[2, 1] - a.r) < 1.0e-30
                     @test D[2, 1] == D[2, 2]
-                    expected = at isa hc.HCCore.StartTime ? a.t + a.r * at.t : 1 - a.r * at
+                    expected = at isa hc.HCCore.PathTime ? a.t + a.r * at.value : 1 - a.r * at
                     @test abs(D[1, 2] - expected) < 1.0e-30
                 end
             end
@@ -1019,7 +1019,7 @@ end
         end
     end
 
-    # 7. Hadamard row-norm extraction (BatchWorkspace & _ArcBatch) and _had_effective_dL decomposition
+    # 7. Hadamard row-norm extraction (BatchWorkspace) and _had_effective_dL decomposition
     @testset "Hadamard row-norm extraction and effective drop decomposition" begin
         buf = Float64[]
         # (a) Smooth O(n) drift on n = 24: each row shrinks by 1.05x -> dL_raw = 24*log(1.05) ≈ 1.17,
@@ -1042,7 +1042,7 @@ end
         #     dL_raw = 6*log(2.2), dL_eff preserves exact per-row multiplicity log(2.2).
         @test isapprox(hc.HCCore._had_effective_dL(6 * log(2.2), fill(2.2^2, 6), ones(6), buf), log(2.2); rtol = 1.0e-12)
 
-        # (e) Exact parity between _batch_had_all! and sum(abs2, J[i,:]) on BatchWorkspace AND _ArcBatch{2,4}
+        # (e) Exact parity between _batch_had_all! and sum(abs2, J[i,:]) on BatchWorkspace
         @var z[1:6] c[1:6]
         eqs = [z[i]^2 + 0.3 * z[mod1(i + 1, 6)] * z[mod1(i + 2, 6)] - c[i] for i in 1:6]
         F6 = InterpretedSystem(System(eqs, z, c))

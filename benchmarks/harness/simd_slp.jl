@@ -89,7 +89,7 @@ function check_and_time(f, ::Type{T}, i) where {T}
         join(
             (
                 i, basename(first(MONODROMY_CASES[i])), width, m, n, length(p),
-                length(t.eval.sequence.instructions) - 1, length(t.arc.high) - 1,
+                length(t.eval.sequence.instructions) - 1,
                 tr, tn, tj, tt, ta,
             ), '\t'
         )
@@ -100,7 +100,7 @@ end
 function main()
     BLAS.set_num_threads(1)
     @assert Threads.nthreads() == BLAS.get_num_threads() == 1
-    println("case\tsystem\twidth\tm\tn\tparameters\toperations\thigh_only\tplain_value_ns\tvalue_ns\tjac_ns\tfull_taylor_ns\tpredictor_ns")
+    println("case\tsystem\twidth\tm\tn\tparameters\toperations\tplain_value_ns\tvalue_ns\tjac_ns\tfull_taylor_ns\tpredictor_ns")
     for (i, (path, _)) in enumerate(MONODROMY_CASES)
         f = InterpretedSystem(build_system(load_system(path * ".toml"), Variable, System))
         for T in (ComplexF64, MK.ComplexVec{2}, MK.ComplexVec4, MK.ComplexVec8)

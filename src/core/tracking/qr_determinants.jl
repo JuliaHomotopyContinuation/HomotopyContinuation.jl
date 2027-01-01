@@ -82,168 +82,75 @@ end
     return _qr_diag_finish(p, e)
 end
 
-@inline function _qr_row_exp_diff(proj::_QRDetProj, F::SplitQR, w::Int = 1)
-    rs_src = F.row_scale
-    rse = proj.rs_exp
-    esum = 0
-    mdiff = 0
+@inline _scale_exponent(sc::Float64) = (isfinite(sc) && sc > 0.0) ? Base.Math.exponent(sc) : 0
+
+_qr_row_exps!(e, F::SplitQR, w::Int) = (
     @inbounds for i in 1:F.m
-        sc = rs_src[i]
-        ei = (isfinite(sc) && sc > 0.0) ? Base.Math.exponent(sc) : 0
-        esum += ei
-        d = abs(rse[i] - ei)
-        d > mdiff && (mdiff = d)
-    end
-    return (esum, mdiff)
-end
-
-@inline function _qr_row_exp_diff(proj::_QRDetProj, F::BatchQR{W}, w::Int) where {W}
-    rs_src = F.row_scale
-    rse = proj.rs_exp
-    esum = 0
-    mdiff = 0
+        e[i] = _scale_exponent(F.row_scale[i])
+    end; e
+)
+_qr_row_exps!(e, F::BatchQR, w::Int) = (
     @inbounds for i in 1:F.m
-        sc = rs_src[w, i]
-        ei = (isfinite(sc) && sc > 0.0) ? Base.Math.exponent(sc) : 0
-        esum += ei
-        d = abs(rse[i] - ei)
-        d > mdiff && (mdiff = d)
-    end
-    return (esum, mdiff)
-end
-
-@inline function _qr_row_exp_diff(proj::_QRDetProj, F::ExtQR, w::Int = 1)
-    rsh = F.row_shift
-    rse = proj.rs_exp
-    esum = 0
-    mdiff = 0
+        e[i] = _scale_exponent(F.row_scale[w, i])
+    end; e
+)
+_qr_row_exps!(e, F::ExtQR, w::Int) = (
     @inbounds for i in 1:F.m
-        ei = rsh[i]
-        esum += ei
-        d = abs(rse[i] - ei)
-        d > mdiff && (mdiff = d)
-    end
-    return (esum, mdiff)
-end
+        e[i] = F.row_shift[i]
+    end; e
+)
+@inline _qr_ok(F::Union{SplitQR, ExtQR}, w::Int) = F.nonsingular[]
+@inline _qr_ok(F::BatchQR, w::Int) = F.nonsingular[w]
 
-@noinline function _qr_anchor_from_factor!(proj::_QRDetProj, F::SplitQR, w::Int = 1)
-    F.nonsingular[] || (proj.valid = false; return (false, 0.0, 0.0, 0.0, 0))
-    m, n = F.m, F.n
-    R, I, τr, τi, rs_src = F.re, F.im, F.τr, F.τi, F.row_scale
-    Qr, Qi, br, bi = proj.Qr, proj.Qi, proj.br, proj.bi
-    rs, rse = proj.rs, proj.rs_exp
-    esum = 0
-    @inbounds for i in 1:m
-        sc = rs_src[i]
-        rs[i] = sc
-        ei = (isfinite(sc) && sc > 0.0) ? Base.Math.exponent(sc) : 0
-        rse[i] = ei
-        esum += ei
-    end
-    proj.rs_exp_sum = esum
-    @inbounds for j in 1:n
-        fill!(br, 0.0); fill!(bi, 0.0)
-        br[j] = 1.0
-        for k in j:-1:1
-            LA.qr_apply_vec!(R, I, br, bi, k, m, τr[k], -τi[k])
-        end
-        for i in 1:m
-            Qr[j, i] = br[i]
-            Qi[j, i] = -bi[i]
-        end
-    end
-    proj.valid = true
-    return _qr_diag_det_raw(F, 1)
+@noinline function _qr_load_reflectors!(q::_QRDetProj, F::SplitQR, w::Int)
+    copyto!(q.Vr, F.re); copyto!(q.Vi, F.im); copyto!(q.τr, F.τr); copyto!(q.τi, F.τi)
+    copyto!(q.rs, F.row_scale)
+    return nothing
 end
-
-@noinline function _qr_anchor_from_factor!(proj::_QRDetProj, F::BatchQR{W}, w::Int) where {W}
-    F.nonsingular[w] || (proj.valid = false; return (false, 0.0, 0.0, 0.0, 0))
-    m, n = F.m, F.n
+@noinline function _qr_load_reflectors!(q::_QRDetProj, F::BatchQR{W}, w::Int) where {W}
     raw = reinterpret(reshape, Float64, F.M)
     raw_tau = reinterpret(reshape, Float64, F.τ)
-    rs_src = F.row_scale
-    wi = W + w
-    Qr, Qi, br, bi = proj.Qr, proj.Qi, proj.br, proj.bi
-    rs, rse = proj.rs, proj.rs_exp
-    esum = 0
-    @inbounds for i in 1:m
-        sc = rs_src[w, i]
-        rs[i] = sc
-        ei = (isfinite(sc) && sc > 0.0) ? Base.Math.exponent(sc) : 0
-        rse[i] = ei
-        esum += ei
-    end
-    proj.rs_exp_sum = esum
-    @inbounds for j in 1:n
-        fill!(br, 0.0); fill!(bi, 0.0)
-        br[j] = 1.0
-        for k in j:-1:1
-            tk_r = raw_tau[w, k]
-            tk_i = -raw_tau[wi, k]
-            sr, si = br[k], bi[k]
-            for i in (k + 1):m
-                ur, ui = raw[w, i, k], raw[wi, i, k]
-                vr, vi = br[i], bi[i]
-                sr = muladd(ur, vr, muladd(ui, vi, sr))
-                si = muladd(ur, vi, muladd(-ui, vr, si))
-            end
-            wr = muladd(tk_r, sr, -tk_i * si)
-            wi_v = muladd(tk_r, si, tk_i * sr)
-            br[k] -= wr
-            bi[k] -= wi_v
-            for i in (k + 1):m
-                ur, ui = raw[w, i, k], raw[wi, i, k]
-                br[i] = muladd(-ur, wr, muladd(ui, wi_v, br[i]))
-                bi[i] = muladd(-ur, wi_v, muladd(-ui, wr, bi[i]))
-            end
-        end
-        for i in 1:m
-            Qr[j, i] = br[i]
-            Qi[j, i] = -bi[i]
+    @inbounds for k in 1:F.n
+        q.τr[k], q.τi[k] = raw_tau[w, k], raw_tau[W + w, k]
+        for i in 1:F.m
+            q.Vr[i, k], q.Vi[i, k] = raw[w, i, k], raw[W + w, i, k]
         end
     end
-    proj.valid = true
-    return _qr_diag_det_raw(F, w)
+    @inbounds for i in 1:F.m
+        q.rs[i] = F.row_scale[w, i]
+    end
+    return nothing
+end
+@noinline function _qr_load_reflectors!(q::_QRDetProj, F::ExtQR, w::Int)
+    @inbounds for k in 1:F.n
+        t = ComplexF64(F.τ[k])
+        q.τr[k], q.τi[k] = real(t), imag(t)
+        for i in 1:F.m
+            v = ComplexF64(LA.ext_get(F.mat, i, k))
+            q.Vr[i, k], q.Vi[i, k] = real(v), imag(v)
+        end
+    end
+    @inbounds for i in 1:F.m
+        q.rs[i] = ldexp(1.0, F.row_shift[i])
+    end
+    return nothing
 end
 
-@noinline function _qr_anchor_from_factor!(proj::_QRDetProj, F::ExtQR, w::Int = 1)
-    F.nonsingular[] || (proj.valid = false; return (false, 0.0, 0.0, 0.0, 0))
-    m, n = F.m, F.n
-    mat, τ, rsh = F.mat, F.τ, F.row_shift
+@noinline function _qr_anchor!(proj::_QRDetProj)
+    m, n = proj.m, proj.n
+    Vr, Vi, τr, τi = proj.Vr, proj.Vi, proj.τr, proj.τi
     Qr, Qi, br, bi = proj.Qr, proj.Qi, proj.br, proj.bi
-    rs, rse = proj.rs, proj.rs_exp
     esum = 0
     @inbounds for i in 1:m
-        ei = rsh[i]
-        rse[i] = ei
-        rs[i] = ldexp(1.0, ei)
-        esum += ei
+        proj.rs_exp[i] = proj.exp_new[i]
+        esum += proj.exp_new[i]
     end
     proj.rs_exp_sum = esum
     @inbounds for j in 1:n
         fill!(br, 0.0); fill!(bi, 0.0)
         br[j] = 1.0
         for k in j:-1:1
-            tk = ComplexF64(τ[k])
-            tk_r, tk_i = real(tk), -imag(tk)
-            sr, si = br[k], bi[k]
-            for i in (k + 1):m
-                uk = ComplexF64(LA.ext_get(mat, i, k))
-                ur, ui = real(uk), imag(uk)
-                vr, vi = br[i], bi[i]
-                sr = muladd(ur, vr, muladd(ui, vi, sr))
-                si = muladd(ur, vi, muladd(-ui, vr, si))
-            end
-            wr = muladd(tk_r, sr, -tk_i * si)
-            wi_v = muladd(tk_r, si, tk_i * sr)
-            br[k] -= wr
-            bi[k] -= wi_v
-            for i in (k + 1):m
-                uk = ComplexF64(LA.ext_get(mat, i, k))
-                ur, ui = real(uk), imag(uk)
-                br[i] = muladd(-ur, wr, muladd(ui, wi_v, br[i]))
-                bi[i] = muladd(-ur, wi_v, muladd(-ui, wr, bi[i]))
-            end
+            LA.qr_apply_vec!(Vr, Vi, br, bi, k, m, τr[k], -τi[k])
         end
         for i in 1:m
             Qr[j, i] = br[i]
@@ -251,7 +158,15 @@ end
         end
     end
     proj.valid = true
-    return _qr_diag_det_raw(F, 1)
+    return nothing
+end
+
+function _qr_anchor_from_factor!(proj::_QRDetProj, F::Union{SplitQR, BatchQR, ExtQR}, w::Int = 1)
+    _qr_ok(F, w) || (proj.valid = false; return (false, 0.0, 0.0, 0.0, 0))
+    _qr_row_exps!(proj.exp_new, F, w)
+    _qr_load_reflectors!(proj, F, w)
+    _qr_anchor!(proj)
+    return _qr_diag_det_raw(F, w)
 end
 
 @inline function _qr_proj_det_finish!(proj::_QRDetProj)
@@ -350,7 +265,7 @@ end
     return _qr_proj_det_finish!(proj)
 end
 
-@inline function _det_rescale_history!(
+@noinline function _det_rescale_history!(
         p::_RegularHistory,
         nr::Float64, ni::Float64, na2::Float64, en::Int
     )
@@ -399,38 +314,33 @@ end
 @noinline function _qr_maybe_reanchor!(st, F::Union{SplitQR, BatchQR, ExtQR}, w::Int = 1)
     p = st.history
     (p === nothing || !p.det_has_curr) && return nothing
-    proj = p.qr_proj
-    if proj === nothing || !proj.valid
-        proj = _qr_proj!(st, F.m, F.n)
-        ok, nr, ni, na2, en = _qr_anchor_from_factor!(proj, F, w)
-        ok && _det_rescale_history!(p, nr, ni, na2, en)
-        return nothing
+    proj = _qr_proj!(st, F.m, F.n)
+    if proj.valid
+        ok_v, _, _, va2, ev = _qr_diag_det_raw(F, w)
+        ok_v || return nothing
+        _qr_row_exps!(proj.exp_new, F, w)
+        _qr_needs_reanchor(p, proj, va2, ev) || return nothing
     end
-    ok_v, _, _, va2, ev = _qr_diag_det_raw(F, w)
-    ok_v || return nothing
-    curr_esum, max_diff = _qr_row_exp_diff(proj, F, w)
-    need_reanchor = max_diff > 16
-    if !need_reanchor
-        shift_d = (2.0 * F.n / F.m) * (proj.rs_exp_sum - curr_esum)
-        s_int = round(Int, shift_d)
-        s_frac = shift_d - s_int
-        de2 = 2 * (p.det_curr_e - ev) - s_int
-        r2_rel = if -400 <= de2 <= 400
-            ldexp(p.det_curr_a2 / va2, de2) * exp2(-s_frac)
-        else
-            de2 > 0 ? Inf : 0.0
-        end
-        # When D_r(t) == D_r(t_a) (max_diff == 0), r2_rel equals cos^2 Θ exactly:
-        # re-anchor past ~48° (cos^2 < 0.45). When a row crossed a power-of-2 boundary
-        # (max_diff > 0), allow [0.22, 4.5] so harmless 2^{±1} equilibration flips do not
-        # trigger unnecessary Householder Q_a^* reconstructions.
-        need_reanchor = max_diff == 0 ? (r2_rel < 0.45) : !(0.22 <= r2_rel <= 4.5)
-    end
-    if need_reanchor
-        ok, nr, ni, na2, en = _qr_anchor_from_factor!(proj, F, w)
-        ok && _det_rescale_history!(p, nr, ni, na2, en)
-    end
+    ok, nr, ni, na2, en = _qr_anchor_from_factor!(proj, F, w)
+    ok && _det_rescale_history!(p, nr, ni, na2, en)
     return nothing
+end
+
+@noinline function _qr_needs_reanchor(p::_RegularHistory, proj::_QRDetProj, va2::Float64, ev::Int)
+    curr_esum, max_diff = 0, 0
+    @inbounds for i in 1:proj.m
+        curr_esum += proj.exp_new[i]
+        max_diff = max(max_diff, abs(proj.rs_exp[i] - proj.exp_new[i]))
+    end
+    max_diff > 16 && return true
+    shift_d = (2.0 * proj.n / proj.m) * (proj.rs_exp_sum - curr_esum)
+    s_int = round(Int, shift_d)
+    s_frac = shift_d - s_int
+    de2 = 2 * (p.det_curr_e - ev) - s_int
+    r2_rel = -400 <= de2 <= 400 ? ldexp(p.det_curr_a2 / va2, de2) * exp2(-s_frac) : (de2 > 0 ? Inf : 0.0)
+    # Equal row scales make r2_rel equal to cos^2 of the subspace angle. A row that
+    # crossed a power of two gets the wider window.
+    return max_diff == 0 ? (r2_rel < 0.45) : !(0.22 <= r2_rel <= 4.5)
 end
 
 @inline function _qr_maybe_reanchor!(st, F::SolverLU, w::Int = 1)
