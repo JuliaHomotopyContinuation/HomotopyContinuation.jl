@@ -338,7 +338,7 @@ function _polish_and_unscale_toric_records!(
                         z_try[j] = z_dd[j] - ComplexDF64(dc.Δ[j])
                     end
                     _eval_toric_scalar!(dc.ud, nothing, H, dc.sc_dd, z_try, one_dd)
-                    res_new = maximum(i -> Float64(abs(dc.ud[i])), 1:n; init = Inf)
+                    res_new = maximum(i -> Float64(abs(dc.ud[i])), 1:n; init = 0.0)
                     if isfinite(res_new) && res_new < res_cur
                         copyto!(z_dd, z_try)
                         res_cur = res_new

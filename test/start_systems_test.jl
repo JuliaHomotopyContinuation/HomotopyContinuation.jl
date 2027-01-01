@@ -1049,6 +1049,20 @@ end
                 @test norm(evaluate(H_sv.F_generic, s), Inf) < 1.0e-10 * max(1.0, norm(s, Inf)^3)
             end
 
+            # Endpoints of strongly scaled cells are polished to double-double accuracy.
+            R_polished = solve(H_sv, collect(st_sv); certify = :none)
+            extended = filter(r -> r.x_ext !== nothing, R_polished.records)
+            @test !isempty(extended)
+            PH = HomotopyContinuation.PolyhedralHomotopy
+            cache = PH._ToricCellDupCache(H_sv)
+            for r in extended
+                cell = H_sv.cell_of_path[r.start]
+                H_sv.active_cell[] = Int32(cell)
+                z = [r.x_ext[j] * exp2(-H_sv.cell_e[j, cell]) for j in eachindex(r.x_ext)]
+                PH._eval_toric_scalar!(cache.ud, nothing, H_sv, cache.sc_dd, z, one(ComplexDF64))
+                @test maximum(abs, cache.ud) < 1.0e-28
+            end
+
             # Reusable nonparametric Solver on multiscale system always pre-allocates pool_stage2!
             S_sv = Solver(sys_sv; start_system = :polyhedral, seed = 2026, certify = :full, workers = 1)
             @test S_sv.ab_initio !== nothing && S_sv.ab_initio.pool_stage2 !== nothing
