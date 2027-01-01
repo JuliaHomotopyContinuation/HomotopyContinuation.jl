@@ -1230,22 +1230,28 @@ function _witness_superset_on_slice(
     return NumericalIrreducibleDecomposition(sys, sets, WitnessSet[], reports, seed)
 end
 
-# Share the optimized Jacobian program. Each call needs its own writable tape.
+# Reuse the cached evaluator (`worker_system` provides a fresh writable tape).
 function _geometry_jacobian(F::System, x::Vector{ComplexF64})
-    program = ModelKit.solver_cache!(F, :geometry_jacobian) do
-        ModelKit.jacobian_interpreter(ComplexF64, F)
-    end
-    U = Matrix{ComplexF64}(undef, size(F))
-    ModelKit.execute!(nothing, U, ModelKit.interpreter(ComplexF64, program), x, nothing)
+    sys = HCCore.evaluator(F)
+    m, n = size(F)
+    u = Vector{ComplexF64}(undef, m)
+    U = Matrix{ComplexF64}(undef, m, n)
+    ModelKit.evaluate_and_jacobian!(u, U, sys, x, nothing)
     return U
+end
+
+@noinline function _jacobian_corank_svd(U::Matrix{ComplexF64}, n::Int)::Int
+    foreach(row -> iszero(row) || LinearAlgebra.normalize!(row), eachrow(U))
+    return n - LinearAlgebra.rank(U; rtol = 1.0e-10)
 end
 
 # The corank of the Jacobian matrix at a random point. All components have at least this dimension.
 function _generic_corank(F::System, seed)
-    n = nvariables(F)
+    m, n = size(F)
+    m == 0 && return n
     U = _geometry_jacobian(F, randn(Random.Xoshiro(seed), ComplexF64, n))
-    foreach(row -> iszero(row) || LinearAlgebra.normalize!(row), eachrow(U))
-    return n - LinearAlgebra.rank(U; rtol = 1.0e-10)
+    m == 1 && return any(!iszero, U) ? n - 1 : n
+    return ModelKit.@cold(_jacobian_corank_svd(U, n))::Int
 end
 
 """

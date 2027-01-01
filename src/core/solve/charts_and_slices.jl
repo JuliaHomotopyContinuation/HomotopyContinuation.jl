@@ -55,8 +55,17 @@ _replace_equations(sys::ModelKit.System, rows) = _is_charted(sys) ?
 # The rows of a system without the equation of the chart.
 _equation_rows(sys::ModelKit.System) = ModelKit.inline_defs(_original_system(sys))
 
+@noinline function _random_charted_system(sys::ModelKit.System, seed)::ModelKit.System
+    return _charted_system(
+        sys, LinearAlgebra.normalize(randn(_chart_rng(seed), ComplexF64, nvariables(sys)))
+    )
+end
+
 # The system for the geometric and slice-monodromy algorithms: on a chart if the variety is projective.
-function _projective_system(F, projective, seed, target_parameters = nothing)
+ModelKit.@native_nospecializeinfer @noinline function _projective_system(
+        @nospecialize(F), @nospecialize(projective), @nospecialize(seed),
+        @nospecialize(target_parameters = nothing)
+    )::ModelKit.System
     projective === :auto || projective isa Bool ||
         throw(ArgumentError("projective must be true, false or :auto"))
     sys = _specialize_parameters(_slice_system(F), target_parameters)
@@ -73,7 +82,7 @@ function _projective_system(F, projective, seed, target_parameters = nothing)
         )
     )
     homogeneous || throw(ArgumentError("expected homogeneous polynomial equations"))
-    return _charted_system(sys, LinearAlgebra.normalize(randn(_chart_rng(seed), ComplexF64, nvariables(sys))))
+    return ModelKit.@cold(_random_charted_system(sys, seed))::ModelKit.System
 end
 # A slice with constant terms cuts the affine cone.
 function _projective_slice_system(F, L::LinearSubspace, projective, seed, target_parameters)
