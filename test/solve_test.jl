@@ -1655,10 +1655,10 @@ end
         20p1 * p3 * p5 - 8p1 * p4^2 - 10p2^2 * p5 + 4p2 * p3 * p4 - p3^3,
     ]
     A = [
-+        -3 + im 9 + 6im -9 - 6im 9 + 5im 2 - 5im
-+        -5 + 7im 5im -1 + 3im -7 -7 + 2im
-+        -3 - 2im 1 + 4im 9 + 3im 1 - 5im 3 + 5im
-     ]
+        +        -3 + im 9 + 6im -9 - 6im 9 + 5im 2 - 5im
+        +        -5 + 7im 5im -1 + 3im -7 -7 + 2im
+        +        -3 - 2im 1 + 4im 9 + 3im 1 - 5im 3 + 5im
+    ]
     likelihood = [p[i] * sum(conj(A[j, k]) * differentiate(f[k], p[i]) * l[j] for j in 1:3, k in 1:5) - u[i] for i in 1:6]
     F = System([likelihood; f], [p; l], u)
     start_parameters = ComplexF64[
