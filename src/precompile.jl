@@ -7,9 +7,10 @@
 #    paths that cross `OpaqueHomotopy` / `BatchWorkspace` cfunction vtables and
 #    `MixedSubdivisions` (`ParameterHomotopy`, `Polyhedral`, `TotalDegree`,
 #    tearing, and 2-root `Monodromy`).
-# 2. Use static `precompile(route, ())` for `@polyvar` lowering, top-level
-#    `certify`/`certify_summary`, `result_iterator`, `solve_many`, `Solver`, and
-#    thin legacy keyword entries without executing extra runtime paths.
+# 2. Execute the user-facing entries (`certify`, `result_iterator`, `solve_many`,
+#    `Solver`, keyword methods) on tiny systems: their callees sit behind dynamic
+#    dispatch that static `precompile(route, ())` does not reach. Only `@polyvar`
+#    lowering stays static.
 import PrecompileTools
 
 PrecompileTools.@setup_workload begin
@@ -108,7 +109,7 @@ PrecompileTools.@setup_workload begin
             end
 
             precompile(polyvar_route, ())
-            precompile(wrappers_and_certify_route, ())
+            ModelKit.with_arena(wrappers_and_certify_route)
         end
     end
 end
