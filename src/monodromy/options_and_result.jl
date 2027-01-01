@@ -125,9 +125,13 @@ Configuration for [`monodromy_solve`](@ref), aligned with [`solve`](@ref) and [`
   `graph = :auto` (`:auto | :K4 | :petal | :arc_grid`), `max_active_nodes`,
   `parameter_sampler = nothing`, `record_permutations = false`, `check_starts = true`,
   `seed = rand(Random.RandomDevice(), UInt64)`.
-- For parameter vectors, `:auto` uses `:arc_grid` with two nodes and three
+- For parameter vectors, `:auto` uses `:arc_grid` with three nodes and three
   paths per pair. One path per pair requires at least three nodes. Other
   graph types use a default limit of six nodes. Slices use `:K4`.
+  With a start solution at `p₀`, and unless `p₀` is replaced by a random base
+  point, `p₀` stays a node: the target count and lack of progress are judged
+  there, and solutions of the other nodes that did not arrive along a loop are
+  tracked to `p₀` with the endgame.
   The parameter graphs use the original parameter vectors.
   `:arc_grid` connects `max_active_nodes` parameter values with `edges_per_pair`
   paths per pair (1 through 5, default 3), replacing one node at a time at
@@ -278,7 +282,7 @@ function _monodromy_options(
     automatic = graph === :auto
     graph = _monodromy_graph(graph, reuse_loops, mode === :slice)
     if isnothing(max_active_nodes)
-        max_active_nodes = graph === :arc_grid ? (edges_per_pair == 1 ? 3 : 2) : 6
+        max_active_nodes = graph === :arc_grid ? 3 : 6
     end
     if !isnothing(target_solutions_count)
         isnothing(expected) && isnothing(expected_orbits) ||
