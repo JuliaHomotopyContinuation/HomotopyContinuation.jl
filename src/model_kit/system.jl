@@ -42,7 +42,7 @@ function _validate_defs(
     )
     isempty(defs) && return
     known = union!(_variable_ids(vars), _variable_ids(params))
-    defined_so_far = BitSet()
+    defined_so_far = Set{Int}()
     all_def_lhs = _variable_ids(Variable[first(d) for d in defs])
     length(all_def_lhs) == length(defs) || throw(ArgumentError("Duplicate LHS variable in `defs`"))
     for (lhs, rhs) in defs
@@ -459,7 +459,7 @@ function sub_system(S::System, eq_indices::AbstractVector{<:Integer})
     isempty(S.defs) && return System(sub_exprs, copy(S.variables), copy(S.parameters), vg, Pair{Variable, Expression}[])
     def_by_id = _id_positions(Variable[first(d) for d in S.defs])
     needed = falses(length(S.defs))
-    visited = BitSet()
+    visited = Set{Int}()
     stack = Int32[e.id for e in sub_exprs]
     while !isempty(stack)
         id = pop!(stack)

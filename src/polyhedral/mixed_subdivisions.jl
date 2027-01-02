@@ -1,24 +1,11 @@
-# Copied from https://github.com/saschatimme/MixedSubdivisions.jl at commit 6788974 and trimmed to
-# what this package uses.
+# Copied from https://github.com/saschatimme/MixedSubdivisions.jl at commit ea93b81, trimmed to
+# what this package uses and changed so that less code is compiled.
 module MixedSubdivisions
-
-export mixed_volume,
-    MixedCellIterator,
-    MixedCell,
-    mixed_cells,
-    fine_mixed_cells,
-    fine_refinement,
-    is_fine,
-    volume,
-    normal,
-    indices,
-    support
 
 import LinearAlgebra
 import MultivariatePolynomials as MP
 import Random
 
-import Base: checked_add, checked_sub
 _noprogress(args...; kwargs...) = nothing
 
 ⊙(x::Integer, y::Integer) = Base.checked_mul(x, y)
@@ -26,26 +13,26 @@ _noprogress(args...; kwargs...) = nothing
 ⊖(x::Integer, y::Integer) = Base.checked_sub(x, y)
 
 """
-    MuliplicativeInverse(a::Signed)
+    MultiplicativeInverse(a::Signed)
 
 Computes a multiplicative inverse of a signed integer `a`.
 Currently the only supported function `div`.
 """
-struct MuliplicativeInverse{T <: Signed}
+struct MultiplicativeInverse{T <: Signed}
     a::T # a = p * 2^k
     p::T
     p_inv::T # multiplicative inverse of p
     shift::UInt8
 end
-function MuliplicativeInverse(a)
+function MultiplicativeInverse(a)
     k = convert(UInt8, trailing_zeros(a))
     p = a >> k
     p_inv = multiplicative_inverse_odd(p)
-    return MuliplicativeInverse(a, p, p_inv, k)
+    return MultiplicativeInverse(a, p, p_inv, k)
 end
 
-shift!(x::T, inv::MuliplicativeInverse{T}) where {T} = x >> inv.shift
-needs_shift(inv::MuliplicativeInverse) = inv.shift != 0
+shift!(x::T, inv::MultiplicativeInverse{T}) where {T} = x >> inv.shift
+needs_shift(inv::MultiplicativeInverse) = inv.shift != 0
 
 """
     multiplicative_inverse_odd(x)
@@ -127,7 +114,12 @@ The resulting cells are the cells of `τ` where ties are broken by `r` and then 
 """
 struct RefinedTarget{Ord <: TermOrdering} <: TermOrdering
     r::Vector{Int64}
+    r_bound::Int64
     tiebreaker::Ord
+end
+function RefinedTarget(r::Vector{Int64}, tiebreaker::Ord = LexicographicOrdering()) where {Ord <: TermOrdering}
+    r_bound = isempty(r) ? zero(Int64) : Int64(maximum(x -> abs(Int128(x)), r))
+    return RefinedTarget{Ord}(r, r_bound, tiebreaker)
 end
 RefinedTarget(r::Vector) = RefinedTarget(Vector{Int64}(r), LexicographicOrdering())
 
@@ -293,12 +285,12 @@ mutable struct MixedCellTable{T <: Signed, D <: Signed}
     # Then the other entries of `c` are also integers.
     # To compactly store the `c`s we only need to store n entries.
     # There are two entries associated to each configuration but three entries to the
-    # configuration where we picked the addtional column from.
+    # configuration where we picked the additional column from.
     # If we only have two entries, these have the same absolute value and just different signs.
     # If we have 3 values, then one value (the one corresponding to the additional column)
     # has as value -volume(mixed cell) and the sum of all three needs to add to 0.
     # So if we store the volume, we only need to store on other entry.
-    # So as a result it is suffcient to everything in a m × n matrix
+    # So as a result it is sufficient to everything in a m × n matrix
     circuit_table::Matrix{T}
     volume::T
 
@@ -328,7 +320,7 @@ function MixedCellTable{T}(
     ) where {T <: Signed}
     m, n = ncolumns(indexing), nconfigurations(indexing)
     circuits = zeros(Int64, m, n)
-    volume = T(fill_circuit_table ? fill_circuit_table!(circuits, indices, cayley, indexing) : 0)
+    volume = T(fill_circuit_table ? fill_circuit_table!(circuits, indices, cayley, indexing, Int64(table_limit(T))) : 0)
     M = MixedCellTable{T, widen(T)}(
         collect(NTuple{2, Int}, indices),
         convert(Matrix{T}, circuits),
@@ -343,7 +335,7 @@ function MixedCellTable{T}(
         zeros(T, m),
     )
     compute_table_col_bound!(M)
-    M.max_col_bound = maximum(M.table_col_bound)
+    M.max_col_bound = maximum(M.table_col_bound; init = zero(T))
     return M
 end
 
@@ -363,6 +355,24 @@ function Base.copy(M::MixedCellTable{T, D}) where {T, D}
     )
 end
 
+# Lightweight copy for SharedWork handoff: regeneration_stage_carry_over! only reads
+# indices, circuit_table, volume, indexing, table_col_bound, and max_col_bound.
+function share_copy(M::MixedCellTable{T, D}) where {T, D}
+    return MixedCellTable{T, D}(
+        copy(M.indices),
+        copy(M.circuit_table),
+        M.volume,
+        M.indexing,
+        copy(M.table_col_bound),
+        M.max_col_bound,
+        T[],
+        T[],
+        M.dot_bound,
+        D[],
+        T[],
+    )
+end
+
 function Base.:(==)(M₁::MixedCellTable, M₂::MixedCellTable)
     return M₁.volume == M₂.volume &&
         M₁.indices == M₂.indices && M₁.circuit_table == M₂.circuit_table
@@ -373,20 +383,23 @@ function fill_circuit_table!(
         mixed_cell_indices,
         cayley::Matrix,
         indexing::CayleyIndexing,
+        lim::Int64,
     )
     D = mixed_cell_submatrix(cayley, indexing, mixed_cell_indices)
-    volume = fill_circuit_table_float!(table, D, cayley, indexing)
+    volume = fill_circuit_table_float!(table, D, cayley, indexing, lim)
     # Float64 is not precise enough, compute the circuits exactly
-    return volume === nothing ? fill_circuit_table_exact!(table, D, cayley, indexing) : volume
+    return volume === nothing ? fill_circuit_table_exact!(table, D, cayley, indexing, lim) : volume
 end
 
-# Returns nothing if the circuits cannot be computed exactly with Float64.
-function fill_circuit_table_float!(table::Matrix{Int64}, D, cayley, indexing)
+# Returns nothing if the circuits cannot be computed exactly with Float64 or exceed `lim`.
+function fill_circuit_table_float!(table::Matrix{Int64}, D, cayley, indexing, lim::Int64)
     n = nconfigurations(indexing)
-    lu = LinearAlgebra.lu(D)
+    lu = LinearAlgebra.lu(D; check = false)
+    LinearAlgebra.issuccess(lu) || return nothing
     v = abs(LinearAlgebra.det(lu))
-    v < maxintfloat() || return nothing
+    (v < maxintfloat() && v ≤ lim) || return nothing
     volume = round(Int64, v)
+    volume > 0 || return nothing
     x = zeros(2n)
     y, b = zeros(Int64, 2n), zeros(Int64, 2n)
     # We need to compute the initial circuits from scratch
@@ -399,16 +412,16 @@ function fill_circuit_table_float!(table::Matrix{Int64}, D, cayley, indexing)
         LinearAlgebra.ldiv!(lu, x)
         for i in 1:2n
             x[i] *= volume
-            abs(x[i]) < maxintfloat() || return nothing
+            (abs(x[i]) < maxintfloat() && abs(x[i]) ≤ lim) || return nothing
             y[i] = round(Int64, x[i])
         end
-        # verify that we have a correct circuit, i.e., D * y == volume * b
+        # verify in Int128 that we have a correct circuit, i.e., D * y == volume * b
         for i in 1:2n
-            Dy_i = 0
+            Dy_i = zero(Int128)
             for j in 1:2n
-                Dy_i += D[i, j] * y[j]
+                Dy_i = Dy_i ⊕ (Int128(D[i, j]) ⊙ Int128(y[j]))
             end
-            Dy_i == volume * b[i] || return nothing
+            Dy_i == Int128(volume) ⊙ Int128(b[i]) || return nothing
         end
 
         # we pick every second entry of x
@@ -464,7 +477,7 @@ function exact_solve!(A::Matrix{BigInt}, B::Matrix{BigInt})
     return previous
 end
 
-function fill_circuit_table_exact!(table::Matrix{Int64}, D, cayley, indexing)
+function fill_circuit_table_exact!(table::Matrix{Int64}, D, cayley, indexing, lim::Int64)
     n = nconfigurations(indexing)
     A = Matrix{BigInt}(undef, 2n, 2n)
     B = Matrix{BigInt}(undef, 2n, size(cayley, 2))
@@ -475,10 +488,12 @@ function fill_circuit_table_exact!(table::Matrix{Int64}, D, cayley, indexing)
         B[i] = BigInt(cayley[i])
     end
     determinant = exact_solve!(A, B)
+    abs(determinant) ≤ lim || throw(OverflowError("Circuit table entries exceed the limit $lim."))
     for ind in indexing
         # we pick every second entry of the circuit
         for (k, l) in enumerate(1:2:2n)
             y = B[l, ind.cayley_index]
+            abs(y) ≤ lim || throw(OverflowError("Circuit table entries exceed the limit $lim."))
             table[ind.cayley_index, k] = Int64(determinant < 0 ? -y : y)
         end
     end
@@ -653,14 +668,35 @@ end
 
 Compute the dot product of the given inequality with `τ` in `Int128`.
 """
-function inequality_dot(cell::MixedCellTable, ineq::CayleyIndex, τ)
-    dot = -Int128(cell.volume) * τ[ineq.cayley_index]
+@inline function _inequality_dot_unchecked(cell::MixedCellTable, ineq::CayleyIndex, τ, ::Type{D}) where {D <: Signed}
+    vol = D(cell.volume)
+    dot = -vol * D(τ[ineq.cayley_index])
     @inbounds for i in 1:length(cell.indices)
         aᵢ, bᵢ = cell.indices[i]
-        τ_aᵢ, τ_bᵢ = τ[cell.indexing[i, aᵢ]], τ[cell.indexing[i, bᵢ]]
-        dot += cell.circuit_table[ineq.cayley_index, i] * (Int128(τ_aᵢ) - τ_bᵢ)
+        τ_aᵢ, τ_bᵢ = D(τ[cell.indexing[i, aᵢ]]), D(τ[cell.indexing[i, bᵢ]])
+        dot += D(cell.circuit_table[ineq.cayley_index, i]) * (τ_aᵢ - τ_bᵢ)
         if i == ineq.config_index
-            dot += Int128(cell.volume) * τ_bᵢ
+            dot += vol * τ_bᵢ
+        end
+    end
+    return dot
+end
+
+# For MixedCellTable{Int32} with Int32/Int64 weights: |vol|, |c| < 2^30 and |τ| < 2^63,
+# so each term is < 2^94 ≪ 2^127 and Int128 cannot overflow.
+function inequality_dot(cell::MixedCellTable{Int32}, ineq::CayleyIndex, τ::Union{Vector{Int32}, Vector{Int64}})
+    return _inequality_dot_unchecked(cell, ineq, τ, Int128)
+end
+function inequality_dot(cell::MixedCellTable, ineq::CayleyIndex, τ)
+    vol = Int128(cell.volume)
+    dot = (-vol) ⊙ Int128(τ[ineq.cayley_index])
+    @inbounds for i in 1:length(cell.indices)
+        aᵢ, bᵢ = cell.indices[i]
+        τ_aᵢ, τ_bᵢ = Int128(τ[cell.indexing[i, aᵢ]]), Int128(τ[cell.indexing[i, bᵢ]])
+        Δτ = τ_aᵢ ⊖ τ_bᵢ
+        dot = dot ⊕ (Int128(cell.circuit_table[ineq.cayley_index, i]) ⊙ Δτ)
+        if i == ineq.config_index
+            dot = dot ⊕ (vol ⊙ τ_bᵢ)
         end
     end
     return dot
@@ -708,6 +744,9 @@ function first_violated_inequality(
         τ_bound::Integer,
     ) where {T, D}
     compute_inequality_dots!(cell, τ, τ_bound)
+    r_dot_bound = _dot_bound_i128(cell, ord.r_bound)
+    use_r64 = r_dot_bound < typemax(Int64)
+    use_r128_fast = !use_r64 && r_dot_bound < typemax(Int128)
     found = false
     best = first(cell.indexing)
     best_τ, best_r = zero(D), zero(Int128)
@@ -717,7 +756,13 @@ function first_violated_inequality(
         if iszero(dot_τ)
             # only here r decides, so only here its dot product is needed
             is_valid_inquality(cell, I) || continue
-            dot_r = inequality_dot(cell, I, ord.r)
+            dot_r = if use_r64
+                Int128(_inequality_dot_unchecked(cell, I, ord.r, Int64))
+            elseif use_r128_fast
+                _inequality_dot_unchecked(cell, I, ord.r, Int128)
+            else
+                inequality_dot(cell, I, ord.r)
+            end
             dot_r < 0 || continue
         else
             dot_r = zero(Int128)
@@ -868,6 +913,7 @@ function exchange_column!(
         exchange::Exchange,
         ineq::CayleyIndex,
         τ_bound,
+        limit::T = table_limit(T),
     ) where {T}
     U = unsigned(widen(T))
     rotated_column, rotated_in_ineq = cell.rotated_column, cell.rotated_in_ineq
@@ -878,7 +924,7 @@ function exchange_column!(
     @inbounds begin
         d = circuit(cell, exchange, ineq, i)
         # |d| is the new volume
-        abs(d) ≤ table_limit(T) || return false
+        abs(d) ≤ limit || return false
         # Read out the inequality associated to the column we want to rotate in
         r_bound = zero(T)
         for k in 1:n
@@ -916,7 +962,7 @@ function exchange_column!(
         if exchange == exchange_second
             rc_bound += U(abs(cell.volume))
         end
-        table_update_fits(cell, d, r_bound, rc_bound) || return false
+        table_update_fits(cell, d, r_bound, rc_bound, limit) || return false
         table_update!(cell, d, rc_bound)
 
         #  the violated ineq is now an ineq at the old index
@@ -991,12 +1037,11 @@ end
 Checks whether all entries computed by `table_update!` are bounded by [`table_limit`](@ref).
 `r_bound` and `rc_bound` bound the absolute values of `rotated_in_ineq` and `rotated_column`.
 """
-function table_update_fits(cell::MixedCellTable{T}, d, r_bound, rc_bound) where {T}
+function table_update_fits(cell::MixedCellTable{T}, d, r_bound, rc_bound, limit::T = table_limit(T)) where {T}
     W = widen(T)
     U = unsigned(W)
     rotated_column, rotated_in_ineq = cell.rotated_column, cell.rotated_in_ineq
     table, table_col_bound = cell.circuit_table, cell.table_col_bound
-    limit = table_limit(T)
     vol = flipsign(cell.volume, d)
     # each new entry is (d * table[k, i] + rotated_in_ineq[i] * rotated_column[k]) / vol
     safe_bound = U(limit) * U(abs(vol))
@@ -1010,7 +1055,7 @@ function table_update_fits(cell::MixedCellTable{T}, d, r_bound, rc_bound) where 
         upper_bound ≤ safe_bound && continue
         # The bound is too pessimistic, check the actual entries.
         # The computation in W is exact since upper_bound < typemax(W).
-        vol⁻¹ = MuliplicativeInverse(W(vol))
+        vol⁻¹ = MultiplicativeInverse(W(vol))
         r̂ᵢ = W(rᵢ) * vol⁻¹.p_inv
         d̂ = W(d) * vol⁻¹.p_inv
         max_el = zero(W)
@@ -1033,13 +1078,13 @@ end
 
     m, n = size(table)
 
-    vol⁻¹ = MuliplicativeInverse(flipsign(cell.volume, d))
+    vol⁻¹ = MultiplicativeInverse(flipsign(cell.volume, d))
     @inbounds for i in Base.OneTo(n)
         rᵢ = rotated_in_ineq[i] # we need to manual hoist this out of the loop
         # computation in U -> no overflow possible
         upper_bound = d_bound * U(table_col_bound[i]) + U(abs(rᵢ)) * rc_bound
         # Can compute everything in T since we divide early
-        if upper_bound < U(typemax(T)) * U(vol⁻¹.p)
+        if upper_bound < U(typemax(T)) * U(abs(vol⁻¹.p))
             min_el = max_el = zero(T)
             r̂ᵢ = rᵢ * vol⁻¹.p_inv
             d̂ = d * vol⁻¹.p_inv
@@ -1060,7 +1105,7 @@ end
             table_col_bound[i] = max(-min_el, max_el)
         else
             min_el_W = max_el_W = zero(W)
-            vol⁻¹_W = MuliplicativeInverse(W(flipsign(cell.volume, d)))
+            vol⁻¹_W = MultiplicativeInverse(W(flipsign(cell.volume, d)))
             r̂ᵢ_W = W(rᵢ) * vol⁻¹_W.p_inv
             d̂_W = W(d) * vol⁻¹_W.p_inv
             # avoid shift
@@ -1160,12 +1205,12 @@ function back(v::SearchTreeVertex)
     return SearchTreeVertex(v.index, v.reverse_index, v.exchange, v.update, true)
 end
 
-function exchange_column!(cell::MixedCellTable, v::SearchTreeVertex, τ_bound)
-    return exchange_column!(cell, v.exchange, v.index, τ_bound)
+function exchange_column!(cell::MixedCellTable{T}, v::SearchTreeVertex, τ_bound, limit::T = table_limit(T)) where {T}
+    return exchange_column!(cell, v.exchange, v.index, τ_bound, limit)
 end
 
-function reverse_exchange_column!(cell::MixedCellTable, v::SearchTreeVertex, τ_bound)
-    return exchange_column!(cell, v.exchange, v.reverse_index, τ_bound)
+function reverse_exchange_column!(cell::MixedCellTable{T}, v::SearchTreeVertex, τ_bound, limit::T = table_limit(T)) where {T}
+    return exchange_column!(cell, v.exchange, v.reverse_index, τ_bound, limit)
 end
 
 """
@@ -1173,8 +1218,8 @@ end
 
 Traverses the mixed cells reachable from a start cell. The current mixed cell is stored with an
 `Int32` circuit table (`cell32`) or an `Int64` circuit table (`cell64`). The traverser switches
-to `Int64` when an exchange would exceed [`table_limit`](@ref) for `Int32` and back to `Int32`
-once all entries are small again.
+to `Int64` when an exchange would exceed `limit32` (guaranteeing both `Int32` circuit entries
+and `Int64` dot products) and back to `Int32` once all entries are small again.
 """
 mutable struct MixedCellTableTraverser{Ord <: TermOrdering} <: AbstractTraverser
     # allocated on first use, see cell32! and cell64!
@@ -1182,8 +1227,9 @@ mutable struct MixedCellTableTraverser{Ord <: TermOrdering} <: AbstractTraverser
     cell64::Union{Nothing, MixedCellTable{Int64, Int128}}
     # true if cell64 holds the current mixed cell
     use64::Bool
-    # Int32 tables are only used if their dot products with the target always fit Int64
+    # Int32 tables are used while entries stay ≤ limit32 (so dot products fit Int64)
     allow32::Bool
+    limit32::Int32
     # don't switch back to Int32 before an exchange in Int64 succeeded
     just_upgraded::Bool
     cayley::Matrix{Int32}
@@ -1203,15 +1249,22 @@ function MixedCellTableTraverser(
     τ = convert(Vector{Int64}, target)
     τ_bound = isempty(τ) ? zero(Int64) : Int64(maximum(x -> abs(Int128(x)), τ))
     A = convert(Matrix{Int32}, cayley)
-    # see compute_dot_bound!
-    n = nconfigurations(mixed_cell.indexing)
-    allow32 = 2 * Int128(τ_bound) * (n + 1) * table_limit(Int32) < typemax(Int64)
+    # see compute_dot_bound!: need 2 * τ_bound * (n + 1) * limit32 < typemax(Int64)
+    n = Int128(nconfigurations(mixed_cell.indexing))
+    limit32_i128 = if iszero(τ_bound)
+        Int128(table_limit(Int32))
+    else
+        min(Int128(table_limit(Int32)), fld(Int128(typemax(Int64)) - 1, 2 * Int128(τ_bound) * (n + 1)))
+    end
+    limit32 = Int32(limit32_i128)
+    allow32 = limit32 > 0
     use64 = mixed_cell isa MixedCellTable{Int64}
     traverser = MixedCellTableTraverser{typeof(ord)}(
         use64 ? nothing : mixed_cell,
         use64 ? mixed_cell : nothing,
         use64,
         allow32,
+        limit32,
         false,
         A,
         τ,
@@ -1221,10 +1274,13 @@ function MixedCellTableTraverser(
         false,
     )
     compute_bounds!(mixed_cell, τ_bound)
-    if !use64 && (!allow32 || table_bound(mixed_cell) > table_limit(Int32))
+    tb = table_bound(mixed_cell)
+    tb ≤ table_limit(Int64) ||
+        throw(OverflowError("Circuit table entries exceed the supported range of Int64."))
+    if !use64 && (!allow32 || tb > limit32)
         upgrade!(traverser)
         traverser.just_upgraded = false
-    elseif use64 && allow32 && table_bound(mixed_cell) ≤ table_limit(Int32)
+    elseif use64 && allow32 && tb ≤ limit32
         downgrade!(traverser)
     end
     return traverser
@@ -1288,7 +1344,7 @@ fits32(T::MixedCellTableTraverser) = table_bound(mixed_cell(T)) ≤ table_limit(
 
 # Switch back to Int32 only with some headroom to avoid switching back and forth
 function can_downgrade(T::MixedCellTableTraverser)
-    return T.allow32 && !T.just_upgraded && table_bound(mixed_cell(T)) ≤ table_limit(Int32) >> 3
+    return T.allow32 && !T.just_upgraded && table_bound(mixed_cell(T)) ≤ (T.limit32 >> 3)
 end
 
 function add_vertex!(search_tree, cell, ineq)
@@ -1335,6 +1391,7 @@ end
 function next_cell!(traverser::MixedCellTableTraverser, cell::MixedCellTable{T}) where {T}
     search_tree = traverser.search_tree
     τ, τ_bound, ord = traverser.target, traverser.target_bound, traverser.ord
+    limit = T === Int32 ? traverser.limit32 : table_limit(T)
 
     if !traverser.started
         traverser.started = true
@@ -1351,7 +1408,7 @@ function next_cell!(traverser::MixedCellTableTraverser, cell::MixedCellTable{T})
         T == Int64 && can_downgrade(traverser) && return step_downgrade
         v = search_tree[end]
         if v.back
-            reverse_exchange_column!(cell, v, τ_bound) || return step_upgrade
+            reverse_exchange_column!(cell, v, τ_bound, limit) || return step_upgrade
             traverser.just_upgraded = false
             pop!(search_tree)
 
@@ -1364,7 +1421,7 @@ function next_cell!(traverser::MixedCellTableTraverser, cell::MixedCellTable{T})
                 search_tree[end] = back(search_tree[end])
             end
         else
-            exchange_column!(cell, v, τ_bound) || return step_upgrade
+            exchange_column!(cell, v, τ_bound, limit) || return step_upgrade
             traverser.just_upgraded = false
 
             ineq = first_violated_inequality(cell, τ, ord, τ_bound)
@@ -1408,12 +1465,13 @@ function padding_lifting(::Type{T}, n, ncolumns, starts) where {T}
 end
 
 struct TotalDegreeTraverser <: AbstractTraverser
-    traverser::MixedCellTableTraverser{LexicographicOrdering}
+    traverser::Union{Nothing, MixedCellTableTraverser{LexicographicOrdering}}
 end
 
 TotalDegreeTraverser(As::Vector{<:AbstractMatrix{<:Integer}}) =
     TotalDegreeTraverser(convert(Vector{Matrix{Int32}}, As))
 function TotalDegreeTraverser(As::Vector{Matrix{Int32}})
+    _has_zero_dimensional_support(As) && return TotalDegreeTraverser(nothing)
     n = size(As[1], 1)
     # construct padded cayley matrix
     A = cayley(Matrix{Int32}[pad_support(Aᵢ, degree(Aᵢ)) for Aᵢ in As])
@@ -1442,20 +1500,22 @@ function TotalDegreeTraverser(As::Vector{Matrix{Int32}})
 end
 
 function next_cell!(T::TotalDegreeTraverser)
-    complete = next_cell!(T.traverser)
-    cell = mixed_cell(T.traverser)
+    tr = T.traverser
+    tr === nothing && return true
+    complete = next_cell!(tr)
+    cell = mixed_cell(tr)
     n = length(cell.indices)
     while !complete
-        # ignore all cells where one of the artifical columns is part
+        # ignore all cells where one of the artificial columns is part
         valid_cell = true
-        for (aᵢ, bᵢ) in mixed_cell(T.traverser).indices
+        for (aᵢ, bᵢ) in mixed_cell(tr).indices
             if (aᵢ ≤ n + 1 || bᵢ ≤ n + 1)
                 valid_cell = false
                 break
             end
         end
         if !valid_cell
-            complete = next_cell!(T.traverser)
+            complete = next_cell!(tr)
             continue
         end
         return false
@@ -1464,18 +1524,20 @@ function next_cell!(T::TotalDegreeTraverser)
 end
 
 function degree(A::Matrix)
-    d = zero(eltype(A))
+    T = eltype(A)
+    d = zero(T)
+    isempty(A) && return d
     for j in 1:size(A, 2)
         c = A[1, j]
         for i in 2:size(A, 1)
-            c += A[i, j]
+            c = Base.checked_add(c, A[i, j])
         end
         d = max(d, c)
     end
     return d
 end
 
-mixed_cell(T::TotalDegreeTraverser) = mixed_cell(T.traverser)
+mixed_cell(T::TotalDegreeTraverser) = mixed_cell(T.traverser::MixedCellTableTraverser{LexicographicOrdering})
 
 ##########################
 # Regeneration Traverser #
@@ -1486,6 +1548,8 @@ mutable struct RegenerationTraverser <: AbstractTraverser
     stage::Int
 end
 
+const MixedCellTableUnion = Union{MixedCellTable{Int32, Int64}, MixedCellTable{Int64, Int128}}
+
 """
     SharedWork
 
@@ -1493,15 +1557,15 @@ Valid cells of some stage whose subtrees still need to be traversed,
 shared between the tasks of [`parallel_traverse`](@ref).
 """
 struct SharedWork
-    cells::Vector{Tuple{MixedCellTable, Int}}
+    cells::Vector{Tuple{MixedCellTableUnion, Int}}
     lock::Threads.SpinLock
     queued::Threads.Atomic{Int} # = length(cells)
     idle::Threads.Atomic{Int} # tasks waiting for work
     active::Threads.Atomic{Int} # queued cells and cells in progress
-    failed::Threads.Atomic{Bool} # a task threw an exception
+    failed::Threads.Atomic{Bool} # a task threw an exception or requested an early stop
 end
 SharedWork() = SharedWork(
-    Tuple{MixedCellTable, Int}[],
+    Tuple{MixedCellTableUnion, Int}[],
     Threads.SpinLock(),
     Threads.Atomic{Int}(0),
     Threads.Atomic{Int}(0),
@@ -1509,7 +1573,7 @@ SharedWork() = SharedWork(
     Threads.Atomic{Bool}(false),
 )
 
-function share!(work::SharedWork, cell::MixedCellTable, stage::Int)
+function share!(work::SharedWork, cell::MixedCellTableUnion, stage::Int)
     Threads.atomic_add!(work.active, 1)
     lock(work.lock) do
         push!(work.cells, (cell, stage))
@@ -1526,7 +1590,11 @@ function take_work!(work::SharedWork)
     end
 end
 
-function RegenerationTraverser(As)
+RegenerationTraverser(As::Vector{<:AbstractMatrix{<:Integer}}) =
+    RegenerationTraverser(convert(Vector{Matrix{Int32}}, As))
+function RegenerationTraverser(As::Vector{Matrix{Int32}})
+    _has_zero_dimensional_support(As) &&
+        return RegenerationTraverser(MixedCellTableTraverser{LexicographicOrdering}[], 0)
     n = size(As[1], 1)
     T = eltype(As[1])
     L = pad_support(zeros(T, n, 0), one(T))
@@ -1573,7 +1641,12 @@ function next_cell!(
         first_stage::Int = 1,
         work::Union{Nothing, SharedWork} = nothing,
     )
+    isempty(T.traversers) && return true
     @inbounds while T.stage ≥ first_stage
+        if work !== nothing && work.failed[]
+            T.stage = first_stage
+            return true
+        end
         complete = next_cell!(T.traversers[T.stage])
         if complete
             T.stage -= 1
@@ -1591,8 +1664,8 @@ function next_cell!(
         end
 
         # Another task waits for work, hand over this subtree
-        if work !== nothing && work.idle[] > work.queued[]
-            share!(work, copy(cell), T.stage)
+        if work !== nothing && !work.failed[] && work.idle[] > work.queued[]
+            share!(work, share_copy(cell), T.stage)
             continue
         end
 
@@ -1617,11 +1690,14 @@ Prepare `T` to traverse the cells of the later stages reachable from the cell `A
 Afterwards call `next_cell!(T, stage + 1)`.
 """
 function start_subtree!(T::RegenerationTraverser, A::MixedCellTable, stage::Integer)
+    # `A` can be a `share_copy` without buffers, so fill the tables of this traverser
     T_A = T.traversers[stage]
     if A isa MixedCellTable{Int32, Int64}
-        T_A.cell32, T_A.use64 = A, false
+        copy_cell!(cell32!(T_A), A, T_A.target_bound)
+        T_A.use64 = false
     else
-        T_A.cell64, T_A.use64 = A::MixedCellTable{Int64, Int128}, true
+        copy_cell!(cell64!(T_A), A::MixedCellTable{Int64, Int128}, T_A.target_bound)
+        T_A.use64 = true
     end
     regeneration_stage_carry_over!(T.traversers[stage + 1], T_A, stage)
     T.stage = stage + 1
@@ -1753,11 +1829,20 @@ function compute_table_col_bound!(M::MixedCellTable)
     return M
 end
 
-function compute_dot_bound!(M::MixedCellTable, target_bound)
+@inline function _dot_bound_i128(M::MixedCellTable, target_bound::Integer)
     n = Int128(nconfigurations(M.indexing))
-    M.max_col_bound = maximum(M.table_col_bound)
     # |dot| ≤ |τ|·vol + Σᵢ |cᵢ|·|τ_aᵢ - τ_bᵢ| + vol·|τ_bᵢ| ≤ 2|τ|·(vol + n·max|c|)
-    M.dot_bound = 2 * Int128(target_bound) * (abs(M.volume) + n * M.max_col_bound)
+    # Saturate to typemax(Int128) on overflow so `dot_bound < typemax(D)` reliably catches it.
+    term1, ov1 = Base.Checked.mul_with_overflow(n, Int128(M.max_col_bound))
+    term2, ov2 = Base.Checked.add_with_overflow(abs(Int128(M.volume)), term1)
+    factor, ov3 = Base.Checked.mul_with_overflow(Int128(2), Int128(target_bound))
+    bound, ov4 = Base.Checked.mul_with_overflow(factor, term2)
+    return (ov1 || ov2 || ov3 || ov4) ? typemax(Int128) : bound
+end
+
+function compute_dot_bound!(M::MixedCellTable, target_bound)
+    M.max_col_bound = isempty(M.table_col_bound) ? zero(eltype(M.table_col_bound)) : maximum(M.table_col_bound)
+    M.dot_bound = _dot_bound_i128(M, target_bound)
     return M
 end
 
@@ -1773,22 +1858,47 @@ mixed_cell(T::RegenerationTraverser) = mixed_cell(T.traversers[end])
 ################
 # Mixed Volume #
 ################
-mutable struct MixedVolumeCounter{T}
-    volume::T
-end
-MixedVolumeCounter() = MixedVolumeCounter(0)
-function (MVC::MixedVolumeCounter)(cell)
-    return MVC.volume += cell.volume
+
+function _validate_supports(As::Vector{<:Matrix})
+    isempty(As) && throw(ArgumentError("Support list cannot be empty."))
+    n = length(As)
+    for A in As
+        size(A, 1) == n ||
+            throw(ArgumentError("Number of supports and number of variables doesn't match."))
+    end
+    return nothing
 end
 
-Base.show(io::IO, MVC::MixedVolumeCounter) = print(io, "MixedVolume: $(MVC.volume)")
+function _validate_lifting(support::Vector{<:Matrix}, lifting::Vector{<:AbstractVector})
+    length(lifting) == length(support) ||
+        throw(ArgumentError("Number of lifting vectors ($(length(lifting))) does not match number of supports ($(length(support)))."))
+    for i in eachindex(support)
+        length(lifting[i]) == size(support[i], 2) ||
+            throw(ArgumentError("Length of lifting[$i] ($(length(lifting[i]))) does not match number of columns in support[$i] ($(size(support[i], 2)))."))
+    end
+    return nothing
+end
 
+function _has_zero_dimensional_support(As::Vector{<:Matrix})
+    for A in As
+        m = size(A, 2)
+        m < 2 && return true
+        all_same = true
+        @inbounds for j in 2:m, i in 1:size(A, 1)
+            if A[i, j] != A[i, 1]
+                all_same = false
+                break
+            end
+        end
+        all_same && return true
+    end
+    return false
+end
 
 """
     normalize_supports(As::Vector{<:AbstractMatrix})
 
 For each support matrix `A` in `As`, translate the columns so that all coordinates are nonnegative.
-
 """
 function normalize_supports(As::Vector{<:AbstractMatrix})
     return map(As) do A
@@ -1799,90 +1909,225 @@ function normalize_supports(As::Vector{<:AbstractMatrix})
                 shift = min(shift, shifted[i, j])
             end
             for j in axes(shifted, 2)
-                shifted[i, j] -= shift
+                shifted[i, j] = Base.checked_sub(shifted[i, j], shift)
             end
         end
         shifted
     end
 end
 
-traverser(Aᵢ::Matrix...; kwargs...) = traverser(Aᵢ; kwargs...)
+traverser(A₁::Matrix, A_rest::Matrix...; kwargs...) = traverser([A₁, A_rest...]; kwargs...)
 function traverser(As::Vector{<:Matrix}; algorithm = :regeneration)
-    As = normalize_supports(As)
-    length(As) == size(
-        As[1],
-        1,
-    ) || throw(ArgumentError("Number of supports and number of variables doesn't match."))
+    _validate_supports(As)
+    As32 = convert(Vector{Matrix{Int32}}, normalize_supports(As))
     return if algorithm == :regeneration
-        RegenerationTraverser(As)
+        RegenerationTraverser(As32)
     elseif algorithm == :total_degree
-        TotalDegreeTraverser(As)
+        TotalDegreeTraverser(As32)
     else
         throw(ArgumentError("Unknown `algorithm=$algorithm`. Possible choices are `:regeneration` and `:total_degree`."))
     end
 end
-traverser(f::MP.AbstractPolynomialLike...; kwargs...) = traverser(f; kwargs...)
+traverser(f₁::MP.AbstractPolynomialLike, f_rest::MP.AbstractPolynomialLike...; kwargs...) =
+    traverser([f₁, f_rest...]; kwargs...)
 function traverser(F::Vector{<:MP.AbstractPolynomialLike}; kwargs...)
     return traverser(support(F); kwargs...)
 end
 
 """
-    support(F::Vector{<:MP.AbstractPolynomialLike}, vars=MP.variables(F), T::Type{<:Integer}=Int32)
+    support(F::Vector{<:MP.AbstractPolynomialLike}, vars=MP.variables(F), T::Type{<:Integer}=Int64)
 
 Compute the support of the polynomial system `F` with the given variables `vars`.
-The returned matrices have element type `T`.
+The returned matrices have element type `T` (default `Int64`).
 """
 function support(
         F::Vector{<:MP.AbstractPolynomialLike},
         vars = MP.variables(F),
-        T::Type{<:Integer} = Int32,
+        T::Type{<:Integer} = Int64,
     )
     return map(f -> [convert(T, MP.degree(t, v)) for v in vars, t in MP.terms(f)], F)
 end
 
-"""
-    mixed_volume(F::Vector{<:MP.AbstractPolynomialLike}; show_progress=true, algorithm=:regeneration, threads=false)
-    mixed_volume(𝑨::Vector{<:Matrix}; show_progress=true, algorithm=:regeneration, threads=false)
-
-Compute the mixed volume of the given polynomial system `F` resp. represented
-by the support `𝑨`.
-There are two possible values for `algorithm`:
-* `:total_degree`: Use the total degree homotopy algorithm described in Section 7.1
-* `:regeneration`: Use the tropical regeneration algorithm described in Section 7.2
-
-With `threads = true` the mixed cells are computed in parallel on `Threads.nthreads()` threads.
-This is only supported for `algorithm = :regeneration` and shows no progress.
-It pays off for problems which take more than a few milliseconds.
-"""
-function mixed_volume(args...; show_progress = true, threads::Bool = false, kwargs...)
-    return try
-        threads && return parallel_mixed_volume(args...; kwargs...)
-        T = traverser(args...; kwargs...)
-        mv = 0
+function _mixed_volume_serial(
+        T::AbstractTraverser,
+        show_progress::Bool,
+        ::Nothing,
+    )::Int
+    mv = 0
+    complete = next_cell!(T)
+    p = nothing
+    while !complete
+        vol = Int(mixed_cell(T).volume)
+        mv = Base.checked_add(mv, vol)
+        p !== nothing && _noprogress(p, mv)
         complete = next_cell!(T)
-        p = nothing
-        while !complete
-            mv += Int(mixed_cell(T).volume)
-            p !== nothing && _noprogress(p, mv)
-            complete = next_cell!(T)
+    end
+    p !== nothing && _noprogress(p)
+    return mv
+end
+function _mixed_volume_serial(
+        T::AbstractTraverser,
+        show_progress::Bool,
+        max_volume::Integer,
+    )::Union{Nothing, Int}
+    if max_volume < 0
+        return nothing
+    end
+    cap = max_volume > typemax(Int) ? nothing : Int(max_volume)
+    mv = 0
+    complete = next_cell!(T)
+    p = nothing
+    while !complete
+        vol = Int(mixed_cell(T).volume)
+        if cap !== nothing
+            new_mv, ov = Base.Checked.add_with_overflow(mv, vol)
+            if ov || new_mv > cap
+                return nothing
+            end
+            mv = new_mv
+        else
+            mv = Base.checked_add(mv, vol)
         end
-        p !== nothing && _noprogress(p)
-        mv
+        p !== nothing && _noprogress(p, mv)
+        complete = next_cell!(T)
+    end
+    p !== nothing && _noprogress(p)
+    return mv
+end
+
+function _mixed_volume_dispatch(
+        As::Vector{<:Matrix},
+        algorithm,
+        show_progress::Bool,
+        threads::Union{Bool, Integer},
+        ::Nothing,
+    )::Int
+    try
+        if _use_threads(threads)
+            return parallel_mixed_volume(
+                As;
+                algorithm = algorithm,
+                ntasks = _ntasks(threads),
+                max_volume = nothing,
+            )::Int
+        end
+        T = traverser(As; algorithm = algorithm)
+        return _mixed_volume_serial(T, show_progress, nothing)
     catch e
         if e isa InexactError || e isa OverflowError
-            throw(OverflowError("Mixed volume cannot since an integer overflow occured."))
+            throw(OverflowError("Mixed volume cannot be computed since an integer overflow occurred."))
+        else
+            rethrow(e)
+        end
+    end
+end
+function _mixed_volume_dispatch(
+        As::Vector{<:Matrix},
+        algorithm,
+        show_progress::Bool,
+        threads::Union{Bool, Integer},
+        max_volume::Integer,
+    )::Union{Nothing, Int}
+    try
+        if _use_threads(threads)
+            return parallel_mixed_volume(
+                As;
+                algorithm = algorithm,
+                ntasks = _ntasks(threads),
+                max_volume = max_volume,
+            )
+        end
+        T = traverser(As; algorithm = algorithm)
+        return _mixed_volume_serial(T, show_progress, max_volume)
+    catch e
+        if e isa InexactError || e isa OverflowError
+            throw(OverflowError("Mixed volume cannot be computed since an integer overflow occurred."))
         else
             rethrow(e)
         end
     end
 end
 
+"""
+    mixed_volume(F::Vector{<:MP.AbstractPolynomialLike}; show_progress=true, algorithm=:regeneration, threads=false, max_volume=nothing)
+    mixed_volume(f₁, f₂, ...; show_progress=true, algorithm=:regeneration, threads=false, max_volume=nothing)
+    mixed_volume(𝑨::Vector{<:Matrix}; show_progress=true, algorithm=:regeneration, threads=false, max_volume=nothing)
+    mixed_volume(A₁, A₂, ...; show_progress=true, algorithm=:regeneration, threads=false, max_volume=nothing)
+
+Compute the mixed volume of the given polynomial system `F` (or `f₁, f₂, ...`) or support
+matrices `𝑨` (or `A₁, A₂, ...`).
+There are two possible values for `algorithm` (referring to Jensen,
+[arXiv:1601.02818](https://arxiv.org/abs/1601.02818)):
+* `:total_degree`: Use the total degree homotopy algorithm described in Section 7.1.
+* `:regeneration`: Use the tropical regeneration algorithm described in Section 7.2.
+
+With `threads = true` the mixed cells are computed in parallel on `Threads.nthreads()`
+threads; passing a positive integer `threads = n` uses up to `min(n, Threads.nthreads())`
+tasks (`threads = 1` runs sequentially). Parallel traversal is only supported for
+`algorithm = :regeneration` and shows no progress. It pays off for problems which take more
+than a few milliseconds.
+
+Returns the mixed volume as an `Int`. If `max_volume` is set to an integer, traversal aborts
+early and returns `nothing` as soon as the accumulated mixed volume exceeds `max_volume`.
+"""
+function mixed_volume(
+        As::Vector{<:Matrix};
+        show_progress = true,
+        algorithm = :regeneration,
+        threads::Union{Bool, Integer} = false,
+        max_volume::Union{Nothing, Integer} = nothing,
+    )
+    return _mixed_volume_dispatch(As, algorithm, Bool(show_progress), threads, max_volume)
+end
+function mixed_volume(
+        F::Vector{<:MP.AbstractPolynomialLike};
+        show_progress = true,
+        algorithm = :regeneration,
+        threads::Union{Bool, Integer} = false,
+        max_volume::Union{Nothing, Integer} = nothing,
+    )
+    return _mixed_volume_dispatch(support(F), algorithm, Bool(show_progress), threads, max_volume)
+end
+mixed_volume(A₁::Matrix, A_rest::Matrix...; kwargs...) =
+    mixed_volume([A₁, A_rest...]; kwargs...)
+mixed_volume(f₁::MP.AbstractPolynomialLike, f_rest::MP.AbstractPolynomialLike...; kwargs...) =
+    mixed_volume([f₁, f_rest...]; kwargs...)
+
 #################
 # Multithreading #
 #################
 
+@inline _use_threads(threads::Bool) = threads
+@inline function _use_threads(threads::Integer)
+    threads ≥ 1 || throw(ArgumentError("`threads` must be a `Bool` or an integer ≥ 1, got $threads."))
+    return threads > 1
+end
+
+@inline _ntasks(threads::Bool) = threads ? Threads.nthreads() : 1
+@inline function _ntasks(threads::Integer)
+    threads ≥ 1 || throw(ArgumentError("`threads` must be a `Bool` or an integer ≥ 1, got $threads."))
+    return min(Int(threads), Threads.nthreads())
+end
+
+# Atomically adds `v` to `total_vol` unless the new sum would overflow `Int` or exceed `cap`.
+# Returns `true` if `cap` was exceeded, `false` otherwise.
+@inline function _add_volume_exceeds!(total_vol::Threads.Atomic{Int}, v::Int, cap::Int)
+    v > cap && return true
+    old = total_vol[]
+    while true
+        new, ov = Base.Checked.add_with_overflow(old, v)
+        if ov || new > cap
+            return true
+        end
+        prev = Threads.atomic_cas!(total_vol, old, new)
+        prev == old && return false
+        old = prev
+    end
+    return
+end
+
 """
-    parallel_traverse(emit, init, finish, ntasks, ::Type{R} = Any; delay = 5e-4)
+    parallel_traverse(emit, init, finish, ntasks, ::Type{R} = Any; delay = 5e-4, work = SharedWork())
 
 Traverses all mixed cells of a regeneration homotopy on up to `ntasks` tasks.
 `init()` returns a `RegenerationTraverser` `T` and a state, `emit(state, T)` is called for
@@ -1890,15 +2135,24 @@ each cell of `T` and the results of `finish(state)` (of type `R`) of all tasks a
 
 The calling task starts alone. The other tasks join after `delay` seconds, since small
 problems do not benefit from them. A task hands over a subtree whenever another task is idle.
+Setting `work.failed[] = true` stops all tasks cooperatively.
 """
-function parallel_traverse(emit::E, init::I, finish::F, ntasks::Integer, ::Type{R} = Any; delay = 5.0e-4) where {E, I, F, R}
-    work = SharedWork()
+function parallel_traverse(
+        emit::E,
+        init::I,
+        finish::F,
+        ntasks::Integer,
+        ::Type{R} = Any;
+        delay = 5.0e-4,
+        work::SharedWork = SharedWork(),
+    ) where {E, I, F, R}
     work.active[] = 1 # the whole tree
     helpers = map(2:ntasks) do _
         Threads.@spawn begin
             deadline = time() + delay
             while time() < deadline
-                work.active[] == 0 && return nothing
+                (work.active[] == 0 || work.failed[]) && return nothing
+                yield()
                 Libc.systemsleep(2.0e-5)
             end
             work_loop!(emit, init, finish, work, nothing)
@@ -1926,6 +2180,12 @@ function parallel_traverse(emit::E, init::I, finish::F, ntasks::Integer, ::Type{
         result = try
             fetch(task)
         catch e
+            work.failed[] = true
+            foreach(
+                t -> try
+                    wait(t)
+                catch end, helpers
+            )
             e isa TaskFailedException ? throw(e.task.exception) : rethrow()
         end
         result === nothing || push!(results, result::R)
@@ -1944,7 +2204,8 @@ function work_loop!(emit, init, finish, work::SharedWork, traverser_state)
                 work.active[] == 0 && break
                 # don't keep idle cores busy
                 spins += 1
-                spins < 100 ? yield() : Libc.systemsleep(2.0e-5)
+                yield()
+                spins ≥ 100 && Libc.systemsleep(2.0e-5)
                 continue
             end
             spins = 0
@@ -1968,27 +2229,104 @@ function work_loop!(emit, init, finish, work::SharedWork, traverser_state)
     return traverser_state === nothing ? nothing : finish(last(traverser_state))
 end
 
-parallel_mixed_volume(A::Matrix...; kwargs...) = parallel_mixed_volume(collect(A); kwargs...)
-function parallel_mixed_volume(f::MP.AbstractPolynomialLike...; kwargs...)
-    return parallel_mixed_volume(collect(f); kwargs...)
+parallel_mixed_volume(A₁::Matrix, A_rest::Matrix...; kwargs...) =
+    parallel_mixed_volume([A₁, A_rest...]; kwargs...)
+function parallel_mixed_volume(f₁::MP.AbstractPolynomialLike, f_rest::MP.AbstractPolynomialLike...; kwargs...)
+    return parallel_mixed_volume([f₁, f_rest...]; kwargs...)
 end
 function parallel_mixed_volume(F::Vector{<:MP.AbstractPolynomialLike}; kwargs...)
     return parallel_mixed_volume(support(F); kwargs...)
+end
+function _parallel_mixed_volume_uncapped(As::Vector{Matrix{Int32}}, ntasks::Int)
+    volumes = parallel_traverse(() -> (RegenerationTraverser(As), Ref(0)), mv -> mv[], ntasks, Int) do mv, T
+        mv[] = Base.checked_add(mv[], Int(mixed_cell(T).volume))
+    end
+    mv = 0
+    for v in volumes
+        mv = Base.checked_add(mv, v)
+    end
+    return mv
+end
+function _parallel_mixed_volume_capped(As::Vector{Matrix{Int32}}, ntasks::Int, cap::Int)
+    work = SharedWork()
+    total_vol = Threads.Atomic{Int}(0)
+    exceeded = Threads.Atomic{Bool}(false)
+    parallel_traverse(
+        () -> (RegenerationTraverser(As), nothing),
+        _ -> nothing,
+        ntasks,
+        Nothing;
+        work = work,
+    ) do _, T
+        vol = Int(mixed_cell(T).volume)
+        if _add_volume_exceeds!(total_vol, vol, cap)
+            exceeded[] = true
+            work.failed[] = true
+        end
+    end
+    return exceeded[] ? nothing : total_vol[]
 end
 function parallel_mixed_volume(
         As::Vector{<:Matrix};
         algorithm = :regeneration,
         ntasks::Integer = Threads.nthreads(),
+        max_volume::Union{Nothing, Integer} = nothing,
     )
     algorithm == :regeneration ||
-        throw(ArgumentError("`threads = true` is only supported for `algorithm = :regeneration`."))
-    As = normalize_supports(As)
-    length(As) == size(As[1], 1) ||
-        throw(ArgumentError("Number of supports and number of variables doesn't match."))
-    volumes = parallel_traverse(() -> (RegenerationTraverser(As), Ref(0)), mv -> mv[], ntasks, Int) do mv, T
-        mv[] += Int(mixed_cell(T).volume)
+        throw(ArgumentError("Parallel `mixed_volume` (`threads = true` or `threads > 1`) is only supported for `algorithm = :regeneration`."))
+    _validate_supports(As)
+    As32 = convert(Vector{Matrix{Int32}}, normalize_supports(As))
+    nt = Int(ntasks)
+    if max_volume === nothing
+        return _parallel_mixed_volume_uncapped(As32, nt)
+    elseif max_volume < 0
+        return nothing
+    elseif max_volume > typemax(Int)
+        return _parallel_mixed_volume_uncapped(As32, nt)
+    else
+        return _parallel_mixed_volume_capped(As32, nt, Int(max_volume))
     end
-    return sum(volumes; init = 0)
+end
+
+function _parallel_mixed_cells(
+        S::Vector{Matrix{Int32}},
+        L::Vector{Vector{Int64}},
+        ntasks::Int,
+        require_fine::Bool,
+        cap::Union{Nothing, Int},
+    )
+    work = SharedWork()
+    total_vol = cap === nothing ? nothing : Threads.Atomic{Int}(0)
+    volume_exceeded = Threads.Atomic{Bool}(false)
+    non_fine = Threads.Atomic{Bool}(false)
+    function init()
+        iter = MixedCellIterator(S, L)
+        return iter.start_traverser, (iter, MixedCell[])
+    end
+    chunks = parallel_traverse(init, last, ntasks, Vector{MixedCell}; work = work) do (iter, cells), T
+        target = iter.target_traverser
+        carry_over!(target, T)
+        while !work.failed[] && !next_cell!(target)
+            mt = mixed_cell(target)
+            if cap !== nothing && _add_volume_exceeds!(total_vol, Int(mt.volume), cap)
+                volume_exceeded[] = true
+                work.failed[] = true
+                break
+            end
+            if require_fine && !is_fine(mt)
+                non_fine[] = true
+                work.failed[] = true
+                break
+            end
+            push!(cells, copy(fill_cell!(iter, mt)))
+        end
+    end
+    if volume_exceeded[]
+        return MixedCell[], false, true
+    elseif non_fine[]
+        return MixedCell[], false, false
+    end
+    return reduce(vcat, chunks; init = MixedCell[]), true, false
 end
 
 function parallel_mixed_cells(
@@ -1996,20 +2334,12 @@ function parallel_mixed_cells(
         lifting::Vector{<:Vector};
         ntasks::Integer = Threads.nthreads(),
     )
+    _validate_supports(support)
+    _validate_lifting(support, lifting)
     S = convert(Vector{Matrix{Int32}}, support)
     L = convert(Vector{Vector{Int64}}, lifting)
-    function init()
-        iter = MixedCellIterator(S, L)
-        return iter.start_traverser, (iter, MixedCell[])
-    end
-    cells = parallel_traverse(init, last, ntasks, Vector{MixedCell}) do (iter, cells), T
-        target = iter.target_traverser
-        carry_over!(target, T)
-        while !next_cell!(target)
-            push!(cells, copy(fill_cell!(iter, mixed_cell(target))))
-        end
-    end
-    return reduce(vcat, cells; init = MixedCell[])
+    cells, _, _ = _parallel_mixed_cells(S, L, Int(ntasks), false, nothing)
+    return cells
 end
 
 """
@@ -2020,7 +2350,8 @@ Data structure representing a (fine) mixed cell.
 ## Fields
 * `indices::Vector{NTuple{2, Int}}`: The columns of the support creating the mixed cell.
 * `normal::Vector{Float64}`: The inner normal vector of the lifted mixed cell.
-* `β::Vector{Float64}`: The vector ``(\\min_{a \\in A_i} ⟨a,γ⟩)_i`` where ``γ`` is `normal`.
+* `β::Vector{Float64}`: The vector ``(\\min_{a \\in A_i} (\\langle a, \\gamma \\rangle + w_i(a)))_i`` where ``\\gamma`` is `normal` and ``w`` is the lifting.
+* `is_fine::Bool`: Whether the cell is fine (only its ``2n`` columns lie on the lower-hull face).
 * `volume::Int`: The volume of the mixed cell.
 """
 mutable struct MixedCell
@@ -2031,7 +2362,7 @@ mutable struct MixedCell
     volume::Int
 end
 
-function MixedCell(n::Int, ::Type{T} = Int32) where {T}
+function MixedCell(n::Int, ::Type{T} = Int64) where {T}
     indices = [(1, 1) for _ in 1:n]
     normal = zeros(Float64, n)
     β = zeros(Float64, n)
@@ -2076,19 +2407,25 @@ normal(C::MixedCell) = C.normal
 """
     is_fine(cell::MixedCell)
 
-Checks whether for a given mixed cell `cell` whether this is a fine mixed cell.
+Checks whether a given mixed cell `cell` is a fine mixed cell.
 """
 is_fine(cell::MixedCell) = cell.is_fine
 
 @deprecate(is_fully_mixed_cell(cell::MixedCell, support, lifting), is_fine(cell))
 
 """
-    MixedCellIterator(support:Vector{<:Matrix}, lifting::Vector{<:Vector{<:Integer}})
+    MixedCellIterator(support::Vector{<:Matrix}, lifting::Vector{<:Vector{<:Integer}}; algorithm=:regeneration)
 
-Returns an iterator over all (fine) mixed cells of the given `support` induced
-by the given `lifting`. If the lifting is not sufficiently generic the mixed cells
-induced by a sligtly perturbated lifting are computed.
+Returns an iterator over all (fine) mixed cells of the given `support` induced
+by the given `lifting`. If the lifting is not sufficiently generic the mixed cells
+induced by a slightly perturbed lifting are computed.
+The `algorithm` keyword selects the start-system traversal (`:regeneration` by default, or
+`:total_degree`).
 The iterator returns in each iteration a new [`MixedCell`](@ref).
+Support coordinates must fit in `Int32` and lifting values in `Int64` (excluding
+`typemin(Int64)`); internally, exact integer arithmetic widens automatically from
+`Int32`/`Int64` to `Int64`/`Int128` as needed and throws `InexactError` or `OverflowError`
+if those bounds are exceeded.
 Alternatively you can also use [`mixed_cells`](@ref) to compute all mixed cells.
 """
 mutable struct MixedCellIterator{T <: AbstractTraverser}
@@ -2111,6 +2448,8 @@ function MixedCellIterator(
         lifting::Vector{<:Vector{<:Integer}};
         kwargs...,
     )
+    _validate_supports(support)
+    _validate_lifting(support, lifting)
     return MixedCellIterator(
         convert(Vector{Matrix{Int32}}, support),
         convert(Vector{Vector{Int64}}, lifting);
@@ -2144,12 +2483,14 @@ function MixedCellIterator(
 end
 
 function iterator_traversers(support, lifting, ord = LexicographicOrdering(); kwargs...)
+    _validate_supports(support)
+    _validate_lifting(support, lifting)
     # We need to chain two traversers
     # 1) We compute a mixed subdivision w.r.t to the lexicographic ordering
     # 2) Each cell we then track to the mixed cells wrt to the given lifting
     start_traverser = traverser(support; kwargs...)
 
-    # intialize target mixed cell with some dummy data
+    # initialize target mixed cell with some dummy data
     indices = map(_ -> (1, 2), support)
     indexing = CayleyIndexing(size.(support, 2))
     A = cayley(support)
@@ -2222,7 +2563,7 @@ to the cell corresponding to the final homotopy.
 function carry_over!(target::MixedCellTableTraverser, start::AbstractTraverser)
     source, first_padded = final_stage(start)
     # The carried over entries are a subset of the entries of the source
-    if target.allow32 && fits32(source)
+    if target.allow32 && table_bound(mixed_cell(source)) ≤ target.limit32
         carry_over!(cell32!(target), current_cell32!(source), first_padded, target.target_bound)
         target.use64 = false
     else
@@ -2256,7 +2597,7 @@ function carry_over!(
             A_off += n + 1
             shift_indices!(B.indices, n + 1, i)
         end
-        for j in 1:ncolumns(B.indexing, i), k in 1:n
+        for k in 1:n, j in 1:ncolumns(B.indexing, i)
             B.circuit_table[off + j, k] = A.circuit_table[A_off + j, k]
         end
     end
@@ -2307,6 +2648,13 @@ function fill_cell!(iter::MixedCellIterator, indices, volume)
     return fill_cell!(iter.cell, iter.support, iter.lifting, iter.D, iter.b, indices, volume)
 end
 
+@inline _diff_float64(a::Int64, b::Int64) = Float64(Int128(a) - Int128(b))
+@inline function _diff_float64(a::Int128, b::Int128)
+    d, ov = Base.Checked.sub_with_overflow(a, b)
+    return ov ? Float64(BigInt(a) - BigInt(b)) : Float64(d)
+end
+@inline _diff_float64(a::Real, b::Real) = Float64(a) - Float64(b)
+
 function compute_normal!(
         cell::MixedCell,
         support::Vector{Matrix{Int32}},
@@ -2318,13 +2666,13 @@ function compute_normal!(
     for i in 1:n
         aᵢ, bᵢ = cell.indices[i]
         for j in 1:n
-            D[i, j] = support[i][j, aᵢ] - support[i][j, bᵢ]
+            D[i, j] = Float64(Int64(support[i][j, aᵢ]) - Int64(support[i][j, bᵢ]))
         end
-        b[i] = Float64(lifting[i][bᵢ]) - Float64(lifting[i][aᵢ])
+        b[i] = _diff_float64(lifting[i][bᵢ], lifting[i][aᵢ])
     end
 
-    LinearAlgebra.ldiv!(LinearAlgebra.generic_lufact!(D), b)
-    return copyto!(cell.normal, b)
+    LinearAlgebra.ldiv!(LinearAlgebra.lu!(D), b)
+    return cell.normal .= b
 end
 compute_normal!(cell::MixedCell, iter::MixedCellIterator) =
     compute_normal!(cell, iter.support, iter.lifting, iter.D, iter.b)
@@ -2343,21 +2691,32 @@ end
 """
     mixed_cells(support::Vector{<:Matrix}, lifting::Vector{<:Vector}; threads=false)
 
-Compute all (fine) mixed cells of the given `support` induced
-by the given `lifting`. If the lifting is not sufficiently generic the mixed cells
-induced by a sligtly perturbated lifting are computed.
+Compute all (fine) mixed cells of the given `support` induced
+by the given `lifting`. If the lifting is not sufficiently generic the mixed cells
+induced by a slightly perturbed lifting are computed.
 The mixed cells are stored as a [`MixedCell`](@ref).
+Support coordinates must fit in `Int32` and lifting values in `Int64` (excluding
+`typemin(Int64)`); internally, exact integer arithmetic widens automatically from
+`Int32`/`Int64` to `Int64`/`Int128` as needed, throwing an `OverflowError` if exact
+arithmetic or input conversion overflows.
 
 With `threads = true` the mixed cells are computed in parallel on `Threads.nthreads()`
-threads. Then the order of the cells can differ between runs.
+threads; passing a positive integer `threads = n` uses up to `min(n, Threads.nthreads())` tasks
+(`threads = 1` runs sequentially). When running in parallel, the order of the cells can differ between runs.
 """
-function mixed_cells(support::Vector{<:Matrix}, lifting::Vector{<:Vector}; threads::Bool = false)
+function mixed_cells(
+        support::Vector{<:Matrix},
+        lifting::Vector{<:Vector};
+        threads::Union{Bool, Integer} = false,
+    )::Vector{MixedCell}
     try
-        threads && return parallel_mixed_cells(support, lifting)
+        if _use_threads(threads)
+            return parallel_mixed_cells(support, lifting; ntasks = _ntasks(threads))
+        end
         return collect(MixedCellIterator(support, lifting))
     catch e
         if e isa InexactError || e isa OverflowError
-            throw(OverflowError("Mixed cells cannot be computed for this lift since an integer overflow occured."))
+            throw(OverflowError("Mixed cells cannot be computed for this lift since an integer overflow occurred."))
         else
             rethrow(e)
         end
@@ -2372,23 +2731,29 @@ end
 
 
 """
-    fine_mixed_cells(f::Vector{<:MP.AbstractPolynomialLike}, lifting_sampler = uniform_lifting_sampler; show_progress = true, max_tries = 10, threads = false, rng = Random.default_rng(), balance = false)
-    fine_mixed_cells(support::Vector{<:Matrix}, lifting_sampler = uniform_lifting_sampler; show_progress = true, max_tries = 10, threads = false, rng = Random.default_rng(), balance = false)
+    fine_mixed_cells(f::Vector{<:MP.AbstractPolynomialLike}, lifting_sampler = uniform_lifting_sampler; show_progress = true, max_tries = 10, threads = false, rng = Random.default_rng(), balance = false, max_volume = nothing)
+    fine_mixed_cells(support::Vector{<:Matrix}, lifting_sampler = uniform_lifting_sampler; show_progress = true, max_tries = 10, threads = false, rng = Random.default_rng(), balance = false, max_volume = nothing)
 
 Compute all (fine) mixed cells of the given `support` induced by a generic lifting.
 This guarantees that all induced initial forms are binomials.
 If the chosen lifting is not generic, then the algorithm is restarted using `rng`, at most
 `max_tries` times.
-With `threads = true` the mixed cells are computed in parallel, see [`mixed_cells`](@ref).
+With `threads = true` the mixed cells are computed in parallel on `Threads.nthreads()`
+threads; passing a positive integer `threads = n` uses up to `min(n, Threads.nthreads())` tasks
+(`threads = 1` runs sequentially). See [`mixed_cells`](@ref).
 With `balance = true`, non-vertex support columns are lowered to the smallest integer height
-preserving each cell's minimum active-vertex gap.
+preserving each cell's minimum active-vertex gap (clamped to the active-vertex floor within
+`Int64`).
+If `max_volume` is set to an integer, traversal aborts early and returns `nothing` as soon
+as the accumulated mixed volume exceeds `max_volume`.
 Returns `(cells::Vector{MixedCell}, lifting::Vector{Vector{Int64}})`, or `nothing` if no
-generic lifting was found within `max_tries` attempts.
+generic lifting was found within `max_tries` attempts (or if `max_volume` was exceeded or an
+overflow/singularity occurred).
 """
 function fine_mixed_cells(
         f::Vector{<:MP.AbstractPolynomialLike},
         lifting_sampler = uniform_lifting_sampler; kwargs...
-    )
+    )::Union{Nothing, Tuple{Vector{MixedCell}, Vector{Vector{Int64}}}}
     return fine_mixed_cells(support(f), lifting_sampler; kwargs...)
 end
 @inline function _sample_lifting(lifting_sampler::F, rng::Random.AbstractRNG, nterms::Int, attempt::Int) where {F}
@@ -2457,7 +2822,7 @@ function _tighten_nonvertices!(
                 Aᵢ = support[i]
                 lhs = zero(Int128)
                 for j in 1:n
-                    lhs_add, ov1 = Base.Checked.mul_with_overflow(Int128(Aᵢ[j, aᵢ] - Aᵢ[j, bᵢ]), u_i128[j])
+                    lhs_add, ov1 = Base.Checked.mul_with_overflow(Int128(Aᵢ[j, aᵢ]) - Int128(Aᵢ[j, bᵢ]), u_i128[j])
                     lhs, ov2 = Base.Checked.add_with_overflow(lhs, lhs_add)
                     (ov1 || ov2) && (ok = false; break)
                 end
@@ -2480,13 +2845,23 @@ function _tighten_nonvertices!(
         end
     end
 
+    min_i64 = -Int128(typemax(Int64))
+    max_i64 = Int128(typemax(Int64))
     for i in 1:n
         vᵢ = is_vertex[i]
         lᵢ = lifting[i]
         lbᵢ = lb[i]
+        min_v = zero(Int128)
         for k in eachindex(lᵢ)
-            if !vᵢ[k] && lbᵢ[k] > typemin(Int128) && lbᵢ[k] < lᵢ[k]
-                lᵢ[k] = lbᵢ[k]
+            vᵢ[k] && lᵢ[k] < min_v && (min_v = lᵢ[k])
+        end
+        floorᵢ = max(min_i64, min_v)
+        for k in eachindex(lᵢ)
+            if !vᵢ[k] && lbᵢ[k] > typemin(Int128)
+                target = max(lbᵢ[k], floorᵢ)
+                if target < lᵢ[k] || (lᵢ[k] < min_i64 && target ≤ max_i64)
+                    lᵢ[k] = target
+                end
             end
         end
     end
@@ -2629,43 +3004,90 @@ function fine_mixed_cells(
         lifting_sampler::F = uniform_lifting_sampler;
         show_progress = true,
         max_tries = 10,
-        threads::Bool = false,
+        threads::Union{Bool, Integer} = false,
         rng::Random.AbstractRNG = Random.default_rng(),
         balance::Bool = false,
-    ) where {F}
+        max_volume::Union{Nothing, Integer} = nothing,
+    )::Union{Nothing, Tuple{Vector{MixedCell}, Vector{Vector{Int64}}}} where {F}
+    use_threads = _use_threads(threads)
+    ntasks = _ntasks(threads)
+    _validate_supports(support)
+    return _fine_mixed_cells(
+        support,
+        lifting_sampler,
+        Bool(show_progress),
+        Int(max_tries),
+        use_threads,
+        ntasks,
+        rng,
+        balance,
+        max_volume,
+    )
+end
+function _fine_mixed_cells(
+        support::Vector{<:Matrix},
+        lifting_sampler::F,
+        show_progress::Bool,
+        max_tries::Int,
+        use_threads::Bool,
+        ntasks::Int,
+        rng::Random.AbstractRNG,
+        balance::Bool,
+        max_volume::Union{Nothing, Integer},
+    )::Union{Nothing, Tuple{Vector{MixedCell}, Vector{Vector{Int64}}}} where {F}
+    if max_volume !== nothing && max_volume < 0
+        return nothing
+    end
+    cap = (max_volume === nothing || max_volume > typemax(Int)) ? nothing : Int(max_volume)
     p = nothing
-    S = convert(Vector{Matrix{Int32}}, support)
-    n = length(S)
     try
+        S = convert(Vector{Matrix{Int32}}, support)
+        n = length(S)
         for ntries in 1:max_tries
             lifting = Vector{Vector{Int64}}(undef, n)
             for i in 1:n
-                sᵢ = _sample_lifting(lifting_sampler, rng, size(S[i], 2), ntries)
-                mᵢ = length(sᵢ)
+                mᵢ = size(S[i], 2)
+                sᵢ = _sample_lifting(lifting_sampler, rng, mᵢ, ntries)
+                length(sᵢ) == mᵢ ||
+                    throw(ArgumentError("`lifting_sampler` returned $(length(sᵢ)) entries, expected $mᵢ."))
                 lᵢ = Vector{Int64}(undef, mᵢ)
                 @inbounds for k in 1:mᵢ
                     x = Int128(sᵢ[k])
-                    abs(x) ≤ Int128(typemax(Int64)) || throw(OverflowError("Lifting exceeds Int64."))
+                    -Int128(typemax(Int64)) ≤ x ≤ Int128(typemax(Int64)) ||
+                        throw(OverflowError("Lifting exceeds Int64."))
                     lᵢ[k] = Int64(x)
                 end
                 lifting[i] = lᵢ
             end
-            if threads
-                cells = parallel_mixed_cells(S, lifting)
-                all_valid = all(is_fine, cells)
-                mv = sum(volume, cells; init = 0)
+            if use_threads
+                cells, all_valid, exceeded = _parallel_mixed_cells(S, lifting, ntasks, true, cap)
+                exceeded && return nothing
+                mv = 0
+                if all_valid
+                    for c in cells
+                        mv = Base.checked_add(mv, c.volume)
+                    end
+                end
             else
                 all_valid = true
                 cells = MixedCell[]
                 ncells = 0
                 mv = 0
                 for cell in MixedCellIterator(S, lifting)
+                    if cap !== nothing
+                        new_mv, ov = Base.Checked.add_with_overflow(mv, cell.volume)
+                        if ov || new_mv > cap
+                            return nothing
+                        end
+                        mv = new_mv
+                    else
+                        mv = Base.checked_add(mv, cell.volume)
+                    end
                     if !is_fine(cell)
                         all_valid = false
                         break
                     end
                     ncells += 1
-                    mv += cell.volume
                     push!(cells, cell)
                     if p !== nothing
                         _noprogress(p, ncells; showvalues = ((:mixed_volume, mv),))
@@ -2684,7 +3106,14 @@ function fine_mixed_cells(
                     end
                     _tighten_nonvertices!(raw, S, cells)
                     for i in 1:n
-                        lifting[i] .= Int64.(raw[i])
+                        rawᵢ = raw[i]
+                        lᵢ = lifting[i]
+                        @inbounds for k in eachindex(rawᵢ)
+                            x = rawᵢ[k]
+                            -Int128(typemax(Int64)) ≤ x ≤ Int128(typemax(Int64)) ||
+                                throw(OverflowError("Lifting exceeds Int64."))
+                            lᵢ[k] = Int64(x)
+                        end
                     end
                 end
                 return cells, lifting
@@ -2701,8 +3130,8 @@ function fine_mixed_cells(
 end
 
 """
-    fine_refinement(f::Vector{<:MP.AbstractPolynomialLike}, w, lifting_sampler = uniform_lifting_sampler; max_tries = 10, threads = false, rng = Random.default_rng(), balance = false)
-    fine_refinement(support::Vector{<:Matrix}, w::Vector{<:Vector}, lifting_sampler = uniform_lifting_sampler; max_tries = 10, threads = false, rng = Random.default_rng(), balance = false)
+    fine_refinement(f::Vector{<:MP.AbstractPolynomialLike}, w, lifting_sampler = uniform_lifting_sampler; show_progress = false, max_tries = 10, threads = false, rng = Random.default_rng(), balance = false, max_volume = nothing)
+    fine_refinement(support::Vector{<:Matrix}, w::Vector{<:Vector}, lifting_sampler = uniform_lifting_sampler; show_progress = false, max_tries = 10, threads = false, rng = Random.default_rng(), balance = false, max_volume = nothing)
 
 Compute a fine mixed subdivision refining the one induced by the lifting `w`, together with
 a lifting (`Vector{Vector{Int64}}`) inducing it. The lifting is `M * w + r` for a random `r`,
@@ -2711,29 +3140,76 @@ lifting induces exactly the computed cells. Every cell of `w` which is already f
 cell of the refinement; only where `w` has ties the cells are refined.
 
 With `balance = true`, any support column that never appears as a vertex of the refined mixed
-cells is lowered to the smallest integer height preserving each cell's minimum active-vertex gap.
+cells is lowered to the smallest integer height preserving each cell's minimum active-vertex
+gap (clamped to the active-vertex floor within `Int64`).
 
-Returns the `Vector{MixedCell}` and `Vector{Vector{Int64}}` lifting, or `nothing` if
-`max_tries` many samples of `r` had ties themselves. Throws an `OverflowError` if the lifting
-exceeds `Int64`.
+If `max_volume` is set to an integer, traversal aborts early and returns `nothing` as soon
+as the accumulated mixed volume exceeds `max_volume`.
 
-With `threads = true` the cells are computed in parallel on `Threads.nthreads()` threads.
-Then the order of the cells can differ between runs.
+Returns `(cells::Vector{MixedCell}, lifting::Vector{Vector{Int64}})`, or `nothing` if no
+valid refinement could be computed within `max_tries` attempts (for example due to ties,
+`Int64` lifting overflow, numerical singularity, or exceeding `max_volume`).
+
+With `threads = true` the cells are computed in parallel on `Threads.nthreads()` threads;
+passing a positive integer `threads = n` uses up to `min(n, Threads.nthreads())` tasks
+(`threads = 1` runs sequentially). When running in parallel, the order of the cells can
+differ between runs.
 """
-function fine_refinement(f::Vector{<:MP.AbstractPolynomialLike}, w, args...; kwargs...)
+function fine_refinement(
+        f::Vector{<:MP.AbstractPolynomialLike},
+        w,
+        args...;
+        kwargs...,
+    )::Union{Nothing, Tuple{Vector{MixedCell}, Vector{Vector{Int64}}}}
     return fine_refinement(support(f), w, args...; kwargs...)
 end
 function fine_refinement(
         support::Vector{<:Matrix},
         w::Vector{<:Vector},
         lifting_sampler::F = uniform_lifting_sampler;
+        show_progress = false,
         max_tries = 10,
-        threads::Bool = false,
+        threads::Union{Bool, Integer} = false,
         rng::Random.AbstractRNG = Random.default_rng(),
         balance::Bool = false,
-    ) where {F}
-    S = convert(Vector{Matrix{Int32}}, support)
+        max_volume::Union{Nothing, Integer} = nothing,
+    )::Union{Nothing, Tuple{Vector{MixedCell}, Vector{Vector{Int64}}}} where {F}
+    use_threads = _use_threads(threads)
+    ntasks = _ntasks(threads)
+    _validate_supports(support)
+    _validate_lifting(support, w)
+    return _fine_refinement(
+        support,
+        w,
+        lifting_sampler,
+        Bool(show_progress),
+        Int(max_tries),
+        use_threads,
+        ntasks,
+        rng,
+        balance,
+        max_volume,
+    )
+end
+function _fine_refinement(
+        support::Vector{<:Matrix},
+        w::Vector{<:Vector},
+        lifting_sampler::F,
+        show_progress::Bool,
+        max_tries::Int,
+        use_threads::Bool,
+        ntasks::Int,
+        rng::Random.AbstractRNG,
+        balance::Bool,
+        max_volume::Union{Nothing, Integer},
+    )::Union{Nothing, Tuple{Vector{MixedCell}, Vector{Vector{Int64}}}} where {F}
+    if max_volume !== nothing && max_volume < 0
+        return nothing
+    end
+    cap = (max_volume === nothing || max_volume > typemax(Int)) ? nothing : Int(max_volume)
+    p = nothing
     try
+        S = convert(Vector{Matrix{Int32}}, support)
         W = convert(Vector{Vector{Int64}}, w)
         n = length(S)
         D = zeros(Float64, n, n)
@@ -2742,18 +3218,23 @@ function fine_refinement(
         raw_lifting = Vector{Vector{Int128}}(undef, n)
         for attempt in 1:max_tries
             for i in 1:n
-                r[i] = convert(Vector{Int64}, _sample_lifting(lifting_sampler, rng, size(S[i], 2), attempt))
+                mᵢ = size(S[i], 2)
+                sᵢ = _sample_lifting(lifting_sampler, rng, mᵢ, attempt)
+                length(sᵢ) == mᵢ ||
+                    throw(ArgumentError("`lifting_sampler` returned $(length(sᵢ)) entries, expected $mᵢ."))
+                r[i] = convert(Vector{Int64}, sᵢ)
             end
-            res = refine_traverse(S, W, r; threads = threads)
+            res, exceeded = _refine_traverse(S, W, r, use_threads, ntasks, cap, p)
+            exceeded && return nothing
             res === nothing && continue
-            raw_cells, M = res
+            raw_cells, M, mv = res
             for i in 1:n
                 wᵢ = W[i]
                 rᵢ = r[i]
                 mᵢ = length(wᵢ)
                 rawᵢ = Vector{Int128}(undef, mᵢ)
                 @inbounds for k in 1:mᵢ
-                    rawᵢ[k] = M * Int128(wᵢ[k]) + Int128(rᵢ[k])
+                    rawᵢ[k] = (M ⊙ Int128(wᵢ[k])) ⊕ Int128(rᵢ[k])
                 end
                 raw_lifting[i] = rawᵢ
             end
@@ -2775,102 +3256,209 @@ function fine_refinement(
                 lᵢ = Vector{Int64}(undef, mᵢ)
                 @inbounds for k in 1:mᵢ
                     x = rawᵢ[k]
-                    abs(x) ≤ Int128(typemax(Int64)) || throw(OverflowError("Lifting exceeds Int64."))
+                    -Int128(typemax(Int64)) ≤ x ≤ Int128(typemax(Int64)) ||
+                        throw(OverflowError("Lifting exceeds Int64."))
                     lᵢ[k] = Int64(x)
                 end
                 lifting[i] = lᵢ
             end
+            p !== nothing && _noprogress(
+                p;
+                showvalues = ((:mixed_volume, mv),),
+            )
             return cells, lifting
         end
         return nothing
     catch e
-        if e isa InexactError || e isa OverflowError
-            throw(OverflowError("The fine refinement cannot be computed since an integer overflow occured."))
+        if e isa InexactError || e isa OverflowError || e isa LinearAlgebra.SingularException
+            return nothing
         else
             rethrow(e)
         end
     end
 end
 
-# r has a tie on a face of w
-struct RefinementTie <: Exception end
-
 mutable struct RefinementState
     cells::Vector{Tuple{Vector{NTuple{2, Int}}, Int}}
     # smallest M such that M * w + r induces the cells
     M::Int128
+    volume::Int
+    dot_r64::Vector{Int64}
+    dot_r128::Vector{Int128}
 end
-RefinementState() = RefinementState(Tuple{Vector{NTuple{2, Int}}, Int}[], one(Int128))
+RefinementState(m::Int) = RefinementState(
+    Tuple{Vector{NTuple{2, Int}}, Int}[],
+    one(Int128),
+    0,
+    Vector{Int64}(undef, m),
+    Vector{Int128}(undef, m),
+)
 
 # Collects the cells of `target` reachable from the current cell of `start`.
-function collect_refined!(state::RefinementState, target, start, τ_r)
+# Sets `volume_exceeded` or `tie_found` (and `work.failed[] = true` if parallel) to stop early.
+function collect_refined!(
+        state::RefinementState,
+        target,
+        start,
+        τ_r::Vector{Int64},
+        τ_r_bound::Int64,
+        cap::Union{Nothing, Int},
+        work::Union{Nothing, SharedWork},
+        total_vol::Union{Nothing, Threads.Atomic{Int}},
+        volume_exceeded::Union{Ref{Bool}, Threads.Atomic{Bool}},
+        tie_found::Union{Ref{Bool}, Threads.Atomic{Bool}},
+        p::Nothing,
+    )
     carry_over!(target, start)
-    while !next_cell!(target)
+    while (work === nothing || !work.failed[]) && !next_cell!(target)
         t = mixed_cell(target)
-        for I in t.indexing
+        vol = Int(t.volume)
+        if cap !== nothing
+            if total_vol === nothing
+                new_vol, ov = Base.Checked.add_with_overflow(state.volume, vol)
+                if ov || new_vol > cap
+                    volume_exceeded[] = true
+                    return state
+                end
+                state.volume = new_vol
+            else
+                if _add_volume_exceeds!(total_vol, vol, cap)
+                    volume_exceeded[] = true
+                    work !== nothing && (work.failed[] = true)
+                    return state
+                end
+                state.volume = Base.checked_add(state.volume, vol)
+            end
+        else
+            state.volume = Base.checked_add(state.volume, vol)
+        end
+        r_bound = _dot_bound_i128(t, τ_r_bound)
+        use_r64 = r_bound < typemax(Int64)
+        use_r128 = !use_r64 && r_bound < typemax(Int128)
+        if use_r64
+            _compute_dot!(state.dot_r64, t, τ_r, Int64)
+        elseif use_r128
+            _compute_dot!(state.dot_r128, t, τ_r, Int128)
+        end
+        @inbounds for I in t.indexing
             is_valid_inquality(t, I) || continue
             dot_w = Int128(t.dot[I.cayley_index]) # ≥ 0
-            dot_r = inequality_dot(t, I, τ_r)
+            dot_r = if use_r64
+                Int128(state.dot_r64[I.cayley_index])
+            elseif use_r128
+                state.dot_r128[I.cayley_index]
+            else
+                inequality_dot(t, I, τ_r)
+            end
             if iszero(dot_w)
                 # dot_r > 0 since the cell is a cell of the refinement
-                iszero(dot_r) && throw(RefinementTie())
+                if iszero(dot_r)
+                    tie_found[] = true
+                    work !== nothing && (work.failed[] = true)
+                    return state
+                end
             elseif dot_r < 0
-                state.M = max(state.M, fld(-dot_r, dot_w) + 1)
+                state.M = max(state.M, Base.checked_add(fld(Base.checked_neg(dot_r), dot_w), one(Int128)))
             end
         end
-        push!(state.cells, (copy(t.indices), Int(t.volume)))
+        push!(state.cells, (copy(t.indices), vol))
+        if p !== nothing
+            _noprogress(p, length(state.cells); showvalues = ((:mixed_volume, state.volume),))
+        end
     end
     return state
 end
 
-# Traverses the cells of `w` refined by `r`. Returns the indices and volumes of the cells
-# and the smallest M such that M * w + r induces them, or nothing if r has a tie.
-function refine_traverse(S, w, r::Vector{Vector{Int64}}; threads::Bool = false)
+function _refine_traverse_parallel(S, w, ord, τ_r::Vector{Int64}, τ_r_bound::Int64, ntasks::Int, cap::Union{Nothing, Int})
+    work = SharedWork()
+    total_vol = cap === nothing ? nothing : Threads.Atomic{Int}(0)
+    volume_exceeded = Threads.Atomic{Bool}(false)
+    tie_found = Threads.Atomic{Bool}(false)
+    m = length(τ_r)
+    init = () -> begin
+        start, target = iterator_traversers(S, w, ord)
+        start, (target, RefinementState(m))
+    end
+    states = parallel_traverse(init, last, ntasks, RefinementState; work = work) do (target, state), T
+        collect_refined!(state, target, T, τ_r, τ_r_bound, cap, work, total_vol, volume_exceeded, tie_found, nothing)
+    end
+    volume_exceeded[] && return nothing, true
+    tie_found[] && return nothing, false
+    out = Tuple{Vector{NTuple{2, Int}}, Int}[]
+    M_max = one(Int128)
+    mv = 0
+    for s in states
+        append!(out, s.cells)
+        s.M > M_max && (M_max = s.M)
+        mv = Base.checked_add(mv, s.volume)
+    end
+    return (out, M_max, mv), false
+end
+
+function _refine_traverse_serial(S, w, ord, τ_r::Vector{Int64}, τ_r_bound::Int64, cap::Union{Nothing, Int}, p::Nothing)
+    start, target = iterator_traversers(S, w, ord)
+    state = RefinementState(length(τ_r))
+    volume_exceeded = Ref(false)
+    tie_found = Ref(false)
+    while !volume_exceeded[] && !tie_found[] && !next_cell!(start)
+        collect_refined!(state, target, start, τ_r, τ_r_bound, cap, nothing, nothing, volume_exceeded, tie_found, p)
+    end
+    volume_exceeded[] && return nothing, true
+    tie_found[] && return nothing, false
+    return (state.cells, state.M, state.volume), false
+end
+
+function _refine_traverse(
+        S,
+        w,
+        r::Vector{Vector{Int64}},
+        use_threads::Bool,
+        ntasks::Int,
+        cap::Union{Nothing, Int},
+        progress::Nothing,
+    )
     τ_r = Vector{Int64}(undef, sum(length, r; init = 0))
+    τ_r_bound = zero(Int64)
     k = 0
     @inbounds for rᵢ in r, x in rᵢ
         k += 1
-        τ_r[k] = Int64(-Int128(x))
+        neg_x = Int64(-Int128(x))
+        τ_r[k] = neg_x
+        ax = abs(neg_x)
+        ax > τ_r_bound && (τ_r_bound = ax)
     end
     ord = RefinedTarget(τ_r)
-    return try
-        if threads
-            init = () -> begin
-                # local: otherwise this assigns the variables of the else branch,
-                # shared by all tasks
-                local start, target = iterator_traversers(S, w, ord)
-                start, (target, RefinementState())
-            end
-            states = parallel_traverse(init, last, Threads.nthreads(), RefinementState) do (target, state), T
-                collect_refined!(state, target, T, τ_r)
-            end
-            out = Tuple{Vector{NTuple{2, Int}}, Int}[]
-            M_max = one(Int128)
-            for s in states
-                append!(out, s.cells)
-                s.M > M_max && (M_max = s.M)
-            end
-            out, M_max
-        else
-            start, target = iterator_traversers(S, w, ord)
-            state = RefinementState()
-            while !next_cell!(start)
-                collect_refined!(state, target, start, τ_r)
-            end
-            state.cells, state.M
-        end
-    catch e
-        e isa RefinementTie ? nothing : rethrow()
+    if use_threads
+        return _refine_traverse_parallel(S, w, ord, τ_r, τ_r_bound, ntasks, cap)
+    else
+        return _refine_traverse_serial(S, w, ord, τ_r, τ_r_bound, cap, progress)
     end
 end
 
-uniform_lifting_sampler(rng::Random.AbstractRNG, nterms::Integer, attempt::Integer = 1) =
-    rand(rng, (-Int64(2)^(10 + attempt)):(Int64(2)^(10 + attempt)), nterms)
+# Traverses the cells of `w` refined by `r`. Returns `((cells, M, volume), false)` on success,
+# `(nothing, true)` if `cap` was exceeded, or `(nothing, false)` if `r` has a tie.
+function refine_traverse(
+        S,
+        w,
+        r::Vector{Vector{Int64}};
+        threads::Union{Bool, Integer} = false,
+        cap::Union{Nothing, Int} = nothing,
+        progress::Nothing = nothing,
+    )
+    return _refine_traverse(S, w, r, _use_threads(threads), _ntasks(threads), cap, progress)
+end
+
+function uniform_lifting_sampler(rng::Random.AbstractRNG, nterms::Integer, attempt::Integer = 1)
+    b = Int64(1) << clamp(10 + Int(attempt), 1, 60)
+    return rand(rng, (-b):b, nterms)
+end
 uniform_lifting_sampler(nterms::Integer, attempt::Integer = 1) =
     uniform_lifting_sampler(Random.default_rng(), nterms, attempt)
 
 function gaussian_lifting_sampler(rng::Random.AbstractRNG, nterms::Integer, attempt::Integer = 1)
-    return round.(Int64, randn(rng, nterms) .* 2.0^(11 + attempt))
+    scale = ldexp(1.0, clamp(11 + Int(attempt), 1, 50))
+    lim = Float64(Int64(1) << 60)
+    return map(_ -> round(Int64, clamp(randn(rng) * scale, -lim, lim)), 1:nterms)
 end
 gaussian_lifting_sampler(nterms::Integer, attempt::Integer = 1) =
     gaussian_lifting_sampler(Random.default_rng(), nterms, attempt)

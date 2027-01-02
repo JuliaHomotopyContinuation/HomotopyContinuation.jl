@@ -168,7 +168,7 @@ end
 
 # The two axes with the largest spread of ids[lo:hi]: first on eight axes and at most 64
 # items, then on everything if those are flat.
-Base.@nospecializeinfer function _kd_pick_axes(
+@native_nospecializeinfer function _kd_pick_axes(
         T::PackedKDTree, @nospecialize(store), ids::Vector{Int32}, lo::Int, hi::Int, salt::Int
     )::Tuple{Int32, Int32, Float64}
     rdim = T.rdim
@@ -204,7 +204,7 @@ Base.@nospecializeinfer function _kd_pick_axes(
     return ax1, ax2, sp1
 end
 
-Base.@nospecializeinfer function _kd_write_leaf!(
+@native_nospecializeinfer function _kd_write_leaf!(
         T::PackedKDTree, @nospecialize(store), ids::Vector{Int32}, lo::Int, hi::Int, u::Int32,
         ax1::Int32, ax2::Int32
     )
@@ -239,7 +239,7 @@ function _kd_threshold(s::Vector{Float64})
 end
 
 # Build the subtree of ids[lo:hi] at node u.
-Base.@nospecializeinfer function _kd_build!(
+@native_nospecializeinfer function _kd_build!(
         T::PackedKDTree, @nospecialize(store), ids::Vector{Int32}, lo::Int, hi::Int, u::Int32, depth::Int
     )
     n = hi - lo + 1
@@ -293,7 +293,7 @@ Base.@nospecializeinfer function _kd_build!(
 end
 
 # Rebuild the subtree of u with one more item, and return how many items moved to `wide_ids`.
-Base.@nospecializeinfer @noinline function _kd_rebuild!(
+@native_nospecializeinfer @noinline function _kd_rebuild!(
         T::PackedKDTree, @nospecialize(store), u::Int32, id::Int32
     )::Int32
     ids = empty!(T.ids)
@@ -320,7 +320,7 @@ Base.@nospecializeinfer @noinline function _kd_rebuild!(
 end
 
 # Insert the current box under `id`, whose coordinates `store` must already hold.
-Base.@nospecializeinfer function _kd_insert!(T::PackedKDTree, @nospecialize(store), id::Int)
+@native_nospecializeinfer function _kd_insert!(T::PackedKDTree, @nospecialize(store), id::Int)
     T.n_items += 1
     if !T.finite || T.rdim == 0
         push!(T.wide_ids, id)
@@ -491,7 +491,7 @@ function _projection_bounds(P::_Projection, n::Int)
 end
 
 # The median size of each complex coordinate on at most 64 boxes. Any positive value is sound.
-Base.@nospecializeinfer function projection_scales(@nospecialize(store), ids::Vector{Int32}, rdim::Int)
+@native_nospecializeinfer function projection_scales(@nospecialize(store), ids::Vector{Int32}, rdim::Int)
     step = cld(length(ids), 64)
     n_sample = length(1:step:length(ids))
     scales = ones(rdim >> 1)
@@ -518,7 +518,7 @@ Pairs `(i, j)` with `i < j` of `ids` that contain every pair of intersecting box
 `store`. The boxes have two real axes for each entry of `scales`, the real and imaginary part of a
 coordinate. `scales` holds the typical size of each coordinate.
 """
-Base.@nospecializeinfer function overlapping_boxes(@nospecialize(store), ids::Vector{Int32}, scales::Vector{Float64})
+@native_nospecializeinfer function overlapping_boxes(@nospecialize(store), ids::Vector{Int32}, scales::Vector{Float64})
     pairs = Tuple{Int, Int}[]
     m, n = length(ids), length(scales)
     m <= 1 && return pairs
@@ -566,7 +566,7 @@ Base.@nospecializeinfer function overlapping_boxes(@nospecialize(store), ids::Ve
     return pairs
 end
 
-Base.@nospecializeinfer @noinline function _tree_overlapping_boxes(@nospecialize(store), ids::Vector{Int32}, rdim::Int)
+@native_nospecializeinfer @noinline function _tree_overlapping_boxes(@nospecialize(store), ids::Vector{Int32}, rdim::Int)
     pairs = Tuple{Int, Int}[]
     index = PackedKDTree(rdim >> 1)
     c, r = zeros(1), zeros(1)

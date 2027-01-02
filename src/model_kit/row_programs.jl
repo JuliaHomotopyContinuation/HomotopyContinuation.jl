@@ -208,6 +208,9 @@ function _expand_instructions(raw::Vector{Instruction}, n::Int32, seq::Instructi
         elseif _is_rat_op(op)
             z = Int32(0)
             _define!(E, o, op, a, k >= 2 ? b : z, k >= 3 ? c : z, k >= 4 ? d : z)
+        elseif WASM_BUILD
+            # The expansions need big numbers, which WebAssembly does not have.
+            error("the browser build supports only polynomial systems")
         else
             if weights[1, 2] == 0
                 for r in 2:TAYLOR_MAX_ORDER, j in 1:(r - 1)
@@ -621,12 +624,10 @@ end
     for i in eachindex(plan.constants)
         tape[offset + i] = _convert_tape_const(T, plan.constants[i])
     end
-    constants = first(plan.programs).fused.consts # one vector for all programs
-    programs = plan.programs
-    if key[3] && !isempty(constants)
-        constants = copy(constants)
-        programs = [with_constants(P, constants) for P in programs]
-    end
+    shared_constants = first(plan.programs).fused.consts # one vector for all programs
+    own = key[3] && !isempty(shared_constants)
+    constants = own ? copy(shared_constants) : shared_constants
+    programs = own ? [with_constants(P, constants) for P in plan.programs] : plan.programs
     return _RowTape{T}(key, plan, programs, constants, tape, offset, Ref((UInt(0), 0)))
 end
 @inline function _row_tape_index(I::TaylorTape, key::Tuple{Int, Int, Bool, Bool})
@@ -724,6 +725,7 @@ common_exponent(v::Number) = iszero(imag(v)) ? BigFloat(real(v)) : BigFloat(NaN)
 common_exponent(v::ComplexVec) =
     all(iszero, v.i) && all(==(v.r[1]), v.r) ? BigFloat(v.r[1]) : BigFloat(NaN)
 @inline function has_zero_base(R::_RowTape)
+    WASM_BUILD && return false # no powers with a variable exponent, see `_expand_instructions`
     series = R.plan.power_series
     for i in 1:2:size(series, 2)
         _any_lane_zero(R.tape[series[1, i]]) && return true

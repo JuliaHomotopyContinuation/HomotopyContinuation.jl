@@ -143,7 +143,8 @@ const LIT_IM = _lit_cint64(Int64(0), Int64(1))
     num, den = numerator(r), denominator(r)
     den == 1 && return _canon_int(num)
     return (typemin(Int64) < num < typemax(Int64) && typemin(Int64) < den < typemax(Int64)) ?
-        Rational{Int64}(Int64(num), Int64(den)) : Rational{BigInt}(BigInt(num), BigInt(den))
+        Rational{Int64}(Int64(num), Int64(den)) :
+        r isa Rational{BigInt} ? r : Rational{BigInt}(BigInt(num), BigInt(den))
 end
 
 @inline _bf_prec(x::BigFloat) = precision(x)
@@ -165,6 +166,11 @@ end
 @inline canonical_lit(x::AbstractFloat) = canonical_lit(BigFloat(x))
 
 Base.@nospecializeinfer @noinline function canonical_lit(@nospecialize(z::Complex))
+    # One part that stays a big rational decides the type.
+    if z isa Complex{Rational{BigInt}} && !iszero(imag(z)) &&
+            (_canon_rat(real(z)) isa Rational{BigInt} || _canon_rat(imag(z)) isa Rational{BigInt})
+        return z
+    end
     re, im_p = canonical_lit(real(z)), canonical_lit(imag(z))
     iszero(im_p) && return re
     T = promote_type(typeof(re), typeof(im_p))
@@ -440,11 +446,17 @@ end
 end
 
 # Cold arbitrary-precision fallback kernels (never compiled unless reached).
-Base.@nospecializeinfer _to_big_exact(@nospecialize(x::Union{Int64, BigInt})) = BigInt(x)
-Base.@nospecializeinfer _to_big_exact(@nospecialize(x::Rational)) =
-    Rational{BigInt}(BigInt(numerator(x)), BigInt(denominator(x)))
-Base.@nospecializeinfer _to_big_crat(@nospecialize(x::ExactNum)) =
-    (Rational{BigInt}(real(x)), Rational{BigInt}(imag(x)))
+# All exact numbers are converted to one type, so the arithmetic below needs no dynamic
+# dispatch. A big rational is in lowest terms already, and building it again costs a gcd.
+function _big_rational(@nospecialize(x::ExactReal))::Rational{BigInt}
+    x isa Rational{BigInt} && return x
+    x isa Rational{Int64} && return Rational{BigInt}(BigInt(numerator(x)), BigInt(denominator(x)))
+    return x isa Int64 ? Rational{BigInt}(x) : Rational{BigInt}(x::BigInt)
+end
+function _to_big_crat(@nospecialize(x::ExactNum))::NTuple{2, Rational{BigInt}}
+    x isa ExactReal && return (_big_rational(x), zero(Rational{BigInt}))
+    return (_big_rational(real(x)), _big_rational(imag(x)))
+end
 
 # Pure `LitNum -> LitNum` kernels (zero big-literal pool writes), shared by both
 # cold `LitVal` fallbacks and numeric evaluation convenience overloads.
@@ -453,7 +465,7 @@ Base.@nospecializeinfer _to_big_crat(@nospecialize(x::ExactNum)) =
         ra, ia = _to_big_crat(v)
         return canonical_lit(Complex{Rational{BigInt}}(-ra, -ia))
     elseif v isa ExactReal
-        return canonical_lit(-_to_big_exact(v))
+        return canonical_lit(-_big_rational(v))
     end
     return _with_bf_prec(v) do;
         canonical_lit(-v)
@@ -463,7 +475,7 @@ end
 @noinline function _lit_add_num(@nospecialize(va::LitNum), @nospecialize(vb::LitNum))::LitNum
     if va isa ExactNum && vb isa ExactNum
         if va isa ExactReal && vb isa ExactReal
-            return canonical_lit(_to_big_exact(va) + _to_big_exact(vb))
+            return canonical_lit(_big_rational(va) + _big_rational(vb))
         end
         (ra, ia), (rb, ib) = _to_big_crat(va), _to_big_crat(vb)
         return canonical_lit(Complex{Rational{BigInt}}(ra + rb, ia + ib))
@@ -476,7 +488,7 @@ end
 @noinline function _lit_sub_num(@nospecialize(va::LitNum), @nospecialize(vb::LitNum))::LitNum
     if va isa ExactNum && vb isa ExactNum
         if va isa ExactReal && vb isa ExactReal
-            return canonical_lit(_to_big_exact(va) - _to_big_exact(vb))
+            return canonical_lit(_big_rational(va) - _big_rational(vb))
         end
         (ra, ia), (rb, ib) = _to_big_crat(va), _to_big_crat(vb)
         return canonical_lit(Complex{Rational{BigInt}}(ra - rb, ia - ib))
@@ -489,7 +501,7 @@ end
 @noinline function _lit_mul_num(@nospecialize(va::LitNum), @nospecialize(vb::LitNum))::LitNum
     if va isa ExactNum && vb isa ExactNum
         if va isa ExactReal && vb isa ExactReal
-            return canonical_lit(_to_big_exact(va) * _to_big_exact(vb))
+            return canonical_lit(_big_rational(va) * _big_rational(vb))
         end
         (ra, ia), (rb, ib) = _to_big_crat(va), _to_big_crat(vb)
         return canonical_lit(Complex{Rational{BigInt}}(ra * rb - ia * ib, ra * ib + ia * rb))
@@ -503,7 +515,7 @@ end
     iszero(vb) && throw(DivideError())
     if va isa ExactNum && vb isa ExactNum
         if va isa ExactReal && vb isa ExactReal
-            return canonical_lit(Rational{BigInt}(_to_big_exact(va)) // Rational{BigInt}(_to_big_exact(vb)))
+            return canonical_lit(_big_rational(va) // _big_rational(vb))
         end
         (ra, ia), (rb, ib) = _to_big_crat(va), _to_big_crat(vb)
         denom = rb * rb + ib * ib
@@ -532,7 +544,8 @@ end
             return _lit_pow_num(_lit_div_num(Int64(1), va), -BigInt(k))
         end
         ki = k <= typemax(Int) ? Int(k) : k
-        va isa ExactReal && return canonical_lit(_to_big_exact(va)^ki)
+        va isa Union{Int64, BigInt} && return canonical_lit(BigInt(va)^ki)
+        va isa ExactReal && return canonical_lit(_big_rational(va)^ki)
         ra, ia = _to_big_crat(va)
         return canonical_lit(Complex{Rational{BigInt}}(ra, ia)^ki)
     end

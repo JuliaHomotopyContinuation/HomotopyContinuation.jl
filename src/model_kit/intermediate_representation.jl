@@ -341,7 +341,7 @@ const _UOP_TO_OP = (
 # `NK_MUL` children inside `NK_ADD` fuse into `OP_MULADD` / `OP_MULMULADD`.
 function _count_dag_uses(exprs::Vector{Expression}, def_map::IdMap{Expression})
     uses = Dict{Int, Int}()
-    visited = BitSet()
+    visited = Set{Int}()
     stack = Int32[]
     @inline function _touch!(cid::Int32)
         icid = Int(cid)

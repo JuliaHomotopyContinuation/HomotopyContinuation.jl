@@ -63,7 +63,7 @@ Base.@nospecializeinfer function symbolic_gradient(@nospecialize(f::Symbolic), @
 
     # Topological forward filter: mark ONLY nodes that depend on at least one target variable
     topo = Int32[id for id in _reachable_dag_ids((root,); min_id = min_vid)]
-    has_var = BitSet()
+    has_var = Set{Int}()
     for id in topo
         if id in var_ids
             push!(has_var, id)

@@ -724,7 +724,7 @@ function _shift_hterm(t::_HTerm, vid::Int, delta::Int64)
     return _HTerm(t.coeff, t.other, s2)
 end
 
-function _most_frequent_variable(counts::Dict{Int, Int}, prefer::BitSet)
+function _most_frequent_variable(counts::Dict{Int, Int}, prefer::Set{Int})
     best_v, best_c, best_pref, best_name = 0, 1, false, ""
     for (vid, cnt) in counts
         cnt <= 1 && continue
@@ -736,7 +736,7 @@ function _most_frequent_variable(counts::Dict{Int, Int}, prefer::BitSet)
     return best_v
 end
 
-function _horner_terms(terms::Vector{_HTerm}, prefer::BitSet)
+function _horner_terms(terms::Vector{_HTerm}, prefer::Set{Int})
     isempty(terms) && return zero(Expression)
     length(terms) == 1 && return _rebuild_hterm(terms[1])
     counts = Dict{Int, Int}()
@@ -796,7 +796,7 @@ function _collect_flat_add_terms!(
     end
 end
 
-function _horner_dag!(memo::IdMap{Expression}, id::Int32, prefer::BitSet)
+function _horner_dag!(memo::IdMap{Expression}, id::Int32, prefer::Set{Int})
     iid = Int(id)
     haskey(memo, iid) && return memo[iid]
     nd = _node(id)

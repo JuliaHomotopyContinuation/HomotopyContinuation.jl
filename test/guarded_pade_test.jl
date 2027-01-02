@@ -931,7 +931,9 @@ end
         b = 0.41
         # Two obstacles pinch the path at t = 0. A detour on either side exchanges the two
         # solutions, so each start keeps its endpoint only if the path stays on the line.
-        for (F_p, root, gap) in ((pair, (t, e) -> hypot(t, e), 1.0e-18), (pole, (t, e) -> 1 / hypot(t, e), 1.0e-15))
+        # The path time has a spacing of 5.0e-17 at the pole. With a gap of 1.0e-15 the result
+        # depends on the rounding, and so on the order of the terms.
+        for (F_p, root, gap) in ((pair, (t, e) -> hypot(t, e), 1.0e-18), (pole, (t, e) -> 1 / hypot(t, e), 1.0e-14))
             H_p = ParameterHomotopy(F_p, ComplexF64[-b, gap], ComplexF64[1 - b, gap])
             starts = [ComplexF64[s * root(-b, gap)] for s in (1, -1)]
             for endgame in (nothing, :auto)

@@ -1818,9 +1818,10 @@ Base.setindex!(m::IdMap, value, id::Integer) = (m.values[value_slot!(m, Int(id))
 Base.setindex!(m::IdMap{Any}, @nospecialize(value), id::Integer) =
     (m.values[value_slot!(m, Int(id))] = value; m)
 
-# The ids of all nodes below `root_ids`. Iterates from children to parents.
+# The ids of all nodes below `root_ids`, from children to parents. Sets of node ids are
+# hash sets: a `BitSet` needs time and memory for all ids that the session has used.
 function _reachable_dag_ids(root_ids; min_id::Int32 = Int32(1))
-    seen = BitSet()
+    seen = Set{Int}()
     stack = Int32[]
     for id in root_ids
         push!(stack, id)
@@ -1831,7 +1832,11 @@ function _reachable_dag_ids(root_ids; min_id::Int32 = Int32(1))
         push!(seen, id)
         _each_dag_child(cid -> cid >= min_id && push!(stack, cid), _node(id))
     end
-    return seen
+    ids = Int[]
+    for id in seen
+        push!(ids, id)
+    end
+    return sort!(ids)
 end
 _expression_ids(exs) = Int32[Expression(e).id for e in exs]
 
@@ -1843,7 +1848,7 @@ function _id_positions(vars)
     end
     return positions
 end
-_variable_ids(vars) = BitSet(Int[Expression(v).id for v in vars])
+_variable_ids(vars) = Set{Int}(Int[Expression(v).id for v in vars])
 # `vars` without the variables in `excluded`, in the same order.
 function _without(vars, excluded)
     ids = _variable_ids(excluded)
