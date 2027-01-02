@@ -363,7 +363,7 @@ end
 
 """
     monodromy_decompose!(F, witness_points, L::LinearSubspace;
-                         trace_tol = 1e-6, max_loops_no_progress = 15,
+                         trace_tol = 1e-6, max_loops_no_progress = 1000,
                          workers = Threads.nthreads(:default), seed = ...,
                          certify = :auto, certified_tracking = false, conjugation = true,
                          verify_merges = :certified)
@@ -374,8 +374,8 @@ irreducible components using monodromy orbit breakup paired with the upfront par
 translation affine trace test. Cache each point's slope difference at two asymmetric
 translations. Both tracking methods check each proper group on a second
 slice orientation. They also check the full set of supplied points unless
-its size reaches the total-degree bound. Numerical tracking also looks for
-smaller passing subsets in groups of up to 64 points. A true
+its size reaches the total-degree bound. An orbit with a link that is not proved is split
+if it contains a smaller set of at least two points with vanishing trace. A true
 entry in `verified` indicates a numerical trace pass for that orbit. A union
 of components can also pass. The test cannot detect a missing whole component.
 Numerical partition loops and trace translations use the thorough profile
@@ -390,6 +390,24 @@ it is not a proof. `verify_merges = :none` omits the check. With `certified_trac
 establish a connection between witness labels. The separate trace test
 bounds the trace defect using certified paths to translated slices.
 The `trace_statuses` field reports the result of that test for each group.
+
+The trace of a single point is only weak evidence, since a component of higher degree can be
+almost flat there. A single point is accepted as a component of degree 1 if its tangent space
+lies in the variety. Otherwise the decision is postponed to give the point time to merge: 15
+loops in a row must find no orbit with more than one point,
+no new point and no new link to a point whose own trace vanishes. An orbit whose trace is
+small, but not zero in double-double accuracy, is postponed in the same way. A link to such a point that is not certified is used only
+after two different loops have shown it. Points that do not pass stay unverified.
+
+With `combinatorial_trace = true`, the smallest unions of orbits with vanishing trace are
+accepted too and listed in `trace_unions`. With `verify_merges = :certified` this happens only
+after 15 loops without progress, so that certified paths can connect the
+orbits first. Otherwise it happens after every loop.
+
+After 15 loops without progress all traces are computed again on new random slices, and
+orbits keep only the connections that are certified. The search ends after 1000 loops, after `max_loops_no_progress` loops without progress, or
+after 15 loops in a row in which every path fails. With `certified_tracking = true` the
+default of `max_loops_no_progress` is 15, since every loop is expensive.
 
 For real equations with certified witness points, `conjugation = true`
 allows two shortcuts. On a real slice, one trace translation suffices
@@ -407,7 +425,7 @@ Base.@nospecializeinfer function monodromy_decompose!(
         @nospecialize(discoveries = nothing),
         conjugation::Bool = true,
         trace_tol::Real = 1.0e-6,
-        max_loops_no_progress::Int = 15,
+        max_loops_no_progress::Union{Nothing, Int} = nothing,
         threading::Bool = true, workers::Int = default_workers(threading),
         @nospecialize(checkpoints::Union{Nothing, Checkpoints.Destination} = nothing),
         checkpoint_revision::Int = 1,
@@ -421,7 +439,7 @@ Base.@nospecializeinfer function monodromy_decompose!(
         _monodromy_decompose_dispatch!(
             _to_monodromy_system(F_in),
             witness_points, L0, nothing, discoveries, conjugation, Float64(trace_tol),
-            max_loops_no_progress, workers, checkpoints, checkpoint_revision, UInt64(seed), certify,
+            something(max_loops_no_progress, _default_loops(certified_tracking)), workers, checkpoints, checkpoint_revision, UInt64(seed), certify,
             certified_tracking, verify_merges, combinatorial_trace
         )
     )
@@ -505,6 +523,85 @@ function _spanning_merge_edges(parent::Vector{Int}, hits::Vector{Int}, closed::B
     return edges
 end
 
+# A point whose own trace vanishes is a component of degree 1 or a point where a larger
+# component is almost flat. A single path jump could join such a point to another component,
+# and no trace test would notice. A path that is not certified therefore joins it only after
+# this many different loops have shown the same link.
+const _SMALL_TRACE_LINKS = 2
+
+# A single point, or an orbit whose trace is small but not zero up to rounding, is not decided
+# at once. This many loops come first, to give it time to merge. For single points, only loops
+# after which all remaining orbits are single points count. The count starts again with every
+# new point and every new link to a small-trace point. The wait is not needed for a point
+# whose tangent space shows that its component is linear.
+const _DEGREE1_LOOPS = 15
+
+# Loops of a decomposition in total, including all retries. Undecided points are only given
+# up after this many.
+const _MAX_LOOPS = 1000
+
+# Loops without progress before something else is tried: joining orbits by their trace in
+# certified mode, and then new random slices for all traces.
+const _STALLED_LOOPS = 15
+
+_default_loops(certified_tracking::Bool) = certified_tracking ? _STALLED_LOOPS : _MAX_LOOPS
+
+# Trace error of an exact trace in double-double arithmetic.
+const _EXACT_TRACE = 1.0e-18
+
+# Count the links of one loop that involve a small-trace point. Return the number of new ones.
+function _count_small_links!(links, hits, small, closed)
+    seen = Set{Tuple{Int, Int}}()
+    for (i, j) in pairs(hits)
+        1 <= j <= length(small) && i != j && !closed[i] && !closed[j] || continue
+        small[i] || small[j] || continue
+        push!(seen, minmax(i, j))
+    end
+    for key in seen
+        links[key] = get(links, key, 0) + 1
+    end
+    return count(key -> links[key] == 1, seen)
+end
+
+_link_confirmed(::Nothing, small, u, v) = true
+_link_confirmed(links, small, u, v) =
+    !(small[u] || small[v]) || get(links, minmax(u, v), 0) >= _SMALL_TRACE_LINKS
+
+# Replace the orbit `group` by `parts`. Roots are the smallest members.
+function _split_orbit!(parent, parts)
+    for part in parts
+        root = minimum(part)
+        for j in part
+            parent[j] = root
+        end
+    end
+    return nothing
+end
+
+# Whether a certified path connects different parts.
+function _certified_across(merge_loops, parts)
+    label = Dict(j => k for (k, part) in enumerate(parts) for j in part)
+    return any(merge_loops) do loop
+        loop.certified && any(loop.edges) do (u, v)
+            haskey(label, u) && haskey(label, v) && label[u] != label[v]
+        end
+    end
+end
+
+# The orbits that certified paths prove.
+function _certified_orbits!(parent, merge_loops, closed)
+    for j in eachindex(parent)
+        closed[j] || (parent[j] = j)
+    end
+    for loop in merge_loops
+        loop.certified || continue
+        for (u, v) in loop.edges
+            closed[u] || closed[v] || uf_union!(parent, u, v)
+        end
+    end
+    return parent
+end
+
 function _reverse_verify_edges(
         worker, W0::Vector{Vector{ComplexF64}}, pool_L,
         waypoints::Vector{Vector{ComplexF64}}, edges::Vector{Tuple{Int, Int}}
@@ -564,7 +661,8 @@ Base.@nospecializeinfer @noinline function _verify_and_apply_merges!(
         perm_record::Vector{Int}, W0::Vector{Vector{ComplexF64}}, @nospecialize(pool_L),
         @nospecialize(loop_workers), @nospecialize(get_certifier), merge_loops::Vector{NamedTuple},
         uncert_members::BitVector, stats_ref::Dict{Symbol, Int}, eff_workers::Int;
-        verify_merges::Symbol = :certified, same_homotopy::Bool = true
+        verify_merges::Symbol = :certified, same_homotopy::Bool = true,
+        @nospecialize(links = nothing), small::BitVector = falses(length(parent))
     )
     # Every merge is checked by itself. A failed path then does not spoil the others.
     _is_valid_active_injection(hits, is_ver; partial = verify_merges !== :none) || return false
@@ -572,6 +670,8 @@ Base.@nospecializeinfer @noinline function _verify_and_apply_merges!(
     isempty(edges) && return false
     D = length(W0)
     if verify_merges === :none
+        filter!(((u, v),) -> _link_confirmed(links, small, u, v), edges)
+        isempty(edges) && return false
         for (u, v) in edges
             uf_union!(parent, u, v)
             uncert_members[u] = true
@@ -664,7 +764,7 @@ Base.@nospecializeinfer @noinline function _verify_and_apply_merges!(
     end
 
     # Only reverse-verify fallback edges that still connect distinct components.
-    rem_fallback = Tuple{Int, Int}[(u, v) for (u, v) in fallback_edges if uf_find(parent, u) != uf_find(parent, v)]
+    rem_fallback = Tuple{Int, Int}[(u, v) for (u, v) in fallback_edges if uf_find(parent, u) != uf_find(parent, v) && _link_confirmed(links, small, u, v)]
     if !isempty(rem_fallback)
         rev_ok = back || _reverse_verify_edges(loop_workers[1], W0, pool_L, waypoints, rem_fallback)
         if !rev_ok
@@ -724,7 +824,8 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_dispatch!(
         trace_tol::Float64, max_loops_no_progress::Int, workers::Int, @nospecialize(checkpoints),
         checkpoint_revision::Int, seed::UInt64, certify::Symbol, certified_tracking::Bool,
         verify_merges::Symbol, combinatorial_trace::Bool, check_whole::Bool = true;
-        projective::Bool = false,
+        projective::Bool = false, stop::Symbol = :never,
+        max_loops::Int = _MAX_LOOPS,
     )
     verify_merges in (:reverse, :certified, :none) ||
         throw(ArgumentError("verify_merges must be :reverse, :certified or :none"))
@@ -748,7 +849,7 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_dispatch!(
     _monodromy_decompose_impl!(
         F_orig, witness_points, L0, base_square, discoveries, conjugation,
         trace_tol, max_loops_no_progress, workers, checkpoints, checkpoint_revision, seed,
-        certify, verify_merges, combinatorial_trace, check_whole, projective
+        certify, verify_merges, combinatorial_trace, check_whole, projective, stop, max_loops
     )
 end
 
@@ -757,7 +858,8 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_impl!(
         @nospecialize(base_square), @nospecialize(discoveries), conjugation::Bool,
         trace_tol::Float64, max_loops_no_progress::Int, workers::Int, @nospecialize(checkpoints),
         checkpoint_revision::Int, seed::UInt64, certify::Symbol, verify_merges::Symbol,
-        combinatorial_trace::Bool, check_whole::Bool, projective::Bool = false,
+        combinatorial_trace::Bool, check_whole::Bool, projective::Bool = false, stop::Symbol = :never,
+        max_loops::Int = _MAX_LOOPS,
     )
     _, n = size(F_orig)
     ambient_dim(L0) == n || throw(
@@ -769,7 +871,7 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_impl!(
         _LinearSlices(n, codim(L0), L0), F_orig, witness_points,
         HCCore.subspace_to_params(L0), base_square, discoveries, conjugation, trace_tol,
         max_loops_no_progress, workers, checkpoints, checkpoint_revision, seed, certify,
-        verify_merges, combinatorial_trace, check_whole, projective
+        verify_merges, combinatorial_trace, check_whole, projective, stop, max_loops
     )
 end
 
@@ -781,7 +883,8 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
         conjugation::Bool, trace_tol::Float64, max_loops_no_progress::Int, workers::Int,
         @nospecialize(checkpoints), checkpoint_revision::Int, seed::UInt64, certify::Symbol,
         verify_merges::Symbol, combinatorial_trace::Bool, check_whole::Bool = false,
-        projective::Bool = false,
+        projective::Bool = false, stop::Symbol = :never,
+        max_loops::Int = _MAX_LOOPS,
     )
     D = length(witness_points)
     D == 0 && return (;
@@ -849,7 +952,7 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
     strategy = !isnothing(anchor) ? :conjugate_loops :
         !isnothing(partners) ? :conjugate_trace : :independent_trace
     mode = (
-        :numerical, :permutations, strategy, certify, _partition_options(), _partition_retrack(),
+        :numerical, :orbits, strategy, certify, _partition_options(), _partition_retrack(),
         isnothing(base_square) || isnothing(checkpoints) ? nothing : Checkpoints.content_hash(base_square.system),
     )
     family_key = _slice_key(fam)
@@ -871,28 +974,37 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
     # A parallel family can have special symmetries. Check a proposed
     # proper component on a new orientation before freezing it.
     other = Ref{Union{Nothing, _PartitionTraces}}(nothing)
+    third = Ref{Union{Nothing, _PartitionTraces}}(nothing)
+    # Number of times that all traces were computed again. Only the first ones are saved.
+    redraws = 0
+    redraw_seed() = UInt64(seed) ⊻ (UInt64(redraws) * 0x9e3779b97f4a7c15)
+    function new_primary()
+        q, q1, q2, σ = _trace_parameters(p0, b_indices, Random.Xoshiro(redraw_seed()), 0.2)
+        s1 = _partition_translate(F_slice, W0, p0, q1, eff_workers)
+        s2 = _partition_translate(F_slice, W0, p0, q2, eff_workers)
+        return _partition_traces(F_slice, W0, q, q1, q2, σ, s1, s2, eff_workers; trace_point)
+    end
     function second_trace()
         if isnothing(other[])
             other[] = Checkpoints.geometry_stage(
-                checkpoints, :partition_orientation, trace_id,
+                redraws == 0 ? checkpoints : nothing, :partition_orientation, trace_id,
                 t -> t isa _PartitionTraces && length(t.valid) == D;
                 revision = checkpoint_revision
             ) do
-                _tilted_traces(F_slice, W0, p0, b_indices, seed, eff_workers; family = fam)
+                _tilted_traces(F_slice, W0, p0, b_indices, redraw_seed(), eff_workers; family = fam)
             end
         end
         other[]::_PartitionTraces
     end
-    third = Ref{Union{Nothing, _PartitionTraces}}(nothing)
     function third_trace()
         if isnothing(third[])
             third[] = Checkpoints.geometry_stage(
-                checkpoints, :partition_orientation_3, trace_id,
+                redraws == 0 ? checkpoints : nothing, :partition_orientation_3, trace_id,
                 t -> t isa _PartitionTraces && length(t.valid) == D;
                 revision = checkpoint_revision
             ) do
                 _tilted_traces(
-                    F_slice, W0, p0, b_indices, seed, eff_workers;
+                    F_slice, W0, p0, b_indices, redraw_seed(), eff_workers;
                     salt = 0xc6a4a7935bd1e995, family = fam
                 )
             end
@@ -906,44 +1018,64 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
     comp_err = Dict{Int, Float64}()
     linear_proved = Dict{Int, Bool}()
 
-    function check_trace_groups!(current_loops::Int; allow_curved_singleton::Bool = false)
+    # Points whose own trace vanishes. See `_SMALL_TRACE_LINKS`.
+    small = BitVector(_partition_trace_error(primary, (j,)) < trace_tol for j in 1:D)
+    links = Dict{Tuple{Int, Int}, Int}()
+    degree1_loops = stagnant = loops = 0
+    idle = 0   # loops since the last progress. `stagnant` starts again with new traces.
+    last_loop() = loops >= _MAX_LOOPS - 1
+    merge_loops = NamedTuple[]
+    uncert_members = falses(D)
+
+    function open_groups()
         groups = Dict{Int, Vector{Int}}()
         for j in 1:D
-            push!(get!(groups, uf_find(parent, j), Int[]), j)
+            is_ver[j] || push!(get!(groups, uf_find(parent, j), Int[]), j)
         end
-        for (root, mem) in groups
-            all(j -> is_ver[j], mem) && continue
+        return sort!(collect(values(groups)); by = first)
+    end
+    proved_linear(j) = get!(linear_proved, j) do
+        _slice_is_linear(fam, F_orig, F_slice, p0, W0[j], UInt64(seed))
+    end
+
+    # The acceptance policy for one orbit. All orbits are checked here.
+    # 1. The trace vanishes on two orientations, and on a third one if it is not exact.
+    # 2. A single point or an orbit with an inexact trace is postponed, see `_DEGREE1_LOOPS`.
+    # 3. An orbit with an unproven link must not contain a smaller set with vanishing trace.
+    #    Otherwise it consists of several components and is split.
+    function check_trace_groups!()
+        queue = open_groups()
+        while !isempty(queue)
+            mem = popfirst!(queue)
             err = _partition_trace_error(primary, mem)
             if err < trace_tol && (length(mem) < D || check_whole)
                 err = max(err, _partition_trace_error(second_trace(), mem))
-                # A weakly-passing proper subset (far above DD accuracy ~1e-30) gets a 3rd orientation.
-                if err < trace_tol && err > 1.0e-18 && 1 < length(mem) < D
+                if err < trace_tol && err > _EXACT_TRACE && 1 < length(mem) < D
                     err = max(err, _partition_trace_error(third_trace(), mem))
                 end
             end
-            comp_err[root] = err
-            if err < trace_tol
-                # With just one supplied point, a weak pass on a nearly flat
-                # curve can persist for every loop. Require the tangent check.
-                weak_singleton = check_whole && D == 1 && err > 1.0e-18
-                if length(mem) == 1 && (
-                        weak_singleton || (
-                            !allow_curved_singleton &&
-                                current_loops < min(3, max_loops_no_progress)
-                        )
-                    )
-                    idx1 = only(mem)
-                    is_lin = get!(linear_proved, idx1) do
-                        _slice_is_linear(fam, F_orig, F_slice, p0, W0[idx1], UInt64(seed))
-                    end
-                    is_lin || continue
-                end
-                for j in mem
-                    is_ver[j] = true
+            comp_err[uf_find(parent, first(mem))] = err
+            err < trace_tol || continue
+            if length(mem) == 1
+                # The trace of one supplied point can be small in every loop. Then only the
+                # tangent space counts.
+                weak = check_whole && D == 1 && err > _EXACT_TRACE
+                proved_linear(only(mem)) || (!weak && (degree1_loops >= _DEGREE1_LOOPS || last_loop())) || continue
+            elseif err > _EXACT_TRACE && (stagnant < _DEGREE1_LOOPS || length(pool_L.points) > D)
+                continue   # a loop that reached a new point shows that the trace is misleading
+            elseif any(j -> uncert_members[j], mem)
+                parts = _split_trace_group!(Vector{Int}[], mem, primary, second_trace, trace_tol)
+                if length(parts) > 1 && !_certified_across(merge_loops, parts)
+                    _split_orbit!(parent, parts)
+                    append!(queue, parts)
+                    continue
                 end
             end
+            for j in mem
+                is_ver[j] = true
+            end
         end
-        nothing
+        return nothing
     end
 
     # Use the same linear interpolation of slice coefficients as the trace
@@ -975,13 +1107,26 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
         end
         cert_cache[]
     end
-    merge_loops = NamedTuple[]
-    uncert_members = falses(D)
     mutable_stats = Dict{Symbol, Int}(
         :certified_merge_paths => 0, :unverified_merges => 0, :rejected_jumps => 0
     )
     anchor_pa = Ref{Union{Nothing, Vector{ComplexF64}}}(nothing)
     extra_ref = Ref{Union{Nothing, NamedTuple}}(nothing)
+
+    # A component can consist of several orbits that no loop has connected yet. Find the
+    # smallest unions of orbits with vanishing trace. They are recorded in `trace_unions`.
+    trace_unions = NamedTuple[]
+    function join_orbits_by_trace!()
+        before = length(trace_unions)
+        for u in _combine_trace_orbits!(
+                parent, is_ver, comp_err, uncert_members,
+                primary, second_trace, third_trace, trace_tol
+            )
+            mutable_stats[:unverified_merges] += length(u.orbits) - 1
+            push!(trace_unions, u)
+        end
+        return length(trace_unions) > before
+    end
 
     samples = primary.tracked_paths
     log, loops, stagnant, tracked_paths, previous = _resume_partition(
@@ -996,12 +1141,46 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
         mutable_stats[:unverified_merges] = ex.unverified_merges
         mutable_stats[:rejected_jumps] = ex.rejected_jumps
         anchor_pa[] = ex.anchor_pa
+        merge!(links, ex.links)
+        degree1_loops = ex.degree1_loops
+        idle = ex.idle
+        append!(trace_unions, ex.trace_unions)
+        copyto!(is_ver, ex.is_ver)
+        merge!(comp_err, ex.comp_err)
+        redraws = ex.redraws
+        if redraws > 0
+            primary = new_primary()
+            small .= [_partition_trace_error(primary, (j,)) < trace_tol for j in 1:D]
+        end
     end
     orientation_paths() = (isnothing(other[]) ? previous : other[].tracked_paths) +
         (isnothing(third[]) ? 0 : third[].tracked_paths)
-    check_trace_groups!(loops)
+    check_trace_groups!()
+    # Like v2, complete the witness set before looking for its components.
+    whole = _partition_trace_error(primary, eachindex(W0))
+    incomplete = stop === :incomplete && loops == 0 && !all(is_ver) && whole >= trace_tol
+    failed_loops = 0
     loops > 0 && Progress.loop(parent, is_ver, loops, tracked_paths + orientation_paths(); resumed = true)
-    while !all(is_ver) && stagnant < max_loops_no_progress
+    while !incomplete && !all(is_ver) && idle < max_loops_no_progress &&
+            loops < max_loops && failed_loops < _STALLED_LOOPS
+        if stagnant >= _STALLED_LOOPS
+            # A trace can be wrong, or a link that is not certified. Start from proved links.
+            tracked_paths += orientation_paths()
+            previous = 0
+            other[] = third[] = nothing
+            redraws += 1
+            primary = new_primary()
+            tracked_paths += primary.tracked_paths
+            small .= [_partition_trace_error(primary, (j,)) < trace_tol for j in 1:D]
+            _certified_orbits!(parent, merge_loops, is_ver)
+            for j in 1:D
+                is_ver[j] || (uncert_members[j] = false)
+            end
+            stagnant = 0
+            Progress.emit(:retry; action = :new_slice, limit = max_loops - loops)
+            check_trace_groups!()
+            all(is_ver) && break
+        end
         active = Int[j for j in 1:D if !is_ver[j]]
         isempty(active) && break
         loops += 1
@@ -1046,29 +1225,33 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
         end
         hits = zeros(Int, D)
         merged = false
+        new_links = 0
+        npoints = length(pool_L.points)
         if reflect
             valid = _reflected_permutation!(hits, cur_pts, pool_L, cc, cand_buf)
             if valid
                 sq_perm = hits[hits]
+                new_links += _count_small_links!(links, sq_perm, small, is_ver)
                 sq_wp = Vector{ComplexF64}[p0, pa, conj.(p0), conj.(pa), p0]
                 same_hom = isnothing(H_loop_tmpl)
                 merged |= _verify_and_apply_merges!(
                     parent, is_ver, sq_perm, sq_wp, sq_perm,
                     W0, pool_L, loop_workers, get_certifier, merge_loops, uncert_members,
-                    mutable_stats, eff_workers; verify_merges, same_homotopy = same_hom
+                    mutable_stats, eff_workers; links, small, verify_merges, same_homotopy = same_hom
                 )
                 if isempty(anchor)
                     append!(anchor, hits)
                     anchor_pa[] = copy(pa)
                 else
                     comp_perm = anchor[hits]
+                    new_links += _count_small_links!(links, comp_perm, small, is_ver)
                     apa = anchor_pa[]
                     comp_wp = isnothing(apa) ? Vector{ComplexF64}[] :
                         Vector{ComplexF64}[p0, pa, conj.(p0), conj.(apa), p0]
                     merged |= _verify_and_apply_merges!(
                         parent, is_ver, comp_perm, comp_wp, comp_perm,
                         W0, pool_L, loop_workers, get_certifier, merge_loops, uncert_members,
-                        mutable_stats, eff_workers; verify_merges = isempty(comp_wp) ? :none : verify_merges,
+                        mutable_stats, eff_workers; links, small, verify_merges = isempty(comp_wp) ? :none : verify_merges,
                         same_homotopy = same_hom
                     )
                 end
@@ -1096,19 +1279,33 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
                 1 <= j_hit <= D && (hits[j_src] = j_hit)
             end
             full_perm = [is_ver[i] ? i : hits[i] for i in 1:D]
+            new_links += _count_small_links!(links, hits, small, is_ver)
             tri_wp = Vector{ComplexF64}[p0, pa, pb, p0]
             merged = _verify_and_apply_merges!(
                 parent, is_ver, hits, tri_wp, full_perm,
                 W0, pool_L, loop_workers, get_certifier, merge_loops, uncert_members,
-                mutable_stats, eff_workers; verify_merges, same_homotopy = isnothing(H_loop_tmpl)
+                mutable_stats, eff_workers; links, small, verify_merges, same_homotopy = isnothing(H_loop_tmpl)
             )
         end
-        if merged
-            check_trace_groups!(loops)
-            stagnant = 0
-        else
-            stagnant += 1
-        end
+        found_points = length(pool_L.points) > npoints
+        # Add the new points before the search goes on. Traces of symmetric points can cancel on
+        # all parallel slices, so also check the second orientation.
+        incomplete = stop !== :never && found_points && !(
+            whole <= _EXACT_TRACE &&
+                _partition_trace_error(second_trace(), eachindex(W0)) <= _EXACT_TRACE
+        )
+        failed_loops = isempty(cur_pts) ? failed_loops + 1 : 0
+        stagnant = merged || new_links > 0 || found_points ? 0 : stagnant + 1
+        (new_links > 0 || found_points) && (degree1_loops = 0)
+        all(g -> length(g) == 1, open_groups()) && (degree1_loops += 1)
+        ndecided = count(is_ver)
+        check_trace_groups!()
+        combinatorial_trace && !all(is_ver) &&
+            (verify_merges !== :certified || stagnant >= min(_STALLED_LOOPS, max_loops_no_progress)) &&
+            join_orbits_by_trace!()
+        # The remaining points get the full number of loops again.
+        count(is_ver) > ndecided && (stagnant = 0)
+        idle = stagnant == 0 ? 0 : idle + 1
         Progress.loop(parent, is_ver, loops, tracked_paths + orientation_paths())
         saved_extra = (;
             merge_loops = copy(merge_loops), uncert_members = copy(uncert_members),
@@ -1116,51 +1313,24 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
             unverified_merges = mutable_stats[:unverified_merges],
             rejected_jumps = mutable_stats[:rejected_jumps],
             anchor_pa = isnothing(anchor_pa[]) ? nothing : copy(anchor_pa[]),
+            links = copy(links), degree1_loops, trace_unions = copy(trace_unions),
+            is_ver = copy(is_ver), comp_err = copy(comp_err), redraws, idle,
         )
         _save_partition!(
             log, parent, rng, loops, stagnant, tracked_paths, loop_workers, pool_L;
             anchor, samples, orientation_paths = orientation_paths(), extra = saved_extra
         )
     end
-    check_trace_groups!(loops; allow_curved_singleton = true)
-
-    # Fallback on stalled monodromy: combine unmerged unverified sub-orbits via 2-3 orientation
-    # DD trace minimality, explicitly recorded in `trace_unions` (never overclaimed as certified).
-    trace_unions = NamedTuple[]
-    if combinatorial_trace && loops > 0 && !all(is_ver)
-        found_unions = _combine_trace_orbits!(
-            parent, is_ver, comp_err, uncert_members,
-            primary, second_trace, third_trace, trace_tol
-        )
-        for u in found_unions
-            mutable_stats[:unverified_merges] += length(u.orbits) - 1
-            push!(trace_unions, u)
-        end
-    end
-
     # Collect final sorted components
     final_groups = Dict{Int, Vector{Int}}()
     for j in 1:D
         push!(get!(final_groups, uf_find(parent, j), Int[]), j)
     end
-    comps = Vector{Int}[]
-    for mem in values(final_groups)
-        # Skip heuristic subset splitting when every spanning-tree merge in this group
-        # was mathematically proved by certified path tracking.
-        group_all_cert = !any(j -> uncert_members[j], mem)
-        if is_ver[first(mem)] && !group_all_cert
-            _split_trace_group!(comps, mem, primary, second_trace, trace_tol)
-        else
-            push!(comps, sort(mem))
-        end
-    end
+    comps = Vector{Int}[sort(mem) for mem in values(final_groups)]
     sort!(comps; by = first)
     ver_flags = Bool[is_ver[g[1]] for g in comps]
-    errs = Float64[
-        is_ver[first(g)] && length(g) < D ?
-            max(_partition_trace_error(primary, g), _partition_trace_error(second_trace(), g)) :
-            comp_err[uf_find(parent, first(g))] for g in comps
-    ]
+    # The traces that decided a component can be older than the current ones.
+    errs = Float64[comp_err[uf_find(parent, first(g))] for g in comps]
     # A missing path gives NaN. Only a measured defect on the whole
     # sample is evidence for searching beyond the supplied labels.
     whole_trace_error = _partition_trace_error(primary, eachindex(W0))
@@ -1176,7 +1346,7 @@ Base.@nospecializeinfer @noinline function _family_decompose_impl!(
         append!(discoveries, @view pool_L.points[(D + 1):end])
     end
     (;
-        components = comps, verified = ver_flags, trace_errors = errs,
+        components = comps, verified = ver_flags, trace_errors = errs, incomplete,
         whole_trace_error, tracked_paths, loops,
         merge_loops, trace_unions,
         merges_certified = (mutable_stats[:unverified_merges] == 0),
@@ -1289,6 +1459,8 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_certified_impl!(
     is_ver = falses(D)
     comp_err = Dict{Int, Float64}()
     comp_status = Dict{Int, Symbol}()
+    linear_proved = Dict{Int, Bool}()
+    degree1_loops = 0
 
     function check_certified_groups!()
         groups = Dict{Int, Vector{Int}}()
@@ -1303,6 +1475,14 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_certified_impl!(
             if status === :heuristic_complete && (length(mem) < D || check_whole)
                 status, err2 = CertifiedPathTracking.certified_trace_verdict(second_trace(), mem, δ1, δ2, trace_tol)
                 err = status === :heuristic_complete ? max(err, err2) : err2
+            end
+            # See `check_trace_groups!` in `_family_decompose_impl!`.
+            if length(mem) == 1 && status === :heuristic_complete &&
+                    degree1_loops < _DEGREE1_LOOPS
+                proved = get!(linear_proved, root) do
+                    _is_linear_component(F_orig, F_slice, p0, W0[root], c; seed)
+                end
+                proved || (status = :inconclusive)
             end
             comp_status[root] = status
             comp_err[root] = err
@@ -1345,12 +1525,10 @@ Base.@nospecializeinfer @noinline function _monodromy_decompose_certified_impl!(
                 merged = true
             end
         end
-        if merged
-            check_certified_groups!()
-            stagnant = 0
-        else
-            stagnant += 1
-        end
+        stagnant = merged ? 0 : stagnant + 1
+        merged && (degree1_loops = 0)
+        allunique(uf_find(parent, j) for j in 1:D if !is_ver[j]) && (degree1_loops += 1)
+        check_certified_groups!()
         Progress.loop(parent, is_ver, loops, tracked_paths + orientation_paths())
         _save_partition!(
             log, parent, rng, loops, stagnant, tracked_paths;

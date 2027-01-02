@@ -155,7 +155,8 @@ _slice_data(PW::PseudoWitnessSet, rng) =
 Base.@nospecializeinfer function _run_partition(
         X::_LiftSet, @nospecialize(discoveries),
         conjugation::Bool, trace_tol::Float64, limit::Int, workers::Int, @nospecialize(checkpoints),
-        checkpoint_revision::Int, seed::UInt64, certified_tracking::Bool, combinatorial::Bool
+        checkpoint_revision::Int, seed::UInt64, certified_tracking::Bool, combinatorial::Bool;
+        stop::Symbol = :never, max_loops::Int = default_loops(false)
     )
     certified_tracking && throw(
         ArgumentError(
@@ -166,22 +167,22 @@ Base.@nospecializeinfer function _run_partition(
     family_decompose_impl!(
         S.family, HCCore.evaluator(X.PW.support), copy.(X.points), S.p0,
         nothing, discoveries, conjugation, trace_tol, limit, workers, checkpoints,
-        checkpoint_revision, seed, :auto, :certified, combinatorial
+        checkpoint_revision, seed, :auto, :certified, combinatorial, false, false, stop, max_loops
     )
 end
 
 function _retry_partition_impl(
         X::_LiftSet, first, seed::UInt64, certified_tracking::Bool,
         max_loops_no_progress::Int, workers::Int, checkpoints, checkpoint_revision::Int,
-        trace_tol::Float64
+        trace_tol::Float64; max_loops::Int = default_loops(false), square::Bool = false
     )
     return _retry_partition_with(
-        first, degree(X), max_loops_no_progress,
+        first, max_loops_no_progress, max_loops,
         xor(seed, 0x7d826a2745d19b31)
     ) do s, limit
         _run_partition(
             X, nothing, false, trace_tol, limit, workers, checkpoints,
-            checkpoint_revision, s, certified_tracking, true
+            checkpoint_revision, s, certified_tracking, true; max_loops
         )
     end
 end

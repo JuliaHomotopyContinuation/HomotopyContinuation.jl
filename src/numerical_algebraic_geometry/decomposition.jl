@@ -688,14 +688,18 @@ function _compatible_partition(first, second)
     end
 end
 
+_can_square(W::WitnessSet, certified_tracking::Bool) =
+    !certified_tracking && length(W.support) > dim(W.slice)
+_can_square(_, ::Bool) = false
+
 # Try a new family of loops, or square an overdetermined system for
 # ordinary tracking. Never replace certified tracking by a numerical test.
 Base.@nospecializeinfer @noinline function _retry_partition_impl(
         W::WitnessSet,
         @nospecialize(first), seed::UInt64, certified_tracking::Bool, max_loops_no_progress::Int,
-        workers::Int, @nospecialize(checkpoints), checkpoint_revision::Int, trace_tol::Float64
+        workers::Int, @nospecialize(checkpoints), checkpoint_revision::Int, trace_tol::Float64;
+        max_loops::Int = default_loops(false), square::Bool = _can_square(W, certified_tracking)
     )
-    square = !certified_tracking && length(W.support) > dim(W.slice)
     system = W.support
     retry_seed = xor(seed, 0x7d826a2745d19b31)
     if square
@@ -707,12 +711,13 @@ Base.@nospecializeinfer @noinline function _retry_partition_impl(
         retry_seed = seed
     end
     _retry_partition_with(
-        first, degree(W), max_loops_no_progress, retry_seed; square,
+        first, max_loops_no_progress, max_loops, retry_seed; square,
         system
     ) do seed, limit
         _run_partition(
             W, nothing, false, trace_tol, limit, workers, checkpoints,
-            checkpoint_revision, seed, certified_tracking, true; system, square = nothing
+            checkpoint_revision, seed, certified_tracking, true; system, square = nothing,
+            max_loops
         )
     end
 end
@@ -724,14 +729,15 @@ Base.@nospecializeinfer function _run_partition(
         conjugation::Bool, trace_tol::Float64, limit::Int, workers::Int, @nospecialize(checkpoints),
         checkpoint_revision::Int, seed::UInt64, certified_tracking::Bool, combinatorial::Bool;
         system::System = W.support, @nospecialize(square = W.square),
-        check_whole::Bool = W.coverage in (:supplied, :partial)
+        check_whole::Bool = W.coverage in (:supplied, :partial), stop::Symbol = :never,
+        max_loops::Int = default_loops(false)
     )
 
     monodromy_decompose_dispatch!(
         HCCore.evaluator(system), copy.(W.points), W.slice,
         square, discoveries, conjugation, trace_tol, limit, workers, checkpoints,
         checkpoint_revision, seed, :auto, certified_tracking, :certified, combinatorial, check_whole;
-        projective = W.projective
+        projective = W.projective, stop, max_loops
     )
 end
 
@@ -739,13 +745,10 @@ end
 # if it verifies every group and refines the first one. Shared by witness sets and
 # pseudo-witness sets.
 function _retry_partition_with(
-        run, first, npoints::Int, max_loops_no_progress::Int,
+        run, first, max_loops_no_progress::Int, max_loops::Int,
         retry_seed::UInt64; square::Bool = false, system = nothing
     )
-    # A partially merged orbit can require a rare permutation. Spend more
-    # loops only if at least two unchecked groups could still merge.
-    gaining = length(first.components) < npoints && count(!, first.verified) >= 2
-    limit = max_loops_no_progress < 0 ? (gaining ? 30 : 15) : max_loops_no_progress
+    limit = max_loops_no_progress >= 0 ? max_loops_no_progress : max_loops
     Progress.emit(:retry; action = square ? :square_system : :new_loops, limit)
     second = run(retry_seed, limit)
     accepted = all(second.verified) && _compatible_partition(first, second)
@@ -852,8 +855,11 @@ Base.@nospecializeinfer @noinline function _recover_partition_impl(
         @nospecialize(checkpoints), conjugation::Bool, checkpoint_revision::Int, trace_tol::Float64,
         max_loops_no_progress::Int, defect::Float64
     )
+    max_loops = max(default_loops(false) - first.loops, 1)
+    # This search has its own default. If it fails, the loops of the partition go on.
+    rounds = max_loops_no_progress == default_loops(false) ? 15 : max_loops_no_progress
     V, search = _search_witnesses_impl(
-        W, defect, workers, max_loops_no_progress, _equations(W),
+        W, defect, workers, rounds, _equations(W),
         discoveries, seed, trace_tol, checkpoints, checkpoint_revision
     )
     # A larger sample on a special slice can still miss a point at infinity.
@@ -862,7 +868,7 @@ Base.@nospecializeinfer @noinline function _recover_partition_impl(
     trial = isnothing(V) ? nothing :
         _run_partition(
             V, nothing, conjugation, trace_tol, max_loops_no_progress, workers,
-            checkpoints, checkpoint_revision, seed, false, false; options...
+            checkpoints, checkpoint_revision, seed, false, true; max_loops, options...
         )
     trace_ok = !isnothing(trial) && trial.whole_trace_error < trace_tol &&
         _compatible_partition(first, trial)
@@ -873,6 +879,31 @@ Base.@nospecializeinfer @noinline function _recover_partition_impl(
     (trace_ok ? V : W), merge(trace_ok ? trial : first, (; recovery, tracked_paths = paths, loops))
 end
 
+# Search for missing points if loops have reached new points or the trace of all points fails.
+Base.@nospecializeinfer @noinline function _recover_if_needed(
+        @nospecialize(checked), @nospecialize(info), @nospecialize(discoveries), seed::UInt64,
+        workers::Int, @nospecialize(checkpoints), conjugation::Bool, checkpoint_revision::Int,
+        trace_tol::Float64, limit::Int
+    )
+    found_new = !isempty(discoveries)
+    whole_err = Float64(get(info, :whole_trace_error, NaN))
+    # A single failed trace translation yields NaN and must not blindly suppress recovery.
+    if !found_new && !all(info.verified) && isnan(whole_err)
+        whole_err = Float64(
+            trace_test(
+                checked; seed = xor(seed, 0xbb67ae8584caa73b),
+                workers, polish = true
+            )
+        )
+    end
+    found_new || (!all(info.verified) && isfinite(whole_err) && whole_err >= trace_tol) ||
+        return checked, info
+    return _recover_partition_impl(
+        checked, info, discoveries, seed, workers,
+        checkpoints, conjugation, checkpoint_revision, trace_tol, limit, whole_err
+    )
+end
+
 # Partition the points of a witness set, or the lifts of a pseudo-witness set. Search for
 # missing points, then retry with new loops. The type of `checked` only enters through
 # `_run_partition`, `_search_witnesses_impl`, `_retry_partition_impl` and `trace_test`.
@@ -881,34 +912,53 @@ Base.@nospecializeinfer @noinline function _partition_witness(
         workers::Int, @nospecialize(checkpoints), checkpoint_revision::Int, retry::Bool, recover::Bool,
         certified_tracking::Bool, trace_tol::Float64, max_loops_no_progress::Int, conjugation::Bool
     )
-    limit = max_loops_no_progress < 0 ? 15 : max_loops_no_progress
+    limit = max_loops_no_progress < 0 ? default_loops(certified_tracking) : max_loops_no_progress
+    # All attempts share the loops. An overdetermined system is soon replaced by a square one.
+    left(info) = max(default_loops(false) - info.loops, 0)
+    square = retry && _can_square(checked, certified_tracking)
+    square && max_loops_no_progress < 0 && (limit = default_loops(true))
     search = recover && !certified_tracking && limit > 0 && checked.coverage !== :degree_bound
     discoveries = search ? _Point[] : nothing
     info = _run_partition(
         checked, discoveries, conjugation, trace_tol, limit, workers,
-        checkpoints, checkpoint_revision, seed, certified_tracking, false
+        checkpoints, checkpoint_revision, seed, certified_tracking, true; stop = search ? :incomplete : :never
     )
-    found_new = !isnothing(discoveries) && !isempty(discoveries)
-    whole_err = Float64(get(info, :whole_trace_error, NaN))
-    # A single failed trace translation yields NaN and must not blindly suppress recovery.
-    if search && !found_new && !all(info.verified) && isnan(whole_err)
-        whole_err = Float64(
-            trace_test(
-                checked; seed = xor(seed, 0xbb67ae8584caa73b),
-                workers, polish = true
+    search && (
+        (checked, info) = _recover_if_needed(
+            checked, info, discoveries, seed, workers,
+            checkpoints, conjugation, checkpoint_revision, trace_tol, limit
+        )
+    )
+    # The search found nothing. Split the known points. These loops can also reach new points.
+    # If those cannot be added either, ignore them.
+    for stop in (:new_points, :never)
+        get(info, :incomplete, false) || break
+        stopped = info
+        empty!(discoveries)
+        info = _run_partition(
+            checked, discoveries, conjugation, trace_tol, limit, workers,
+            checkpoints, checkpoint_revision, seed, certified_tracking, true; stop, max_loops = left(info)
+        )
+        info = merge(
+            info, haskey(stopped, :recovery) ? (; stopped.recovery) : (;), (;
+                loops = stopped.loops + info.loops,
+                tracked_paths = stopped.tracked_paths + info.tracked_paths,
             )
         )
-    end
-    if search && (found_new || (!all(info.verified) && isfinite(whole_err) && whole_err >= trace_tol))
-        checked, info = _recover_partition_impl(
+        stop === :new_points && !isempty(discoveries) || continue
+        checked, info = _recover_if_needed(
             checked, info, discoveries, seed, workers,
-            checkpoints, conjugation, checkpoint_revision, trace_tol, limit, whole_err
+            checkpoints, conjugation, checkpoint_revision, trace_tol, limit
         )
     end
-    if retry && !all(info.verified) && limit > 0
+    for squared in (square ? (true, false) : (false,))
+        retry && !all(info.verified) && limit > 0 && left(info) > 0 || break
+        # With a limit of the user there is one retry.
+        squared || !square || max_loops_no_progress < 0 || break
         info = _retry_partition_impl(
             checked, info, seed, certified_tracking,
-            max_loops_no_progress, workers, checkpoints, checkpoint_revision, trace_tol
+            certified_tracking ? limit : max_loops_no_progress, workers, checkpoints,
+            checkpoint_revision, trace_tol; max_loops = left(info), square = squared
         )
     end
     checked, info
@@ -961,8 +1011,19 @@ end
 """
     decompose(W; recover = true, conjugation = true, ...)
 
-Split a witness set by monodromy. A failed numerical trace on the whole
-sample triggers a search for missing points. The returned decomposition
+Split a witness set into irreducible components. Monodromy loops connect points of the same
+component, and the trace test decides when a set of points is complete. If the trace of all
+points does not vanish, the missing points are searched first.
+
+Every connection is checked by certified path tracking if possible. Single points are decided
+last, to give them time to merge: a point is accepted as a component of degree 1 if its tangent
+space lies in the variety, or after 15 loops in which all remaining orbits are single points.
+New points and new links to a point with vanishing trace restart this count. The search runs
+for up to 1000 loops in total, or `max_loops_no_progress` loops without progress if this is
+given. After 15 loops without progress it continues with new random slices.
+Points that cannot be decided are returned with `is_irreducible(W) === :undecided`.
+
+The returned decomposition
 stores the accepted sample. The input stays unchanged. Set `recover = false`
 to keep the original labels. Certified tracking never adds numerical points.
 Set `conjugation = false` to use ordinary loops and two trace translations
