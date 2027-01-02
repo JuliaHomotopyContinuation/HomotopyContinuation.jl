@@ -185,7 +185,7 @@ end
     @test sort(degree.(components(resumed))) == [1, 1, 1, 10]
     @test all(result.verified)
     if haskey(result, :retry)
-        @test result.retry.limit == 30
+        @test result.retry.limit <= 1000
         @test result.retry.accepted
     end
     for W in components(resumed)

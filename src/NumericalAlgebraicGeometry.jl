@@ -35,7 +35,7 @@ using ..CertifiedPathTracking: CertifiedPathTracking, CertifiedMonodromyGroup,
 import ..CertifiedPathTracking: group_order
 
 using ..Monodromy: Monodromy, LinearSlices, SliceFamily,
-    family_decompose_impl!, is_linear_component,
+    default_loops, family_decompose_impl!, is_linear_component,
     monodromy_decompose_dispatch!, monodromy_decompose_impl!, monodromy_solve,
     partition_trace_error, partition_traces, partition_translate,
     tilted_traces

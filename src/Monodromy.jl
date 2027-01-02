@@ -101,6 +101,7 @@ const SliceFamily = _SliceFamily
 const LinearSlices = _LinearSlices
 const PartitionTraces = _PartitionTraces
 const call_param_sampler = _call_param_sampler
+const default_loops = _default_loops
 const slice_is_linear = _slice_is_linear
 const slice_key = _slice_key
 const slice_loop_template = _slice_loop_template

@@ -228,3 +228,69 @@ end
         @test all(r.verified)
     end
 end
+
+@testset "Postpone components of degree 1" begin
+    MO = HomotopyContinuation.Monodromy
+    # A link to a small-trace point needs two loops. Each loop counts once.
+    links, closed = Dict{Tuple{Int, Int}, Int}(), falses(4)
+    small = BitVector([true, false, false, false])
+    @test MO._count_small_links!(links, [2, 1, 4, 3], small, closed) == 1
+    @test links == Dict((1, 2) => 1)
+    @test !MO._link_confirmed(links, small, 1, 2) && MO._link_confirmed(links, small, 3, 4)
+    @test MO._count_small_links!(links, [2, 1, 3, 4], small, closed) == 0
+    @test MO._link_confirmed(links, small, 1, 2)
+
+    @var x y z
+    planes(seed) = (; show_progress = false, threading = false, seed)
+    for seed in 1:3
+        # Every point of the flat cubic has a small trace.
+        flat = System([z - 1.0e-7 * x^3 - 1.0e-7 * y^2], [x, y, z])
+        W = witness_set(flat; dim = 2, planes(seed)...)
+        @test degrees(decompose(W; planes(seed)...)) == Dict(2 => [3])
+        one = witness_set(flat, linear_subspace(W), solutions(W)[1:1])
+        D = decompose(one; planes(seed)...)
+        @test all(C -> is_irreducible(C) === :undecided || degree(C) == 3, components(D))
+
+        # Two quadrics that almost coincide
+        q = x^2 + 2y^2 - 3z^2 + x * y - 1
+        close = System([q * (q + 1.0e-5 * (x * z - y + 2))], [x, y, z])
+        C = decompose(witness_set(close; dim = 2, planes(seed)...); planes(seed)...)
+        @test degrees(C) == Dict(2 => [2, 2]) && all(is_irreducible, components(C))
+
+        # Components that are linear do not have to wait.
+        lines = System([(x - 1) * (y - 2) * (z + x), (x + y) * (y - 3z + 1)], [x, y, z])
+        C = decompose(witness_set(lines; dim = 1, planes(seed)...); planes(seed)...)
+        @test degrees(C) == Dict(1 => fill(1, 6)) && all(is_irreducible, components(C))
+    end
+end
+
+@testset "New slices after a stall and one budget of loops" begin
+    @var x y z
+    quiet = (; show_progress = false, threading = false)
+    # One point of the quartic is missing and must not be searched.
+    F = System([x^4 + 2y^4 - z^4 + x * y * z - x + 3], [x, y, z])
+    W = witness_set(F; dim = 2, seed = 1, quiet...)
+    part = witness_set(F, linear_subspace(W), solutions(W)[1:3])
+    D = decompose(part; recover = false, seed = 3, quiet...)
+    @test last(D.reports).result.loops == 1000
+    @test all(C -> is_irreducible(C) === :undecided, components(D))
+    D = decompose(part; recover = false, max_loops_no_progress = 4, seed = 3, quiet...)
+    @test last(D.reports).result.loops < 100
+
+    # Resume a partition that has drawn new slices.
+    q = x^2 + 2y^2 - 3z^2 + x * y - 1
+    G = System([q * (q + 1.0e-5 * (x * z - y + 2))], [x, y, z])
+    V = witness_set(G; dim = 2, seed = 1, quiet...)
+    for seed in 1:6
+        store = MemoryCheckpoints()
+        run(; kw...) = monodromy_decompose!(
+            G, copy.(solutions(V)), linear_subspace(V);
+            seed, workers = 1, checkpoints = store, kw...
+        )
+        first = run(; max_loops_no_progress = 17, combinatorial_trace = false)
+        full = run()
+        @test full.loops >= first.loops
+        @test sort(length.(full.components)) == [2, 2] && all(full.verified)
+        @test isequal(full, run())
+    end
+end
