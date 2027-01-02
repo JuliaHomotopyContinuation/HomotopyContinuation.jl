@@ -146,9 +146,8 @@ end
 """
     HomotopySliceSystem(H, r_e)
 
-Fixed-time fiber `x ↦ H(x, r_e)` of any non-parametric `AbstractHomotopy`, used by
-[`slice_system_and_params`](@ref) so boundary duplicate detection refines endpoints in
-double-double precision on the exact `c = r_e` homotopy fiber rather than `c = 0`.
+The system `H(x, r_e)` for a fixed value `r_e` of the continuation parameter. This is used to compare the
+points at the start of the endgame, where the continuation parameter is `r_e` and not zero.
 """
 struct HomotopySliceSystem{H <: AbstractHomotopy, Seg}
     H::H

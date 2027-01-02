@@ -19,15 +19,17 @@ export NumericalInterpolationTable, ImplicitEquationsResult,
 """
     NumericalInterpolationTable
 
-Result of `numerical_hilbert_function`:
-- `degree::Int`: interpolation degree `d`
-- `homogeneous::Bool`: whether basis is homogeneous of degree `d` (`false` = affine total degree ≤ `d`)
-- `exponents::Matrix{Int}`: `m × N` integer exponent matrix (columns = monomials)
-- `hilbert_ideal_dim::Int`: `dim I(Y)_d = nullity(A)` (number of independent vanishing equations)
-- `hilbert_quotient_dim::Int`: `N - hilbert_ideal_dim` (`dim (S/I)_d`)
-- `singular_values::Vector{Float64}`, `gap_ratio::Float64`
-- `interpolation_matrix::Matrix{ComplexF64}` (unscaled), `V_null::Matrix{ComplexF64}` (`N × nullity`)
-- `sample_points::Vector{_Point}`, `verification_points::Vector{_Point}` (held out!)
+The result of [`numerical_hilbert_function`](@ref). It contains the following fields:
+
+* `degree`: the degree `d`.
+* `homogeneous`: whether only monomials of degree equal to `d` are used. Otherwise, the monomials have degree at most `d`.
+* `exponents`: the exponents of the monomials as the columns of an integer matrix.
+* `hilbert_ideal_dim`: the number of linearly independent polynomials of degree `d` that vanish on the variety.
+* `hilbert_quotient_dim`: the number of monomials minus `hilbert_ideal_dim`.
+* `singular_values` and `gap_ratio`: the singular values of the interpolation matrix and the gap that determines its rank.
+* `interpolation_matrix`: the values of the monomials at the sample points.
+* `V_null`: a basis of the kernel of the interpolation matrix. The columns are the coefficients of the polynomials.
+* `sample_points` and `verification_points`: the points used for interpolation, and the points that are only used for verification.
 """
 struct NumericalInterpolationTable
     degree::Int
@@ -54,7 +56,7 @@ function Base.show(io::IO, T::NumericalInterpolationTable)
     )
 end
 
-"""Extracted floating-point or exact integer equations with held-out multi-point verification."""
+"""The result of [`extract_image_equations`](@ref). It contains the `equations`, their coefficients and the result of the verification."""
 struct ImplicitEquationsResult
     equations::Vector{Expression}
     coefficients::Matrix{ComplexF64}
@@ -227,18 +229,24 @@ end
 ##########################################################################
 
 """
-    numerical_hilbert_function(target, d; homogeneous=false, polytope=nothing,
-        exponents=nothing, oversample=1.5, n_verify=12, precondition=true,
-        rtol=1e-9, gap_ratio=1e5, seed=0, threading=true)
+    numerical_hilbert_function(target, d; options...)
 
-Compute the dimension `dim I(Y)_d` of degree-`d` polynomial forms vanishing on
-`Y = closure(π(X))` via oversampled, row-preconditioned Vandermonde SVD (Chen & Kileel
-2019, Thm. 3).
+Computes the number of linearly independent polynomials of degree `d` that vanish on `Y = closure(π(X))`. The polynomials are computed by interpolation of sample points,
+see Chen and Kileel, "Numerical implicitization" (2019). Returns a [`NumericalInterpolationTable`](@ref).
 
-Accepts `target` as a `PseudoWitnessSet`, an `AbstractProjectionMap` (unconstrained `X = ℂⁿ`),
-or a vector of pre-sampled points `Vector{Vector{ComplexF64}}`.
-Pass `polytope::NewtonPolytopeResult` (from `newton_polytope`) to prune the monomial basis
-strictly to `New(H) ∩ ℤᵐ`.
+Here, `target` is a [`PseudoWitnessSet`](@ref), a map (in this case `X = ℂⁿ`), or a vector of points on `Y`.
+
+### Options
+
+* `homogeneous = false`: if `true`, only monomials of degree equal to `d` are used. Otherwise, all monomials of degree at most `d` are used.
+* `polytope = nothing`: the result of [`newton_polytope`](@ref). In this case, only the monomials in the Newton polytope are used.
+* `exponents = nothing`: an integer matrix whose columns are the exponents of the monomials.
+* `oversample = 1.5`: the number of sample points relative to the number of monomials.
+* `n_verify = 12`: the number of additional points for verification.
+* `precondition = true`: whether the rows of the interpolation matrix are normalized.
+* `rtol = 1e-9` and `gap_ratio = 1e5`: the tolerances for the numerical rank.
+* `seed = 0`: the random seed.
+* `threading = true`: enable multi-threading.
 """
 function numerical_hilbert_function(
         target, d::Int;
@@ -596,14 +604,17 @@ end
 end
 
 """
-    extract_image_equations(T::NumericalInterpolationTable, target_vars;
-        exact=:none, clean_tol=1e-7, verify_tol=1e-6, seed=0)
+    extract_image_equations(T::NumericalInterpolationTable, target_vars; options...)
 
-Extract a basis of `I(Y)_d` from a `NumericalInterpolationTable`:
-- `exact = :none`: floating-point right singular vectors (cleaned & normalized).
-- `exact = :lll`: exact integer/rational coefficient recovery via continued-fraction
-  rationalization (for hypersurfaces) or pure-Julia BigInt column-LLL, independently
-  verified on ALL held-out verification points `T.verification_points`.
+Returns an [`ImplicitEquationsResult`](@ref) with a basis of the polynomials that were computed by [`numerical_hilbert_function`](@ref), as polynomials in `target_vars`.
+The equations are verified at the points `T.verification_points`, which were not used for interpolation.
+
+### Options
+
+* `exact = :none`: if `:none`, the coefficients are floating point numbers. If `:lll`, integer coefficients are computed by rational approximation or with the LLL algorithm.
+* `clean_tol = 1e-7`: coefficients with a smaller absolute value are set to zero.
+* `verify_tol = 1e-6`: the tolerance for the verification.
+* `seed = 0`: the random seed.
 """
 function extract_image_equations(
         T::NumericalInterpolationTable,
@@ -655,14 +666,23 @@ end
 ) = newton_polytope(PW; symmetries, seed, workers)
 
 """
-    implicitize(PW::PseudoWitnessSet; target_vars=nothing, use_polytope=true,
-        exact=:lll, symmetries=nothing, seed=0, threading=true, ...)
+    implicitize(PW::PseudoWitnessSet; options...)
 
-End-to-end numerical implicitization of a hypersurface `PseudoWitnessSet` `H = closure(π(X))`:
-1. When `use_polytope = true`, first computes the Newton polytope `NP = newton_polytope(PW)`
-   via the Hauenstein-Sottile / Brysiewicz oracle, pruning the monomial basis to `New(H) ∩ ℤᵐ`.
-2. Runs oversampled, row-preconditioned Vandermonde SVD (`numerical_hilbert_function`) at degree `deg(H)`.
-3. Extracts the defining equation via `extract_image_equations(T; exact)` verified on held-out samples.
+Computes the equation of the closure of the image, if this is a hypersurface. Returns an [`Implicitization`](@ref).
+
+First, the Newton polytope of the equation is computed with [`newton_polytope`](@ref). Then, the coefficients are obtained by interpolation with [`numerical_hilbert_function`](@ref) and
+[`extract_image_equations`](@ref). For images of higher codimension use the last two functions directly.
+
+### Options
+
+* `target_vars = nothing`: the variables of the equation. By default, they are called `y_1, y_2, …`.
+* `use_polytope = true`: if `false`, all monomials up to the degree of the image are used.
+* `exact = :lll`: if `:lll`, integer coefficients are computed. With `:none` the coefficients are floating point numbers.
+* `symmetries = nothing`: see [`newton_polytope`](@ref).
+* `seed = 0`: the random seed.
+* `threading = true`: enable multi-threading.
+
+All other options are passed to [`numerical_hilbert_function`](@ref).
 """
 implicitize(PW::PseudoWitnessSet; kwargs...) = Implicitization(_implicitize_impl(PW; kwargs...))
 function _implicitize_impl(
@@ -697,8 +717,8 @@ end
 """
     Implicitization
 
-Result of [`implicitize`](@ref). Fields: `equations` (the implicit equations of the
-image), `result` (an [`ImplicitEquationsResult`](@ref)), `table` (the
+The result of [`implicitize`](@ref). The fields are `equations` (the implicit equations of the
+image), `result` (an [`ImplicitEquationsResult`](@ref)), `table` (a
 [`NumericalInterpolationTable`](@ref)) and `polytope` (the Newton polytope, or `nothing`).
 """
 @named_result Implicitization

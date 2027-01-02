@@ -1,33 +1,18 @@
 # Duplicate checks in a standard solve
 
-On 30 December 2026 (v3 at `321b2002`, Julia 1.13.3 on Apple M4 Max), we compared the
-reference 1D Weyl sweep against the production batch index across all standard solve
-cases. All timed solves agreed with the reference method on path status, certified
-root classes, real root flags and unresolved pairs, with endpoints matching to relative
-tolerance 10⁻¹² and absolute tolerance 10⁻¹⁴.
+After the endpoints have been certified, `solve` must decide which of them represent the same solution. On 30 December 2026 we compared two methods for this: the original method, which sorts one-dimensional projections, and the spatial index, which is now used for large sets. We used commit `321b2002` with Julia 1.13.3 on an Apple M4 Max.
 
-## When the solver uses the index
+In all computations both methods gave the same status for every path, the same classes of certified solutions, the same real solutions and the same undecided pairs. The endpoints agreed up to a relative tolerance of 10⁻¹² and an absolute tolerance of 10⁻¹⁴.
 
-The [solver](../src/core/solve/pipeline.jl) already certifies endpoints in
-parallel. It then checks which endpoints represent the same root.
-For fewer than 1,024 entries, [the original method](../src/certification/krawczyk.jl)
-sorts projected intervals and checks overlapping pairs.
+## When the index is used
 
-For larger batches (`N >= 1024`), HomotopyContinuation uses `_indexed_classes` in
-[root_index.jl](../src/certification/root_index.jl): an outward-rounded two-projection
-sweep with deterministic SplitMix64 weights in `[1, 2)` and strided coordinate scaling,
-falling back automatically to the box-aware `PackedKDTree` if the primary 1D projection
-degenerates or too many enclosures overflow. The index selects candidate pairs only;
-the existing Krawczyk uniqueness proof establishes equality. The
-[tests](../test/batch_distinctness_test.jl) cover boundary-straddling boxes, crowded
-clusters, discrete `{±1}^k` strata, overflowed projections, and hyperplane fallback.
+The endpoints are certified by several threads in [`solve`](../src/core/solve/pipeline.jl). For fewer than 1,024 certificates, the [original method](../src/certification/krawczyk.jl) is used. It projects the boxes to intervals, sorts them and compares the pairs that overlap.
 
-## Full solve results
+For 1,024 or more certificates the function `_indexed_classes` in [root_index.jl](../src/certification/root_index.jl) is used. It works with two projections, which are rounded outwards. The weights are in `[1, 2)` and are computed by the deterministic generator SplitMix64. If the first projection does not separate the boxes, or if there are too many boxes for which it overflows, a `PackedKDTree` is used instead. The index only selects the pairs. Whether two certificates belong to the same solution is proved as before by the uniqueness in Krawczyk's method. The [tests](../test/batch_distinctness_test.jl) contain boxes that cross a boundary, clusters with many points, solutions with coordinates in `{±1}`, projections that overflow, and solutions on a hyperplane.
 
-Times and allocations are medians. MB means 1,000,000 bytes. The two
-columns for each measurement compare the original method with the
-integrated method. The sign systems have one equation `xᵢ² = 1` per
-variable. The grid has two equations `x²⁵⁶ = 1` and `y²⁵⁶ = 1`.
+## Results
+
+The times and the allocated memory are medians, and 1 MB is 1,000,000 bytes. The sign systems have one equation `xᵢ² = 1` for every variable. The grid is given by the two equations `x²⁵⁶ = 1` and `y²⁵⁶ = 1`. The columns "Integrated" are for the spatial index.
 
 | System | Workers | Roots | Original ms | Integrated ms | Original MB | Integrated MB |
 |---|---:|---:|---:|---:|---:|---:|
@@ -39,41 +24,19 @@ variable. The grid has two equations `x²⁵⁶ = 1` and `y²⁵⁶ = 1`.
 | Steiner conics | 4 | 3,264 | 150.7 | 148.4 | 30.7 | 27.5 |
 | Cyclooctane | 4 | 1,408 | 38.5 | 38.0 | 20.1 | 19.1 |
 
-For 16 sign variables and four workers, the duplicate check alone took
-121.2 ms with the original Weyl sweep and **14.2 ms** with the production batch index
-(8.6× faster; **14.0 ms** on 1 worker). On the 65,536-root grid, the check dropped from
-6.9 ms to **5.6 ms** (4.4 ms on repeat).
+For 16 sign variables and four threads, the time for finding duplicates alone decreased from 121.2 ms to 14.2 ms (by a factor of 8.6). With one thread it is 14.0 ms with the index. For the grid with 65,536 solutions it decreased from 6.9 ms to 5.6 ms, and to 4.4 ms in the second measurement.
 
-The [main results](../benchmarks/results/solve-distinctness.csv) include
-small cases, both methods and the time for certification. Changes
-below a few percent can be due to timing variation. The two-variable
-grid with 1,024 roots took 8.61 ms after the change and 8.68 ms before it.
+The [complete results](../benchmarks/results/solve-distinctness.csv) also contain small systems and the time for the certification. Differences of a few percent can be due to variations between the runs. For example, the grid in two variables with 1,024 solutions takes 8.61 ms with the index and 8.68 ms without it.
 
-In a [second measurement](../benchmarks/results/solve-distinctness-repeat.csv)
-with less background activity, total 4-thread solve time decreased by 13.1% on the
-16-variable sign system (1,712 ms → 1,487 ms; check 131.3 ms → 14.3 ms) and by 1.1%
-on the large grid (546.6 ms → 540.3 ms; check 6.62 ms → 4.39 ms). The sign system
-returned 163.1 MB of data in both cases, with 1.54 GB median sampled peak resident
-memory. The tests show lower allocation during the solve. They do not establish a
-reduction in peak process memory.
+In a [second measurement](../benchmarks/results/solve-distinctness-repeat.csv) there were fewer other programs running. With four threads, the total time for 16 sign variables decreased by 13.1% from 1,712 ms to 1,487 ms. The time for finding duplicates decreased from 131.3 ms to 14.3 ms. For the large grid the total time decreased by 1.1% from 546.6 ms to 540.3 ms, and the time for finding duplicates from 6.62 ms to 4.39 ms. For the sign system the result has 163.1 MB in both cases, and the median of the maximal resident memory was 1.54 GB. Thus, less memory is allocated during the computation, but we can't conclude that the maximal memory of the process is smaller.
 
 ## Repeat the comparison
 
-The [benchmark](../benchmarks/solve_distinctness.jl) uses the sorting
-method from HomotopyContinuation `a7ea610` as the reference. Only the duplicate check
-changes between runs. The benchmark installs a method in its own Julia
-process. Each case uses the same inputs, one BLAS thread and the standard
-solver settings. The generated systems use seed 17. The last three cases
-use parameter homotopies from the local benchmark cache.
+In this [benchmark](../benchmarks/solve_distinctness.jl) the original method is taken from commit `a7ea610`. For the comparison, only this method is replaced in the Julia process of the benchmark. All other settings are the defaults of `solve`. Both methods get the same inputs, and one BLAS thread is used. The generated systems use seed 17. The last three systems in the table are parameter homotopies from the local cache of the benchmarks.
 
-I used Julia 1.13.3 on macOS with four Julia worker threads. I excluded
-initial compilation, warmed each method and reversed the order on alternate
-rounds. The first measurements overlapped with other Julia jobs.
-The [measurement script](../benchmarks/harness/solve_metrics.py) records
-allocations with Julia timing data. It samples resident memory at about
-1 ms intervals on macOS and Linux. A blank memory field means that at
-least one run had no sample. The check times use ten rounds on the same
-certificates. Each command requires a new file for the raw measurements.
+We used macOS and four Julia threads. The first compilation is not included. Both methods were run once before the measurement, and their order was changed in every second round. During the first measurements other Julia processes were running. The times for finding duplicates are from ten rounds with the same certificates.
+
+The [script for the measurement](../benchmarks/harness/solve_metrics.py) stores the allocated memory together with the times from Julia. On macOS and Linux it also measures the resident memory about every millisecond. If this field is empty, there was at least one run without such a measurement. Every command needs a new file for the data.
 
 ```sh
 python3 benchmarks/harness/solve_metrics.py four.log > four.csv

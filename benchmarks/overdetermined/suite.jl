@@ -1,8 +1,8 @@
 # Overdetermined (m > n) polynomial benchmark suite from the arXiv corpus,
 # designed specifically to test overdetermined path tracking and overdetermined
-# monodromy solvers in both HomotopyContinuation.jl v3 and v2.
+# monodromy solvers.
 #
-# Solver-agnostic API: every entry in `OVERDETERMINED_SUITE` is a NamedTuple with:
+# Every entry in `OVERDETERMINED_SUITE` is a NamedTuple with:
 #   - `name::String`
 #   - `tier::Symbol` (:smoke, :vision, :high_excess, :physics, :edge_cases)
 #   - `arxiv::String`
@@ -23,7 +23,7 @@
 #         group_action      :: Union{Function, Nothing}
 #         extra             :: Dict{Symbol,Any}
 #
-# Both HomotopyContinuation v3 and v2 export `Variable` and `System` with
+# `Variable` and `System` are passed to `build`, and systems are constructed by
 # `System(exprs; variables=vars, parameters=params)`.
 
 module OverdeterminedSuite

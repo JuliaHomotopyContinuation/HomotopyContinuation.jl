@@ -1,18 +1,17 @@
 """
     factorization_workspace(tag, H, default)
 
-Construct a private Jacobian workspace for one square tracker. Define this
-method for your tag type. Return a [`FactorizationWorkspace`](@ref) or
-`nothing` to keep the standard solver for this homotopy.
+Construct a [`FactorizationWorkspace`](@ref) for tracking paths of the homotopy `H`. Define this method for your own type of `tag` in order to use a custom factorization of the Jacobian.
+Here, `default` is the solver that is used by default for `H`. The method is called once for each [`Tracker`](@ref). It can also return `nothing`, and then `default` is used. This is only available for square systems.
 """
 function factorization_workspace end
 
 """
     FactorizationWorkspace(tag, default, factors, data = nothing)
 
-Store the tag, standard solver, custom factors and optional scratch data.
-Define [`factorize_jacobian!`](@ref) for `FactorizationWorkspace{MyTag}`.
-Keep mutable data private to this tracker.
+A data structure for a custom factorization of the Jacobian. Here, `default` is the default solver, `factors` is the custom factorization, and `data` can be used to store additional data.
+The method [`factorize_jacobian!`](@ref) has to be defined for `FactorizationWorkspace{MyTag}`, where `MyTag` is the type of `tag`.
+Note that every tracker needs its own workspace.
 """
 mutable struct FactorizationWorkspace{Tag, F, D}
     const tag::Tag
@@ -27,9 +26,9 @@ FactorizationWorkspace(tag, default, factors, data = nothing) =
 """
     factorize_jacobian!(workspace, J)
 
-Factor the read-only `Matrix{ComplexF64}` Jacobian. Return factors of the
-same type as `workspace.factors`, or `nothing` to use the standard solver
-for this matrix. See `docs/factorizations.md` for the solve interface.
+Compute the factorization of the Jacobian `J`, which is a `Matrix{ComplexF64}` and must not be changed. Returns factors of the
+same type as `workspace.factors`, or `nothing` if the default solver should be used
+for this matrix. See `docs/factorizations.md` for the functions that the factors have to support.
 """
 factorize_jacobian!(w::FactorizationWorkspace, J) = factorize!(w.factors, J)
 

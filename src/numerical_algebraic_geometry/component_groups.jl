@@ -1,6 +1,6 @@
 export certify_component_group, certify_component_groups, component_groups
 
-"""Permutation group on one component. Local label i refers to witness indices[i]."""
+"""A permutation group acting on the witness points of one component. The label `i` refers to the witness point with index `indices[i]`."""
 struct ComponentGroupAction
     indices::Vector{Int}
     generators::Vector{Vector{Int}}
@@ -37,9 +37,8 @@ end
 """
     component_groups(report)
 
-Return the certified loop actions in `components(D)` order. An entry is
-`nothing` if no action was established. Check each layer's status separately
-for the result of any comparison with proposed generators.
+Returns the permutation groups in the result of [`certify_component_groups`](@ref), in the order of `components(D)`. An entry is
+`nothing` if no group could be certified for this component. The result of a comparison with given generators is stored in the `status` of each layer.
 """
 component_groups(r::ComponentGroupReport) = Union{Nothing, ComponentGroupAction}[
     isnothing(l.actions) ? nothing : l.actions[j]
@@ -248,15 +247,20 @@ function _certify_layer(
 end
 
 """
-    certify_component_group(W; generators=nothing, loops=nothing, nloops=15, seed=0, ...)
+    certify_component_group(W; options...)
 
-Check a proposed component after discovery. Track all witnesses around closed
-piecewise-linear loops in the slice coefficients. Require one certified orbit.
-With `generators` alone, check membership in the independently certified subgroup
-and equality of the two groups. With explicit `loops` (vectors of `LinearSubspace`
-starting and ending at `W.slice`), check the corresponding permutations in order.
-Indices refer to `W.points`. A verified subgroup need not be the full monodromy
-group. The flag `fiber_complete` requires saturation of the square degree bound.
+Certifies that the witness points of `W` form a single orbit under monodromy. For this, the points are tracked along closed loops of linear subspaces
+with certified path tracking. The permutations that are found in this way generate a subgroup of the monodromy group of `W`.
+Note that this can be a proper subgroup.
+
+### Options
+
+* `generators = nothing`: a vector of permutations. It is checked whether they are contained in the certified group and whether they generate it. The indices refer to `W.points`.
+* `loops = nothing`: a vector of loops. Each loop is a vector of `LinearSubspace`s that starts and ends at `W.slice`. If also `generators` are given, there must be one permutation for every loop, and the permutations are compared in this order.
+* `nloops = 15`: the number of random loops, if no `loops` are given.
+* `seed = 0`: the random seed.
+
+The field `fiber_complete` of the result is `true` if the number of witness points equals the Bézout bound of the sliced system.
 """
 certify_component_group(W::WitnessSet; kwargs...) =
     _certify_layer(W, [collect(1:degree(W))]; kwargs...)
@@ -295,13 +299,17 @@ function _recorded_merge_routes(D)
 end
 
 """
-    certify_component_groups(D; nloops=15, seed=D.seed, generators=Dict(), loops=Dict(), ...)
+    certify_component_groups(D; options...)
 
-Optional post-processing of `nid` or `decompose`. Run on each witness set in
-`witness_supersets(D)` order. The optional dictionaries are indexed by witness set,
-not dimension. Generator permutations act on the entire set in stored point
-order. See [`certify_component_group`](@ref). Successful loops can be reused
-with `checkpoints`. No discovery result or trace status is changed.
+Calls [`certify_component_group`](@ref) for every witness set in `witness_supersets(D)`. Here, the orbits are compared with the components of `D`.
+The decomposition `D` is not changed. Use [`component_groups`](@ref) to obtain the groups.
+
+### Options
+
+* `nloops = 15`: the number of loops for every witness set. By default, the loops recorded in the computation of `D` are used first.
+* `seed = D.seed`: the random seed.
+* `generators = Dict()` and `loops = Dict()`: the options `generators` and `loops` of [`certify_component_group`](@ref) for the individual witness sets. The keys are the indices of the witness sets and not the dimensions. The permutations act on all points of a witness set.
+* `checkpoints`: store the certified loops, so that they can be used again. See [Checkpoints](@ref).
 """
 function certify_component_groups(
         D::NumericalIrreducibleDecomposition; seed::Integer = D.seed,

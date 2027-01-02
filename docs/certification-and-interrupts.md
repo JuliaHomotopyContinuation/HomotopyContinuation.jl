@@ -1,29 +1,14 @@
 # Large certification jobs and interrupt recovery
 
-Tests on 30 December 2026 used Julia 1.13.3 with four worker threads (Apple M4 Max,
-v3 at `321b2002`). The v2 tests used HomotopyContinuation.jl 2.24.1 in a separate Julia
-environment.
+This report describes the certification of large sets of solutions and what happens when a computation is interrupted. The tests were done on 30 December 2026 with Julia 1.13.3 and four threads on an Apple M4 Max. The commit is `321b2002`.
 
-For the results of a standard `solve(F)`, see the
-[comparison of duplicate checks](standard-solve-distinctness.md).
+The [comparison of duplicate checks](standard-solve-distinctness.md) is about the results of `solve(F)`.
 
-## How HomotopyContinuation finds duplicate roots
+## How duplicate solutions are found
 
-A certificate proves that a root exists in a box. Two paths can reach the
-same root. A large job needs a way to find which boxes require comparison.
+A certificate proves that there is a solution in a box. Since two paths can have the same endpoint, it must be decided which certificates belong to the same solution. For large sets one needs a method to select the boxes that must be compared.
 
-[v2](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/certification.jl#L3707-L3745)
-divides the real part of one coordinate into intervals. It tracks selected
-paths again to check smaller groups. If all roots have the same first
-coordinate, this coordinate cannot separate them.
-
-HomotopyContinuation uses the [same spatial index](../src/certification/root_index.jl)
-for monodromy and incremental certification. It maps all coordinates to
-two numbers. It checks nearby entries and includes wide boxes in the
-search. The index selects candidates only. The proof must show that one
-box lies inside the region where the other proof guarantees a unique root.
-If the comparison remains unresolved, HomotopyContinuation keeps both candidates. This
-also corrects a monodromy error that could merge an unresolved pair.
+Monodromy and incremental certification use the same [spatial index](../src/certification/root_index.jl). All coordinates are mapped to two numbers. Therefore, solutions can also be distinguished if they all have the same first coordinate. Entries that are close to each other are compared. Large boxes are always included. The index only selects the candidates. To prove that two certificates belong to the same solution, one box must be contained in the region in which the other certificate guarantees a unique solution. If this can't be decided, both candidates are kept.
 
 ```julia
 using HomotopyContinuation
@@ -35,73 +20,26 @@ s = certify(F, it; workers = 4, summary = true, batch_size = 8)
 @assert distinctness_proven(s) && ndistinct_certified(s) == 16
 ```
 
-One task reads the iterator once. Workers certify the successful endpoints
-in each batch. The summary keeps one batch of representative certificates
-in memory. A temporary file holds older boxes until the function returns.
-The index and file offsets grow with the number of distinct representatives.
-Use the default `summary = false` to keep all certificates.
+Here, the iterator is read once by one task, and the successful endpoints in each batch are certified by several threads. With `summary = true` only the certificates for one batch are kept in memory. The boxes from earlier batches are stored in a temporary file until the function returns. The memory for the index still grows with the number of distinct solutions. With `summary = false` (default) all certificates are returned.
 
-The summary counts failures to certify submitted endpoints. It excludes
-failed paths. Check the path results separately when some paths can fail.
-Use `distinctness_proven` before you use the distinct count.
+Note that `nfailed(s)` is the number of endpoints that could not be certified. Failed paths are not included and must be checked separately. The number of distinct solutions is only proved if `distinctness_proven(s)` is true.
 
 ## Test results
 
-The [HomotopyContinuation iterator test](../benchmarks/iterator_certification.jl) passed
-120 runs. It used one or four workers and batches of 2 or 64. The systems
-had 16 roots on a grid, 16 roots with first coordinate 1, or 8 selected
-starts. The [batch tests](../test/streaming_certification_test.jl) also
-check repeated roots, unresolved boxes and arbitrary precision proofs.
-
-The [v2 test](../benchmarks/hc/partition_check.jl) ran 10 times for each
-combination of options. A limit of two forces splits on small systems.
-The initial boundaries were −2 and 2. The maximum depth was 12.
-
-| v2.24.1 | Runs | Incorrect counts | Exceptions |
-|---|---:|---:|---:|
-| Limit 50,000, serial and threaded | 80 | 0 | 0 |
-| Limit 2, serial | 110 | 0 | 0 |
-| Limit 2, threaded | 110 | 11 | 2 |
-
-With oversized groups enabled, v2 sometimes counted 15 of 16 distinct
-roots. For four starts at 1, −1, 1, −1 it sometimes counted three distinct
-roots of `x² − 1`. The counts varied between runs. The exceptions occurred
-when a worker tried to store an interval in an array of type `Vector{Nothing}`.
-
-v2 can skip the distinctness check for oversized groups. For `x = 1`
-and `y^16 = 1`, it reported 16 certificates and zero distinct roots
-when the limit was two and it skipped that group. This is documented
-behavior. In 47 of the 300 runs, the test checked the certificate count
-only because v2 could skip some groups.
-
-The [proposed v2 patch](../benchmarks/hc/hc-2.24.1-iterator.patch) makes
-the certificate and interval variables local to each worker callback.
-It also lets the two arrays hold an interval or `nothing`. A separate
-copy of v2 passed 1,500 runs with the patch. Of those, 200 checked the
-certificate count only. This test does not cover the full v2 test suite.
+The [test for iterators](../benchmarks/iterator_certification.jl) was successful in 120 runs. We used one or four threads and batches of size 2 or 64. The systems have 16 solutions on a grid, 16 solutions with first coordinate 1, or 8 selected start solutions. The [tests for batches](../test/streaming_certification_test.jl) also include repeated solutions, undecided boxes and proofs in arbitrary precision.
 
 ## Time and memory
 
-The [scale test](../benchmarks/certification_scale.jl) used 16,384 roots.
-All roots had the same first coordinate. The test repeated them in reverse
-order. It excluded path tracking. Both modes certified all 32,768 inputs
-and found 16,384 distinct roots.
+In this [test](../benchmarks/certification_scale.jl) there are 16,384 solutions, which all have the same first coordinate. Each of them is given twice, the second time in reverse order. Path tracking is not included in the times. In both cases, all 32,768 points were certified and 16,384 distinct solutions were found.
 
 | Four workers | Time | Returned data | Temporary file |
 |---|---:|---:|---:|
 | All certificates | 0.055 s | 48,844,604 bytes | None |
 | Summary with batches of 128 | 0.33 s | 80 bytes | 11,996,928 bytes |
 
-A separate test inserted the same certificates into the incremental
-accumulator. Time decreased from 10.31 s to 0.017 s (5-repeat median) with
-`PackedKDTree`.
+In a separate test the same certificates were added one after the other. With `PackedKDTree` the time decreased from 10.31 s to 0.017 s (median of five runs).
 
-For 1,024 isolated witnesses, HomotopyContinuation now checks the slice once before
-it distributes the proof boxes to components. Each worker uses a private
-cache. With one worker, total allocation for construction and decomposition
-decreased from 473 MB to 8.1 MB. With four workers, it was 8.3 MB.
-The retained proofs used about 2 MB in both versions. These measurements
-do not give peak process memory.
+For 1,024 isolated witness points the slice is now certified once, before the boxes are distributed to the components. Each thread has its own cache. With one thread, the total allocated memory for the construction and the decomposition decreased from 473 MB to 8.1 MB. With four threads it was 8.3 MB. The certificates that are kept use about 2 MB in both versions. These numbers are not the maximal memory of the process.
 
 ## Stop and restart a solve
 
@@ -119,47 +57,19 @@ if R.stopped
 end
 ```
 
-The default `catch_interrupt = false` propagates the interrupt. With
-recovery enabled, HomotopyContinuation waits for worker tasks before it reads the records.
-An interrupted solve has `stopped == true` and `is_complete(R) == false`.
-Unfinished records have status `:interrupted` and count as failures.
-Only completed target endpoints can supply solutions. If the interrupt
-occurs before the target stage, the result can be empty. For a result
-iterator, handle the interrupt in the loop that reads it.
+By default (`catch_interrupt = false`) an interrupt throws an exception. With `catch_interrupt = true` the partial result is returned after all threads have finished. In this case, `R.stopped` is `true` and `is_complete(R)` is `false`. Paths that were not finished have the status `:interrupted` and are counted as failed. Solutions are only taken from paths that have reached the target. If the computation is interrupted before, the result can be empty. For an iterator, the interrupt must be handled in the loop that reads it.
 
-`monodromy_solve(F; catch_interrupt = true)` returns the solutions found so far with the
-status `:interrupted`. Such a result is not complete.
+`monodromy_solve(F; catch_interrupt = true)` returns the solutions found so far with the status `:interrupted`. Such a result is not complete.
 
-Two tests sent a real SIGINT to a Julia process with four workers.
-During tracking, HomotopyContinuation returned four certified roots and marked three
-paths as interrupted. The same solver then completed all seven paths.
-After eight endgames, HomotopyContinuation returned eight roots and kept five checkpoints.
-The restart completed all 32 paths. The [regression tests](../test/interrupt_test.jl)
-also check the default behavior, other exceptions and intermediate stages.
+In two tests a SIGINT was sent to a Julia process with four threads. In the first test, the process was interrupted during path tracking. Four certified solutions were returned, and three paths were marked as interrupted. Afterwards, the same solver computed all seven paths. In the second test, the process was interrupted after eight endgames. Eight solutions were returned and five checkpoints were stored. After the restart all 32 paths were computed. The [tests](../test/interrupt_test.jl) also include the default behavior, other exceptions, and interrupts in intermediate steps.
 
-## Verification of HomotopyContinuation
+## Verification
 
-All 36 test files passed across separate Julia processes during development.
-The working directory included earlier edits to ball arithmetic and
-certification. A clean copy of the changes passed all 151 checks in the
-streaming, interrupt and iterator test files with one thread and again
-with four threads. The timing runs used `-O0 --compiled-modules=existing`.
-The clean regression runs also used `--compile=min`.
+All 36 test files passed in separate Julia processes during the development. The working directory also contained earlier changes to the ball arithmetic and to the certification. For a clean copy of the changes, all 151 tests in the files for batches, interrupts and iterators passed with one thread and with four threads. The times were measured with `-O0 --compiled-modules=existing`. For the clean copy `--compile=min` was used in addition.
 
 ## Repeat the tests
-
-Use a separate environment for v2. The historical benchmark project uses
-an older version. The v2 test exits with an error if it detects incorrect
-counts or interval assignment errors.
 
 ```sh
 julia --project=. -t4 benchmarks/iterator_certification.jl
 julia --project=. -t4 benchmarks/certification_scale.jl
-hc_project=$(mktemp -d)
-julia --project="$hc_project" -e 'using Pkg; Pkg.add(PackageSpec(name="HomotopyContinuation", version=v"2.24.1"))'
-REPEATS=10 julia --project="$hc_project" -t4 benchmarks/hc/partition_check.jl
 ```
-
-Apply the optional patch only to a separate checkout of v2.24.1.
-Use that checkout as the active project and repeat the last command
-with `REPEATS=50`.

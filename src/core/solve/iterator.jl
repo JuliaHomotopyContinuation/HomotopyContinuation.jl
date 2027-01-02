@@ -1,21 +1,52 @@
 export ResultIterator, bitmask, bitmask_filter, solver, start_solutions
 
 """
-    solve(F; iterator_only = true, bitmask = nothing, ...)
-    solve(F, starts; start_parameters, target_parameters, iterator_only = true, ...)
-    solve(F; stop_early_cb = record -> true, ...)
+    ResultIterator
 
-Track one start at a time with a reusable solver. A Boolean mask selects
-start indices. The iterator retains no earlier path records. Individual
-paths have no cross-path checks. With the default start system tracking
-options, the iterator uses the strict predictor and step rules. Use `certify(F, iterator)` to compare
-their regular endpoints. Use a single task for each iterator.
-The iterator retains the same seed and start system information as a
-[`Result`](@ref), including after [`bitmask_filter`](@ref).
+A struct which represents a result. It is returned by [`solve`](@ref) with the option `iterator_only = true`.
 
-The callback receives each successful record. Return true to stop before
-the next start. A result with untracked paths has `stopped == true` and
-`is_complete(result) == false`.
+Objects of this type can be treated
+just like a [`Result`](@ref) object, i.e. you can iterate over it, get the length, etc. The distinction is that it does not store the results but rather computes them on-the-fly when iterated over. This is useful for large sets of results or when you want to apply a filter to the results without storing them all in memory.
+
+Note that it is not checked whether two paths have the same endpoint. For this, use [`certify`](@ref).
+
+## Example
+```julia
+julia> @var x y a[1:6];
+julia> F = System(
+        [
+            (a[1] * x^2 + a[2] * y) * (a[3] * x + a[4] * y) + 1,
+            (a[1] * x^2 + a[2] * y) * (a[5] * x + a[6] * y) + 1,
+        ];
+        parameters = a,
+    )
+julia> P = randn(ComplexF64,6)
+julia> res = solve(
+        F;
+        iterator_only = true,
+        target_parameters = P,
+    )
+```
+You may collect `res` to obtain the results. Doing so actually tracks the paths.
+```julia
+collect(res)
+```
+Now, `res` may be passed along to [`solve`](@ref) as
+a set of start solutions.
+```julia
+solve(F, res;
+    iterator_only = true,
+    target_parameters = randn(ComplexF64,6)
+)
+```
+It is possible to pass a vector of booleans `B` directly to solve as bitmask:
+```julia
+solve(F;
+    iterator_only = true,
+    bitmask = B,
+    target_parameters = P
+)
+```
 """
 struct ResultIterator{S, A, M, F}
     solver::S
@@ -48,23 +79,25 @@ _with_projective_groups(it::ResultIterator, groups::Union{Nothing, Vector{Vector
     isnothing(groups) ? it : with_fields(it; projective_groups = groups)
 
 """
-    solver(it::ResultIterator)
+    solver(ri::ResultIterator)
 
-The [`Solver`](@ref) of the iterator.
+Returns the [`Solver`](@ref) of `ri`.
 """
 solver(it::ResultIterator) = it.solver
 """
-    start_solutions(it::ResultIterator)
+    start_solutions(ri::ResultIterator)
 
-The start solutions of the iterator.
+Returns the start solutions of `ri`.
 """
 start_solutions(it::ResultIterator) = it.starts
 """
-    bitmask(it::ResultIterator)
-    bitmask(f, it::ResultIterator)
+    bitmask(ri::ResultIterator)
 
-The Boolean vector that selects the paths of the iterator, or `nothing`. With a function `f`, track all
-paths and return the vector of the values `f(r)`. See [`bitmask_filter`](@ref).
+Returns the bitmask of `ri`, or `nothing` if all paths are selected.
+
+    bitmask(f::Function, ri::ResultIterator)
+
+Returns the vector of the values `f(r)` for all path results `r` of `ri`. Here, `f` is a boolean valued function. Note that this tracks all paths. See also [`bitmask_filter`](@ref).
 """
 bitmask(it::ResultIterator) = isnothing(it.mask) ? nothing : copy(it.mask)
 bitmask(f, it::ResultIterator) = BitVector(f(r)::Bool for r in it)
@@ -90,13 +123,29 @@ Base.show(io::IO, ::MIME"text/plain", it::ResultIterator) = Printing.block(io) d
         println(io, "• homotopy: ", nameof(typeof(H)))
     end
     isnothing(it.mask) || println(io, "• filtering bitmask")
-    # Information that v2 did not have.
+    # Further information.
     n = length(it)
     println(io, "• $n $(Printing.plural("path", n))")
     _show_solve_settings(io, it)
 end
 
-"""Evaluate the predicate once per selected path. Keep the original start indices."""
+"""
+    bitmask_filter(f::Function, ri::ResultIterator)
+
+Given a boolean valued function `f` and a [`ResultIterator`](@ref) `ri`, this function
+returns a new [`ResultIterator`](@ref) which
+represents the results for which `f` returns `true`.
+It does this by iterating through `ri` and applying `f`
+to each result to create a `BitVector` that serves to
+cache the results of `f` for each solution in `ri`.
+
+```julia
+@var x y
+F = System([x^3 + y^3 - 1, x + y - 1])
+res = solve(F; iterator_only = true)
+bm = bitmask_filter(is_real, res)
+```
+"""
 function bitmask_filter(f, it::ResultIterator)
     mask = falses(length(it.starts))
     for r in it
@@ -311,7 +360,12 @@ export IteratorCertificationResult, npaths, start_iterator_length, target_iterat
 
 # Retain the actual path and endpoint counts. HomotopyContinuation uses its own spatial
 # index and has no binary space partition to expose.
-"""Certificates of the regular endpoints of an iterator, with its input and path counts."""
+"""
+    IteratorCertificationResult
+
+The result of [`certify`](@ref) for a [`ResultIterator`](@ref). It contains the certificates for the non-singular solutions of the iterator and the numbers of its
+start solutions and paths. The functions for a [`CertificationResult`](@ref), like [`certificates`](@ref) and [`ndistinct_certified`](@ref), can also be used here.
+"""
 struct IteratorCertificationResult
     result::CertificationResult
     starts::Int
@@ -335,11 +389,23 @@ function Base.show(io::IO, ::MIME"text/plain", R::IteratorCertificationResult)
         print(io, "• distinct certified: ", bound, d, " ", Certification.reality_counts(d, dr, ndistinct_complex_certified(R)))
     end
 end
-"""Number of starts before the iterator mask was applied."""
+"""
+    start_iterator_length(R::IteratorCertificationResult)
+
+Returns the number of start solutions of the iterator, including those which are not selected by its bitmask.
+"""
 start_iterator_length(R::IteratorCertificationResult) = R.starts
-"""Number of endpoints submitted for certification."""
+"""
+    target_iterator_length(R::IteratorCertificationResult)
+
+Returns the number of solutions for which a certification was attempted.
+"""
 target_iterator_length(R::IteratorCertificationResult) = length(certificates(R.result))
-"""Number of selected paths, including unsuccessful paths."""
+"""
+    npaths(R::IteratorCertificationResult)
+
+Returns the number of tracked paths, including paths which were not successful.
+"""
 npaths(R::IteratorCertificationResult) = R.paths
 nnotcertified(R::IteratorCertificationResult) = target_iterator_length(R) - ncertified(R)
 for f in (
@@ -356,7 +422,7 @@ function certify(
     )
     if !isnothing(boundaries) || !isnothing(coordinate) || !isnothing(max_depth) ||
             !isnothing(certify_oversized_leaves)
-        Base.depwarn("Remove the v2 partition options. Iterator certification uses a spatial index and ignores these settings.", :certify)
+        Base.depwarn("Remove the options boundaries, coordinate, max_depth and certify_oversized_leaves. Iterator certification uses a spatial index and ignores these settings.", :certify)
     end
     if isnothing(p) && !haskey(kwargs, :target_parameters) && nparameters(F) > 0
         p = it.target_parameters

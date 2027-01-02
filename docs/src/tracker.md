@@ -15,25 +15,12 @@ Tracker
 TrackerOptions
 ```
 
-Version 3 replaces `TrackerParameters` and the constants
-`DEFAULT_TRACKER_PARAMETERS`, `CONSERVATIVE_TRACKER_PARAMETERS`
-and `FAST_TRACKER_PARAMETERS` with [`TrackerOptions`](@ref).
-Use `tracker_options = (parameters = :conservative,)` in [`solve`](@ref)
-to reduce the initial step size and to increase the step size more slowly.
+For a more conservative path tracking use `tracker_options = (parameters = :conservative,)`.
 
 ## Custom homotopies
 
-On native Julia, [`Tracker`](@ref) automatically wraps every homotopy in
-`HomotopyContinuation.OpaqueHomotopy`, which dispatches evaluation and Taylor
-callbacks through native `@cfunction` vtables. Different custom implementations
-of [`AbstractHomotopy`](@ref) therefore share the exact same
-compiled scalar tracker without recompiling `Tracker`, `Endgame`, or `solve`.
-The first call for a new concrete type compiles only its small callbacks. Each
-worker owns its segment and evaluation buffers.
-
-`HomotopyContinuation.AnonymousHomotopy` is kept as an alias for
-`HomotopyContinuation.OpaqueHomotopy`.
-
+It is possible to define your own homotopies, see [`AbstractHomotopy`](@ref). The [`Tracker`](@ref) wraps them in an `OpaqueHomotopy`, such that only the
+functions for evaluating the homotopy need to be compiled.
 ```@docs
 HomotopyContinuation.OpaqueHomotopy
 ```
@@ -45,8 +32,7 @@ track
 iterator
 ```
 
-In a straight-line homotopy, each solution of the start system gives a path.
-The dot in `track.(tracker, starts)` applies the tracker to all four starts.
+Example: tracking the four solutions of a start system.
 
 ```@example
 using HomotopyContinuation #hide
@@ -63,19 +49,7 @@ count(is_success, paths)
 
 ## Tracking several paths
 
-For compatible homotopies, [`solve`](@ref) can evaluate several paths in one
-SIMD instruction sequence. A single start uses scalar tracking; groups of
-multiple eligible starts use an eight-lane SIMD workspace (masking unused
-lanes for smaller groups). A lane can take a new path when the previous path
-finishes. Each result keeps its original start index.
-
-The SIMD width and the number of Julia threads are independent. One thread
-can use all eight lanes. The `batch_size` option in regeneration limits the
-number of paths in a group. It does not set the number of threads.
-
-The tracker keeps the same correction and branch checks at each width.
-Paths that need higher precision can continue in the scalar tracker.
-Custom batch hooks written for eight lanes keep their original width.
+[`solve`](@ref) tracks up to eight paths at the same time by using the vector instructions of the CPU. This is independent of the number of threads.
 
 ## Result
 ```@docs
@@ -83,9 +57,7 @@ TrackerResult
 is_invalid_startvalue
 ```
 
-[`solution`](@ref) gives the final point. Check [`is_success`](@ref)
-before you use it. Use [`steps`](@ref), [`accepted_steps`](@ref) and
-[`rejected_steps`](@ref) to examine the work on this path.
+See also [`solution`](@ref), [`is_success`](@ref), [`steps`](@ref), [`accepted_steps`](@ref) and [`rejected_steps`](@ref).
 
 ## Low-level API
 
@@ -102,10 +74,7 @@ end
 solution(T)
 ```
 
-`state(T).t` is the current path parameter. On this path it decreases from
-`1` to `0`. The field `state(T).segment_fraction` gives the fraction of
-the segment completed. It increases from `0` to `1`. The field
-`TrackerResult.t` gives this fraction when tracking stops.
+The current value of ``t`` is `state(T).t`. The fraction of the path that has been tracked is `state(T).segment_fraction`.
 
 ```@docs
 track!
@@ -122,40 +91,24 @@ is_finished
 
 ## Extended precision
 
-The tracker can increase the precision when roundoff prevents convergence.
-Set `max_precision = :float64` and `residual = :float64` to use only `Float64` arithmetic.
+If the accuracy of `Float64` is not sufficient, the tracker uses extended precision in the following steps.
 
-1. Newton's method evaluates the residual in double-double arithmetic, but still solves with the `Float64` Jacobian.
-2. If this refinement does not converge, the tracker can compute the Jacobian, its LU factorization and the Taylor coefficients of the predictor in double-double arithmetic, too.
-3. By default, the tracker can also use quad-double arithmetic. Set `max_precision = :double_double` to limit it to the first two stages.
+1. The residual in Newton's method is evaluated in double-double arithmetic, but the linear systems are still solved in `Float64`.
+2. All computations are done in double-double arithmetic.
+3. All computations are done in quad-double arithmetic.
 
-For a result `r`, `r.extended_precision_used` indicates whether tracking
-used extended precision. The tracker can return to `Float64` after that.
-Check `r.extended_precision` to see if `r.x_ext` contains a copy of the
-last point in extended precision.
+With `max_precision = :double_double` the third step is not used. To only use `Float64` set `max_precision = :float64` and `residual = :float64`.
+The tracker returns to `Float64` when this is possible again.
 
-To continue a path, pass the result directly to `track(T, r, t₁, t₀)`
-or use `track!(T, t₀)` on the same tracker. These calls use the saved
-extended point when available. Two distinct roots can round to the same
-point in `r.x`.
+For a result `r`, `r.extended_precision_used` indicates whether extended precision was necessary to track the path. If `r.extended_precision` is true, then `r.x_ext` is the
+solution in extended precision. To track this solution further use `track(T, r, t₁, t₀)`.
 
-Use [`path_info`](@ref) to inspect the precision of each step. For
-`info = path_info(T, x₀)`, `info.contraction[i]` gives the last available ratio
-of successive weighted Newton correction norms on trial `i`. A value of
-`NaN` means that no ratio was available, for example after one correction.
-A small ratio describes Newton convergence at the trial point. It cannot
-exclude a sharp turn between points. When the correction already meets
-the tolerance, this measurement alone does not increase the next step.
-
-The memory
-for extended precision is allocated on first use and reused for later paths.
+The precision of every step is shown by [`path_info`](@ref).
 
 ### Paths that get stuck in extended precision
 
-Close to a numerically singular point the tracker can accept steps that are
-so small that the path hardly advances. The options `max_dd_steps` and
-`max_qd_steps` limit the number of steps in double-double and quad-double
-arithmetic. The total limit is `max_steps`.
+Close to singular points the steps in extended precision can become very small. The number of steps in double-double and quad-double arithmetic is
+limited by the options `max_dd_steps` and `max_qd_steps`. The total number of steps is limited by `max_steps`.
 
 ## Scaling and custom factorizations
 

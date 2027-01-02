@@ -31,7 +31,7 @@ function _monodromy_graph(graph, reuse_loops, slice)
     return slice || reuse_loops === :random ? :K4 : :arc_grid
 end
 
-# The v2 wrapper also needs the rule to select its default round limit.
+# The wrapper also needs the rule to select its default round limit.
 # It receives the original count keywords, before aliases are resolved.
 function _monodromy_stopping(
         fixed_limit, slice = false; stopping = :auto, graph = :auto, reuse_loops = :all, edges_per_pair = 3,
@@ -67,91 +67,81 @@ struct _ClassComparison{C}
 end
 
 """
-    MonodromyOptions(; kwargs...)
+    MonodromyOptions(; options...)
 
-Configuration for [`monodromy_solve`](@ref), aligned with [`solve`](@ref) and [`Solver`](@ref).
+Options for [`monodromy_solve`](@ref).
 
-- **Stopping**: `expected`, `expected_orbits`, `stopping = :auto`, `max_loops_no_progress`,
-  `min_solutions = 1`, `timeout = Inf`, `trace_test = :auto`, `trace_tol = 1e-6`,
-  `stop_callback = nothing`. If both counts are given, the same fiber must
-  reach both targets. The point count includes expanded symmetry images.
-- Set `catch_interrupt = true` to keep the solutions found so far on Ctrl+C. The running
-  batches are completed first, and the result has the status `:interrupted`. A second Ctrl+C
-  stops immediately.
-- With `permutations = true`, the search completes the current round after it reaches the
-  target count. Otherwise the permutations would not be known for all solutions.
-- **Tracking & Certification**: `certify = :auto` (`:auto | :mild | :full | :none`),
-  `profile = :fast`, `options = nothing`, `tearing = :safe`,
-  `workers = Threads.nthreads(:default)`.
-- For parameter vectors, the automatic graph uses complex conjugation
-  when HomotopyContinuation verifies that the equations respect it. This applies with or
-  without supplied starts and target counts. It requires the default
-  sampler, standard duplicate checks, and no symmetry or permutation request.
-  At a real parameter node, HomotopyContinuation also considers the conjugate of each new
-  solution. This operation supplies no loop permutation or stopping check.
-  A conjugate can belong to a different component. Set `conjugation = false`
-  to restrict the search to components selected by the starts.
-  For an explicit `:arc_grid`, set `conjugation = true` to
-  enable this step. A custom sampler controls all additional nodes.
-- By default, `stopping = :auto` selects `:connected` for `:arc_grid`
-  with at least three edges per pair and no target count. With
-  a target, `:arc_grid` stops at the target or after 20 rounds without
-  progress. Unknown-count `LinearSubspace` slice searches default to 15
-  rounds without progress; other graphs and explicit `stopping = :rounds`
-  use five rounds.
-- `:connected` combines loop permutations from fresh parameter values. It
-  requires two disjoint groups of checks for at least 1,000 orbits, or three
-  for 100 to 999 orbits. Each group must connect all known orbits. A late
-  discovery requires another group and a longer period without progress.
-  Validation can also stop after 20 clean checks, returning
-  `:heuristic_stop` on agreement or `:inconclusive` if the limit expires.
-  Neither status proves completeness. The default limit is 40 rounds without
-  progress. Tracking failures or an
-  open mesh reset validation, while repaired collisions that still close
-  cleanly are treated as neutral. Set `max_loops_no_progress` to
-  override the limit.
-- New parameters are drawn at the scale of the given parameters. If one of them is much
-  smaller than the others or than 1, the search changes to a common scale after five rounds
-  without progress. It does not stop before it has used this scale in five rounds.
-- Monodromy tracks regular fibers in `mode = :main` without an endgame.
-  Both `endgame = nothing` and `endgame = false` select this behavior.
-  Each fast leg allows 10,000 steps, 3,000 double-double steps, 400
-  quad-double steps and 60,000 cost units. An explicit `options` argument
-  replaces the profile settings for discovery. If a parameter segment stops
-  with `:step_size_too_small`, the tracker retries the same segment once
-  from its original start in double-double precision when permitted. Only
-  unresolved failures enter the failure log and failure count.
-- **Symmetry, Graph & Reproducibility**: `symmetry = nothing`, `expand_orbits = true`,
-  `graph = :auto` (`:auto | :K4 | :petal | :arc_grid`), `max_active_nodes`,
-  `parameter_sampler = nothing`, `record_permutations = false`, `check_starts = true`,
-  `seed = rand(Random.RandomDevice(), UInt64)`.
-- For parameter vectors, `:auto` uses `:arc_grid` with two nodes and three
-  paths per pair. One path per pair requires at least three nodes. Other
-  graph types use a default limit of six nodes. Slices use `:K4`.
-  The parameter graphs use the original parameter vectors.
-  `:arc_grid` connects `max_active_nodes` parameter values with `edges_per_pair`
-  paths per pair (1 through 5, default 3), replacing one node at a time at
-  saturation. The first path is straight. Additional paths use bends of -2, +2,
-  -5 and +5 in that order.
-- Pass `checkpoints = DirectoryCheckpoints(path)` to resume a search. The
-  default seed is then zero. Save at saturation and after approximately
-  `checkpoint_interval = 120` seconds, once running batches have finished.
-  Increase `checkpoint_revision` when changing custom samplers or code.
-- Set `failure_log = "failures.tsv"` to append failed discovery segments and
-  rejected endpoints to disk. Each row includes the segment start, parameters,
-  tracker exit, and diagnostics in tracking coordinates. A restart can change
-  this path. Work repeated since the last checkpoint can produce repeated rows.
-- Set `distance`, `unique_points_atol` or `unique_points_rtol` to group
-  solutions numerically in full coordinates. This can merge distinct roots.
-  A custom distance is tested for the triangle inequality on a few points. Set
-  `triangle_inequality = false` if it does not hold for all points.
-- Set `same_class = (x, y, p) -> ...` or `same_class = (x, y) -> ...` to
-  retain one representative per class. The Boolean relation must be preserved
-  in both directions along every tracking path. HomotopyContinuation supplies read-only full
-  coordinates, even after tearing, and the current node parameters. Do not
-  retain these buffers. Use `expected_classes` for the target count.
-  Certificates apply to the representatives. The caller supplies the class
-  relation. See [`block_permutation_classes`](@ref) for permuted factors.
+## Stopping criteria
+
+* `target_solutions_count` (or `expected`): The computation is stopped if this number of solutions is
+  reached. Similarly, `expected_orbits` and `expected_classes` are the number of orbits under a group action and the number of equivalence classes.
+* `max_loops_no_progress`: The maximal number of iterations (i.e. rounds of loops)
+  without any progress. The default is 5 for `stopping = :rounds`, 40 for `stopping = :connected`, 20 if the number of solutions is given and `graph = :arc_grid`, and 15 for linear subspaces.
+* `min_solutions = 1`: The minimal number of solutions before a stopping heuristic is applied.
+* `stopping = :auto`: The stopping heuristic. For `:rounds` the computation is stopped after `max_loops_no_progress` rounds without
+  progress. For `:connected` it is also checked whether the permutations of random loops act transitively on the solutions. This is the default for systems with
+  parameters, if the number of solutions is not given. Both are heuristics and do not prove that all solutions are found.
+* `timeout = Inf`: The maximal number of *seconds* the computation is allowed to run.
+* `stop_callback = nothing`: A function `(nsolutions, norbits, statistics) -> Bool` to end the computation. Return `true` if the computation should be stopped.
+* `catch_interrupt = false`: If true catches interruptions (e.g. issued by pressing Ctrl-C)
+  and returns the partial result.
+* `trace_test = :auto`: Whether a trace test is performed to check whether all solutions
+  are found. This is only applicable if monodromy is performed with a linear subspace.
+  See also [`trace_test`](@ref HomotopyContinuation.NumericalAlgebraicGeometry.trace_test).
+* `trace_test_tol = 1e-6`: The tolerance for the trace test to be successful.
+
+## Start solutions and path tracking
+
+* `check_starts = true`: If `true`, we do a Newton step for each start solution for
+  checking if it is valid. Solutions which are not valid are sorted out.
+* `options = nothing`: The [`TrackerOptions`](@ref) for the path tracker. By default they are given by `profile = :fast`. Note that no endgame is used.
+* `tearing = :safe`: Eliminate variables that appear linearly. Use `:none` to disable this.
+* `threading = true`: Enable multithreading of the path tracking. The number of threads can be limited with `workers`.
+* `seed`: The random seed.
+
+## Loops in the parameter space
+
+* `graph = :auto`: The loops are formed by the edges of a graph, whose vertices are random parameters. Possible values are `:arc_grid`, `:petal` and `:K4`. The default is
+  `:arc_grid` for systems with parameters and `:K4` for linear subspaces.
+* `max_active_nodes`: The number of vertices of the graph. The default is three for `:arc_grid` and six otherwise.
+* `edges_per_pair = 3`: The number of edges (1 to 5) between two vertices for `:arc_grid`. The first edge is a straight line, and the others are arcs.
+* `reuse_loops = :all`: Strategy to reuse other loops for new found solutions. `:all`
+  propagates a new solution through all other loops, `:random` picks a random loop, `:none`
+  doesn't reuse a loop.
+* `parameter_sampler = nothing`: A function taking the parameter `p` and
+  returning a new random parameter `q`. By default, the new parameters have the same scale as `p`.
+* `conjugation`: If the system is real, the complex conjugate of a solution for real parameters is also a solution. By default, this is used
+  to find new solutions for systems with parameters, unless there is a group action, a `parameter_sampler`, a `distance` or `permutations = true`. Note that the complex conjugate can lie on a different component than the start solutions. Use `false` to only compute solutions
+  which are connected to the start solutions by monodromy.
+* `permutations = false`: Whether to keep track of the permutations induced by the loops. See [`permutations`](@ref).
+
+## Comparing solutions
+
+* `group_action = nothing`: A function taking one solution and returning other solutions if
+  there is a constructive way to obtain them, e.g. by symmetry.
+* `group_actions = nothing`: If there is more than one group action you can use this to chain
+  the application of them. For example if you have two group actions `foo` and `bar` you can
+  set `group_actions=[foo, bar]`. See [`GroupActions`](@ref HomotopyContinuation.HCCore.GroupActions) for details regarding the
+  application rules.
+* `equivalence_classes = true`: This only applies if there is at least one group action
+  supplied. We then consider two solutions in the same equivalence class if we can transform
+  one to the other by the supplied group actions. We only track one solution per equivalence
+  class.
+* `symmetry = nothing`: A [`SymmetryGroup`](@ref). This is an alternative to `group_actions`. Here, all solutions in an orbit are returned, unless `expand_orbits = false`.
+* `same_class = nothing`: A function `(x, y) -> Bool` or `(x, y, p) -> Bool` which decides whether two solutions are in the same equivalence class. Only
+  one solution per equivalence class is tracked. This requires that the equivalence relation is preserved along the paths. See also [`block_permutation_classes`](@ref).
+* `certify = :auto`: Whether the solutions are certified (`:auto`, `:mild`, `:full` or `:none`).
+* `duplicate_check = nothing`: Use `:certified` to only accept solutions that certify as distinct.
+* `distance`: The distance function used for [`UniquePoints`](@ref). If it does not satisfy the triangle inequality, use `triangle_inequality = false`.
+* `unique_points_rtol`: the relative tolerance for [`unique_points`](@ref HomotopyContinuation.HCCore.unique_points).
+* `unique_points_atol`: the absolute tolerance for [`unique_points`](@ref HomotopyContinuation.HCCore.unique_points).
+
+## Storing intermediate results
+
+* `checkpoints = nothing`: Store intermediate results, so that the computation can be continued later. See [Checkpoints](@ref). The default seed is then zero.
+* `checkpoint_interval = 120`: The number of seconds between two checkpoints.
+* `checkpoint_revision = 1`: Increase this number when the code for, e.g., `parameter_sampler` has changed.
+* `failure_log = nothing`: The name of a file to which information about failed paths is written.
 """
 struct MonodromyOptions{O <: Union{Nothing, TrackerOptions}}
     expected::Union{Nothing, Int}
@@ -278,7 +268,7 @@ function _monodromy_options(
     automatic = graph === :auto
     graph = _monodromy_graph(graph, reuse_loops, mode === :slice)
     if isnothing(max_active_nodes)
-        max_active_nodes = graph === :arc_grid ? (edges_per_pair == 1 ? 3 : 2) : 6
+        max_active_nodes = graph === :arc_grid ? 3 : 6
     end
     if !isnothing(target_solutions_count)
         isnothing(expected) && isnothing(expected_orbits) ||
@@ -404,25 +394,21 @@ end
 """
     MonodromyStatistics
 
-Telemetry collected during [`monodromy_solve`](@ref):
-- `tracked_paths`: honest single-leg path segments tracked
-- `completed_cycles`: total independent fundamental cycles saturated
-- `stagnant_cycles`: consecutive cycles with zero new solutions
-- `tracking_failures`: failed tracking segments and rejected discovery endpoints
-- `discarded_uncertified`: rejected candidates after an unsuccessful certification
-- `jump_collisions_repaired`: 2-to-1 bijection collisions repaired by strict retracking
-- `duplicate_fast_hits`: endpoints resolved by the `O(n)` contraction-basin short-circuit
-- `krawczyk_certifications`: Krawczyk certifications executed
-- `arb_escalations`: Arb `:full` escalations triggered
-- `estimated_solutions`: Schnabel estimate of the total solution count. A finite
-  estimate is at least the number already found. It is `NaN` when the current
-  sample has fewer than three recaptures. Use the certification result for a proved count.
-- `trace_error`: affine trace test residual (`NaN` if not run)
-- `seconds`: wall-time breakdown (`:seed`, `:track`, `:dedup`, `:lift`, `:total`)
-- `solutions`: cumulative solution counts (orbit counts with symmetry) after each
-  completed loop. Loops completed in the same round share a count. The search
-  can reach its target before recording another round. The result then shows
-  how many additional solutions or classes it returned.
+Statistics about a [`monodromy_solve`](@ref) computation. They are stored in the field `statistics` of a [`MonodromyResult`](@ref).
+
+* `tracked_paths`: The number of tracked paths. Every edge of a loop is counted separately.
+* `completed_cycles`: The number of loops.
+* `stagnant_cycles`: The number of consecutive rounds without new solutions at the end.
+* `tracking_failures`: The number of paths that failed or whose endpoint was rejected.
+* `discarded_uncertified`: The number of solutions that were discarded because they could not be certified.
+* `jump_collisions_repaired`: The number of times two paths had the same endpoint and were tracked again with stricter options.
+* `duplicate_fast_hits`: The number of endpoints that were identified with a known solution without a certification.
+* `krawczyk_certifications`: The number of certifications.
+* `arb_escalations`: The number of certifications that needed arbitrary precision.
+* `estimated_solutions`: An estimate for the total number of solutions. It is `NaN` if there is not enough data.
+* `trace_error`: The error of the trace test, or `NaN` if there was no trace test.
+* `seconds`: The time in seconds for the different parts of the computation (`:seed`, `:track`, `:dedup`, `:lift` and `:total`).
+* `solutions`: The number of solutions after each loop. With a group action these are the numbers of orbits.
 """
 mutable struct MonodromyStatistics
     tracked_paths::Int
@@ -451,7 +437,7 @@ function MonodromyStatistics()
     )
 end
 
-# The counters of v2's progress display: new solutions in the current and in
+# The counters of the progress display: new solutions in the current and in
 # the last loop, and the number of loops at the end without a new solution.
 _solutions_current_loop(s::MonodromyStatistics, n::Int) =
     isempty(s.solutions) ? n : n - s.solutions[end]
@@ -476,20 +462,15 @@ Base.propertynames(::MonodromyStatistics, private::Bool = false) =
 """
     MonodromyResult
 
-Self-contained result of [`monodromy_solve`](@ref). Owns the original system `system`,
-the discovered fiber `solutions` at `parameters`, the [`results`](@ref) for those
-solutions, any already-proven `certification`,
-orbit decomposition (`orbit_representatives`, `orbits`), recorded `permutations`,
-and [`MonodromyStatistics`](@ref).
+The monodromy result contains the result of the [`monodromy_solve`](@ref) computation.
+The solutions are returned by [`solutions`](@ref), the parameters by [`parameters`](@ref) and the
+[`PathResult`](@ref)s by [`results`](@ref). If the solutions were certified, [`certification`](@ref) returns the certificates.
 
-For a seeded solve, `:incomplete_return` means discovery completed at another
-parameter value but the return to the requested parameters failed to preserve
-all distinct solutions or their requested certificates. Inspect `solutions(R)`
-and `certification(R)` for the available results. Without a return path,
-`:incomplete_certification` indicates that the final certificates could
-not prove one distinct root per solution in automatic or full mode.
+It is possible to pass a `MonodromyResult` directly to [`solve`](@ref), [`certify`](@ref) and [`verify_completeness`](@ref). For example, `solve(M, q)`
+computes the solutions for the parameters `q`.
 
-Composes directly with `solve(R, q)`, `Solver(R)`, `certify(R)`, and `verify_completeness(R)`.
+If new parameters were used during the computation, the solutions are tracked back to the given parameters. If this fails for some of the
+solutions, the status is `:incomplete_return`. If the solutions could not be certified, the status is `:incomplete_certification`.
 """
 struct MonodromyResult
     system::Any
@@ -579,57 +560,60 @@ is_complete(R::MonodromyResult) = R.status === :complete
 """
     orbits(M::MonodromyResult)
 
-The orbits of the solutions under the group action, as vectors of indices of `solutions(M)`.
+Return the orbits of the solutions under the group action. Each orbit is a vector of indices of `solutions(M)`.
 """
 orbits(R::MonodromyResult) = R.orbits
 """
     norbits(M::MonodromyResult)
 
-The number of orbits of solutions under the group action.
+Returns the number of orbits of solutions under the group action.
 """
 norbits(R::MonodromyResult) = length(R.orbit_representatives)
-"""Return the number of solution classes represented in a monodromy result."""
+"""The number of equivalence classes of solutions. The same as [`norbits`](@ref)."""
 nclasses(R::MonodromyResult) = norbits(R)
 """
     orbit_representatives(M::MonodromyResult)
 
-One solution for each orbit of the group action.
+Returns one solution for each orbit of the group action.
 """
 orbit_representatives(R::MonodromyResult) = R.orbit_representatives
 certification(R::MonodromyResult) = R.certification
 """
     trace_error(M::MonodromyResult)
 
-The error of the trace test, or `NaN` if there was no trace test. A value close to zero indicates
-that all solutions were found.
+Return the error of the trace test, or `NaN` if there was no trace test. This is a numerical value which is close to zero if all
+solutions were found.
 """
 trace_error(R::MonodromyResult) = R.trace_error
 
 """
-    permutations(M::MonodromyResult; reduced = true)
+    permutations(r::MonodromyResult; reduced = true)
 
-The permutations of the solutions along the monodromy loops, as a matrix with one column per loop.
-The loop `j` moves solution `i` to solution `permutations(M)[i, j]`. With `reduced = true` every
-permutation occurs only once. Compute `M` with the option `permutations = true`.
+Return the permutations of the solutions that are induced by tracking over the loops. The `j`-th column of the returned matrix
+is the permutation for the `j`-th loop.
+If `reduced = false`, then all permutations are returned.
+If `reduced = true` then permutations without repetitions are returned.
+The option `permutations = true` is required in [`monodromy_solve`](@ref).
 
+Example: monodromy loop for a varying line that intersects two circles.
 ```julia
 @var x[1:2] a b c
 c1 = (x[1] - 2)^2 + x[2]^2 - 1
 c2 = (x[1] + 2)^2 + x[2]^2 - 1
 F = [c1 * c2; a * x[1] + b * x[2] - c]
-M = monodromy_solve(F, [[1, 0]], [1, 1, 1]; parameters = [a, b, c], permutations = true)
-permutations(M)
+S = monodromy_solve(F, [[1, 0]], [1, 1, 1]; parameters = [a, b, c], permutations = true)
+
+permutations(S)
 ```
 
-The start solution lies on the circle `c1 = 0`. The loops permute its two intersection points with
-the line and never reach the other circle.
+Here, only the two points on the first circle are permuted, because the start solution lies on this circle.
 """
 function permutations(R::MonodromyResult; reduced::Bool = true)
     ps = reduced ? unique(R.permutations) : R.permutations
     return isempty(ps) ? zeros(Int, norbits(R), 0) : stack(ps)
 end
 
-# With symmetry or `duplicate_check = :class` v2 counted classes of solutions.
+# With symmetry or `duplicate_check = :class` classes of solutions are counted.
 _counts_classes(R::MonodromyResult) = R.duplicate_check === :class || R.symmetry !== nothing
 
 function Base.show(io::IO, R::MonodromyResult)
@@ -663,7 +647,7 @@ function _show_monodromy_result(io::IO, R::MonodromyResult)
     end
     println(io, "• random_seed → ", sprint(show, R.seed))
     isnan(R.trace_error) || println(io, "• trace → ", round(R.trace_error; sigdigits = 5))
-    # Information that v2 did not have.
+    # Further information.
     if _counts_classes(R) && nsolutions(R) != nclasses(R)
         println(io, "• ", nsolutions(R), " solutions in total")
     end
@@ -703,7 +687,7 @@ Base.show(io::IO, ::MIME"text/plain", S::MonodromyStatistics) = Printing.block(i
         end
         println(io)
     end
-    # Information that v2 did not have.
+    # Further information.
     Printing.fieldname(io, :tracked_paths, S.tracked_paths)
     Printing.fieldname(io, :loops_without_new_solutions, S.stagnant_cycles)
     isnan(S.estimated_solutions) || Printing.fieldname(io, :estimated_solutions, S.estimated_solutions)
@@ -716,7 +700,7 @@ is_success(R::MonodromyResult) = is_complete(R)
 """
     is_heuristic_stop(M::MonodromyResult)
 
-Returns `true` if the search stopped because it found no new solutions for some time.
+Returns `true` if the monodromy computation stopped due to the heuristic, i.e. because no new solutions were found for some time.
 """
 is_heuristic_stop(R::MonodromyResult) = R.status === :heuristic_stop
 trace(R::MonodromyResult) = trace_error(R)
@@ -729,26 +713,17 @@ Base.getindex(R::MonodromyResult, i) = solutions(R)[i]
 Base.firstindex(R::MonodromyResult) = 1
 Base.lastindex(R::MonodromyResult) = length(R)
 """
-    results(M::MonodromyResult)
+    results(result::MonodromyResult)
 
-Return one [`PathResult`](@ref) for each accepted solution in the order of
-`solutions(M)`. A record holds the last segment that first reached the solution.
-With variable elimination, the saved start and attempt use the reduced coordinates.
-The solution itself uses the original coordinates and can include refinement.
-If the solver tracked back to the requested parameters, the records come from
-that return solve, with its path numbers and attempts.
-
-Seeds, symmetry images and other points without a recorded incoming path have
-empty `attempts`, zero steps and `NaN` accuracy. A seed keeps its initial coordinates
-after validation in `start_solution(r)`. A symmetry or conjugate image without
-a tracked path has `start_solution(r) === nothing`.
-The records exclude duplicates and failed paths. Iterating over `M` gives coordinates.
+Returns the computed [`PathResult`](@ref)s in the same order as [`solutions`](@ref). Each of them contains the information about the last path
+that was tracked for the solution. Start solutions, and solutions that were obtained by a group action or by complex conjugation, have a
+[`PathResult`](@ref) with zero steps.
 """
 results(R::MonodromyResult) = R.results
 """
     ndiscarded_uncertified(M::MonodromyResult)
 
-The number of solutions that were discarded because they could not be certified.
+Return the number of tracked endpoints discarded because they failed certification.
 """
 ndiscarded_uncertified(R::MonodromyResult) = R.statistics.discarded_uncertified
 function ncertified_distinct(R::MonodromyResult)
@@ -761,7 +736,7 @@ export SymmetricGroup
 """
     SymmetricGroup(n)
 
-The symmetric group on `n` elements. Iterate it to get all permutations of `1:n` as vectors.
+The symmetric group S(n). Iterating over it gives all permutations of `1:n` as vectors. This is useful for defining group actions.
 
 ```julia
 relabeling(v) = map(p -> v[p], SymmetricGroup(3))
@@ -792,13 +767,30 @@ end
 
 export independent_normal, weighted_normal
 
-"""Draw independent standard complex normal parameters or a random subspace of the same dimension."""
+"""
+    independent_normal(p::AbstractVector)
+
+Sample a vector where each entry is drawn independently from the complex Normal distribution.
+
+    independent_normal(L::LinearSubspace)
+
+Creates a random linear subspace of the same dimension as `L`.
+"""
 independent_normal(p) = independent_normal(Random.default_rng(), p)
 independent_normal(rng::Random.AbstractRNG, p::AbstractVector) = randn(rng, ComplexF64, length(p))
 independent_normal(rng::Random.AbstractRNG, L::LinearSubspace) =
     rand_subspace(ambient_dim(L); dim = dim(L), rng)
 
-"""Draw complex normal parameters scaled by the absolute values of the original entries."""
+"""
+    weighted_normal(p::AbstractVector)
+
+Sample a vector `q` where each entry `q[i]` is drawn independently from the complex Normal distribution with variance `|p[i]|^2`.
+
+    weighted_normal(L::LinearSubspace)
+
+Creates a random linear subspace `Ax = a` by sampling the entries `A[i,j]` from the complex Normal distribution with variance `|B[i,j]|^2`
+and `a[i]` from the complex Normal distribution with variance `|b[i]|^2`, where `L = {Bx = b}`.
+"""
 weighted_normal(p) = weighted_normal(Random.default_rng(), p)
 weighted_normal(rng::Random.AbstractRNG, p::AbstractVector) = independent_normal(rng, p) .* abs.(p)
 function weighted_normal(rng::Random.AbstractRNG, L::LinearSubspace)

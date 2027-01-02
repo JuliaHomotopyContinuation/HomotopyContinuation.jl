@@ -1,4 +1,4 @@
-# Run the same script with the v2.24.1 and v3 projects, one process at a time.
+# julia --startup-file=no --threads=1 --project=. benchmarks/nag/membership.jl
 using HomotopyContinuation, LinearAlgebra, Random
 
 const C = ComplexF64

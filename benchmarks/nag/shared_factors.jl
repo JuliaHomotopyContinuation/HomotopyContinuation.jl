@@ -1,7 +1,6 @@
 using HomotopyContinuation, LinearAlgebra, Random, Statistics
 
-# These public calls also run on v2.24.1. Construct the witnesses outside
-# the timing loop. In v2 the previous call sets the RNG for the next slice.
+# The witness sets W and H are computed outside of the timing loop.
 function examples(seed)
     @var x y z u
     p = x * y - x^2 - z + 1
@@ -15,18 +14,8 @@ function examples(seed)
     mixed = System([p * q * (x - 3) * (x - 5), p * q * (y - 3) * (y - 5), p * h], [x, y, z])
     pair = System([q, h, sphere], [x, y, z])
     F = System([q, h], [x, y, z])
-    opts = (; threading = false, show_progress = false)
     Random.seed!(seed)
-    if pkgversion(HomotopyContinuation).major == 2
-        S = regeneration(F; opts..., seed, sorted = true)
-        Random.seed!(seed)
-        decompose(copy(S); opts..., seed)
-    end
     W = witness_set(F; dim = 1, seed, show_progress = false)
-    if pkgversion(HomotopyContinuation).major == 2
-        Random.seed!(seed)
-        decompose([W]; opts..., seed)
-    end
     H = witness_set(System([sphere], [x, y, z]); dim = 2, seed, show_progress = false)
     return (; seed, projective, mixed, pair, W, H)
 end
@@ -34,8 +23,7 @@ end
 function computation(A, name)
     opts = (; threading = false, show_progress = false)
     if name === :pair
-        return pkgversion(HomotopyContinuation).major == 2 ? intersect(A.W, A.H; opts...) :
-            intersect(A.W, A.H; opts..., seed = A.seed)
+        return intersect(A.W, A.H; opts..., seed = A.seed)
     end
     return nid(getproperty(A, name); opts..., seed = A.seed, sorted = true)
 end

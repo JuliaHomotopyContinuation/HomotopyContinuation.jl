@@ -455,16 +455,14 @@ end
 end
 
 """
-    rewind(E::Endgame, x, r_e, R::EndgameResult, k) -> EndgameResult
+    rewind(E::Endgame, x, r_e, R::EndgameResult, k)
 
-The singular verdict `R` of a path from the boundary point `x` (remaining time `r_e`)
-in a cluster of `k` paths whose windings are not complete cycles. Sheets of a cycle and
-of nearby zeros can merge into one larger cycle down to a small radius (#574: a 3-cycle
-and a regular zero 7e-4 apart wind as a 4-cycle down to r ≈ 1e-10, as 3 and 1 from
-1e-12 on), so the estimate of `R` came from the merged cycle. Cauchy loops at radii
-`r_e`/10, `r_e`/100, … down to `min_radius`: a winding m > 1 that divides `k` at two
-successive radii gives the verdict (the last loop mean as the endpoint, the agreement of
-the two means as its accuracy); otherwise `R`.
+Compute the winding number again for one of `k` paths with the same singular endpoint, if the winding numbers of these paths are not consistent. Here, `x` is the point of the path at ``t = r_e``
+and `R` is the previous result. Returns an [`EndgameResult`](@ref).
+
+If there is another zero close to the singular endpoint, a loop around ``t = 0`` can permute the paths to both of them as long as its radius is not small enough. In this case, the winding number in `R` is wrong.
+Therefore, Cauchy's endgame is performed for the radii `r_e/10`, `r_e/100`, ... until `min_radius`. If for two successive radii the winding number is the same number ``m > 1`` and divides `k`,
+this is the new result. Otherwise, `R` is returned.
 """
 @native_nospecializeinfer @noinline function rewind(E::Endgame, @nospecialize(x::AbstractVector), r_e::Real, R::EndgameResult, k::Int)
     o = E.options
@@ -960,11 +958,13 @@ function _boundary_start!(E::Endgame, r::TrackerResult)
 end
 
 """
-    endgame(E::Endgame, x, r_e = E.options.boundary; defer_singular = false) -> EndgameResult
+    endgame(E::Endgame, x, r_e = E.options.boundary; defer_singular = false)
 
-Endgame from the point `x` of a path at remaining time `r_e` (see [`EndgameOptions`](@ref)).
-With `defer_singular`, a singular verdict the endgame does not doubt is returned without
-the confirmation (`solve` confirms it if its cluster is not complete).
+Perform the endgame for a path with the solution `x` at ``t = r_e``. Returns an [`EndgameResult`](@ref).
+See [`EndgameOptions`](@ref) for the possible options.
+
+If `defer_singular = true`, singular endpoints for which the computation gives no reason for doubt are not checked again by path tracking.
+This is used by [`solve`](@ref), which first compares the endpoints of all paths.
 """
 @native_nospecializeinfer function endgame(
         E::Endgame, @nospecialize(x_arg::AbstractVector), r_e_in::Real = E.options.boundary;
@@ -1018,10 +1018,10 @@ the confirmation (`solve` confirms it if its cluster is not complete).
 end
 
 """
-    track_endgame(E::Endgame, x₀) -> (TrackerResult, EndgameResult or nothing)
+    track_endgame(E::Endgame, x₀)
 
-Track the start solution `x₀` to the boundary and run the endgame from there (`nothing`
-if tracking to the boundary failed).
+Track the start solution `x₀` from ``t=1`` to the beginning of the endgame and perform the endgame from there. Returns a tuple with the [`TrackerResult`](@ref) and the
+[`EndgameResult`](@ref). If the first part is not successful, the second entry is `nothing`.
 """
 @native_nospecializeinfer function track_endgame(E::Endgame, @nospecialize(x₀::AbstractVector))
     @static if WASM_BUILD

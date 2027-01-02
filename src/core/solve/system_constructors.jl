@@ -2,7 +2,11 @@ export AffineChartSystem, AffineChartHomotopy, CompositionSystem, FixedParameter
     SlicedSystem, RandomizedSystem, OverdeterminedTracker,
     excess_solution_check!, SemialgebraicSetsHCSolver, on_affine_chart
 
-"""Prepare a homotopy for repeated numerical evaluation."""
+"""
+    fixed(H::Homotopy)
+
+Constructs an [`InterpretedHomotopy`](@ref) from `H`. This is used for the numerical evaluation of `H`.
+"""
 function fixed(H::Homotopy; compile = nothing)
     isnothing(compile) || _legacy_compile(compile, :fixed)
     return InterpretedHomotopy(H)
@@ -11,10 +15,18 @@ function fixed(F::Union{InterpretedSystem, InterpretedHomotopy}; compile = nothi
     isnothing(compile) || _legacy_compile(compile, :fixed)
     return F
 end
-"""Compose two systems, in the order `outer(inner(x))`."""
+"""
+    CompositionSystem(G, F)
+
+Construct the system ``G(F(x))``. The same as [`compose`](@ref).
+"""
 CompositionSystem(outer, inner) = compose(outer, inner)
 
-"""Substitute the parameters `p` in a homotopy and leave its continuation variable free."""
+"""
+    FixedParameterHomotopy(H, p)
+
+Construct a homotopy from the given homotopy `H` with the given parameters `p` fixed. The same as `fix_parameters(H, p)`.
+"""
 FixedParameterHomotopy(H, p) = fix_parameters(H, p)
 function fix_parameters(H::Homotopy, p::AbstractVector)
     length(p) == nparameters(H) || throw(DimensionMismatch("invalid parameter count"))
@@ -44,10 +56,14 @@ end
 
 """
     on_affine_chart(F::System; seed)
+    on_affine_chart(F::System, dimensions; seed)
 
-Add the equation `ℓ(x) = 1` with a random linear form `ℓ` for each variable group of the homogeneous
-system `F`. The solutions are representatives of the solutions in projective space.
-[`solve`](@ref) and the other functions do this automatically.
+Given a homogeneous system ``F`` on ``ℙ^{m_1} × ⋯ × ℙ^{m_N}`` this constructs the system on a random affine chart. That is, for each variable group we add an
+equation ``vᵀx = 1``, where the entries of ``v`` are random complex numbers.
+The solutions are representatives of the solutions in projective space.
+
+The `dimensions` are the numbers ``m_1, …, m_N``. By default, they are given by the variable groups of `F`.
+Note that for homogeneous systems [`solve`](@ref) does this automatically.
 """
 function on_affine_chart(F::System; seed::Integer = rand(Random.RandomDevice(), UInt32))
     chart = _homogeneous_chart(F, F.variable_groups, seed)
@@ -76,9 +92,21 @@ end
 on_affine_chart(H::InterpretedHomotopy, dims = nothing; kwargs...) =
     fixed(on_affine_chart(H.homotopy, dims; kwargs...))
 
-"""Add affine chart equations to a homogeneous system. See [`on_affine_chart`](@ref)."""
+"""
+    AffineChartSystem(F; seed)
+    AffineChartSystem(F, v)
+
+Given a homogeneous system ``F`` this creates a new affine system, which operates on the affine chart defined by the vector ``v`` and the
+augmented condition ``vᵀx = 1``. If `v` is not given, a random chart is used, see [`on_affine_chart`](@ref).
+"""
 AffineChartSystem(F; kwargs...) = on_affine_chart(F; kwargs...)
-"""Add affine chart equations to a homotopy. See [`on_affine_chart`](@ref)."""
+"""
+    AffineChartHomotopy(H; seed)
+    AffineChartHomotopy(H, v)
+
+Given a homogeneous homotopy ``H(x,t)`` this creates a new homotopy, which operates on the affine chart defined by the vector ``v`` and the
+augmented condition ``vᵀx = 1``. If `v` is not given, a random chart is used, see [`on_affine_chart`](@ref).
+"""
 AffineChartHomotopy(H; kwargs...) = on_affine_chart(H; kwargs...)
 function _chart_equation(vars, v)
     length(vars) == length(v) || throw(DimensionMismatch("one chart coefficient per variable required"))
@@ -91,7 +119,11 @@ AffineChartHomotopy(H::Homotopy, v::AbstractVector) =
 AffineChartSystem(F::InterpretedSystem, v::AbstractVector) = fixed(AffineChartSystem(F.system, v))
 AffineChartHomotopy(H::InterpretedHomotopy, v::AbstractVector) = fixed(AffineChartHomotopy(H.homotopy, v))
 
-"""A system with the equations of a linear subspace. Construct it with [`slice`](@ref)."""
+"""
+    SlicedSystem
+
+A system together with a linear subspace. It is constructed with [`slice`](@ref).
+"""
 const SlicedSystem = Slice
 system(S::Slice) = S.system
 linear_subspace(S::Slice) = S.subspace
@@ -103,11 +135,19 @@ ModelKit.parameters(S::Slice) = parameters(S.system)
 solve(S::Slice; kwargs...) = solve(S.system; target_subspace = S.subspace, kwargs...)
 
 """
-    RandomizedSystem(F, k; identity_block = true)
-    RandomizedSystem(F, A; identity_block = true)
+    RandomizedSystem(F, k::Integer; identity_block = true)
 
-Form `k` linear combinations of the equations in `F`. With an identity block
-the matrix of the combinations is `[I A]`. Otherwise it is `A`.
+Given a system `F` of ``n`` equations this constructs the system
+``\\mathfrak{R}(F; k)(x) = A⋅F(x)`` where ``A`` is a ``k × n`` matrix.
+If `identity_block = true` then the first `k` columns of ``A`` form an identity matrix.
+The other entries are random complex numbers. See Chapter 13.5 in [^SW05] for more details.
+
+    RandomizedSystem(F, A::AbstractMatrix; identity_block = true)
+
+Explicitly provide the used randomization matrix. If `identity_block = true` then `A` has to be a ``k × (n - k)`` matrix.
+Otherwise `A` has to be a ``k × n`` matrix.
+
+[^SW05]: Sommese, A. J., & Wampler, C. W. (2005). The Numerical Solution of Systems of Polynomials Arising in Engineering and Science. World Scientific.
 """
 const RandomizedSystem = SquaredSystem
 function SquaredSystem(
@@ -137,11 +177,13 @@ function _check_excess_system(S::SquaredSystem)
 end
 
 """
-    excess_solution_check!(r, S::RandomizedSystem[, cache::NewtonCache])
+    excess_solution_check!(path_result::PathResult, F::RandomizedSystem, newton_cache = NewtonCache(F.original))
 
-Mark a finite endpoint as excess if it fails the original equations.
-An undecided test leaves the record unchanged. Fix the parameters of the
-original system first, or use `excess_solution_check(S, solution(r), p)`.
+Assigns to the [`PathResult`](@ref) `path_result` the status `:excess_solution` if
+the `path_result` is a solution of the randomized system `F` but not of
+the polynomial system underlying `F`. If this can't be decided, `path_result` is not changed.
+
+Note that the system underlying `F` must not have parameters, see [`fix_parameters`](@ref). Otherwise, use `excess_solution_check(F, solution(path_result), p)`.
 """
 function excess_solution_check!(r::PathResult, S::SquaredSystem, cache::NewtonCache = NewtonCache(S.original))
     is_finite(r) || return r
@@ -163,11 +205,10 @@ Base.show(io::IO, c::_ExcessSolutionCheck) = print(io, "excess_solution_check(",
 excess_solution_check(S::SquaredSystem) = _ExcessSolutionCheck(S)
 
 """
-    OverdeterminedTracker(tracker, S::RandomizedSystem)
+    OverdeterminedTracker(tracker, F::RandomizedSystem)
 
-Apply [`excess_solution_check!`](@ref) to each path from a tracker or solver.
-Supply `S` with fixed target parameters. For an ordinary [`Tracker`](@ref),
-the returned [`PathResult`](@ref) retains the original tracking attempt.
+Wraps the given `tracker` to apply [`excess_solution_check!`](@ref) for the given randomized system `F` on each path result.
+Here, `tracker` is a path tracker or a [`Solver`](@ref). Note that the system underlying `F` must not have parameters.
 """
 struct OverdeterminedTracker{T} <: AbstractPathTracker
     tracker::T
@@ -194,6 +235,18 @@ function track(T::OverdeterminedTracker{<:Tracker}, x, args...; path_number = no
     return excess_solution_check!(r, T.system, T.cache)
 end
 
-"""Construct a solver for SemialgebraicSets. Load SemialgebraicSets before calling it."""
+"""
+    SemialgebraicSetsHCSolver(; options...)
+
+Construct a solver for SemialgebraicSets. This requires to load `SemialgebraicSets`.
+
+## Options
+
+* `real_atol = 1e-6` and `real_rtol = 0.0`: the tolerances for checking whether a solution is real.
+* `excess_residual_tol`: for overdetermined systems, real points are accepted if the maximal absolute value of the equations is at
+  most `excess_residual_tol`. By default, solutions which do not satisfy all equations are excluded.
+
+The other options are passed to [`solve`](@ref).
+"""
 SemialgebraicSetsHCSolver(; real_atol = 1.0e-6, real_tol = real_atol, real_rtol = 0.0, kwargs...) =
     semialgebraic_solver(; real_tol, real_rtol, kwargs...)

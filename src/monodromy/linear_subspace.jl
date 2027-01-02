@@ -362,43 +362,30 @@ end
 ##########################################################################
 
 """
-    monodromy_decompose!(F, witness_points, L::LinearSubspace;
-                         trace_tol = 1e-6, max_loops_no_progress = 15,
-                         workers = Threads.nthreads(:default), seed = ...,
-                         certify = :auto, certified_tracking = false, conjugation = true,
-                         verify_merges = :certified)
-        -> (; components, verified, trace_errors, tracked_paths, loops)
+    monodromy_decompose!(F, witness_points, L::LinearSubspace; options...)
 
-Decompose a complete equidimensional witness set `witness_points ⊂ V_k ∩ L` into its
-irreducible components using monodromy orbit breakup paired with the upfront parallel-
-translation affine trace test. Cache each point's slope difference at two asymmetric
-translations. Both tracking methods check each proper group on a second
-slice orientation. They also check the full set of supplied points unless
-its size reaches the total-degree bound. Numerical tracking also looks for
-smaller passing subsets in groups of up to 64 points. A true
-entry in `verified` indicates a numerical trace pass for that orbit. A union
-of components can also pass. The test cannot detect a missing whole component.
-Numerical partition loops and trace translations use the thorough profile
-with a smaller trust region (`β_τ = 0.2`). This reduces the risk of a path
-jump. A loop joins two points only after a check of the path. By default,
-certified tracking must confirm it. If this is not possible, the path is tracked
-back and must return to its start. For more equations than unknowns, the certified
-paths use a square subsystem. This proves that the two points lie on one component if
-the first point is a zero of all equations. With `verify_merges = :reverse` tracking back
-comes first and certified tracking only decides if it fails. This is faster, but
-it is not a proof. `verify_merges = :none` omits the check. With `certified_tracking = true`, a certified loop and endpoint match
-establish a connection between witness labels. The separate trace test
-bounds the trace defect using certified paths to translated slices.
-The `trace_statuses` field reports the result of that test for each group.
+Decompose the variety ``V(F)`` into its irreducible components. Here, `witness_points` are all intersection points of the
+`k`-dimensional part of ``V(F)`` with the linear subspace `L`. Returns a [`MonodromyDecomposition`](@ref).
 
-For real equations with certified witness points, `conjugation = true`
-allows two shortcuts. On a real slice, one trace translation suffices
-when every point has a conjugate partner. On a complex slice, HomotopyContinuation starts
-with ordinary triangle loops. If the first four loops make no progress,
-HomotopyContinuation can track to the conjugate slice. It composes two complete maps
-before joining points. Any remaining loops use ordinary triangles.
-Set `conjugation = false` to disable both shortcuts. Certified path tracking
-always uses independent translations and ordinary loops.
+The intersection points are tracked along random loops in the space of linear subspaces. If a loop connects two points, then they lie on the same
+irreducible component. A group of points is accepted as a component if it passes the trace test, which is performed for several families of parallel subspaces.
+Note that a union of components also passes the trace test, and that the trace test does not detect if all points of a component are missing in `witness_points`.
+
+### Options
+
+* `trace_tol = 1e-6`: The tolerance for the trace test.
+* `max_loops_no_progress = 15`: The maximal number of loops without any progress.
+* `verify_merges = :certified`: How to check that a loop connects two points. By default, the path between the points is certified.
+  If this is not possible, the path is tracked back and it is checked whether it returns to its start. For more equations than variables, a square subsystem
+  is used for certifying the path. With `verify_merges = :reverse` the paths are first tracked back and only certified if this fails. With `:none` there is no check.
+* `certified_tracking = false`: If `true`, all paths are certified, including the paths for the trace test. In this case, the
+  result of the trace test for every component is given by the field `trace_statuses`.
+* `conjugation = true`: If the equations are real and the points are certified, use complex conjugation to reduce the number of paths.
+  This has no effect for `certified_tracking = true`.
+* `certify = :auto`: Use `:none` to not certify the points in `witness_points`.
+* `threading = true`: Enable multithreading of the path tracking. The number of threads can be limited with `workers`.
+* `seed`: The random seed.
+* `checkpoints = nothing`: Store intermediate results, so that the computation can be continued later. See [Checkpoints](@ref). The default seed is then zero.
 """
 Base.@nospecializeinfer function monodromy_decompose!(
         @nospecialize(F_in),
@@ -430,11 +417,17 @@ end
 """
     MonodromyDecomposition
 
-Result of [`monodromy_decompose!`](@ref). Fields: `components` (indices of the witness
-points of each irreducible component), `verified` (trace test passed), `trace_errors`,
-`tracked_paths` and `loops`. Numerical tracking adds `whole_trace_error`, `merge_loops`,
-`trace_unions`, `merges_certified`, `certified_merge_paths` and `rejected_jumps`;
-certified tracking adds `trace_statuses`.
+The result of [`monodromy_decompose!`](@ref). It has the following fields:
+
+* `components`: The indices of the witness points for each irreducible component.
+* `verified`: For each component, whether it passed the trace test.
+* `trace_errors`: The errors of the trace tests.
+* `tracked_paths` and `loops`: The number of tracked paths and of loops.
+
+If the paths were not certified, there are also the fields `whole_trace_error` (the error of the trace test for all points together), `merge_loops` (the loops which connected points),
+`trace_unions` (the groups that were joined by using the trace test and not by a loop), `merges_certified` (whether all connections are certified),
+`certified_merge_paths` (the number of paths that were tracked for certifying the connections) and `rejected_jumps` (the number of connections that were rejected).
+For `certified_tracking = true` there is the field `trace_statuses`, see [`CertifiedTraceResult`](@ref).
 """
 @named_result MonodromyDecomposition
 export MonodromyDecomposition

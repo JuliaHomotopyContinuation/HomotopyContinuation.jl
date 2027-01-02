@@ -4,8 +4,9 @@
 """
     DAGBuilder()
 
-Collect intermediate expressions for a system or homotopy. Add each definition
-with `ModelKit.let_var!` and pass `defs = builder.defs` to the constructor.
+A data structure for collecting intermediate expressions of a system or homotopy.
+Definitions are added with `ModelKit.let_var!`. The collected definitions can then be passed to
+the constructor of [`System`](@ref) or [`Homotopy`](@ref) with `defs = builder.defs`.
 """
 mutable struct DAGBuilder
     defs::Vector{Pair{Variable, Expression}}
@@ -26,8 +27,8 @@ end
     let_var!(builder, rhs; name = :w)
     let_var!(builder, name, rhs)
 
-Create a fresh variable for `rhs`, append its definition to `builder` and
-return the variable. Definitions can refer to earlier definitions.
+Create a new variable for the expression `rhs` and add its definition to `builder`.
+Returns the new variable. Note that `rhs` can contain variables which were defined earlier.
 """
 function let_var!(b::DAGBuilder, rhs::Symbolic; name::Symbol = :w)
     v = unique_variable(name)
@@ -124,10 +125,15 @@ end
 
 """
     Homotopy(expressions, variables, t; parameters = Variable[])
+    Homotopy(expressions, variables, t, parameters)
 
-The homotopy `H(x, t)` given by `expressions` in `variables` and `t`. [`solve`](@ref HomotopyContinuation.HCCore.solve) and
+Create a homotopy `H(x, t)` from the given [`Expression`](@ref)s `expressions` where `variables` are the
+given variables and `t` is the dedicated variable parameterizing the family of systems.
+The `parameters` argument allows to declare certain [`Variable`](@ref)s as parameters.
+The functions [`solve`](@ref HomotopyContinuation.HCCore.solve) and
 [`track`](@ref HomotopyContinuation.HCCore.track) follow the solutions from `t = 1` to `t = 0`.
 
+## Example
 ```julia-repl
 julia> @var x t;
 
@@ -295,7 +301,7 @@ nparameters(F::_SymContainer) = length(F.parameters)
 """
     expressions(F)
 
-The expressions of the system or homotopy `F`.
+Returns the expressions of the given system or homotopy `F`.
 """
 expressions(F::_SymContainer) = F.expressions
 variables(F::_SymContainer) = F.variables
@@ -303,8 +309,8 @@ parameters(F::_SymContainer) = F.parameters
 """
     definitions(F)
 
-The intermediate variables of `F` as pairs `variable => expression`. Use [`inline_defs`](@ref) to
-remove them.
+Returns the intermediate variables of the given system or homotopy `F` as pairs `variable => expression`.
+See also [`inline_defs`](@ref).
 """
 definitions(F::_SymContainer) = F.defs
 variable_groups(F::System) = F.variable_groups
@@ -398,7 +404,8 @@ evaluate(H::Homotopy, x::AbstractVector, t_val, p::Union{Nothing, AbstractVector
 """
     inline_defs(F)
 
-The expressions of `F` after the substitution of all intermediate variables.
+Returns the expressions of the given system or homotopy `F` after all intermediate variables have been
+replaced by their definitions.
 """
 function inline_defs(F::_SymContainer)
     isempty(F.defs) && return copy(F.expressions)
@@ -413,9 +420,8 @@ export support_coefficients
 """
     support_coefficients(F::System)
 
-The supports and the coefficients of the equations of `F`. The columns of the matrix
-`supports[i]` are the exponent vectors of equation `i`, and `coefficients[i]` holds the
-corresponding coefficients.
+Return the support of the system and the corresponding coefficients. The support is a vector of matrices.
+The columns of the `i`-th matrix are the exponent vectors of the `i`-th equation.
 """
 function support_coefficients(F::System)
     rows = isempty(F.defs) ? F.expressions : inline_defs(F)
@@ -451,7 +457,8 @@ end
 """
     sub_system(F::System, indices)
 
-The system of the equations of `F` with the given indices, in the same variables.
+Returns the system which consists of the equations of `F` with the given `indices`.
+The variables and parameters are the same as those of `F`.
 """
 function sub_system(S::System, eq_indices::AbstractVector{<:Integer})
     sub_exprs = Expression[S.expressions[i] for i in eq_indices]
@@ -520,8 +527,8 @@ jacobian(F::System, x::AbstractVector, p::Union{Nothing, AbstractVector} = nothi
     optimize(F::System)
     optimize(H::Homotopy)
 
-Rewrite the equations of a system or homotopy with [`horner`](@ref) for faster evaluation.
-Keep the variable and parameter order and any intermediate definitions.
+Optimize the evaluation cost of the given system `F` or homotopy `H`. This applies a multivariate Horner
+scheme to the given expressions. See also [`horner`](@ref).
 """
 function optimize(F::System)
     rows, defs, _ = _horner_rows(F.expressions, F.variables, F.defs)
@@ -536,7 +543,7 @@ end
 """
     exact_system(F::System)
 
-The system `F` with all floating point numbers replaced by exact numbers of the same value.
+Returns the system `F` where all floating point numbers are replaced by exact numbers of the same value.
 """
 function exact_system(F::System)
     roots = Int32[e.id for e in F.expressions]
@@ -585,8 +592,8 @@ _with_inlined_exprs(f, F::System) = isempty(F.defs) ? f(F.expressions) : with_ar
 """
     multi_degrees(F::System)
 
-The degrees of the equations of `F` in each variable group. The result has one row per group and one
-column per equation.
+Return the degrees with respect to the given variable groups. This is a matrix with one row for each
+variable group and one column for each equation.
 """
 multi_degrees(F::System) = _with_inlined_exprs(F) do inlined
     F.variable_groups === nothing ? reshape(degrees(inlined, F.variables), 1, length(F.expressions)) :
@@ -602,11 +609,17 @@ end
 ########################################################################
 
 """
-Structural information from `ModelKit.analyze_system`. The entry `row_vars[i]`
-lists the variable indices in equation `i` and `col_rows[j]` lists equations
-that use variable `j`. The fields `total_degrees` and `var_degrees` give
-degree bounds per equation and per variable. A negative entry indicates
-that the analysis found no polynomial bound.
+    SystemAnalysis
+
+A data structure for the result of `ModelKit.analyze_system`. It has the following fields:
+
+* `row_vars`: the entry `row_vars[i]` contains the indices of the variables in equation `i`.
+* `col_rows`: the entry `col_rows[j]` contains the indices of the equations which depend on variable `j`.
+* `is_polynomial`: is `true` if all equations are polynomials.
+* `total_degrees`, `var_degrees`: upper bounds for the degree of each equation, in total and in each variable.
+  A negative number indicates that no bound was found.
+* `linear_in_parameters`: is `true` if the degree of all equations in the parameters is at most one.
+* `dag_nodes`: the number of nodes of the expression graph.
 """
 struct SystemAnalysis
     row_vars::Vector{Vector{Int}}
@@ -744,9 +757,9 @@ end
 """
     analyze_system(F::System)
 
-Return a cached `ModelKit.SystemAnalysis` of the expression graph, including
-variable dependencies, degree bounds and the number of nodes. The analysis
-does not expand products, so cancellations can reduce the actual degrees.
+Analyze which variables occur in which equations of `F`, and compute bounds for the degrees.
+Returns a `ModelKit.SystemAnalysis`. Note that products are not expanded. Therefore, the
+actual degrees can be smaller if terms cancel.
 """
 function analyze_system(F::System)
     return lock(F._cache_lock) do
@@ -796,8 +809,11 @@ end
 #################################################################
 
 """
-One equation used by `ModelKit.tear`. The field `pivot` is the coefficient
-of the eliminated `variable`. The field `rhs` gives its replacement.
+    TornElimination
+
+A data structure for a variable that was eliminated by `ModelKit.tear`. Here, `variable` is the
+eliminated variable, `rhs` is the expression by which it is replaced, and `pivot` is the coefficient
+of the variable in the equation with index `equation_index`.
 """
 struct TornElimination
     equation_index::Int
@@ -809,9 +825,12 @@ struct TornElimination
 end
 
 """
-The result of `ModelKit.tear`. The fields `original` and `system` contain
-the original and reduced systems. The index vectors `core_var_indices` and
-`core_eq_indices` identify the retained variables and equations.
+    TornSystem
+
+A data structure for the result of `ModelKit.tear`. The field `original` is the original system
+and `system` is the reduced system. The indices of the remaining variables and equations are
+`core_var_indices` and `core_eq_indices`. The field `eliminations` is a vector of
+`ModelKit.TornElimination`s.
 """
 struct TornSystem
     original::System
@@ -865,11 +884,15 @@ end
 """
     tear(F::System; allow_rational = false, preserve_bezout = false)
 
-Eliminate variables that occur linearly in an equation and return a
-`ModelKit.TornSystem`. The default uses nonzero constant pivots.
-With `allow_rational = true` the reduced equations may involve division
-and can miss solutions where a pivot vanishes. For a polynomial system,
-`preserve_bezout = true` rejects eliminations that increase the Bézout bound.
+Eliminate variables of `F` that appear linearly in one of the equations. Returns a `ModelKit.TornSystem`.
+By default, a variable is only eliminated if its coefficient is a nonzero constant.
+See also `ModelKit.reconstruct`.
+
+### Options
+* `allow_rational = false`: If `true`, it is also possible to divide by a coefficient which is not constant.
+  In this case, the solutions for which this coefficient vanishes can be missed.
+* `preserve_bezout = false`: If `true` and `F` is a polynomial system, only those variables are eliminated for
+  which the Bézout number does not increase.
 """
 function tear(F::System; allow_rational::Bool = false, preserve_bezout::Bool = false)
     if !allow_rational && !preserve_bezout
@@ -993,8 +1016,8 @@ end
 """
     reconstruct(T::TornSystem, x_core, p = nothing)
 
-Evaluate the saved definitions at a point of `T.system`. Return all coordinates
-in the variable order of `T.original`. Supply `p` for a parameterized system.
+Given a solution `x_core` of the reduced system `T.system`, compute the values of the eliminated variables.
+Returns a point in the variables of `T.original`. If the system has parameters, their values `p` are also needed.
 """
 function reconstruct(T::TornSystem, x_core::AbstractVector, p::Union{Nothing, AbstractVector} = nothing)
     length(x_core) == length(T.core_var_indices) ||
@@ -1021,9 +1044,12 @@ end
 ##########################################################################
 
 """
-A numerical row basis, the remaining row indices (`excess`) and their
-dependencies (`circuits`). The matrix `A` gives the linear combinations of
-equations computed by `ModelKit.matroid_circuit_squaring`.
+    MatroidSquaring
+
+A data structure for the result of `ModelKit.matroid_circuit_squaring`. The rows of the Jacobian with
+indices `basis` are linearly independent. The indices of the other rows are `excess`, and `circuits[i]`
+contains the basis elements on which row `i` depends. The rows of the matrix `A` are the linear combinations
+of the equations.
 """
 struct MatroidSquaring
     basis::Vector{Int}
@@ -1063,9 +1089,10 @@ end
 """
     matroid_circuit_squaring(F::System; seed, tol = 1e-9)
 
-Sample the Jacobian of an overdetermined system and use numerical row
-dependencies to combine equations. Return a `ModelKit.MatroidSquaring`.
-Check candidate solutions against all the original equations.
+Compute linear combinations of the equations of an overdetermined system `F` such that the number of equations
+is the rank of the Jacobian at a random point. For this, we use the linear dependencies between the
+rows of the Jacobian, such that each combination involves only few equations. Returns a `ModelKit.MatroidSquaring`.
+Note that the new system can have more solutions than `F`.
 """
 function matroid_circuit_squaring(F::System; seed::UInt64 = 0x5eedcafe12345678, tol::Float64 = 1.0e-9)
     m, n = size(F); np = nparameters(F)
@@ -1225,8 +1252,8 @@ end
 """
     homogenize(F::System; variable_groups, hom_vars)
 
-Homogenize the equations of `F` with a new variable, or with one new variable for each variable group.
-`hom_vars` are the names of the new variables. See also [`dehomogenize`](@ref).
+Homogenize the equations of `F`. This adds a new variable, or one new variable for each variable group.
+The names of the new variables can be given by `hom_vars`. See also [`dehomogenize`](@ref).
 """
 function homogenize(
         F::System;
@@ -1267,8 +1294,8 @@ end
 """
     dehomogenize(F::System; hom_vars)
 
-Set the variables `hom_vars` to one. By default this is the last variable, or the last variable of each
-variable group. The inverse of [`homogenize`](@ref).
+Dehomogenize the equations of `F` by setting the variables `hom_vars` to one. By default, this is the last
+variable, or the last variable of each variable group. This is the inverse of [`homogenize`](@ref).
 """
 function dehomogenize(F::System; hom_vars::Union{Nothing, Variable, AbstractVector{Variable}} = nothing)
     hvars = hom_vars isa Variable ? Variable[hom_vars] :
@@ -1298,8 +1325,8 @@ end
 """
     deflate_system(F::System; patch = nothing, v_vars = nothing)
 
-Extend `F(x) = 0` by the equations `J(x) * v = 0` and `transpose(patch) * v = 1`,
-where `J` is the Jacobian of `F`. Supply `v_vars` to name the tangent variables.
+Construct the system ``F(x) = 0``, ``J(x) v = 0``, ``aᵀv = 1`` in the variables ``x`` and ``v``, where ``J`` is the
+Jacobian of ``F``. The vector ``a`` can be given by `patch`, and the variables ``v`` by `v_vars`.
 """
 function deflate_system(
         F::System; patch::Union{Nothing, AbstractVector} = nothing,

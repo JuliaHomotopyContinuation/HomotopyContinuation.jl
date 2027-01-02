@@ -462,12 +462,11 @@ end
 
 """
     paths_to_track(F; start_system = :auto, only_torus = false, variable_groups = nothing,
-        target_parameters = nothing, tearing = :safe, threading = true) -> Int
+        target_parameters = nothing, tearing = :safe, threading = true)
 
-Count the paths for `solve(F; start_system, ...)` after variable elimination and squaring.
-If `F` has parameters and `target_parameters` is omitted, count paths for generic
-complex parameter values. Supply `target_parameters` for the count at a specific
-target, where coefficients can vanish.
+Returns the number of paths that need to be tracked by `solve(F; start_system, ...)`. The options are the same as for
+[`solve`](@ref). If `F` has parameters and no `target_parameters` are given, this is the number of paths for general
+complex parameters. Note that the number can be smaller for specific parameters, because coefficients can vanish.
 """
 function paths_to_track(
         F::StartSystemInput;
@@ -764,7 +763,7 @@ const _FIRST_STEP_ONLY_KWS = (
 )
 const _SECOND_STEP_ONLY_KWS = (:transform_parameters, :transform_result, :flatten)
 
-# Solve for many parameters in two steps, as recommended for HomotopyContinuation v2:
+# Solve for many parameters in two steps:
 # solve once for random complex parameters from scratch, then track the solutions
 # from these parameters to each target with a parameter homotopy.
 Base.@nospecializeinfer @noinline function _solve_many_ab_initio(
@@ -945,12 +944,12 @@ function _solve_ab_initio_typed(
 end
 
 """
-    solve(F, alg::AbstractStartSystem, opts::SolveOptions = SolveOptions(); variable_groups = nothing, target_parameters = nothing) -> Result
+    solve(F, start_system::AbstractStartSystem, opts::SolveOptions = SolveOptions();
+        variable_groups = nothing, target_parameters = nothing)
 
-Solve the polynomial system `F` using the typed start-system algorithm `alg`
-([`TotalDegree`](@ref), [`MultiHomogeneous`](@ref), [`Polyhedral`](@ref), or
-[`AutoStartSystem`](@ref)) and concrete [`SolveOptions`](@ref), returning a strictly
-inferred [`Result`](@ref).
+Solve the polynomial system `F` with the given start system. This can be [`TotalDegree`](@ref),
+[`MultiHomogeneous`](@ref), [`Polyhedral`](@ref) or [`AutoStartSystem`](@ref). All other options are
+given by [`SolveOptions`](@ref). Returns a [`Result`](@ref).
 """
 function solve(
         F::StartSystemInput,

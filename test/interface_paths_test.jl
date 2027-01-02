@@ -125,7 +125,7 @@ end
     end
 end
 
-@testset "v2 evaluation and iterator options" begin
+@testset "Evaluation and iterator options" begin
     @var x p
     F = System([x^2 - 1], [x])
     for mode in (true, false, :all, :none, :mixed)

@@ -713,13 +713,13 @@ function _build_polyhedral_components(
 end
 
 """
-    mixed_volume(F; only_torus = true, target_parameters = nothing, threading = true) -> Int
+    mixed_volume(F; only_torus = true, target_parameters = nothing, threading = true)
 
-Compute the BKK mixed volume of polynomial system `F` via `MixedSubdivisions.mixed_volume`:
-- `only_torus = true` (default): classic Bernstein–Khovanskii–Kushnirenko mixed volume
-  counting isolated roots in the algebraic torus `(ℂ*)^n`.
-- `only_torus = false`: Li–Wang `0`-augmented affine mixed volume bounding all isolated
-  roots in `ℂ^n` (including roots on coordinate hyperplanes `x_j = 0`).
+Compute the mixed volume of the Newton polytopes of the polynomial system `F`. By the theorem of Bernstein, Khovanskii and
+Kushnirenko this is an upper bound for the number of isolated solutions with non-zero coordinates.
+
+If `only_torus = false`, the mixed volume of the convex hulls of ``supp(F_i) ∪ \\{0\\}`` is computed, where ``supp(F_i)`` is the
+support of ``F_i``. This is an upper bound for the number of all isolated solutions.
 """
 function mixed_volume(
         F::StartSystemInput;
@@ -747,15 +747,17 @@ end
 """
     polyhedral_start_system(F; only_torus = false, target_parameters = nothing,
         scaling = :none, seed = nothing, rng = nothing, threading = true, balance = false)
-        -> (ToricHomotopy, PolyhedralStartSolutionsIterator)
 
-Construct the Stage-1 polyhedral `ToricHomotopy` (with amoeba-matched generic fiber and
-per-cell exact power-of-2 binary gauge) and its cell-gauged binomial start solutions
-iterator (`PolyhedralStartSolutionsIterator`) for polynomial system `F`.
-Defaults to `scaling = :none` so `H.F_generic(y) = 0` matches `F`'s original coordinates.
-Returns an empty iterator when `mixed_volume == 0`. Supply either `seed` or
-`rng` for repeatable starts. Set `balance = true` to lower the lifting heights
-of non-vertex terms while keeping all mixed cells.
+Construct the first homotopy of the polyhedral homotopy method for the square polynomial system `F`. Its target is a
+generic system with the support of `F`. Returns a `ToricHomotopy` and an iterator for the start solutions. If the mixed
+volume is zero, the iterator is empty.
+
+### Options
+* `only_torus = false`: If `true`, only start solutions for the solutions of `F` with non-zero coordinates are computed.
+* `scaling = :none`: If `:auto`, the variables and equations are scaled.
+* `seed`, `rng`: The random seed or the random number generator. Only one of them can be given.
+* `balance = false`: If `true`, the lifting is lowered at points of the support which are not vertices. This does not change
+  the mixed cells.
 """
 function polyhedral_start_system(
         F::StartSystemInput;

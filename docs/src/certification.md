@@ -1,18 +1,13 @@
 # Certification
 
 We provide support for certifying non-singular solutions to polynomial systems.
-See the following article for details of the method.
+The details of the implementation are described in the article
 
 Breiding, P., Rose, K. and Timme, S. "Certifying zeros of polynomial systems using interval arithmetic." arXiv:2011.05000
 
 ## Certify
 
-For projective solutions, the certificate describes a representative on
-an affine chart. The normalization equation has real coefficients in each
-group of homogeneous variables. Thus a real projective point has real
-coordinates on this chart, even if the input uses a complex scale.
-For a result iterator, the producer normalizes each candidate before it
-passes the batch to the certification workers.
+For *homogeneous* systems, the solutions are certified on an affine chart of projective space.
 
 ```@docs
 certify
@@ -21,7 +16,7 @@ CertifyOptions
 ```
 
 ## CertificationResult
-By default, [`certify`](@ref) returns a [`CertificationResult`](@ref) for a list of candidates.
+The result of [`certify`](@ref) is a [`CertificationResult`](@ref):
 
 ```@docs
 CertificationResult
@@ -29,13 +24,14 @@ CertificationResult
 
 ## Certification summary
 
-Use `summary = true` to keep the counts without keeping all certificates in
-memory. This option also works with a result iterator. The same functions
-give the counts for a summary and a full result.
+With `summary = true` only the numbers are returned and the certificates are not stored. This is useful for large sets of
+solutions.
 
 ```@docs
 CertificationSummary
 ```
+
+Example: the four solutions of ``x^4=1``, where one of them is given twice.
 
 ```@example
 using HomotopyContinuation #hide
@@ -48,14 +44,8 @@ S = certify(F, [[1.0], [-1.0], [im], [-im], [im]]; summary = true, progress = fa
 S
 ```
 
-[`nreal_certified`](@ref) counts proven real roots. [`ncomplex_certified`](@ref)
-counts proven nonreal roots. The number of certified candidates with undecided
-reality is `ncertified(S) - nreal_certified(S) - ncomplex_certified(S)`.
-This count excludes failed candidates.
-
-Check [`distinctness_proven`](@ref) before you use the distinct counts.
-If it returns `false`, two classes can still represent the same root.
-The field `S.undecided` refers to this question of equality.
+If [`distinctness_proven`](@ref) returns `false`, it could not be decided whether some of the certificates correspond to the
+same true solution.
 
 ## IteratorCertificationResult
 Certifying a [`ResultIterator`](@ref) produces an [`IteratorCertificationResult`](@ref):
@@ -82,18 +72,7 @@ certificate_index
 solution_approximation
 ```
 
-Check [`is_certified`](@ref) first. For a certified root, [`is_real`](@ref)
-and [`is_complex`](@ref) test the two possible proofs. If both return `false`,
-the reality of the root is undecided.
-
-The display gives the verdict first. For a certified root it also gives
-the precision and the largest radius before and after the Krawczyk step.
-For an Arb box, this is the largest radius of a real or imaginary interval.
-For more than three coordinates, the display gives a preview of the candidate.
-Use `show(IOContext(stdout, :limit => false), "text/plain", c)` to see the
-full candidate and both proof regions for certificate `c`.
-[`save`](@ref) writes a text report for inspection and keeps the v2 field order.
-Use [`write_solutions`](@ref) and [`read_solutions`](@ref) to exchange coordinates.
+If both [`is_real`](@ref) and [`is_complex`](@ref) return `false`, it could not be decided whether the solution is real.
 
 ```@example
 using HomotopyContinuation #hide
@@ -107,10 +86,9 @@ C #hide
 
 ### Example with real and nonreal solutions
 
-The [first example in the introduction](https://www.juliahomotopycontinuation.org/guides/introduction/#a-first-example)
-has 18 numerical solutions. A numerical test suggests that four are real.
-Use `certify` to prove that these 18 solutions are distinct and that
-exactly four of them are real.
+We take the [first example](https://www.juliahomotopycontinuation.org/guides/introduction/#a-first-example) from our
+introduction guide. We obtain 18 solutions and it seems that 4 solutions are real. However,
+this is based on heuristics. To be absolutely certain we can certify the result.
 
 ```@example
 using HomotopyContinuation #hide
@@ -125,6 +103,8 @@ C = certify(F, result; show_progress = false)
 @assert ndistinct_complex_certified(C) == 14 #hide
 C #hide
 ```
+
+We see that there are indeed 18 solutions, that they are all distinct and that exactly 4 of them are real.
 
 ## Incremental Certified Sets
 For iteratively building a certified set of distinct solutions, use [`DistinctCertifiedSolutions`](@ref)
@@ -161,15 +141,6 @@ certification
 distinctness_proven
 duplicate_groups
 ```
-
-Version 3 uses a spatial index to compare certified roots. The binary space
-partition (`bsp`) from v2 no longer applies. This also removes the tree statistics
-`nleaves`, `max_leaf_size`, `oversized_leaves`, `unsplittable_leaves`
-and `nleaf_splits`. Use [`npaths`](@ref) and [`target_iterator_length`](@ref)
-to compare the number of paths with the number of submitted endpoints.
-Remove the iterator options `boundaries`, `coordinate`, `max_depth` and
-`certify_oversized_leaves`. Version 3 accepts them for old scripts and ignores
-their values. Use `batch_size` to set the number of endpoints per batch.
 
 ## Certification cache
 

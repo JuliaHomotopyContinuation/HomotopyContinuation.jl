@@ -1,13 +1,14 @@
 # Custom Jacobian factorizations
 
-Use a tag to select a factorization for square systems. Define a method
-for the tag to allocate storage. Define a method for the tagged workspace
-to factor each Jacobian. Julia uses multiple dispatch for both operations.
+In every step of Newton's method a linear system with the Jacobian matrix must be solved. By default, this is done by an LU factorization. If the Jacobian matrices of
+your system have a special structure, it is possible to provide your own factorization. This is available for square systems.
+
+For this, one defines a type, called a tag, and two methods. The first method, `factorization_workspace`, allocates the memory for a tracker. The second method, `factorize_jacobian!`,
+computes the factorization.
 
 ## Example
 
-This example uses Julia's dense LU for parameter homotopies. Each tracker
-reuses a matrix. Julia's `lu!` still allocates a pivot vector.
+The following example uses the dense LU factorization from Julia for parameter homotopies.
 
 ```julia
 using HomotopyContinuation, LinearAlgebra
@@ -42,70 +43,52 @@ M = monodromy_solve(F, [1, 1], [1, 1]; options, workers = 2,
 @assert nsolutions(M) == 4
 ```
 
-The reusable `Solver(H; options)` also accepts these options.
-Both `solve` and `monodromy_solve` also accept the named tuple
+It is also possible to use `Solver(H; options)`. For `solve` and `monodromy_solve` the tag can be given by
 `tracker_options = (; factorization = DenseTag())`.
 
-## Workspace and matrix operations
+## The two methods
 
-1. HomotopyContinuation calls `factorization_workspace(tag, H, default)` once per square
-   tracker. Check the actual homotopy `H` and its standard solver `default`.
-   Return `nothing` to keep the standard solver and any available SIMD
-   batch tracking. Use the same selection for every copy of a homotopy.
-2. Return `HomotopyContinuation.FactorizationWorkspace(tag, default, factors, data)`
-   for a custom solver. The optional fourth argument holds scratch data.
-   You can reuse the storage of a standard solver. For example, if
-   `default.block_schur` exists, you can pass it as `factors` and supply
-   a custom factorization method that fills the same blocks.
-3. HomotopyContinuation passes the workspace and a read-only `Matrix{ComplexF64}` to
-   `factorize_jacobian!`. Return factors of the same type as `w.factors`.
-   HomotopyContinuation stores the result in `w.factors` for the Newton correction and
-   subsequent Taylor solves. The default method calls
-   `HomotopyContinuation.factorize!(w.factors, J)`.
-4. Return `nothing` to use the standard solver for one matrix. HomotopyContinuation also
-   retries the original matrix if `LinearAlgebra.issuccess(factors)`
-   returns `false`. Exceptions from your code propagate to the caller.
-   If your method changes a matrix in place, copy `J` first.
+1. `factorization_workspace(tag, H, default)` is called once for every tracker. Here, `H` is the homotopy and `default` is the standard solver. The method
+   returns `HomotopyContinuation.FactorizationWorkspace(tag, default, factors, data)`, where `data` is optional and can be used for additional memory. If it returns
+   `nothing`, the standard solver is used. The decision must be the same for all copies of a homotopy.
+   It is possible to reuse the memory of the standard solver. For example, if `default.block_schur` exists, it can be passed as `factors`.
+2. `factorize_jacobian!(w, J)` gets the workspace `w` and the Jacobian matrix `J` of type `Matrix{ComplexF64}`. It returns the factorization, which must have the same type as
+   `w.factors`. The matrix `J` must not be changed. If your algorithm works in place, copy `J` first. If the method returns `nothing`, or if
+   `LinearAlgebra.issuccess(factors)` is `false`, the standard solver is used for this matrix.
+   By default, `HomotopyContinuation.factorize!(w.factors, J)` is called.
 
-The factors must support `size(factors)`, `LinearAlgebra.issuccess(factors)`
-and `LinearAlgebra.ldiv!(x, factors, b)`. The condition estimator solves
-with the conjugate transpose. Provide
-`LinearAlgebra.ldiv!(x, adjoint(factors), b)` or
-`HomotopyContinuation.ldiv_adjoint!(x, factors, b)`. Each solve must write the result
-into `x` and preserve `b`.
+For the factorization the following functions must be defined:
 
-## Scope and performance
+* `size(factors)`,
+* `LinearAlgebra.issuccess(factors)`,
+* `LinearAlgebra.ldiv!(x, factors, b)`,
+* `LinearAlgebra.ldiv!(x, adjoint(factors), b)` or `HomotopyContinuation.ldiv_adjoint!(x, factors, b)`. This is used for estimating the condition number.
 
-- Keep mutable storage in each workspace. Workers can run in parallel.
-  A tracker can receive new parameter values.
-- Check the equation structure and variable order before you use a
-  special formula. Reuse of factors across blocks requires equal
-  coefficients. Equal sparsity patterns alone are insufficient.
-  Check any conditions that can change for each matrix.
-- HomotopyContinuation can eliminate variables or change coordinates before it builds
-  the tracker. Use `tearing = :none` if you need the original variables.
-- A custom workspace uses scalar path tracking on each worker. The SIMD
-  kernels have their own linear solvers. Rectangular systems keep the QR
-  solver and its residual check. Extended-precision Jacobians, certification
-  and independent reverse checks keep their standard solvers.
-- Automatic retries inherit the tag. Explicit `retrack` options select
-  their own methods. Increase `checkpoint_revision` when you change
-  the implementation of a tag.
-- Each new combination of tag, factors and scratch data types can require
-  compilation of tracking code. Reuse the same types across dimensions.
-  Store dimensions and index sets as data in the workspace.
+The result is written into `x`, and `b` must not be changed.
 
-## Measure the cost of a tag
+## Remarks
 
-Run `julia --project=. --startup-file=no benchmarks/factorization_dispatch.jl`
-in a new process. The benchmark uses the same dense solver with and without
-a tag. It reports the first call and the median of nine warm runs. Each
-kernel iteration factors one matrix and does two solves with the same vector.
-The path measurement includes the complete tracking loop.
+- Several trackers can run in parallel. Therefore, all memory must be stored in the workspace.
+- The parameters of a tracker can change. If your factorization requires that some of the coefficients are equal, this must be checked for every matrix.
+- Variables can be eliminated before the tracker is constructed. Use `tearing = :none`, if you need the original variables.
+- With your own factorization the paths are tracked one after the other in every thread, instead of several at the same time.
+- The factorization is not used for overdetermined systems, in extended precision, for certification, and when paths are tracked back to check them.
+- If paths are tracked again, the same tag is used, unless the option `retrack` is given.
+- If you change the implementation and use `checkpoints`, increase `checkpoint_revision`.
+- For every new combination of types the tracker must be compiled. It is therefore better to store, e.g., dimensions as values and not as type parameters.
 
-To check the first standard solve, run these commands in separate processes
-after package precompilation. The second process defines both extension
-methods. Both processes select the standard solver.
+## Measuring the computation time
+
+The following script compares the same dense solver with and without a tag. It should be run in a new process.
+
+```sh
+julia --project=. --startup-file=no benchmarks/factorization_dispatch.jl
+```
+
+It reports the time for the first call and the median of nine further runs. In the first part, every iteration consists of one factorization and two solves. The
+second part measures the tracking of a path.
+
+The next two commands measure the time for the first call of `solve`. In the second one, a tag is defined but not used.
 
 ```sh
 julia --project=. --startup-file=no -t4 benchmarks/factorization_dispatch.jl default

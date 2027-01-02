@@ -60,7 +60,7 @@ function _real_solutions(F, R::HomotopyContinuation.Result, solver)
     points = HomotopyContinuation.real_solutions(R; tol = solver.real_tol, rtol = solver.real_rtol)
     if solver.has_excess_tol && size(F, 1) > size(F, 2)
         tol = solver.excess_residual_tol
-        # v2 permits approximate roots only on request. Check the original
+        # Approximate roots are only permitted on request. Check the original
         # equations, since the tracked square system has a different residual.
         seen = HomotopyContinuation.UniquePoints(zeros(size(F, 2)), 1)
         for (i, point) in enumerate(points)

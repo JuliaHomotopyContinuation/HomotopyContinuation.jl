@@ -376,8 +376,8 @@ _leg_geodesic(F, V, W, seed; p = nothing) = IntrinsicSubspaceHomotopy(
 """
     intersect_with_hypersurface!(reports, S, L, points, rng, opts)
 
-Move the witness `points` of `V(S.f)` on the slice `L` to `V(S.f, S.h)`. No point may lie on
-`h = 0`. Return points on the slice given by all rows of `L` but the last one.
+This is the core routine of the regeneration algorithm. It moves the witness `points` of `V(S.f)` on the linear subspace `L` to witness points
+of `V(S.f, S.h)`. None of the points may lie on the hypersurface `h = 0`. The new points lie on the linear subspace that is defined by all rows of `L` except for the last one.
 """
 function intersect_with_hypersurface!(reports, S::_StepSystems, L::LinearSubspace, points, rng, opts)
     n, k, d = length(S.vars), dim(L) + 1, S.d
@@ -786,26 +786,32 @@ Base.@nospecializeinfer @noinline function _intersect_level!(
 end
 
 """
-    regenerate(F; method=:u_regeneration, seed=0, certified_tracking=false, ...)
+    regenerate(F; options...)
 
-Intersect one equation at a time. Use a single flag of nested affine slices.
-Keep the input sets until all output sets for that equation have been checked.
-The result is a collection of witness candidates. Call `decompose` to split it.
+This solves ``F=0`` equation-by-equation as in [`regeneration`](@ref), but returns a [`NumericalIrreducibleDecomposition`](@ref) that is not
+decomposed. The field `reports` contains information about the paths. Use [`decompose`](@ref) to compute the irreducible components.
 
-Every step starts paths at witness points. Therefore only components are found on which
-the Jacobian has full rank, and the components of the first equations from which they arise
-must have this property, too. The result is marked as partial if singular endpoints were
-discarded that do not lie on a component of larger dimension. `order = :randomized`
-replaces the equations by a random triangular system of the same degrees. This removes
-the condition on the first equations, but it starts with the equations of largest degree.
-Use `nid(F; method = :slices)` for components with multiplicities. For homogeneous equations the
-variety is projective, see [`nid`](@ref).
-For rational input, use the polynomial numerators and exclude witnesses whose
-certified boxes can meet a pole. The `:domain` reports list the exclusions.
+If `F` is a *homogeneous* polynomial system, the variety is a subvariety of projective space, see [`nid`](@ref).
+If `F` is a system of rational functions, the numerators are used. Points for which a denominator could be zero are removed. They are
+listed in the reports with `stage = :domain`.
 
-If a start check fails, a path fails or two regular endpoints still coincide after
-retracking, repeat the intersection with new random data. The limit is
-`max_trials_u_homotopy` attempts. `warning = false` hides the warning after the last attempt.
+### Options
+
+* `method = :u_regeneration`: the method for the intersection with a hypersurface. The other possible value is `:regeneration`, which uses products of linear forms.
+* `order`: the order of the equations. By default, they are sorted by degree in increasing order. For `:input` they are not sorted. It is also possible to use a permutation. For `:randomized` the equations are replaced by a random triangular system with the same degrees, which starts with the equation of largest degree.
+* `max_codim`: the maximal codimension until which witness supersets should be computed.
+* `max_trials_u_homotopy = 5`: maximal number of random subspaces tried until an intermediate intersection step succeeds. A step is repeated, if a path fails or if two non-singular endpoints coincide.
+* `warning = true`: if `true`, prints a warning when an intermediate intersection step fails after all trials.
+* `certified_tracking = false`: if `true`, certified path tracking is used.
+* `seed = 0`: choose the random seed.
+
+### Multiplicities
+
+In every step the paths start at witness points. Therefore, only those components are computed on which the Jacobian matrix has full rank. The
+components of the first equations, from which they arise, must also have this property. If singular endpoints were removed that do not
+lie on a component of larger dimension, the result is marked as partial.
+
+With `order = :randomized` the condition on the first equations is not needed. For components with multiplicities use `nid(F; method = :slices)`.
 See Remark 2.5 and Theorem 5.1 in [arXiv:2608.01966](https://arxiv.org/abs/2608.01966).
 """
 Base.@nospecializeinfer function regenerate(
@@ -858,7 +864,39 @@ Base.@nospecializeinfer @noinline function _regenerate_entry(
     end::NumericalIrreducibleDecomposition
 end
 
-"""Return a vector of witness sets. Use `regenerate` to retain the path reports."""
+"""
+    regeneration(F; options...)
+
+This solves ``F=0`` equation-by-equation and returns a [`WitnessSet`](@ref) for every dimension without decomposing them into irreducible components (witness sets that are not decomposed are also called witness supersets).
+
+The implementation is based on the algorithm [u-regeneration](https://arxiv.org/abs/2206.02869) by Duff, Leykin and Rodriguez. Note that it only
+computes components without multiplicities. See [`nid`](@ref) for the other methods, and [`regenerate`](@ref) for a version of
+this function that also returns information about the paths.
+
+### Options
+* `sorted`: if `true` (default), the polynomials in `F` will be sorted by degree in increasing order. If `false`, the polynomials in `F` will not be sorted. The third option is `:randomized`, which replaces the polynomials by random linear combinations.
+* `max_codim`: the maximal codimension until which witness supersets should be computed.
+* `show_progress = false`: indicate whether a progress bar should be displayed.
+* `max_trials_u_homotopy = 5`: maximal number of random subspaces tried until an intermediate u-regeneration intersection step succeeds.
+* `max_loops_no_progress`: the maximal number of monodromy loops without progress, when witness points are missing.
+* `warning = true`: if `true`, prints a warning when an intermediate u-regeneration intersection step fails after all trials.
+* `projective = :auto`: if `F` is homogeneous, the witness sets describe varieties in projective space. For `false` the affine cone is used.
+* `threading = true`: Enable multi-threading for the computation. The number of available threads is controlled by the environment variable `JULIA_NUM_THREADS`. You can run `Julia` with `n` threads using the command `julia -t n`; e.g., `julia -t 8` for `n=8`.
+* `seed`: choose the random seed.
+
+### Example
+
+The following example computes witness sets for a union of two circles.
+
+```julia-repl
+julia> @var x y
+julia> f = (x^2 + y^2 - 1) * ((x-1)^2 + (y-1)^2 - 1)
+julia> W = regeneration([f])
+julia> degree.(W)
+1-element Vector{Int64}:
+ 4
+```
+"""
 Base.@nospecializeinfer function regeneration(
         @nospecialize(F); @nospecialize(sorted = true),
         @nospecialize(threading = nothing), @nospecialize(workers = nothing),
@@ -1016,7 +1054,7 @@ Base.@nospecializeinfer @noinline function _regenerate_impl(
         current = order === :randomized && step == m ? support : System(copy(rows), vars)
         sets = _intersect_level!(reports, sets, sys, current, h, method, rng, opts)
         isempty(sets) && break
-        # Standalone regeneration needs the last check too (v2 fill_up!).
+        # Standalone regeneration needs the last check too.
         # nid already checks the last layer during decomposition.
         if (step < m || (check_final && m > 1)) && !certified_tracking
             _recover_layer_impl!(
@@ -1028,7 +1066,22 @@ Base.@nospecializeinfer @noinline function _regenerate_impl(
     NumericalIrreducibleDecomposition(sys, sets, WitnessSet[], reports, seed)
 end
 
-"""Intersect with a polynomial or rational equation. Exclude poles of all original rows."""
+"""
+    intersect_hypersurface(W::WitnessSet, h; options...)
+
+Intersect the variety described by `W` with the hypersurface `h = 0`. Here, `h` is a polynomial or a rational function.
+Returns a [`NumericalIrreducibleDecomposition`](@ref) that is not decomposed. The field `reports` contains information about the paths.
+If the equations are rational, points for which a denominator could be zero are removed.
+
+### Options
+
+* `method = :u_regeneration`: the method for the intersection. The other possible value is `:regeneration`.
+* `max_trials_u_homotopy = 5`: maximal number of random subspaces tried until the intersection succeeds.
+* `warning = true`: if `true`, prints a warning when the intersection fails after all trials or when points can be missing.
+* `show_progress`: indicate whether a progress bar should be displayed.
+* `threading = true`: Enable multi-threading for the computation.
+* `seed = 0`: choose the random seed.
+"""
 Base.@nospecializeinfer function intersect_hypersurface(
         W::WitnessSet, h; seed::Integer = 0,
         method::Symbol = :u_regeneration,

@@ -8,12 +8,11 @@ _reindex_certificate(c, i) = SolutionCertificate(
 """
     DistinctCertifiedSolutions(F, parameters = nothing; thread_safe = false)
 
-Accumulate certified roots of one system and parameter vector. Use one
-accumulator per task and `merge!(dest, src)` to combine them. Alternatively,
-`thread_safe = true` serializes calls to [`add_solution!`](@ref) on the same
-accumulator. Read the results after all writers finish. An unresolved
-overlap keeps both candidates. Check `distinctness_proven(d)` before using
-`length(d)` as the number of distinct roots.
+A struct to create on the fly a list of distinct certified solutions of `F` for the given `parameters`. Use [`add_solution!`](@ref) to add a solution.
+Two lists for the same system and parameters can be combined with `merge!`.
+If `thread_safe` is `true`, [`add_solution!`](@ref) can be called from several threads.
+
+If it cannot be decided whether two solutions are equal, both are kept. In this case, [`distinctness_proven`](@ref) returns `false`.
 """
 mutable struct DistinctCertifiedSolutions{P, R}
     system::InterpretedSystem
@@ -63,7 +62,7 @@ Base.show(io::IO, d::DistinctCertifiedSolutions) =
 """
     nduplicates(d)
 
-The number of certified solutions that were equal to an earlier one.
+Returns the number of certified solutions that were equal to an earlier one.
 """
 nduplicates(d::DistinctCertifiedSolutions) = d.duplicates
 nfailed(d::DistinctCertifiedSolutions) = d.failed
@@ -72,11 +71,16 @@ solutions(d::DistinctCertifiedSolutions) = [copy(c.solution) for c in d.roots]
 certificates(d::DistinctCertifiedSolutions) = copy(d.roots)
 
 """
-    add_solution!(d, x, index = 0, tid = 1; level = :full, max_precision = CERTIFY_MAX_PRECISION)
+    add_solution!(d::DistinctCertifiedSolutions, x, index = 0, tid = 1; options...)
 
-Certify a candidate. Return the insertion flag, status, representative
-index and the certified midpoint if inserted. The optional v2 worker
-number `tid` no longer selects a cache. Each accumulator owns one cache.
+Certify the solution `x` and add it to `d` if it is not a duplicate.
+Returns `(added, status, representative_index, certified_solution)` where `status` is one of
+`:certified_distinct`, `:duplicate`, `:undecided` or `:not_certified`. When `added` is `true`,
+`certified_solution` is the midpoint of the certified interval; otherwise `nothing`. The status `:undecided` means that
+`x` was certified and added, but that it could not be decided whether it is equal to another solution.
+
+The argument `tid` has no effect. The options `level = :full`, `max_precision = 256` and
+`refine_solution = true` are as in [`certify_solution`](@ref).
 """
 function add_solution!(
         d::DistinctCertifiedSolutions, x::AbstractVector, index::Integer = 0,
@@ -149,7 +153,8 @@ export stats, distinct_certified_solutions, distinct_certified_solutions!, ncert
 """
     stats(d::DistinctCertifiedSolutions)
 
-The number of processed, distinct, repeated and not certified solutions.
+Return a named tuple with counters for processed candidates (`processed`), certified-distinct
+solutions (`certified_distinct`), duplicates (`duplicates`), and non-certified candidates (`not_certified`).
 """
 stats(d::DistinctCertifiedSolutions) = (
     processed = length(d) + nduplicates(d) + nfailed(d),
@@ -159,15 +164,16 @@ stats(d::DistinctCertifiedSolutions) = (
 """
     ncertified_distinct(d)
 
-The number of distinct certified solutions.
+Returns the number of distinct certified solutions.
 """
 ncertified_distinct(d::DistinctCertifiedSolutions) = length(d)
 """
     distinct_certified_solutions(F, xs, p = nothing; options...)
 
-Certify the solutions `xs` of `F(x; p) = 0` in batches and keep only the distinct ones. `xs` can be a
-lazy collection such as a [`ResultIterator`](@ref HomotopyContinuation.HCCore.ResultIterator). Returns [`DistinctCertifiedSolutions`](@ref). The
-options are those of [`certify`](@ref).
+Return a [`DistinctCertifiedSolutions`](@ref) struct containing the distinct certified solutions obtained from the solutions `xs` of the system `F`.
+Here, `xs` can also be a [`ResultIterator`](@ref HomotopyContinuation.HCCore.ResultIterator).
+Compared to [`certify`](@ref) this only keeps the distinct certified solutions and not all certificates. This is in particular
+useful if you want to merge multiple large solution sets into one set of distinct certified solutions. The options are those of [`certify`](@ref).
 """
 function distinct_certified_solutions(F, xs, p = nothing; kwargs...)
     return distinct_certified_solutions!(DistinctCertifiedSolutions(F, p), xs; kwargs...)
@@ -177,7 +183,7 @@ cert_candidates(xs) = xs
 """
     distinct_certified_solutions!(d::DistinctCertifiedSolutions, xs; options...)
 
-Add the distinct certified solutions of `xs` to `d`. See [`distinct_certified_solutions`](@ref).
+Add the solutions `xs` to a [`DistinctCertifiedSolutions`](@ref) struct `d`. See also [`distinct_certified_solutions`](@ref).
 """
 function distinct_certified_solutions!(
         d::DistinctCertifiedSolutions, xs;
@@ -201,5 +207,5 @@ function distinct_certified_solutions!(
 end
 
 export nprocessed
-"""Number of candidates processed by a set of distinct certified solutions."""
+"""The number of solutions that were processed by a [`DistinctCertifiedSolutions`](@ref) struct."""
 nprocessed(d::DistinctCertifiedSolutions) = stats(d).processed

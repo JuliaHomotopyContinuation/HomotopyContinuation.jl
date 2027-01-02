@@ -849,10 +849,11 @@ end
     execute_taylor!(u, ::Val{K}, I::TaylorTape, x, t, p; incremental = false,
                     assign_highest_order_only = u isa Vector)
 
-Compute the Taylor series of order `K` of the outputs at `x` (coefficients of `x` beyond
-those given are zero), continuation parameter `t` (`nothing` or a tuple) and parameters
-`p`. With `incremental = true`, the previous call must have been order `K-1` at the same
-base point with the same coefficients 0:K-2 of `x`, `t` and `p`.
+Compute the Taylor series of order `K` for variables `x`, continuation parameter `t` and parameters `p`.
+Here, `t` is `nothing` or a tuple. Coefficients of `x` which are not given are zero.
+
+If `incremental = true`, the result of the previous call is used. In this case, the previous call must have been
+of order `K-1` with the same coefficients `0:K-2` of `x`, `t` and `p`.
 """
 function execute_taylor!(
         u::AbstractArray, V::Val{K}, I::TaylorTape, x::AbstractArray, t, p,

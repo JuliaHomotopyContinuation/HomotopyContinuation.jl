@@ -2,10 +2,10 @@
 # and division-free symbolic adjugate (`symbolic_adjugate`).
 
 """
-    symbolic_adjugate(M::AbstractMatrix) -> Matrix{Expression}
+    symbolic_adjugate(M::AbstractMatrix)
 
-Compute the exact `m × m` symbolic adjugate matrix `adj(M)` (`M * adj(M) = det(M) * I`)
-as a shared, division-free polynomial DAG of size `O(m^4)`.
+Compute the adjugate matrix of a square matrix `M` of expressions. That is, the matrix `adj(M)` with
+`M * adj(M) = det(M) * I`. The entries are computed without divisions.
 """
 function symbolic_adjugate(M::AbstractMatrix)
     m, n = size(M)
@@ -48,10 +48,10 @@ function _diff_unary(uop::UnaryOp, u::Expression)
 end
 
 """
-    symbolic_gradient(f::Symbolic, vars::AbstractVector{Variable}) -> Vector{Expression}
+    symbolic_gradient(f::Symbolic, vars::AbstractVector{Variable})
 
-Single-pass pruned reverse-mode symbolic differentiation over the hash-consed DAG (`O(|DAG|)`
-total work for all `length(vars)` partial derivatives simultaneously, skipping target-free subgraphs).
+Compute the partial derivatives of `f` with respect to the given variables `vars`. All partial
+derivatives are computed at once by reverse mode differentiation. See also `differentiate`.
 """
 Base.@nospecializeinfer function symbolic_gradient(@nospecialize(f::Symbolic), @nospecialize(vars))
     root = Expression(f).id
@@ -128,12 +128,18 @@ end
 
 """
     differentiate(expr, var::Variable, k = 1)
+
+Compute the `k`-th derivative of `expr` with respect to the given variable `var`.
+
     differentiate(expr, vars::AbstractVector{Variable})
 
-Compute the `k`-th derivative of `expr` with respect to `var`. With a vector
-of variables, return the vector of partial derivatives. For a vector of
-expressions and a vector of variables, return the Jacobian matrix with
-one row per expression and one column per variable.
+Compute the partial derivatives of `expr` with respect to the given variables `vars`.
+Returns a `Vector` containing the partial derivatives.
+
+    differentiate(exprs::AbstractVector, vars::AbstractVector{Variable})
+
+Compute the partial derivatives of `exprs` with respect to the given variables `vars`.
+Returns a `Matrix` where each row contains the partial derivatives for a given expression.
 """
 function differentiate(f::Symbolic, v::Variable, k::Int = 1)
     k < 0 && throw(DomainError(k, "Derivative order must be non-negative"))

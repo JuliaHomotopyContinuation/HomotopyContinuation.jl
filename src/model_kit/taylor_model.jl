@@ -220,7 +220,7 @@ Base.isfinite(t::TaylorModel3) =
 """
     mul_0_alpha(b, α)
 
-Sound enclosure of `{ t * z : t ∈ [0, α], z ∈ b }` for `α ≥ 0`.
+Compute an enclosure of `{ t * z : t ∈ [0, α], z ∈ b }` for `α ≥ 0`.
 """
 @inline function mul_0_alpha(b::CDisk, α::Float64)
     (iszero(b) || iszero(α)) && return zero(CDisk)
@@ -262,7 +262,7 @@ end
 """
     mul_01(b)
 
-Sound enclosure of `{ t * z : t ∈ [0, 1], z ∈ b }`.
+Compute an enclosure of `{ t * z : t ∈ [0, 1], z ∈ b }`.
 """
 @inline mul_01(b::CDisk) = iszero(b) ? zero(CDisk) :
     (isfinite(b) ? CDisk(0.5 * b.m, up(0.5 * abs_up(b.m) + b.r)) : NODISK)
@@ -282,7 +282,7 @@ end
 """
     mul_pm1(b, h)
 
-Sound enclosure of `{ u * z : u ∈ [-h, h], z ∈ b }` for `h ≥ 0`.
+Compute an enclosure of `{ u * z : u ∈ [-h, h], z ∈ b }` for `h ≥ 0`.
 """
 @inline function mul_pm1(b::CDisk, h::Float64)
     (iszero(b) || iszero(h)) && return zero(CDisk)
@@ -310,9 +310,10 @@ end
 ###############################################################################
 
 """
-    eval_tm_range(T::TaylorModel3{B}, α::Float64) -> B
+    eval_tm_range(T::TaylorModel3{B}, α::Float64)
 
-Direct Horner range enclosure of `T(τ)` over `τ ∈ [0, α]` (for `0 ≤ α ≤ 1`).
+Compute an enclosure of the values `T(τ)` for `τ ∈ [0, α]`, where `0 ≤ α ≤ 1`. This uses the Horner scheme.
+See also `eval_tm_range_centered`.
 """
 @inline function eval_tm_range(T::TaylorModel3{B}, α::Float64) where {B}
     r = mul_0_alpha(T.c4, α)
@@ -323,12 +324,11 @@ Direct Horner range enclosure of `T(τ)` over `τ ∈ [0, α]` (for `0 ≤ α �
 end
 
 """
-    eval_tm_range_centered(T::TaylorModel3{B}, α::Float64) -> B
+    eval_tm_range_centered(T::TaylorModel3{B}, α::Float64)
 
-Midpoint-centered mean-value range enclosure of `T(τ)` over `τ ∈ [0, α]` (`0 ≤ α ≤ 1`).
-Expands the degree-3 polynomial part around `m = α/2` with `u = τ - m ∈ [-h, h]` (`h = α/2`),
-exploiting `u^2 ∈ [0, h^2]` for a tight quadratic term and `τ^4 ∈ [0, α^4]` for the factored
-remainder `c4 * τ^4`.
+Compute an enclosure of the values `T(τ)` for `τ ∈ [0, α]`, where `0 ≤ α ≤ 1`. For this, the cubic part of `T` is
+expanded at the midpoint `m = α/2`. The enclosure uses that `u = τ - m` satisfies `u^2 ∈ [0, (α/2)^2]` and
+that the factor `τ^4` of the remainder is in `[0, α^4]`.
 """
 @inline function eval_tm_range_centered(T::TaylorModel3{B}, α::Float64) where {B}
     (_tm_is_const(T) || iszero(α)) && return _tm_copy(T.c0)
@@ -365,9 +365,9 @@ remainder `c4 * τ^4`.
 end
 
 """
-    eval_tm_at(T::TaylorModel3{B}, τ::B) -> B
+    eval_tm_at(T::TaylorModel3{B}, τ::B)
 
-Rigorous point/disk evaluation of `T(τ)` at a disk `τ` enclosing a scalar `τ_true ∈ [0, 1]`.
+Compute an enclosure of the values of `T` on the disk `τ`, which contains a number in `[0, 1]`.
 """
 @inline function eval_tm_at(T::TaylorModel3{B}, τ::B) where {B}
     return _tm_add(T.c0, _tm_mul(τ, _tm_add(T.c1, _tm_mul(τ, _tm_add(T.c2, _tm_mul(τ, _tm_add(T.c3, _tm_mul(τ, T.c4))))))))

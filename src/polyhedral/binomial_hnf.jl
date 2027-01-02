@@ -122,12 +122,11 @@ function _column_hnf_typed(::Type{T}, V_in::AbstractMatrix{<:Integer}) where {T 
 end
 
 """
-    column_hnf(V_in::AbstractMatrix{<:Integer}) -> (L, U)
+    column_hnf(V::AbstractMatrix{<:Integer})
 
-First-principles integer Column Hermite Normal Form: computes unimodular `U ∈ GL_n(ℤ)`
-(`|det(U)| = 1`) and lower-triangular `L = V_in * U` with `L[k, k] > 0` and
-`0 ≤ L[k, j] < L[k, k]` for `j < k`. Uses `Int128` with checked arithmetic and automatic
-`BigInt` fallback on overflow.
+Compute the Hermite normal form `L = V * U` of a square integer matrix `V`. Here, `U` is an integer matrix
+with determinant `±1`, and `L` is lower triangular with `L[k, k] > 0` and `0 ≤ L[k, j] < L[k, k]` for `j < k`.
+Returns the tuple `(L, U)`. The entries are `Int128`, or `BigInt` if this is too small.
 """
 function column_hnf(V_in::AbstractMatrix{<:Integer})
     n = size(V_in, 1)
@@ -248,8 +247,8 @@ end
 """
     ToricStartPoint <: AbstractVector{ComplexF64}
 
-Unit-torus start point `y ∈ (S^1)^n` tagged with its owning fine mixed-cell index `cell_id`,
-enabling seamless scalar and 8-wide SIMD cross-cell tracking in [`ToricHomotopy`](@ref).
+A start solution of a `ToricHomotopy` together with the index `cell_id` of its mixed cell. The absolute values of
+the coordinates are between `1/√2` and `√2`, because the variables are scaled for every mixed cell.
 """
 struct ToricStartPoint <: AbstractVector{ComplexF64}
     y::Vector{ComplexF64}
@@ -285,9 +284,8 @@ end
 """
     PolyhedralStartSolutionsIterator <: AbstractVector{ToricStartPoint}
 
-Memoryless `O(1)` random-access iterator over all `∑_C vol(C) = MV` cell-gauged binomial
-start roots `z^{(0)} ∈ (ℂ*)^n` (`|z^{(0)}_j| = r_{0,j} ∈ [1/√2, √2]`) computed via exact
-integer Column HNF `V U = L` and 1 log-space Newton polish step.
+An iterator providing start solutions for the polyhedral homotopy. The start solutions are the solutions of a binomial system for
+every mixed cell. Their number is the mixed volume.
 """
 struct PolyhedralStartSolutionsIterator <: AbstractVector{ToricStartPoint}
     n::Int

@@ -29,9 +29,8 @@ export NewtonPolytopeOracle, PolytopeOracleResult, NewtonPolytopeResult,
 """
     NewtonPolytopeOracle
 
-Reusable Hauenstein-Sottile / Brysiewicz oracle for a reduced hypersurface
-`H = closure(π(X)) ⊆ ℂᵏ`, pre-tracked to the base line `ℓ_i(s) = a_i s - b_i`
-with well-separated target roots `γ_i = b_i / a_i`.
+A data structure for computing vertices and faces of the Newton polytope of a hypersurface `H = closure(π(X)) ⊆ ℂᵏ`.
+It contains the points of `H` on a line in general position. It is constructed with `newton_polytope_oracle` and can be used for several directions.
 """
 struct NewtonPolytopeOracle
     pw::PseudoWitnessSet
@@ -50,7 +49,7 @@ function Base.show(io::IO, O::NewtonPolytopeOracle)
     return print(io, "NewtonPolytopeOracle(ambient_dim=", O.k, ", degree=", O.deg, ")")
 end
 
-"""Result of one Hauenstein-Sottile / Brysiewicz direction query `O(ω)`."""
+"""The result of `query_newton_polytope` for one direction."""
 struct PolytopeOracleResult
     status::Symbol                   # :vertex | :face | :eep | :inconclusive
     direction::Vector{Float64}
@@ -103,11 +102,10 @@ function _verify_reduced_hypersurface(PW::PseudoWitnessSet; rtol::Real = 1.0e-8)
 end
 
 """
-    newton_polytope_oracle(PW::PseudoWitnessSet; seed=0, threading=true)
+    newton_polytope_oracle(PW::PseudoWitnessSet; seed = 0, threading = true)
 
-Construct a reusable Hauenstein-Sottile / Brysiewicz Newton polytope oracle for a
-reduced hypersurface `PseudoWitnessSet` (`image_dim == target_dim - 1`).
-Pre-tracks the `deg(H)` witnesses once to the generic toric line `ℓ_i(s) = a_i s - b_i`.
+Constructs a `NewtonPolytopeOracle` for the closure of the image described by `PW`. This must be a hypersurface,
+and the components of the source must have multiplicity one.
 """
 function newton_polytope_oracle(
         PW::PseudoWitnessSet; seed::Integer = 0,
@@ -228,20 +226,42 @@ function _possible_polytope_face(ω, d)
     return (p > 0 ? max(p, q) : q - p) <= d
 end
 
-"""
-    query_newton_polytope(O::NewtonPolytopeOracle, ω; max_tau=26.0, ...)
+# Values of τ = log(t) at which the paths are compared. The last one is max_tau.
+# It is not closer than 2 to the previous one, because the tests for convergence
+# and divergence compare consecutive values.
+function _polytope_tau_grid(max_tau::Float64)
+    grid = filter(
+        <=(max_tau - 2.0),
+        [0.7, 1.6, 2.8, 4.2, 6.0, 8.2, 10.8, 13.8, 17.2, 21.0, 25.0]
+    )
+    while !isempty(grid) && max_tau - last(grid) > 6.0
+        push!(grid, last(grid) + 4.0)
+    end
+    return push!(grid, max_tau)
+end
 
-Evaluate the Hauenstein-Sottile / Brysiewicz Newton polytope oracle in direction `ω ∈ ℝᵏ`
-by tracking `H ∩ L_t` (`ℓ_{(t,i)}(s) = t^{ω_i}(a_i s - b_i)`) in log-time `τ = log t → ∞`
-with double-double escalation and individual path convergence/divergence monitoring.
+"""
+    query_newton_polytope(O::NewtonPolytopeOracle, ω; options...)
+
+Computes the face of the Newton polytope where the linear form given by `ω ∈ ℝᵏ` is maximal. Returns a `PolytopeOracleResult`.
+
+The `status` of the result is `:vertex` if the face is a vertex, `:face` if it is a proper face of positive dimension, `:eep` if it is the
+whole polytope, and `:inconclusive` otherwise. For this, the hypersurface is intersected with the lines `s ↦ (t^{ω_i}(a_i s - b_i))_i`, and the intersection points are tracked for `t → ∞`.
+See Hauenstein and Sottile, "Newton polytopes and witness sets" (2014), and Brysiewicz (2018).
+
+### Options
+
+* `max_tau = 29.0`: the paths are tracked until `log(t)` is equal to this value.
+* `threading = true`: enable multi-threading.
 """
 function query_newton_polytope(
         O::NewtonPolytopeOracle, ω_in::AbstractVector{<:Real};
-        max_tau::Float64 = 26.0, target_tol::Float64 = 1.0e-4,
+        max_tau::Real = 29.0, target_tol::Float64 = 1.0e-4,
         div_thresh::Float64 = 1.0e5, threading::Bool = true, workers::Int = default_workers(threading)
     )
     k = O.k
     length(ω_in) == k || throw(DimensionMismatch("direction ω must have length $k"))
+    isfinite(max_tau) && max_tau > 0 || throw(ArgumentError("max_tau must be positive and finite"))
     ω = Float64.(ω_in)
     ω_norm = LinearAlgebra.norm(ω, Inf)
     if ω_norm == 0.0
@@ -277,7 +297,7 @@ function query_newton_polytope(
     end
 
     # Track active paths along exponential log-time schedule τ = 0 → max_tau
-    tau_grid = Float64[0.7, 1.6, 2.8, 4.2, 6.0, 8.2, 10.8, 13.8, 17.2, 21.0, 25.0, max(max_tau, 29.0)]
+    tau_grid = _polytope_tau_grid(Float64(max_tau))
     active_ids = collect(1:d)
     active_states = copy.(O.base_states)
     prev_s = ComplexF64[z[1] for z in O.base_states]
@@ -298,7 +318,6 @@ function query_newton_polytope(
 
     for (step_idx, τ_next) in enumerate(tau_grid)
         isempty(active_ids) && break
-        τ_next > max_tau + 4.0 && break
         λ_next = ComplexF64[exp(τ_next * ω_hat[i]) for i in 1:k]
         # Avoid overflow in Float64 (exp(300) ok, exp(30) ≈ 1e13 super safe!)
         if any(z -> !isfinite(z) || abs(z) > 1.0e150 || abs(z) < 1.0e-150, λ_next)
@@ -576,12 +595,14 @@ end
 """
     NewtonPolytopeResult
 
-Discovered Newton polytope `New(H) ⊂ ℝᵏ` of an implicitly defined hypersurface `H`:
-- `vertices::Vector{Vector{Int}}`: exact integer vertices of `New(H)`
-- `affine_dim::Int`: dimension `r = dim(New(H)) ≤ k`
-- `inequalities`: outward half-spaces `(A_ineq, b_ineq)` with `A_ineq * x ≤ b_ineq`
-- `equalities`: affine hull `(A_eq, b_eq)` with `A_eq * x == b_eq` (when `r < k`)
-- `queries::Int`: total number of oracle queries performed
+The result of `newton_polytope`. It contains the following fields:
+
+* `vertices`: the vertices of the Newton polytope as integer vectors.
+* `affine_dim`: the dimension of the polytope.
+* `A_ineq` and `b_ineq`: the inequalities `A_ineq * x ≤ b_ineq` of the facets.
+* `A_eq` and `b_eq`: the equations `A_eq * x == b_eq` of the affine hull.
+* `queries`: the number of calls of `query_newton_polytope`.
+* `all_facets_confirmed`: whether all facets were confirmed.
 """
 struct NewtonPolytopeResult
     vertices::Vector{Vector{Int}}
@@ -620,14 +641,20 @@ function _hull_query_normal(n, vertices)
 end
 
 """
-    newton_polytope(PW_or_oracle; symmetries=nothing, seed=0, max_queries=300, ...)
+    newton_polytope(PW; options...)
+    newton_polytope(O::NewtonPolytopeOracle; options...)
 
-Compute all vertices and defining facet half-spaces of the Newton polytope `New(H)` of
-an implicitly defined hypersurface `H` using the Hauenstein-Sottile / Brysiewicz oracle
-driven by an adaptive beneath-beyond convex-hull loop.
+Computes the Newton polytope of the equation of the closure of the image described by `PW`, if this is a hypersurface. The equation itself is not computed.
+Returns a `NewtonPolytopeResult`.
 
-Optional `symmetries` accepts a collection of coordinate permutation vectors (e.g. `[[2,1,3], ...]`)
-to expand every discovered vertex across its symmetry orbit automatically.
+The vertices are computed with `query_newton_polytope`. The next directions are given by the facets of the convex hull of the vertices that are already known.
+
+### Options
+
+* `symmetries = nothing`: a vector of permutations of the coordinates, e.g. `[[2, 1, 3]]`, under which the polytope is invariant. The images of a vertex are then also added to the vertices.
+* `max_queries = 300`: the maximal number of directions.
+* `seed = 0`: the random seed.
+* `threading = true`: enable multi-threading.
 """
 Base.@nospecializeinfer function newton_polytope(
         O::NewtonPolytopeOracle;
@@ -943,10 +970,9 @@ newton_polytope(
     newton_polytope(newton_polytope_oracle(PW; seed, workers); seed, workers, kwargs...)
 
 """
-    polytope_lattice_points(P::NewtonPolytopeResult; max_points=100_000) -> Matrix{Int}
+    polytope_lattice_points(P::NewtonPolytopeResult; max_points = 100_000)
 
-Enumerate all integer lattice points `α ∈ ℤᵏ ∩ New(H)` as columns of a `k × M` matrix,
-using coordinate bounding box + exact half-space and affine-equality pruning.
+Returns an integer matrix whose columns are the lattice points in the polytope `P`.
 """
 function polytope_lattice_points(P::NewtonPolytopeResult; max_points::Int = 100_000, tol::Float64 = 1.0e-5)
     k = P.ambient_dim
@@ -1048,7 +1074,7 @@ end
 ## 4. Tropical Membership Algorithm (Brysiewicz 2018 Alg. 2 & Thm. 1)
 ##########################################################################
 
-"""Result of `tropical_membership(W, ω)`."""
+"""The result of `tropical_membership`. The field `in_trop` is `true`, `false` or `missing`."""
 struct TropicalMembershipResult
     status::Symbol # :nonmember_certified | :member_coordinate_projections_only | :member_certified_generic_toric | :inconclusive
     in_trop::Union{Bool, Missing}
@@ -1104,19 +1130,29 @@ function _monomial_map(A::Matrix{Int}, vars::Vector{Variable})
 end
 
 """
-    tropical_membership(W::WitnessSet, ω; generic_toric_transform=false, monomial_matrix=nothing, ...)
-    tropical_membership(PW::PseudoWitnessSet, ω; ...)
+    tropical_membership(W::WitnessSet, ω; options...)
+    tropical_membership(PW::PseudoWitnessSet, ω; options...)
 
-Test whether `ω ∈ trop(X)` (max convention) using Brysiewicz (2018) Algorithm 2:
-- For a hypersurface `PseudoWitnessSet`, runs a single Hauenstein-Sottile oracle query (`:face` or `:eep` iff `ω ∈ trop(H)`).
-- For an `m`-dimensional `WitnessSet` `X ⊆ ℂᵏ` (`m < k - 1`), projects `X` onto `(m + 1)`-dimensional
-  coordinate subspaces whose images are hypersurfaces and queries each projection oracle.
-  * `generic_toric_transform = false` (default): fast coordinate projections with one-sided error
-    (`:nonmember_certified` is rigorous; `:member_coordinate_projections_only` warns of possible false positive
-    on non-generic coordinate projections as in Brysiewicz Example 2).
-  * `generic_toric_transform = true` (or explicit unimodular `monomial_matrix::Matrix{Int}`): applies an
-    invertible monomial coordinate change `φ_A` with `ω ↦ A⁻¹ ω` (Theorem 1 / Maclagan-Sturmfels Cor. 3.2.13)
-    to certify membership.
+Tests whether `ω` is contained in the tropicalization of the variety described by `W`, or of the closure of the image described by `PW`.
+Here, we use the max convention. Returns a `TropicalMembershipResult`.
+
+For a hypersurface, `ω` is contained in the tropicalization if and only if the face of the Newton polytope in direction `ω` is not a vertex. This is tested with `query_newton_polytope`.
+The image described by `PW` must be a hypersurface. If the variety described by `W` has dimension `m` and is not a hypersurface, it is projected to coordinate subspaces of dimension `m + 1`, and the test is applied to all
+images that are hypersurfaces. See Algorithm 2 in Brysiewicz (2018).
+
+The `status` of the result is one of the following:
+
+* `:nonmember_certified`: `ω` is not contained in the tropicalization.
+* `:member_certified_generic_toric`: `ω` is contained in the tropicalization.
+* `:member_coordinate_projections_only`: the images under all coordinate projections contain `ω`. Since these projections need not be generic, it is still possible that `ω` is not contained in the tropicalization.
+* `:inconclusive`: the test could not be decided.
+
+### Options
+
+* `generic_toric_transform = false`: if `true`, a random monomial change of coordinates is applied before projecting. This avoids the status `:member_coordinate_projections_only`.
+* `monomial_matrix = nothing`: a unimodular integer matrix `A` that defines the monomial change of coordinates. The vector `ω` is replaced by `A * ω`.
+* `seed = 0`: the random seed.
+* `threading = true`: enable multi-threading.
 """
 function tropical_membership(
         PW::PseudoWitnessSet, ω_in::AbstractVector{<:Real};

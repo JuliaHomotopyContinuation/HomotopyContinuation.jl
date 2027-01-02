@@ -152,7 +152,7 @@ end
 """
     xsincos(x::Union{Float64x2,Float64x4})
 
-`(sin x, cos x)` to working precision.
+Returns `(sin(x), cos(x))` in the precision of `x`.
 """
 @noinline function xsincos(x::T) where {T <: XFloat}
     isfinite(x) || return (T(NaN), T(NaN))
@@ -220,7 +220,7 @@ end
 """
     xatan(y, x)
 
-The angle of `(x, y)` in `[-π, π]` to working precision (as `atan(y, x)`).
+Returns the angle of the point `(x, y)` in `[-π, π]` in the given precision. This is the same as `atan(y, x)`.
 """
 @inline _xsigned(v::T, neg::Bool) where {T <: XFloat} = neg ? -v : v
 
@@ -273,7 +273,7 @@ xacos(x::T) where {T <: XFloat} = xatan(_xsqrt((1 - x) * (1 + x)), x)
 """
     xexp(x)
 
-`exp(x)` to working precision; MultiFloats' `exp` loses about log₂|x| bits.
+Returns `exp(x)` in the precision of `x`. Note that the function `exp` of MultiFloats loses about `log₂|x|` bits.
 """
 @noinline function xexp(x::T) where {T <: XFloat}
     h = _hi(x)
@@ -299,8 +299,8 @@ end
 """
     xlog1p(a)
 
-`log(1 + a)` to working precision, also for tiny `a` (Kahan: with u = 1 + a rounded,
-`log(u) · a / (u − 1)`).
+Returns `log(1 + a)` in the precision of `a`. This is also accurate for very small `a`. For this, we use
+the formula `log(u) * a / (u - 1)` of Kahan, where `u` is `1 + a` after rounding.
 """
 @noinline function xlog1p(a::T) where {T <: XFloat}
     u = 1 + a

@@ -9,8 +9,7 @@ the *start system* and ``H(x,0)`` is the *target system*.
 AbstractHomotopy
 ```
 Use a [`Homotopy`](@ref) to formulate your problem symbolically.
-[`fixed`](@ref) prepares it for numerical evaluation.
-It replaces both `CompiledHomotopy` and `MixedHomotopy` from v2.
+For numerical evaluation it is converted by [`fixed`](@ref) into an [`InterpretedHomotopy`](@ref).
 
 ```@docs
 InterpretedHomotopy

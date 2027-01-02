@@ -2,15 +2,8 @@
 
 ## Storing solutions and parameters
 
-The text format is the same as in v2. The first line gives the number of
-solutions or the number of parameters. A blank line follows the count.
-Each coordinate has two columns, real part first and imaginary part second.
-Separate solutions with a blank line. Use a single block for parameters.
-
-Both readers accept a filename, an open stream or a vector of bytes.
-They leave an open stream open. If both entries on a line are machine
-integers, the reader keeps them as integers. It reads decimal values as
-`Float64`. Keep the original data if you need more precision.
+Solutions and parameters can be stored in a text file. The file starts with the number of solutions (resp. parameters). Then, every line contains the real and imaginary part of
+one coordinate, and the solutions are separated by blank lines.
 
 ```@docs
 write_solutions
@@ -40,9 +33,7 @@ NewtonResult
 NewtonCache
 ```
 
-Use [`is_success`](@ref) to check whether the iteration converged.
-The method checks the residual and the correction in each coordinate.
-Use one cache per task when you refine several points at the same time.
+Use [`is_success`](@ref) to check whether Newton's method was successful.
 
 ```@example
 using HomotopyContinuation #hide
@@ -66,8 +57,7 @@ norm
 update!
 ```
 
-Use `norm(u, N)` to compute the norm of `u`. Use [`init!`](@ref) to
-initialize the weights of a weighted norm.
+The norm of a vector `u` is computed by `norm(u, N)`. The weights of a [`WeightedNorm`](@ref) are initialized with [`init!`](@ref).
 
 ## Unique points, group actions and multiplicities
 
@@ -79,10 +69,7 @@ multiplicities
 unique_points
 ```
 
-The package exports `UniquePoints`, `add!` and `search_in_radius` directly.
-If another package exports the same name, qualify it with
-`HomotopyContinuation`. The constructor uses its arguments to determine
-the point and label types. Use `add!` to insert the first point.
+Note that the constructor of [`UniquePoints`](@ref) does not initialize the data structure with the point.
 
 ```@example
 using HomotopyContinuation
@@ -94,7 +81,7 @@ match_label = search_in_radius(points, [2.01, 3.0], 0.02)
 match_label #hide
 ```
 
-To compare points up to a permutation, specify the group action.
+Points can also be compared up to a group action.
 
 ```@example
 using HomotopyContinuation #hide

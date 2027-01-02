@@ -3,9 +3,21 @@ export TrackerCode, status, state, is_tracking, is_terminated, is_invalid_startv
 @doc """
     TrackerCode
 
-Possible values of `status`. Tracking starts with `tracking` and ends with
-`success` or a termination code. Use `is_tracking`, `is_success`,
-`is_terminated` and `is_invalid_startvalue` to test a code.
+The possible states a [`Tracker`](@ref) or an [`EndgameTracker`](@ref) can have are of type `TrackerCode.codes` and can be
+
+* `TrackerCode.success`: Indicates a successful tracking.
+* `TrackerCode.tracking`: The tracking is still in progress.
+* `TrackerCode.terminated_accuracy_limit`: Tracking terminated since the accuracy was insufficient.
+* `TrackerCode.terminated_invalid_startvalue`: Tracking terminated since the provided start value was invalid.
+* `TrackerCode.terminated_invalid_startvalue_singular_jacobian`: Tracking terminated since the Jacobian at the provided start value is singular.
+* `TrackerCode.terminated_ill_conditioned`: Tracking terminated since a value was not finite.
+* `TrackerCode.terminated_max_steps`: Tracking terminated since a limit for the number of steps was reached.
+* `TrackerCode.terminated_step_size_too_small`: Tracking terminated since the step size was too small.
+* `TrackerCode.terminated_unknown`: Tracking terminated for another reason. For overdetermined systems this includes endpoints that do not satisfy all equations.
+* `TrackerCode.at_infinity`: The path diverges. This is only used by an [`EndgameTracker`](@ref).
+* `TrackerCode.endgame_failed`: The endgame was not successful. This is only used by an [`EndgameTracker`](@ref).
+
+See also [`is_success`](@ref HomotopyContinuation.HCCore.is_success), [`is_tracking`](@ref HomotopyContinuation.HCCore.is_tracking), [`is_terminated`](@ref HomotopyContinuation.HCCore.is_terminated) and [`is_invalid_startvalue`](@ref HomotopyContinuation.HCCore.is_invalid_startvalue).
 """
 module TrackerCode
 @enum codes begin
@@ -26,20 +38,23 @@ Base.show(io::IO, ::MIME"text/plain", c::codes) = show(io, c)
 end
 
 is_success(c::TrackerCode.codes) = c == TrackerCode.success
-"""Return `true` if a tracker code indicates that tracking is in progress."""
+"""Returns `true` if the given [`TrackerCode`](@ref) indicates that the path tracking is not yet finished."""
 is_tracking(c::TrackerCode.codes) = c == TrackerCode.tracking
-"""Return `true` if tracking stopped without success."""
+"""Returns `true` if the given [`TrackerCode`](@ref) indicates that the path tracking stopped without success."""
 is_terminated(c::TrackerCode.codes) = !is_tracking(c) && !is_success(c)
 
 """
-    is_invalid_startvalue(code)
-    is_invalid_startvalue(result)
+    is_invalid_startvalue(code::TrackerCode.codes)
+    is_invalid_startvalue(result::TrackerResult)
 
-Check if tracking stopped because the supplied start was not a regular zero.
-The numerical check allows a Newton correction of at most
-`1e-6 * max(1, abs(x[i]))` in each coordinate. It also checks the residual for
-overdetermined systems. The code `terminated_invalid_startvalue_singular_jacobian`
-indicates that no linear solve succeeded at the start.
+Returns `true` if the path tracking failed since the start value was invalid.
+You can inspect `result.return_code` to get the exact return code. Possible values
+if `is_invalid_startvalue(result) == true` are
+* `:terminated_invalid_startvalue_singular_jacobian` indicates that the Jacobian of the homotopy at
+  the provided start value is singular.
+* `:terminated_invalid_startvalue` indicates that the provided start value is not sufficiently
+  close to a solution of the homotopy. This is the case if Newton's method changes a coordinate `x[i]` by more than `1e-6 * max(1, abs(x[i]))`. For
+  overdetermined systems the residual is checked, too.
 """
 is_invalid_startvalue(c::TrackerCode.codes) =
     c == TrackerCode.terminated_invalid_startvalue ||
@@ -50,7 +65,7 @@ is_invalid_startvalue(r::TrackerResult) = is_invalid_startvalue(status(r))
     status(T::Tracker)
     status(r::TrackerResult)
 
-Return the [`TrackerCode`](@ref) of the current path or a completed result.
+Get the current [`TrackerCode`](@ref) of the tracker `T` resp. the [`TrackerCode`](@ref) of the result `r`.
 """
 function status(r::TrackerResult)
     s = r.status
@@ -120,10 +135,15 @@ end
 """
     state(T::Tracker)
 
-Return a snapshot with the current point `x`, path parameter `t`, fraction
-of the segment completed `segment_fraction`, tracker code
-`code`, and the number of accepted and rejected steps. The snapshot remains
-valid after the tracker advances or starts another path.
+Return the state of the tracker. It has the following fields:
+
+* `x`: The current solution.
+* `t`: The current value of ``t``.
+* `code`: The [`TrackerCode`](@ref).
+* `accepted_steps` and `rejected_steps`: The number of accepted and rejected steps.
+* `segment_fraction`: The fraction of the path that has been tracked.
+
+Note that the returned value does not change if the tracking is continued.
 """
 function state(T::Tracker)
     s = _current_path(T)
@@ -157,12 +177,12 @@ end
 
 """
     track!(T::Tracker, x, t₁ = 1.0, t₀ = 0.0)
+
+The same as [`track`](@ref) but only returns the final [`TrackerCode`](@ref). Use `solution(T)` to obtain the solution.
+
     track!(T::Tracker, t₀)
 
-Track from `x` at `t₁` to `t₀` and return the final [`TrackerCode`](@ref). Use
-`solution(T)` to read the endpoint. With only `t₀`, start a new segment from the
-current point of the tracker. A saved result or a live tracker supplies the
-point in extended precision when available.
+Track with `T` the current solution to `t₀`.
 """
 function track!(
         T::Tracker, x::Union{AbstractVector, TrackerResult},

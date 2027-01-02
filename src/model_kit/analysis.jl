@@ -4,14 +4,16 @@
 """
     TapeAnalysis
 
-Static per-SSA-column dependency and degree metadata for a `TaylorTape` (or SSA view of
-an `InstructionSequence`):
-- `dep_x[c]`, `dep_p[c]`, `dep_t[c]`: whether SSA column `c` depends on variables,
-  parameters, or the continuation parameter `t`
-- `x_deg[c]`: structural polynomial degree of column `c` in `x` (`-1` if non-polynomial)
-- `p_deg_linear[c]`: structural polynomial degree of column `c` in linear parameters `p`
-  (`-1` if non-polynomial in `p`)
-- `const_ops`, `x_only_ops`, `p_only_ops`, `mixed_ops`: instruction counts by dependency class
+A data structure for the dependencies and degrees of the intermediate results of a `TaylorTape` or an
+`InstructionSequence`. The intermediate result with index `c` has the following properties:
+
+* `dep_x[c]`, `dep_p[c]`, `dep_t[c]`: whether it depends on the variables, the parameters or the continuation
+  parameter `t`.
+* `x_deg[c]`: its degree in the variables, or `-1` if it is not a polynomial in the variables.
+* `p_deg_linear[c]`: its degree in the parameters, or `-1` if it is not a polynomial in the parameters.
+
+The numbers `const_ops`, `x_only_ops`, `p_only_ops` and `mixed_ops` count the instructions which depend neither on
+variables nor on parameters, only on variables, only on parameters, or on both.
 """
 struct TapeAnalysis
     dep_x::BitVector
@@ -118,16 +120,16 @@ function _analyze_ssa(seq::InstructionSequence, instructions::Vector{Instruction
 end
 
 """
-    analyze_taylor_tape(T::TaylorTape) -> TapeAnalysis
+    analyze_taylor_tape(T::TaylorTape)
 
-Analyze the SSA instruction graph of `T` for dependency classes and polynomial degrees.
+Compute the dependencies and degrees of all intermediate results of `T`. Returns a `TapeAnalysis`.
 """
 analyze_taylor_tape(T::TaylorTape) = analyze_sequence(T.sequence)
 
 """
-    analyze_sequence(seq::InstructionSequence) -> TapeAnalysis
+    analyze_sequence(seq::InstructionSequence)
 
-Analyze `seq` in SSA form without allocating a numerical Taylor tape matrix.
+Compute the dependencies and degrees of all intermediate results of `seq`. Returns a `TapeAnalysis`.
 """
 function analyze_sequence(seq::InstructionSequence)
     instructions, _, n = _to_ssa_instructions(seq)

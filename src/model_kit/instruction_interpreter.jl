@@ -703,8 +703,8 @@ end
 """
     Interpreter
 
-An instruction sequence and its numerical workspace. Use [`interpreter`](@ref)
-to prepare an interpreter for a specific arithmetic type.
+A data structure for a program that evaluates a system or homotopy in a fixed number type.
+See also [`interpreter`](@ref).
 """
 mutable struct Interpreter{V <: AbstractVector}
     sequence::InstructionSequence
@@ -725,8 +725,7 @@ Base.show(io::IO, I::Interpreter{T}) where {T} =
 """
     interpreter(T, F)
 
-Construct an [`Interpreter`](@ref) with a workspace of element type `T`
-for the system or homotopy `F`.
+Construct an [`Interpreter`](@ref) for the evaluation of the system or homotopy `F` with numbers of type `T`.
 """
 interpreter(::Type{T}, F::Union{System, Homotopy}; kwargs...) where {T} =
     interpreter(Vector{T}, F; kwargs...)

@@ -8,25 +8,19 @@ the intersection ``V(F) ∩ L`` consists of only finitely many points (witnesses
 WitnessSet
 ```
 
-Use a generic slice to determine the degree. A special affine slice can
-have fewer finite points. In this case, `witness_set(W, L)` can return a set
-with partial coverage. Use `move_slice(W, L)` to require a complete move.
+If ``L`` is generic, the number of witnesses is the degree of the variety.
 
-Both the short and detailed displays identify an affine or a projective
-witness set. The heading gives the dimension of the variety and its degree.
-The detailed display also gives the ambient dimension. For example, three
-homogeneous coordinates describe a projective plane of dimension two.
-The representative points lie on an affine chart. Use `solutions(W)` for
-the complete coordinates.
-For a projective witness, `system(W)` gives the original homogeneous
-equations without the chart equation. Use `copy(system(W))` if you
-want to change these equations.
+If ``F`` is *homogeneous*, then ``V(F)`` is a variety in projective space, and the witnesses are points on a random
+affine chart. In this case, `dim(W)` and `codim(W)` are the dimension and the codimension in projective space. With `projective = false` the affine cone is considered instead.
+For example, a conic in the projective plane has dimension one, and its affine cone has dimension two.
 
 To compute a [`WitnessSet`](@ref) call [`witness_set`](@ref).
 
 ```@docs
 witness_set
 ```
+
+Example: a witness set for a circle.
 
 ```@example
 using HomotopyContinuation #hide
@@ -55,7 +49,7 @@ Witness sets can be decomposed into [irreducible components](https://en.wikipedi
 decompose
 ```
 
-For example, the union of two circles has two components of degree two.
+The following example decomposes the witness set for a union of two circles.
 
 ```@example
 using HomotopyContinuation #hide
@@ -68,9 +62,7 @@ N = NumericalIrreducibleDecomposition(dec)
 N #hide
 ```
 
-Use `membership(points, W)` to check several points in one call. The
-solver returns the answers in input order. It can reuse the slice direction
-and the certificate checks on the original witnesses.
+Membership in witness sets can be tested. The following example checks which of three points lie on a parabola.
 
 ```@example membership
 using HomotopyContinuation
@@ -83,31 +75,19 @@ answers = membership([[2, 4], [2, 5], [0, 0]], W)
 answers #hide
 ```
 
-All three queries use the same two witnesses. An incomplete sample can
-give `missing`. Check for this value before you count the members.
-
-For a decomposition `D`, `membership(points, D)` returns one list of
-components per point. A point on two components occurs in both tests.
-The solver keeps the slice and the certificate checks separate for each
-component. It gives a warning if a test is inconclusive. Use
-`membership(D, point)` to check the status of an individual point.
+If the membership of a point can't be decided, the answer is `missing`.
+It is also possible to test membership in a [`NumericalIrreducibleDecomposition`](@ref). In this case, the components
+that contain the point are returned.
 
 ```@docs
 membership
 ```
 
 One can intersect two witness sets or intersect a witness set with a hypersurface.
-Use [`intersect_witness_sets`](@ref) to request a vector of individual components.
 
-When an intersection gives sets of different dimensions, the lower dimensional
-sets carry the label `residual`. The next cut with a hypersurface keeps the
-equations of the full intersection. This prevents a point on a larger component
-from also appearing as an isolated point. To cut only the selected set, use
-`residual = false` or [`intersect_witness_sets`](@ref).
-
-For example, the first two equations below give the plane ``x = 0`` and the
-line ``y = z = 1``. The third equation cuts the line at ``x = 0`` and ``x = 2``.
-Only the second point is isolated in the full system.
+If an intersection has components of different dimensions, the next intersection with a hypersurface only returns points that are
+isolated in the full system. In the following example, the first intersection is the union of the plane ``x=0`` and the line ``y=z=1``. The
+hypersurface `h` intersects the line in two points, but one of them lies on the plane. To get both points use `residual = false`.
 
 ```@example
 using HomotopyContinuation #hide
@@ -152,7 +132,7 @@ witness_sets
 components
 ```
 
-[`degrees`](@ref) groups the component degrees by dimension.
+The following example computes the decomposition for a system whose solutions are a circle and a point.
 
 ```@example
 using HomotopyContinuation #hide
@@ -164,6 +144,7 @@ D = nid(F; seed = 17, show_progress = false)
 D #hide
 ```
 
+The degrees of the components are returned by [`degrees`](@ref).
 ## Computing Information about Witness Sets
 
 To obtain information about a [`WitnessSet`](@ref) the following functions are provided.
@@ -172,17 +153,16 @@ system
 linear_subspace
 ```
 
-[`solutions`](@ref) returns the witness points. [`results`](@ref) returns the path
-records if the computation retained them, or `nothing` if no such records exist.
-Use [`dim`](@ref), [`codim`](@ref) and [`degree`](@ref) for dimension,
-codimension and degree.
+Further functions are [`solutions`](@ref), [`results`](@ref), [`dim`](@ref), [`codim`](@ref) and [`degree`](@ref).
 
 To test for completeness of a [`WitnessSet`](@ref) you can perform a [`trace_test`](@ref)
 ```@docs
 trace_test
 ```
 
-## Move a slice and sample points
+## Moving the linear space and sampling points
+
+A witness set can be moved to another linear space. This can also be used to sample points.
 
 ```@docs
 move_slice

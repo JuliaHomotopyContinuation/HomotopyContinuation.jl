@@ -22,17 +22,15 @@ export PseudoMembershipResult, pseudo_membership, projection_boundary,
 """
     PseudoMembershipResult
 
-Structured outcome of testing whether a target point `y ∈ ℂᵐ` lies in the constructible
-image `π(X)` or its Zariski closure `closure(π(X))`.
+The result of [`pseudo_membership`](@ref) for a point `y ∈ ℂᵐ`. The fields `in_closure` and `in_image` are `true`, `false` or `missing`.
 
-- `status`: one of
-  * `:in_image` — finite upstairs lift `x* ∈ X` with `π(x*) = y` confirmed (`y ∈ π(X) ⊆ closure(π(X))`)
-  * `:in_closure_only` — confirmed `y ∈ closure(π(X)) \\ π(X)` (missing boundary point)
-  * `:in_closure` — confirmed `y ∈ closure(π(X))` (`mode = :closure`, constructible check not requested)
-  * `:nonmember` — confirmed `y ∉ closure(π(X))`
-  * `:inconclusive` — incomplete paths or uncertain endpoints prevent a definitive verdict
-- `in_closure::Union{Bool,Missing}`
-- `in_image::Union{Bool,Missing}`
+The `status` is one of the following:
+
+* `:in_image`: a point `x` in `X` with `π(x) = y` was found.
+* `:in_closure_only`: `y` is contained in the closure of `π(X)`, but not in `π(X)`.
+* `:in_closure`: `y` is contained in the closure of `π(X)`. It was not tested or could not be decided whether `y` is contained in `π(X)`.
+* `:nonmember`: `y` is not contained in the closure of `π(X)`.
+* `:inconclusive`: the test could not be decided.
 """
 struct PseudoMembershipResult
     status::Symbol
@@ -585,14 +583,20 @@ struct _PseudoMembershipSetup
 end
 
 """
-    pseudo_membership(PW::PseudoWitnessSet, y; mode=:auto, seed=0, threading=true, tol=1e-7, ...)
+    pseudo_membership(PW::PseudoWitnessSet, y; options...)
 
-Test whether `y ∈ ℂᵐ` belongs to `closure(π(X))` and/or `π(X)` using Hauenstein-Sommese (2013):
-- `mode = :closure`: tests `y ∈ closure(π(X))` via Basic Membership (`P_y`, tracking 1 lift per
-  distinct image point + projected Cauchy endgame + fiber-homogenized escalation).
-- `mode = :image` or `:auto`: distinguishes `:in_image` (`y ∈ π(X)`), `:in_closure_only`
-  (`y ∈ closure(π(X)) \\ π(X)`), `:nonmember`, and `:inconclusive`, automatically invoking
-  Hauenstein-Sommese Lemma 4 (regenerative slice cascade) when `y ∈ P_y \\ C_y` and `dim(Y) > 1`.
+Tests whether the point `y ∈ ℂᵐ` is contained in the image `π(X)` or in its closure. Returns a [`PseudoMembershipResult`](@ref). See also [`membership`](@ref).
+
+The linear subspace of the image is moved to a subspace through `y`. If one of the image points moves to `y`, then `y` is in the closure. If the corresponding
+preimage also converges, `y` is in the image. Otherwise, the fiber over `y` has to be computed, if the dimension of the image is larger than one.
+See Hauenstein and Sommese, "Membership tests for images of algebraic sets by linear projections" (2013).
+
+### Options
+
+* `mode = :auto`: if `:closure`, it is only tested whether `y` is contained in the closure of the image. For `:image` and `:auto` it is also tested whether `y` is contained in the image.
+* `tol = 1e-7`: the tolerance for comparing points.
+* `seed = 0`: the random seed.
+* `threading = true`: enable multi-threading.
 """
 pseudo_membership(PW::PseudoWitnessSet, y::AbstractVector; kwargs...) =
     _pseudo_membership(PW, y, nothing; kwargs...)
@@ -997,17 +1001,13 @@ end
 ##########################################################################
 
 """
-    projection_boundary(PW::PseudoWitnessSet; seed=0, threading=true, tol=1e-7)
+    projection_boundary(PW::PseudoWitnessSet; seed = 0, threading = true, tol = 1e-7)
 
-Compute the codimension-1 components of the closure boundary
-`closure(closure(π(X)) \\ π(X))` via fiber-only projective homogenization in
-`ℙ^{n_fib} × ℂᵐ` (Hauenstein-Sommese 2013 §3.1):
+Computes the components of codimension one in the closure of `closure(π(X)) \\ π(X)`. These are the points which are contained in the closure of the image, but not in the image itself.
+Returns a [`PseudoWitnessCollection`](@ref). The components are in the field `boundary_components`.
 
-1. Homogenize `PW.support` in the fiber variables on a generic fiber affine patch `P(s_0, s) = 1`.
-2. Intersect `V_P` with the fiber-infinity hyperplane `E = {s_0 = 0}` and decompose
-   `(dim X - 1)`-dimensional components.
-3. Project each component to `ℂᵐ` and retain components of dimension `dim Y - 1`
-   whose generic point lies in `closure(π(X)) \\ π(X)` (`status === :in_closure_only`).
+For this, we homogenize the equations of `X` in the variables of the fiber and intersect with the hyperplane at infinity. The components of the intersection are projected
+to `ℂᵐ`. Then, we test with [`pseudo_membership`](@ref) which of the images are not contained in `π(X)`. See Hauenstein and Sommese (2013), Section 3.1.
 """
 projection_boundary(PW::PseudoWitnessSet; kwargs...) =
     PseudoWitnessCollection(merge((; operation = :projection_boundary), _projection_boundary_impl(PW; kwargs...)))
@@ -1084,15 +1084,14 @@ end
 ##########################################################################
 
 """
-    slice_pseudo_witness(PW::PseudoWitnessSet, eqs, target_vars; seed=0, threading=true, tol=1e-7)
+    slice_pseudo_witness(PW::PseudoWitnessSet, eqs, target_vars; seed = 0, threading = true, tol = 1e-7)
 
-Cut `Y = closure(π(X)) ⊆ ℂᵐ` by explicit polynomial equation(s) `G(y) = 0` in target
-coordinates without computing defining equations of `Y`, by pulling `G` back to `X`
-(clearing denominators if `PW.map` is rational), decomposing, and projecting back.
+Intersects the closure of the image described by `PW` with the variety defined by the polynomials `eqs` in the variables `target_vars`. For this, the polynomials are pulled back to `X`, and
+the components of the resulting variety are projected. Equations for the image are not needed. Returns a [`PseudoWitnessCollection`](@ref).
 
-The source system of `PW` can define more than `X`, for example if `PW` is a component from
-[`decompose`](@ref). Only parts whose image passes [`pseudo_membership`](@ref) in `PW` are
-returned in `components`. Parts with an undecided test are returned in `unresolved`.
+Note that the system of `PW` can define more than `X`, for example if `PW` was computed from a component of
+[`decompose`](@ref). Therefore, every component is tested with [`pseudo_membership`](@ref), and only those contained in the closure of the image are
+returned in `components`. If the test is inconclusive, the component is returned in `unresolved`.
 """
 slice_pseudo_witness(PW::PseudoWitnessSet, eqs, target_vars::AbstractVector{Variable}; kwargs...) =
     PseudoWitnessCollection(merge((; operation = :slice), _slice_pseudo_witness_impl(PW, eqs, target_vars; kwargs...)))
@@ -1145,15 +1144,19 @@ function _slice_pseudo_witness_impl(
 end
 
 """
-    intersect_pseudo_witness_sets(PW1::PseudoWitnessSet, PW2::PseudoWitnessSet; method=:auto, ...)
+    intersect_pseudo_witness_sets(PW1::PseudoWitnessSet, PW2::PseudoWitnessSet; options...)
 
-Compute the intersection `closure(π₁(X₁)) ∩ closure(π₂(X₂)) ⊆ ℂᵐ` without symbolic
-elimination (Hauenstein-Wampler 2017 unification):
-- `method = :diagonal` (default when `d1 + d2 >= m` and proper): tracks only
-  `deg(Y1) * deg(Y2)` paths from `(PW1, PW2)` onto the image diagonal `π₁(x) = π₂(z)`
-  plus `d1 + d2 - m` common image slices, returning a `PseudoWitnessSet` of dimension `d1 + d2 - m`.
-- `method = :product_nid`: solves the full fiber product `π₁(x) = π₂(z)` via `nid`,
-  handling excess-dimensional and mixed-dimension intersections.
+Computes the intersection of `closure(π₁(X₁))` and `closure(π₂(X₂))` in `ℂᵐ`. Returns a [`PseudoWitnessCollection`](@ref).
+See Hauenstein and Wampler (2017).
+
+### Options
+
+* `method = :auto`: Possible values are
+  - `:diagonal`: intersect the product of the two images with the diagonal by a homotopy. The number of paths is the product of the two degrees. This only computes the components of the expected dimension `d₁ + d₂ - m`, where `d₁` and `d₂` are the dimensions of the images. It is the default if this number is nonnegative.
+  - `:product_nid`: compute the numerical irreducible decomposition of the fiber product `π₁(x) = π₂(z)`. This also computes components of larger dimension.
+* `tol = 1e-7`: the tolerance for comparing points.
+* `seed = 0`: the random seed.
+* `threading = true`: enable multi-threading.
 """
 intersect_pseudo_witness_sets(PW1::PseudoWitnessSet, PW2::PseudoWitnessSet; kwargs...) =
     PseudoWitnessCollection(merge((; operation = :intersection), _intersect_pseudo_witness_sets_impl(PW1, PW2; kwargs...)))
@@ -1457,10 +1460,10 @@ end
 """
     PseudoWitnessCollection
 
-Result of [`projection_boundary`](@ref), [`slice_pseudo_witness`](@ref) and
-[`intersect_pseudo_witness_sets`](@ref). The field `components` (or
-`boundary_components`) holds the pseudo-witness sets, `operation` names the function.
-Other fields: `candidates`, `decomposition`, `accounting`, `method`.
+The result of [`projection_boundary`](@ref), [`slice_pseudo_witness`](@ref) and
+[`intersect_pseudo_witness_sets`](@ref). The field `components` (for `projection_boundary` the field
+`boundary_components`) contains the pseudo-witness sets and `operation` is the name of the operation.
+Depending on the operation there are also the fields `candidates`, `unresolved`, `decomposition`, `accounting` and `method`.
 """
 @named_result PseudoWitnessCollection
 export PseudoWitnessCollection

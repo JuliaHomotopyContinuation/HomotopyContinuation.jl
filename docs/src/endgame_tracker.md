@@ -18,21 +18,14 @@ EndgameOptions
 
 ### Endgame limits
 
-Replace `max_endgame_steps` with the limits in [`EndgameOptions`](@ref).
-Use positive step counts for the direct finish (`finish_budget`), each
-sample interval or chord (`segment_budget`) and confirmation (`confirm_budget`).
+The work in the endgame is limited by the options `finish_budget`, `segment_budget`, `confirm_budget` and `max_total_cost` of [`EndgameOptions`](@ref).
+The first three limit the number of steps in the different parts of the endgame, and `max_total_cost` limits the total work.
 
-A positive `max_total_cost` limits the accumulated work of the Cauchy
-search. Higher precision costs more units per step. A segment can take
-the accumulated cost past the limit before the next check.
-
-With `max_total_cost = 0`, a path can reach the boundary, but the endgame
-stops there with `:budget_exhausted`. To track regular paths all the way to
-the target without an endgame, use `solve(H, starts; endgame = false)`.
+To track paths without an endgame use `solve(H, starts; endgame = false)`.
 
 ## Tracking
 
-Use [`track`](@ref) to obtain a [`PathResult`](@ref).
+The output of [`track`](@ref) is a [`PathResult`](@ref).
 
 ```@example
 using HomotopyContinuation #hide

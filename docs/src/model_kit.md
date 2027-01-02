@@ -19,8 +19,7 @@ using HomotopyContinuation #hide
 y
 ```
 
-Use `@polyvar` to create variables from DynamicPolynomials. Supply
-`variable_ordering` when the order in a polynomial vector matters.
+It is also possible to use polynomials from DynamicPolynomials. Their variables are created with `@polyvar`. The order of the variables can be specified with `variable_ordering`.
 
 ```@example
 using HomotopyContinuation #hide
@@ -108,8 +107,7 @@ homogenize
 dehomogenize
 ```
 
-The order of the variables specifies how to read a point. In this example
-the first coordinate is the value of `y`.
+The order of the variables can be specified with the keyword `variables`. In this example the first variable is `y`.
 
 ```@example
 using HomotopyContinuation #hide
@@ -119,7 +117,7 @@ F = System([x^2 + a, y^2 + b]; variables = [y, x], parameters = [a, b])
 F([2, 3], [5, -2])
 ```
 
-Compute the Jacobian symbolically or evaluate it directly at a point.
+The Jacobian can be computed symbolically, or it can be evaluated at a point.
 
 ```@example
 using HomotopyContinuation #hide
@@ -138,8 +136,8 @@ jacobian(F, [2, 3])
 Homotopy
 ```
 
-As for a system, use [`expressions`](@ref), [`nvariables`](@ref), [`variables`](@ref),
-[`nparameters`](@ref) and [`parameters`](@ref) to inspect a homotopy.
+The functions [`expressions`](@ref), [`nvariables`](@ref), [`variables`](@ref),
+[`nparameters`](@ref) and [`parameters`](@ref) can also be used for homotopies.
 
 ```@example
 using HomotopyContinuation #hide
@@ -151,11 +149,7 @@ H([2, 3], 1, [5, 2])
 
 ## Evaluation in extended precision
 
-`evaluate!`, `evaluate_and_jacobian!` and `taylor!` of interpreted systems and
-homotopies choose their arithmetic from the type of the *input*. If the variables or
-parameters have type `HomotopyContinuation.ComplexDF64`, the computation uses double-double
-arithmetic. The interpreter converts the results to the type of the output buffer.
-It creates the extended-precision workspaces on the first call that needs them.
+Systems and homotopies can be evaluated in double-double arithmetic. This is done if the variables or the parameters have type `HomotopyContinuation.ComplexDF64`.
 
 ```@docs
 evaluate!

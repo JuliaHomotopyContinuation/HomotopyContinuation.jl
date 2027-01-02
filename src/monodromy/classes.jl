@@ -90,13 +90,13 @@ end
 """
     block_permutation_classes(blocks; atol = 1e-14, rtol = 1e-8)
 
-Pass the result as `same_class` to [`monodromy_solve`](@ref). The blocks
-must be contiguous, have equal lengths and cover the full variable vector
-in order. Two points match if a permutation of their blocks puts every
-coordinate within `max(atol, rtol * norm(x, Inf))` of the candidate `x`.
-The comparison uses a matching algorithm without enumerating permutations.
-Only use this relation if continuation preserves these classes. The
-tolerance determines numerical equality and can merge nearby classes.
+Construct an equivalence relation for the option `same_class` of [`monodromy_solve`](@ref). Two points are
+equivalent if they agree up to a permutation of the given `blocks` of variables. The blocks must be
+contiguous, have equal lengths and cover all variables in order. For example, `block_permutation_classes([1:2, 3:4])`
+identifies `[a, b, c, d]` and `[c, d, a, b]`.
+
+Two points `x` and `y` are considered equal if all coordinates differ by at most `max(atol, rtol * norm(x, Inf))`.
+Note that this requires that the equivalence relation is preserved along the paths.
 """
 function block_permutation_classes(blocks; atol::Real = 1.0e-14, rtol::Real = 1.0e-8)
     isempty(blocks) && throw(ArgumentError("expected at least one block"))

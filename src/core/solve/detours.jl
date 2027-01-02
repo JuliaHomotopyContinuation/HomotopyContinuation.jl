@@ -519,7 +519,7 @@ Base.@nospecializeinfer @noinline function recover_midpath_blowups!(
                 nothing, :ok, res.cost_units + rc.cost_units, NaN, nothing
             )
             push!(rec.attempts, pr)
-            rec.status, rec.x, rec.stage = :success, x_end, length(retrack) + 1
+            rec.status, rec.x, rec.x_ext, rec.stage = :success, x_end, pr.x_ext, length(retrack) + 1
             recovered = true
         end
     end

@@ -3,10 +3,9 @@
 # Every Class C problem (`benchmarks/systems/tier_c/*.toml`) has 3 independent generic
 # start fibers `(v0, v1, v2)` targeting the same `p1 = instance_parameters(relpath)`.
 # Cached files live under `benchmarks/cache/tier_c_multistart/<name>.jls` and are generated
-# reproducibly by `benchmarks/hc/tier_c_multistart.jl`.
+# reproducibly by `benchmarks/reference/tier_c_multistart.jl`.
 #
-# Usage (works identically under both `--project=benchmarks` for HomotopyContinuation.jl and
-# `--project=benchmarks/hc` for HomotopyContinuation.jl):
+# Usage (with `--project=benchmarks` or `--project=benchmarks/reference`):
 #
 #   include("benchmarks/harness/tier_c_multistart.jl")
 #   for entry in tier_c_multistart_entries()

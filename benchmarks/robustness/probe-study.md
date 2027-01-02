@@ -1,12 +1,12 @@
-# Can a nonlinear check replace the determinant checks?
+# Can a nonlinear test replace the determinants?
 
-**Keep the current checks during research.** A fixed direction can give a zero response on distinct branches. A check along the step can also miss an exchange. No experimental rule passed all tests.
+The tracker uses determinants of the Jacobian matrix to detect that a step goes to another path. In this report we study whether this can be replaced by a test that evaluates the nonlinear system at a second point. None of the rules we tried passed all tests, so the criteria in the package were not changed. A fixed direction can give the value zero on two different branches, and a test along the step can also miss that two paths were exchanged.
 
-This study uses PR #764 at `f68163e6` and PR #788 at `24c9f845`. The benchmark code is in this directory. The [study script](probe_study.jl) changes methods only in its Julia process. The package source and solver defaults are unchanged.
+We used PR #764 at `f68163e6` and PR #788 at `24c9f845`. The other rules are defined in the [script for this study](probe_study.jl), which changes the methods only in its own Julia process.
 
-## Measurements
+## Results
 
-I used Julia 1.13.3 with one BLAS thread. I ran the same [framework](framework.jl) on both PRs and on seven variants of PR #764. Each variant keeps the predictor, precision selection and Newton convergence tests. Each disables the determinant checks. The optional S11 experiment is separate.
+We used Julia 1.13.3 with one BLAS thread. The [tests](framework.jl) were run for both PRs and for seven variants of PR #764. In the variants the determinants are not used. The predictor, the choice of the precision and the convergence test for Newton's method are the same. The suite S11 is not included.
 
 | Tracker | Diagnostic trials passed out of 364 | Wrong assignments in diagnostics | Other failures in diagnostics | Wrong assignments in 83,664 paths | Paths that stopped in 83,664 |
 |---|---:|---:|---:|---:|---:|
@@ -20,11 +20,11 @@ I used Julia 1.13.3 with one BLAS thread. I ran the same [framework](framework.j
 | `growth` | 342 | 13 | 15 | 0 | 0 |
 | `conjugate` | 346 | 10 | 14 | 0 | 0 |
 
-One diagnostic trial can follow many paths. A wrong assignment means that the tracker reported success outside the specified tolerance for the assigned root. Other failures include stops, reverse errors and failed numerical checks. Some checks test a component even if the experimental tracker does not use it. S14 reports the 83,664 paths separately. These deliberately difficult systems do not estimate error rates in ordinary use.
+One trial in the second column can consist of many paths. An assignment is wrong if the tracker reports success but the endpoint is not within the tolerance of the correct solution. The other failures are paths that stopped, errors when tracking backwards, and failed numerical tests. Some of these tests concern a part of the algorithm that is not used in the variant. The last two columns are for the 83,664 paths in S14. All systems were constructed to be difficult, and the numbers don't show how often errors occur for other systems.
 
-### Independent references
+### Comparison with certified paths
 
-The small [reference](golden.tsv) has 63 certified paths. It includes 14 new paths on four systems. The original 49 records are unchanged. Each trial keeps the assignment to the original start, including when the start order changes.
+The [small reference](golden.tsv) consists of 63 certified paths. Of these, 14 paths for four systems are new. In each trial the endpoint is compared with the solution that belongs to the start solution, also if the order of the start solutions was changed.
 
 | Tracker | Correct assignments out of 603 comparisons | Wrong assignments |
 |---|---:|---:|
@@ -34,13 +34,13 @@ The small [reference](golden.tsv) has 63 certified paths. It includes 14 new pat
 | `growth` | 603 | 0 |
 | `conjugate` | 603 | 0 |
 
-S13 also tests the default solver and a stricter round trip. On `phase_reverse`, PR #788 returned two distinct certified roots. Both reverse checks passed. Both assignments were wrong. Keep the existing path certificates as the reference. A strict solve can provide a useful consistency check.
+In S13 the systems are also solved with the default options and with stricter options forth and back. For `phase_reverse` the result of PR #788 were two distinct certified solutions, and both paths were confirmed by tracking backwards. Nevertheless, both endpoints were wrong. Therefore, the certified paths are used as the reference. Solving with stricter options is only a test for consistency.
 
-### Sample from the 46 systems
+### The 46 systems
 
-The saved sample contains 2,484 starts. Certified continuation succeeded for 2,301 starts in 45 systems. It reached the step limit on 165 starts and reported a singularity on 18. No start in `rc_circuit_badly_scaled_issue414_instance` had a successful certificate. I checked the input keys and start indices against the frozen index.
+Of the 2,484 chosen start solutions, 2,301 paths in 45 systems were certified. For 165 paths the maximal number of steps was reached, and for 18 paths a singularity was reported. For `rc_circuit_badly_scaled_issue414_instance` no path was certified. The input and the indices were compared with the stored reference.
 
-All six configurations below matched every one of the 2,301 certified targets under both strict and first-pass settings. These are direct scalar runs. They exclude solver recovery and the endgame.
+The following trackers returned the correct endpoint for all 2,301 paths, with the strict options and with the options for the first pass. Here, every path is tracked once, without the endgame and without further attempts.
 
 | Tracker | First-pass accepted steps | First-pass rejected steps | First-pass cost units | Strict cost units |
 |---|---:|---:|---:|---:|
@@ -51,80 +51,80 @@ All six configurations below matched every one of the 2,301 certified targets un
 | `growth` | 161,066 | 40,237 | 201,454 | 283,851 |
 | `conjugate` | 161,521 | 40,420 | 202,109 | 283,366 |
 
-The `growth` rule used 2.00 times the first-pass cost units of PR #764. The `uniform` rule already used almost as many units. Cost units weight steps by precision. They do not measure elapsed time or the extra evaluation and solve for each probe. The sample alone did not detect the risk of removing the checks. The analytic sweep exposed 56,596 wrong assignments with `none`.
+For the first pass the cost of `growth` was 2.00 times the cost of PR #764, and the cost of `uniform` was almost the same. The cost is the number of steps weighted by the precision. It is not the running time, and it does not contain the additional evaluation and linear system for each test. These systems alone do not show that it is dangerous to omit the determinants. In S14, however, there were 56,596 wrong endpoints for `none`.
 
-## Mathematical tests
+## The rules
 
-### 1. Compare the nonlinear remainder
+### 1. The nonlinear remainder
 
-For a fixed direction $v$ and a regular square system, define
+Let $v$ be a fixed direction. For a regular square system we define
 
 $$
 W(x,t;v) = J_xF(x,t)^{-1} \big(F(x+v,t)-F(x,t)\big)-v .
 $$
 
-Replacing $F$ by $A(t)F$ leaves $W$ unchanged in exact arithmetic if $A(t)$ is invertible. The factors cancel because both evaluations use the same parameter. The determinant of the Jacobian acquires the factor $\det A(t)$. The cancellation argument does not apply to a general weighted least-squares solve.
+If $F$ is replaced by $A(t)F$ with an invertible matrix $A(t)$, then $W$ does not change in exact arithmetic, because both evaluations use the same $t$. The determinant of the Jacobian matrix, on the other hand, is multiplied by $\det A(t)$. For weighted least squares problems this argument does not hold in general.
 
-The implementation freezes the variable scale $D$ per segment. It compares $D^{-1}W(x,t;Dv)$ at consecutive Newton linearizations. Each accepted trial supplies the next reference. A rejected trial cannot change the reference.
+In the implementation the scaling $D$ of the variables is fixed for each segment. We compare $D^{-1}W(x,t;Dv)$ for two successive linearizations in Newton's method. After an accepted step the new value is stored. After a rejected step the old value is kept.
 
-- `none` disables the probes as well as the determinant checks.
-- `global` rejects a negative real inner product of successive responses. Both squared norms must exceed Float64 machine epsilon.
-- `coordinate` applies the same test to each coordinate. One negative component product suffices. The two versions use the original eligibility rules for probes.
-- `uniform` also enables the coordinate test for scaled interpreted systems and keeps safety checks active above $\beta_\tau=0.8$. It retains the strict predictor policy there.
-- `growth` adds a step cap to `uniform`. Let $L_i=\sqrt{|v_i|^2+|W_i|^2}$ in scaled coordinates. Set $R=\max_i L_{i,\mathrm{new}}/L_{i,\mathrm{old}}$. For $R>1$, cap the next step at $0.9h_{\mathrm{prev}}/(R-1)$. The distance estimate is exact if the response magnitude grows as the reciprocal of the remaining distance. This is a model assumption.
-- `conjugate` uses the growth rule with the complex conjugate of the original direction.
+- `none`: neither this test nor the determinants are used.
+- `global`: a step is rejected if the real part of the inner product of two successive values is negative. For this, the squares of both norms must be greater than the machine precision of `Float64`.
+- `coordinate`: the same test for every coordinate. It is sufficient that one of the products is negative. Both rules are only applied under the original conditions for the use of such tests.
+- `uniform`: the test for the coordinates is also used for scaled interpreted systems, and the safety tests are also used for $\beta_\tau > 0.8$. In this case the strict options for the predictor are used.
+- `growth`: as `uniform`, but the step size is limited. Let $L_i=\sqrt{|v_i|^2+|W_i|^2}$ in scaled coordinates and $R=\max_i L_{i,\mathrm{new}}/L_{i,\mathrm{old}}$. If $R>1$, then the next step is at most $0.9h_{\mathrm{prev}}/(R-1)$. This is the distance to the singularity if the norm grows like the inverse of this distance, which is an assumption.
+- `conjugate`: as `growth`, but with the complex conjugate of the direction.
 
-In the S02 test with a second nearby pair of roots, the global check missed 284 assignments. The coordinate check missed eight. A large response in a stationary coordinate can hide a reversal in the global inner product. The growth rule reduced the count to four. It also caused two stops on the S07 branch with exponent 1.5.
+In S02 there is a test with a second pair of solutions that are close to each other. Here, `global` missed 284 wrong endpoints and `coordinate` eight. The reason is that a large value in a coordinate that does not change can hide the change of sign in the inner product. With `growth` there were four wrong endpoints, but two paths stopped in S07 for the branch with exponent 1.5.
 
-### 2. Test the limitation of a fixed direction
+### 2. A fixed direction is not sufficient
 
-The independent equations in [S15](phase_folds.jl) set $y=1$ and, in three dimensions, $z=1$. The first equation is
+In the systems of [S15](phase_folds.jl) we have the equations $y=1$ and, in dimension three, $z=1$. The first equation is
 
 $$
- (1+iat)^2 \big[(x-c(t))^2 - (t^2+e^2)- k(y-1)^2 - l(z-1)^2\big]=0 .
+ (1+iat)^2 \big[(x-c(t))^2 - (t^2+e^2)- k(y-1)^2 - l(z-1)^2\big]=0 ,
 $$
 
-Here $c(t)=2+t^2-t^3/3$ and $e=10^{-6}$. The terms with $k$ and $l$ vanish on the solutions. Their first derivatives vanish there too. The roots and Jacobians on both branches therefore stay fixed as these coefficients vary.
+where $c(t)=2+t^2-t^3/3$ and $e=10^{-6}$. The terms with $k$ and $l$ and their first derivatives vanish at the solutions. Therefore, the solutions and the Jacobian matrices on both branches do not depend on $k$ and $l$.
 
-For an actual displacement $u$, the first component of the remainder at a root is
+Let $u$ be the displacement. Then, the first coordinate of the remainder at a solution is
 
 $$
  W_1 = \frac{u_1^2-k u_2^2-l u_3^2}{2(x-c(t))}.
 $$
 
-With $l=0$ and $k=(u_1/u_2)^2$, both branches give zero. In three dimensions the original displacement has components proportional to $(w e^{i\theta},e^{2i\theta},e^{3i\theta})$. Choose $k=2w^2\cos(2\theta)$ and $l=-w^2$. Both this direction and its conjugate give zero. The test fixes the coefficients using the original direction, independently of the tracker under test.
+For $l=0$ and $k=(u_1/u_2)^2$ this is zero on both branches. In dimension three the original direction is proportional to $(w e^{i\theta},e^{2i\theta},e^{3i\theta})$. If we choose $k=2w^2\cos(2\theta)$ and $l=-w^2$, then the value is zero for this direction and for its complex conjugate. In the tests the coefficients are always computed from the original direction, also if the tracker uses another one.
 
-Certified continuation confirmed all 18 positive branches. PR #764 missed four in direct tracking. Its default solver returned the correct assignment in all 18 cases. The `growth` and `conjugate` experiments missed nine and six direct assignments respectively. Both missed all three examples designed to cancel both directions.
+The 18 paths on the positive branch were certified. The tracker of PR #764 returned four wrong endpoints, but `solve` with default options returned the correct endpoint in all 18 cases. With `growth` there were nine and with `conjugate` six wrong endpoints for the tracker. In both cases the three examples for which both directions give zero were wrong.
 
-### 3. Test the distance estimate
+### 3. The distance to a singularity
 
-For a single power $x=C+(d-s)^\alpha$ with nonzero first and second Taylor coefficients,
+For a single power $x=C+(d-s)^\alpha$, for which the first two Taylor coefficients are nonzero, we have
 
 $$
  z=3x_3/x_2-2x_2/x_1=1/d,\qquad
  \operatorname{Re}(\overline{z}x_3/x_2)=(2-\alpha)/(3|d|^2).
 $$
 
-The `power` experiment changes the `uniform` proposal. It uses $0.9/|z|$ as a cap when $\operatorname{Re}z>0$ and the second expression is positive. It passed all five S07 step tests around the exponent threshold. It also stopped on 52,101 paths in S14 and on two smooth turning tests. A small first derivative at a regular turn can make $x_2/x_1$ arbitrarily large. Three local coefficients alone do not establish that the single-power model applies.
+The rule `power` is as `uniform`, but the step is at most $0.9/|z|$ if $\operatorname{Re}z>0$ and the second expression is positive. All five tests in S07 for the step size close to the critical exponent were passed. In S14, however, 52,101 paths stopped, and also two smooth paths with a turn. At a regular turn the first derivative can be small, and then $x_2/x_1$ is arbitrarily large. So three coefficients are not sufficient to decide whether the path behaves like a single power.
 
-### 4. Test the displacement between successive points
+### 4. The displacement between two points
 
-[The secant experiment](secants.jl) observes accepted steps without changing them. Set $u=x_{\mathrm{new}}-x_{\mathrm{old}}$. Compare the remainders for $u$ at the old point and $-u$ at the new point. A negative real inner product flagged all four branch changes in 674 accepted S15 steps on PR #764. There were no false alarms on those steps.
+The script [secants.jl](secants.jl) observes the accepted steps and does not change them. Let $u=x_{\mathrm{new}}-x_{\mathrm{old}}$. We compare the remainder for $u$ at the old point with the remainder for $-u$ at the new point. For PR #764 there were 674 accepted steps in S15. The real part of the inner product was negative for all four steps to a wrong branch and for no other step.
 
-Two independent examples bound this result.
+The following two examples show that this is not true in general.
 
-1. For $(x-2-1.25t)^2=t^2+(3/8)^2$, the positive branch goes from 2 to 3.25 as $t$ goes from $-1/2$ to $1/2$. The wrong endpoint is 2. The displacement to that root is zero.
-2. For $F=x-t+t(x-t)^2$, the regular branch is $x=t$ with Jacobian 1. The remainder is $t u^2$. It reverses sign at zero even on this straight path.
+1. Let $(x-2-1.25t)^2=t^2+(3/8)^2$. The positive branch goes from 2 to 3.25 as $t$ goes from $-1/2$ to $1/2$. The wrong endpoint is 2, and the displacement to this point is zero.
+2. Let $F=x-t+t(x-t)^2$. The path $x=t$ is regular and the Jacobian is 1. The remainder is $t u^2$, which changes its sign at zero although the path is a straight line.
 
-The tests certify both correct paths. The first example presents an intentionally wrong candidate to the check. It does not claim that the tracker took that step.
+Both paths are certified in the tests. In the first example the wrong endpoint is given to the test. We do not claim that the tracker takes this step.
 
-## Decision
+## Conclusion
 
-Use the new tests for future changes. Keep the experimental rules outside the solver. A single direction can miss a branch change. The sign of a remainder can also change on a regular path. The next question is whether a bound on the Newton correction over the **entire proposed segment** can detect an ambiguous step at an acceptable cost. Any such rule must pass the cancellation and straight-path controls.
+The new tests are used for future changes, and the rules above are not used in the package. With a single direction a change of the branch can be missed, and the sign of the remainder can also change on a regular path. It is an open question whether one can bound the Newton correction on the whole segment of a step, and whether the cost would be acceptable. Such a rule must be tested with the examples in Sections 2 and 4.
 
-## Reproduction
+## Repeat the computations
 
-Use the [reference generation commands](README.md) first. Use the same benchmark files with a separate Julia project for each solver revision. The framework returns 1 for known findings and still writes the TSV. Check the report before treating this as an expected failure. Use a fresh process for each study mode.
+First, compute the [reference](README.md). Each revision needs its own Julia project, but the files of the benchmark must be the same. If known errors are found, the exit code of `framework.jl` is 1 and the table is still written. One should look at the table before concluding that this is the case. Use a new Julia process for each rule.
 
 ```sh
 D=benchmarks/robustness
@@ -140,4 +140,4 @@ python3 "$D/check.py" "$D/golden.tsv" "$OUT/growth"
 julia --project=. --startup-file=no -t1 "$D/probe_study.jl" growth --direct "$SAMPLE_REFERENCE" "$INPUTS" 64 > "$OUT/growth-direct.tsv"
 ```
 
-Set `PR788` to a checkout of `24c9f845` with the same dependencies. Set `SAMPLE_REFERENCE` to the saved 46-system reference from the [original measurements](results-605e4e87.md). Use a separate directory for the small reference. Compare the ordered system, input ID, start index and option fields before summing the work.
+Here, `PR788` is a directory with the revision `24c9f845` and the same dependencies. `SAMPLE_REFERENCE` is the stored reference for the 46 systems from the [first measurements](results-605e4e87.md). It must not be in the same directory as the small reference. Before adding up the work, check that the systems, the input, the indices of the start solutions and the options are the same.

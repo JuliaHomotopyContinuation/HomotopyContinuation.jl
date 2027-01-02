@@ -589,8 +589,8 @@ end
 """
     distinct_classes(certs) -> (classes, undecided)
 
-Union of certified endpoints proven to be the same zero (an enclosure inside the other's
-uniqueness polydisk). `undecided` lists overlapping pairs proven neither equal nor distinct.
+Compute which certificates correspond to the same true solution. This is the case if the enclosure of one certificate is contained in the region of uniqueness of the
+other. Here, `undecided` are the pairs of certificates that overlap, but for which neither equality nor distinctness could be proven.
 """
 function distinct_classes(certs::Vector{SolutionCertificate})
     classes = zeros(Int, length(certs))

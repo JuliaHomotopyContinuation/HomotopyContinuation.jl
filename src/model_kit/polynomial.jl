@@ -257,7 +257,7 @@ end
 """
     expand(f)
 
-Expand the expression `f`.
+Expand a given expression.
 
 ```julia-repl
 julia> @var x y;
@@ -364,8 +364,8 @@ end
 """
     to_dict(f, vars)
 
-The coefficients of the polynomial `f` in the variables `vars`, as a dictionary with the exponent
-vectors as keys.
+Return the coefficients of `f` w.r.t. the given variables `vars`. The result is a dictionary
+where the keys are the exponent vectors. Throws a `PolynomialError` if `f` is not a polynomial in `vars`.
 """
 function to_dict(expr::Symbolic, vars::AbstractVector{Variable})
     poly, gens = _to_sparse_poly_clean(expr)
@@ -410,9 +410,10 @@ end
 """
     exponents_coefficients(f, vars)
 
-A matrix `M` with the exponents of all terms of the polynomial `f` in the variables `vars` (one column
-per term) and a vector `c` with the corresponding coefficients. The inverse is
-[`poly_from_exponents_coefficients`](@ref).
+Return a matrix `M` containing the exponents for all occurring terms
+(one term per column) and a vector `c` containing the corresponding coefficients.
+Throws a `PolynomialError` if `f` is not a polynomial in `vars`.
+See also [`poly_from_exponents_coefficients`](@ref).
 """
 function exponents_coefficients(
         f::Symbolic, vars::AbstractVector{Variable};
@@ -450,7 +451,8 @@ end
 """
     poly_from_exponents_coefficients(M, c, vars)
 
-The polynomial in `vars` with the exponents in the columns of `M` and the coefficients `c`.
+Construct the polynomial from the matrix of exponent vectors `M`, coefficient vector `c` and variables `vars`.
+This is the inverse of [`exponents_coefficients`](@ref).
 """
 function poly_from_exponents_coefficients(
         M::AbstractMatrix{<:Integer}, c::AbstractVector,
@@ -475,8 +477,8 @@ end
 """
     coefficients(f, vars; expanded = false)
 
-Return all coefficients of the polynomial `f` in the variables `vars`.
-Their order is the same as in [`exponents_coefficients`](@ref).
+Return all coefficients of the given polynomial `f` for the given variables `vars`.
+The order is the same as in [`exponents_coefficients`](@ref).
 """
 coefficients(f::Symbolic, vars::AbstractVector{Variable}; expanded::Bool = false) =
     exponents_coefficients(f, vars; expanded)[2]
@@ -484,7 +486,7 @@ coefficients(f::Symbolic, vars::AbstractVector{Variable}; expanded::Bool = false
 """
     degree(f, vars = variables(f); expanded = false)
 
-Compute the total degree of the polynomial `f` in `vars`.
+Compute the degree of the expression `f` in `vars`.
 """
 function degree(f::Symbolic, vars::AbstractVector{Variable} = variables(f); expanded::Bool = false)
     poly, gens = _to_sparse_poly_clean(f)
@@ -494,8 +496,7 @@ end
     degrees(fs, vars = variables(fs); expanded = false)
     degrees(F::System)
 
-Return the degrees of the polynomials in `fs` or the equations in `F`.
-The order is the same as in the input.
+Compute the degrees of the expressions `fs` in `vars`, or the degrees of the given system `F`.
 """
 degrees(fs::AbstractVector{<:Symbolic}, vars::AbstractVector{Variable} = variables(fs); expanded::Bool = false) =
     [degree(f, vars; expanded) for f in fs]
@@ -504,8 +505,8 @@ degrees(fs::AbstractVector{<:Symbolic}, vars::AbstractVector{Variable} = variabl
     is_homogeneous(f, vars = variables(f))
     is_homogeneous(F::System)
 
-Returns `true` if the polynomial `f`, or every equation of the system `F`, is homogeneous. If `F` has
-variable groups, it must be homogeneous in each group.
+Checks whether a given polynomial `f` is homogeneous in `vars`, or whether a given system `F` is homogeneous
+w.r.t. its variables (resp. variable groups).
 """
 function is_homogeneous(f::Symbolic, vars::AbstractVector{Variable} = variables(f); expanded::Bool = false)
     poly, gens = _to_sparse_poly_clean(f)
@@ -521,8 +522,8 @@ end
 """
     monomials(vars, d; affine = true, homogeneous = !affine)
 
-Create all monomials of degree at most `d` in `vars`. Use `affine = false` or
-`homogeneous = true` for monomials of degree exactly `d`.
+Create all monomials of degree at most `d` in the given variables `vars`. If `affine = false` or
+`homogeneous = true`, only the monomials of degree `d` are created.
 
 ```jldoctest
 julia> using HomotopyContinuation
@@ -547,8 +548,9 @@ end
 """
     dense_poly(vars, d; homogeneous = false, coeff_name = gensym(:c))
 
-A polynomial of degree `d` in `vars` with all monomials. Its coefficients are new variables. Returns the
-polynomial and the vector of the coefficients.
+Create a dense polynomial of degree `d` in the given variables `vars` where
+each coefficient is a parameter. Returns a tuple with the first argument being the polynomial
+and the second the parameters.
 
 ```julia-repl
 julia> @var x y;
@@ -568,8 +570,8 @@ end
 """
     coeffs_as_dense_poly(f, vars, d; homogeneous = false)
 
-The coefficients of `f` in the order of the coefficients of [`dense_poly`](@ref)`(vars, d)`. Missing terms
-have the coefficient zero.
+Given a polynomial `f` this returns a vector `c` of coefficients such that `f` is equal to the polynomial
+[`dense_poly`](@ref)`(vars, d; homogeneous = homogeneous)` with coefficients `c`.
 """
 function coeffs_as_dense_poly(f::Symbolic, vars::AbstractVector{<:Symbolic}, d::Integer; homogeneous::Bool = false)
     vvars = Variable[v isa Variable ? v : error("Expected Variable") for v in vars]
@@ -580,8 +582,8 @@ end
 """
     rand_poly(T = ComplexF64, vars, d; homogeneous = false)
 
-A random polynomial of degree `d` in `vars` with all monomials. The coefficients are independent samples
-of `randn(T)`.
+Create a random dense polynomial of degree `d` in the given variables `vars`.
+Each coefficient is sampled independently via `randn(T)`.
 """
 rand_poly(::Type{T}, vars::AbstractVector{<:Symbolic}, d::Integer; homogeneous::Bool = false) where {T} =
     dag_sum(randn(T) * m for m in monomials(vars, d; affine = !homogeneous))
@@ -609,7 +611,10 @@ end
 """
     get_num_den(f)
 
-The numerator and the denominator of the rational expression `f`.
+Computes numerator and denominator of `f`.
+
+Note that common factors are only compared symbolically. For instance, `(x-1)^2` and `x^2 - 2x + 1` are
+considered different.
 """
 function get_num_den(expr::Symbolic)
     id = Expression(expr).id; nd = _node(id)
@@ -669,7 +674,8 @@ end
 """
     is_polynomial(f)
 
-Returns `true` if the expression, or every equation of the system `f`, is a polynomial.
+Returns `true` if `f` is a polynomial (or a vector or system of polynomials).
+Returns `false` if `f` is not a polynomial but, e.g., a rational function.
 """
 is_polynomial(ex::Symbolic) = _is_poly_dag!(IdMap{Bool}(), Expression(ex).id)
 is_polynomial(fs::AbstractArray{<:Symbolic}) = all(is_polynomial, fs)
@@ -773,7 +779,7 @@ end
 """
     horner(f, vars = variables(f))
 
-Rewrite `f` with a multivariate Horner scheme. This reduces the number of multiplications.
+Rewrite `f` using a multivariate Horner scheme. This reduces the number of multiplications.
 """
 horner(ex::Symbolic, vars::AbstractVector{Variable} = variables(ex)) =
     _horner_dag!(IdMap{Expression}(), Expression(ex).id, _variable_ids(vars))

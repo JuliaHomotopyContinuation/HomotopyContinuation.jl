@@ -134,8 +134,9 @@ tapes(C::TapeCache, args...) = tapes(C, tape_vector_type(args...))
 """
     InterpretedSystem(F::System)
 
-The system `F` prepared for a fast numerical evaluation. `solve` and the other functions do this step
-themselves. It is useful if you evaluate `F` many times.
+An [`AbstractSystem`](@ref) which automatically generates a program for the
+fast evaluation of `F` and its Jacobian. This is useful if `F` is evaluated many times.
+Note that `solve` and the other functions construct an `InterpretedSystem` automatically.
 """
 mutable struct InterpretedSystem <: AbstractSystem
     @static if WASM_BUILD
@@ -218,15 +219,15 @@ end
 """
     evaluate!(u, F, x, p = nothing)
 
-Evaluate the system `F` at `x` and the parameters `p`. Store the values in `u`.
+Evaluate `F` for variables `x` and parameters `p` and store the result in `u`.
 """
 evaluate!(u, F::InterpretedSystem, x, p = nothing) =
     execute!(u, tapes(F.cache, x, p).eval, x, p)
 """
     evaluate_and_jacobian!(u, U, F, x, p = nothing)
 
-Evaluate the system `F` and its Jacobian matrix at `x` and the parameters `p`. Store the values in `u`
-and `U`.
+Evaluate `F` and its Jacobian for variables `x` and parameters `p` and
+store the results in `u` and `U`.
 """
 evaluate_and_jacobian!(u, U, F::InterpretedSystem, x, p = nothing) =
     evaluate_and_jacobian!(u, U, tapes(F.cache, x, p), x, p)
@@ -246,7 +247,8 @@ end
 """
     jacobian!(U, F, x, p = nothing)
 
-Store the Jacobian matrix of `F` at `x` and the parameters `p` in `U`.
+Evaluate the Jacobian of `F` for variables `x` and parameters `p`
+and store the result in `U`.
 """
 jacobian!(U, F::InterpretedSystem, x, p = nothing) = (evaluate_and_jacobian!(nothing, U, F, x, p); U)
 
@@ -270,8 +272,8 @@ end
     taylor!(u, Val(M), F::InterpretedSystem, x, p = nothing)
     taylor!(u, Val(M), H::InterpretedHomotopy, x, t, p = nothing)
 
-Evaluate the Taylor series through order `M`. A plain vector `u` receives
-the coefficient of order `M`. Use a [`TaylorVector`](@ref) for all coefficients.
+Compute the Taylor series up to order `M` of ``F(x,p)`` or ``H(x,t,p)``. If `u` is a vector, only the
+coefficient of order `M` is stored. To obtain all coefficients `u` has to be a [`TaylorVector`](@ref).
 """
 function taylor!(
         u::AbstractVector, Order::Val{M}, F::InterpretedSystem, x, p,
@@ -404,9 +406,9 @@ end
 """
     worker_system(F)
 
-Return a copy of the system `F` for another thread. The default is `deepcopy`. Define a method
-for your own system type if it uses data that `deepcopy` does not copy, for example a global
-buffer or the memory of a C library, or if a cheaper copy is possible.
+Returns a copy of the system `F` which can be used on another thread. The default is `deepcopy`.
+For your own system type it can be necessary to define a method of this function. This is the case if the system
+uses data that is not copied by `deepcopy`, for example a global buffer or the memory of a C library.
 """
 worker_system(F) = deepcopy(F)
 

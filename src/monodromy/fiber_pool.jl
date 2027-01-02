@@ -42,6 +42,9 @@ mutable struct FiberPool
     match_buf::Vector{Int}
     class_index::Union{Nothing, _BlockClassIndex, _DistanceIndex}
     lock::ReentrantLock
+    # Orbits whose path to the base parameters has no regular endpoint (at infinity,
+    # singular or excess). They are not sent there again.
+    no_endpoint::BitSet
 end
 
 function FiberPool(
@@ -73,6 +76,7 @@ function FiberPool(
         Int[],
         nothing,
         ReentrantLock(),
+        BitSet(),
     )
 end
 
@@ -162,6 +166,7 @@ function _clear_pool!(pool::FiberPool)
     empty!(pool.orbit_members)
     empty!(pool.discovered_via)
     empty!(pool.arrivals)
+    empty!(pool.no_endpoint)
     empty!(pool.index)
     pool.class_index = nothing
     pool.scale_init = false

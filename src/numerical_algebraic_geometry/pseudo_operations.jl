@@ -49,9 +49,10 @@ end
 """
     move_slice(PW::PseudoWitnessSet, M::LinearSubspace, N = fiber_slice(PW); seed = 0, threading = true)
 
-Track the lifts of `PW` to the image slice `M` (and the fiber slice `N`) and
-return the pseudo-witness set on the new slice. The slice keeps the product form
-π⁻¹(M) ∩ N. Every lift needs a regular endpoint, otherwise an error is thrown.
+Compute a new pseudo-witness set by moving the linear subspace that intersects the image to `M`. It is also possible to move the linear
+subspace that intersects the fibers to `N`. The preimages in the new pseudo-witness set lie on ``π^{-1}(M) ∩ N``.
+
+All paths must end in non-singular points. Otherwise, an error is thrown.
 """
 function move_slice(
         PW::PseudoWitnessSet, M::LinearSubspace, fiber_slice::LinearSubspace = PW.fiber_slice;
@@ -98,10 +99,9 @@ function _random_slice(PW::PseudoWitnessSet, rng)
 end
 
 """
-Product slices `π⁻¹(M) ∩ N` for pseudo-witness sets: an image slice `M` of codimension `d`
-in `ℂᵐ`, pulled back by `π`, and a fiber slice `N` of codimension `f` in `ℂⁿ`. Parameters
-are `[vec(A_im); b_im; vec(A_f); b_f]`. Trace translations move `b_im`, and the trace sums
-`π(x)`.
+The family of linear subspaces `π⁻¹(M) ∩ N` for pseudo-witness sets. Here, `M` is a linear subspace of codimension `d`
+in `ℂᵐ` that intersects the image of `π`, and `N` is a linear subspace of codimension `f` in `ℂⁿ` that intersects the fibers. The parameters
+are `[vec(A_im); b_im; vec(A_f); b_f]`. For the trace test `b_im` is moved, and the trace is the sum of the points `π(x)`.
 """
 struct _ProductSlices <: SliceFamily
     map::AbstractProjectionMap
@@ -265,21 +265,24 @@ function _pw_component(PW::PseudoWitnessSet, group::Vector{Int}, images, lifts, 
 end
 
 """
-    decompose(PW::PseudoWitnessSet; seed = 0, threading = true, trace_tol = 1e-8,
-        max_loops_no_progress = nothing, conjugation = true, retry = true, recover = retry)
+    decompose(PW::PseudoWitnessSet; options...)
 
-Split the image `Y = closure(π(X))` of a pseudo-witness set into irreducible components.
-This is the monodromy decomposition of [`decompose`](@ref) for witness sets, run on the
-lifts of `PW` with product slices: every loop moves the image slice `M` and the fiber
-slice `N`, so the slice keeps the form π⁻¹(M) ∩ N.
-The trace test sums the image points. Its tolerance `trace_tol` defaults to `1e-8`, as
-for [`pseudo_witness_set`](@ref): image slices are often far out, where pairs of points
-near a common asymptote have nearly linear traces. Lifts and image points reached by the loops that are
-missing in `PW` are added (`recover`). Orbits of lifts with the same image form one
-component.
+This function decomposes the closure of the image ``π(X)`` described by the pseudo-witness set `PW` into irreducible components.
+Returns a vector with one pseudo-witness set for each component. Their trace status is `:heuristic_complete`, `:trace_union` or `:inconclusive`, or
+`:not_applicable` if the image consists of points or is the whole space.
 
-Returns a vector of pseudo-witness sets, one per component, with trace status
-`:heuristic_complete`, `:trace_union` or `:inconclusive`.
+As in [`decompose`](@ref) for witness sets, the decomposition is computed by monodromy. In each loop both linear subspaces of `PW` are moved,
+and the trace is computed for the points in the image. Preimages of the same point belong to the same component.
+
+### Options
+
+* `trace_tol = 1e-8`: the tolerance for the trace test. It is smaller than for witness sets, because the trace of two points near a common asymptote is almost linear, when the linear subspace is far away from the origin.
+* `max_loops_no_progress`: the maximal number of monodromy loops without progress.
+* `recover = true`: if `true`, points that are missing in `PW` are added, when they are found by monodromy.
+* `retry = true`: if `true`, the decomposition is repeated with new loops, when the trace test fails. For `false` the default of `recover` is also `false`.
+* `conjugation = true`: if `true`, complex conjugation is used in the decomposition of real systems.
+* `threading = true`: Enable multi-threading for the computation.
+* `seed = 0`: choose the random seed.
 """
 function decompose(
         PW::PseudoWitnessSet; seed::Integer = 0,
@@ -360,9 +363,9 @@ function decompose(
 end
 
 """
-    decompose(pws::AbstractVector{PseudoWitnessSet}; kwargs...)
+    decompose(PWs::AbstractVector{PseudoWitnessSet}; options...)
 
-Decompose every pseudo-witness set and return all components in input order.
+Decompose every pseudo-witness set in `PWs`. Returns a vector with all components in the same order.
 """
 function decompose(pws::AbstractVector{PseudoWitnessSet}; kwargs...)
     out = PseudoWitnessSet[]
@@ -376,15 +379,15 @@ end
 ## Witness-set operations for pseudo-witness sets
 ##########################################################################
 
-"""Return the image slice `M` of a pseudo-witness set, as [`image_slice`](@ref)."""
+"""Get the linear subspace that intersects the image. This is the same as [`image_slice`](@ref)."""
 linear_subspace(PW::PseudoWitnessSet) = PW.image_slice
 
 """
     is_irreducible(PW::PseudoWitnessSet)
 
-Return true for a component from [`decompose`](@ref) whose trace test passed, or for a
-complete pseudo-witness set of degree 1, and `:undecided` otherwise. A passing trace test
-on a pseudo-witness set that was not decomposed only shows completeness.
+Return `true`, if it was computed that the image described by `PW` is irreducible, and `:undecided` otherwise. The value is `true` for the
+components from [`decompose`](@ref) with a successful trace test, and for complete pseudo-witness sets of degree 1.
+If `PW` was not decomposed, a successful trace test only shows that `PW` is complete.
 """
 function is_irreducible(PW::PseudoWitnessSet)
     decomposed = !isempty(PW.reports) && get(last(PW.reports), :stage, nothing) === :pseudo_decompose
@@ -439,11 +442,11 @@ function _compose_map(PW::PseudoWitnessSet, f)
 end
 
 """
-    pseudo_witness_set(PW::PseudoWitnessSet, map; kwargs...)
+    pseudo_witness_set(PW::PseudoWitnessSet, map; options...)
 
-Pseudo-witness set of the image of `closure(π(X))` under a further linear map: a matrix,
-coordinate indices or (for coordinate projections) target variables. The composed map
-`x ↦ A π(x)` is used with the lifts of `PW` as seed points.
+Compute a pseudo-witness set for the image of ``π(X)`` under another linear map. Here, `map` is a matrix `A` or a vector of coordinate indices.
+If `π` is a coordinate projection, `map` can also be a vector of variables. The new pseudo-witness set is computed for the
+map ``x ↦ A π(x)``, starting from the preimages stored in `PW`.
 """
 function pseudo_witness_set(PW::PseudoWitnessSet, map; kwargs...)
     return pseudo_witness_set(
@@ -453,18 +456,16 @@ function pseudo_witness_set(PW::PseudoWitnessSet, map; kwargs...)
 end
 
 """
-    project_witness(PW::PseudoWitnessSet, A; kwargs...)
+    project_witness(PW::PseudoWitnessSet, A::AbstractMatrix; options...)
 
-Project the image of `PW` further by `A`. Returns a pseudo-witness set, see
-[`pseudo_witness_set(::PseudoWitnessSet, map)`](@ref).
+Compute a pseudo-witness set for the image of ``π(X)`` under the linear map `A`. See [`pseudo_witness_set(::PseudoWitnessSet, map)`](@ref).
 """
 project_witness(PW::PseudoWitnessSet, A::AbstractMatrix; kwargs...) = pseudo_witness_set(PW, A; kwargs...)
 
 """
-    image_dimension(PW::PseudoWitnessSet, map; kwargs...)
+    image_dimension(PW::PseudoWitnessSet, map; options...)
 
-Dimension of the image of `closure(π(X))` under a further linear map, estimated at the
-lifts of `PW`.
+Compute the dimension of the image of ``π(X)`` under another linear map. The dimension is estimated at the preimages stored in `PW`.
 """
 image_dimension(PW::PseudoWitnessSet, map; kwargs...) =
     image_dimension(
@@ -485,17 +486,16 @@ function HCCore.sliced_system(PW::PseudoWitnessSet)
 end
 
 """
-    local_algebra(PW::PseudoWitnessSet, i = 1, j = 1; kwargs...)
+    local_algebra(PW::PseudoWitnessSet, i = 1, j = 1; options...)
 
-Local algebra of the source `X` at `lifts(PW)[i][j]`, the `j`-th point over the `i`-th
-image point. The original equations of `X` are cut with the image slice and the fiber
-slice. The keyword arguments are those of [`local_algebra`](@ref).
+Compute the local algebra of ``X`` at the point `lifts(PW)[i][j]`, which is the `j`-th preimage of the `i`-th point in the image.
+For this, the original equations of ``X`` are intersected with both linear subspaces of `PW`. The `options` are the same as for [`local_algebra`](@ref).
 
-The multiplicity is the one of `X`, not the one of the image. The image can have a smaller
-multiplicity, because `X` can be nonreduced in the direction of the fibers only.
+Note that this gives the multiplicity of ``X`` and not of the image. The multiplicity of the image can be smaller, because it is possible that ``X`` only has
+multiplicities in the direction of the fibers.
 
-# Example
-The equations define a double curve, but its image is the reduced parabola `y = x^2`.
+### Example
+The equations define a curve of multiplicity two, but its image is the parabola `y = x^2` with multiplicity one.
 ```julia
 @var x y u
 PW = pseudo_witness_set(System([y - x^2, u^2], [x, y, u]), [x, y])
@@ -506,11 +506,11 @@ local_algebra(PW::PseudoWitnessSet, i::Int = 1, j::Int = 1; kwargs...) =
     local_algebra(HCCore.sliced_system(PW), PW.lifts[i][j]; kwargs...)
 
 """
-    intersect_hypersurface(PW::PseudoWitnessSet, h; variables = target variables, kwargs...)
+    intersect_hypersurface(PW::PseudoWitnessSet, h; variables, options...)
 
-Intersect the image with the hypersurface `h = 0`, given in the target coordinates
-`variables`. For coordinate projections these default to the projected variables.
-Returns the components as pseudo-witness sets, see [`slice_pseudo_witness`](@ref).
+Intersect the image described by `PW` with the hypersurface `h = 0`. Here, `variables` are the coordinates of the target space, in which `h` is given. For
+coordinate projections the default is the vector of projected variables.
+Returns the components as a vector of pseudo-witness sets. See also [`slice_pseudo_witness`](@ref).
 """
 function intersect_hypersurface(
         PW::PseudoWitnessSet, h; variables = _target_variables(PW),
@@ -522,10 +522,10 @@ function intersect_hypersurface(
 end
 
 """
-    intersect_witness_sets(X::PseudoWitnessSet, Y::PseudoWitnessSet; kwargs...)
+    intersect_witness_sets(X::PseudoWitnessSet, Y::PseudoWitnessSet; options...)
 
-Intersect two images in the same target space by solving the fiber product. Returns the
-components as pseudo-witness sets, see [`intersect_pseudo_witness_sets`](@ref).
+Intersect two images in the same target space. For this, the equations of the fiber product are solved. Returns the components as a vector of
+pseudo-witness sets. See also [`intersect_pseudo_witness_sets`](@ref).
 """
 intersect_witness_sets(X::PseudoWitnessSet, Y::PseudoWitnessSet; kwargs...) =
     intersect_pseudo_witness_sets(X, Y; method = :product_nid, kwargs...).components
@@ -535,10 +535,10 @@ Base.intersect(PW::PseudoWitnessSet, h::Symbolic; kwargs...) = intersect_hypersu
 Base.intersect(h::Symbolic, PW::PseudoWitnessSet; kwargs...) = intersect(PW, h; kwargs...)
 
 """
-    diagonal_intersection(X::PseudoWitnessSet, Y::PseudoWitnessSet; kwargs...)
+    diagonal_intersection(X::PseudoWitnessSet, Y::PseudoWitnessSet; options...)
 
-Intersect two images by moving the pairs of image points onto the diagonal. Assumes a
-proper intersection. Returns the result as a vector of pseudo-witness sets.
+Intersect two images by intersecting their product with the diagonal. This assumes that the intersection is proper.
+Returns the components as a vector of pseudo-witness sets.
 """
 diagonal_intersection(X::PseudoWitnessSet, Y::PseudoWitnessSet; kwargs...) =
     intersect_pseudo_witness_sets(X, Y; method = :diagonal, kwargs...).components

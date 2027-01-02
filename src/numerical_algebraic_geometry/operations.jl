@@ -5,11 +5,12 @@ export project_witness, projection_fiber, projective_witness_sets, projective_ni
     tangent_space(F, x; rtol = 1e-10)
     tangent_space(W::WitnessSet, x; rtol = 1e-10)
 
-Return a basis of the kernel of the Jacobian matrix at the zero `x`. Its dimension can exceed
-the local dimension. For a witness set, `x` must lie on the variety of `W`. Factors of the
-equations that do not vanish on `W` are left out. At a point on two components, the kernel can
-still be larger than the tangent space of `W`. If `W` is projective, the result is the tangent
-space on its affine chart. It has the projective dimension.
+Returns a basis of the kernel of the Jacobian matrix of `F` at the zero `x`. If `x` is a singular point, the dimension of the kernel can be larger than
+the local dimension of the variety. `rtol` is the relative tolerance for the rank of the Jacobian matrix.
+
+For a witness set `W` the point `x` must lie on the variety described by `W`. In this case, factors of the equations that do not vanish on the
+variety are left out. Note that the kernel can still be larger than the tangent space, if `x` lies on two components. If `W` describes a variety
+in projective space, this returns the tangent space on the affine chart, which has the projective dimension.
 """
 function tangent_space(F, point::AbstractVector; rtol::Real = 1.0e-10)
     sys = _geometry_system(F)
@@ -25,11 +26,13 @@ function tangent_space(W::WitnessSet, x::AbstractVector; rtol::Real = 1.0e-10)
 end
 
 """
-    project_witness(W, A; ...)
+    project_witness(W::WitnessSet, A::AbstractMatrix; options...)
 
-Estimate the image dimension on the smooth locus. Use image equations as
-slice rows and add complementary source rows to cut the generic fiber.
-Keep the lifts of each image point. The image can omit points of its closure.
+Compute witness points for the image of the variety described by `W` under the linear map `A`. Returns a [`ProjectedWitness`](@ref).
+
+The dimension of the image is estimated at smooth points. The image is intersected with a linear subspace, and
+further linear equations are used to intersect the general fiber. For every point in the image the preimages in this intersection are stored.
+Note that the image is not necessarily closed.
 """
 function project_witness(
         W::WitnessSet, A::AbstractMatrix; seed::Integer = 0, tol::Real = 1.0e-8,
@@ -81,7 +84,12 @@ function project_witness(
     )
 end
 
-"""Solve the affine lift equations. A missing lift does not rule out closure membership."""
+"""
+    projection_fiber(F, A::AbstractMatrix, y::AbstractVector; options...)
+
+Compute the numerical irreducible decomposition of the fiber ``\\{x : F(x) = 0, Ax = y\\}``. The `options` are the same as for [`nid`](@ref).
+Note that `y` can be contained in the closure of the image, even if the fiber is empty.
+"""
 function projection_fiber(F, A::AbstractMatrix, y::AbstractVector; kwargs...)
     sys = _geometry_system(F)
     size(A) == (length(y), nvariables(sys)) || throw(DimensionMismatch("invalid projection"))
@@ -91,20 +99,18 @@ function projection_fiber(F, A::AbstractMatrix, y::AbstractVector; kwargs...)
 end
 
 """
-    intersect_witness_sets(X, Y; ...)
+    intersect_witness_sets(W::WitnessSet, V::WitnessSet; options...)
 
-Compute the intersection by imposing the diagonal in the product equations
-through substitution. Filter the resulting groups by numerical membership
-in each supplied witness set. Return the accepted components as a vector of
-witness sets. Groups whose membership is inconclusive are left out with a warning.
+Intersect the varieties described by `W` and `V`. Returns the irreducible components of the intersection as a vector of witness sets.
+Use `W ∩ V` to get one witness set for all components of the same dimension.
 
-Factors of the equations that do not vanish on the variety of an input are left out.
-Otherwise two components of the same system would have the same equations. If the equations
-have no such factors, a part of the intersection can stay hidden in a larger component of
-the combined equations. A warning tells you about this case.
-Use `X ∩ Y` to collect the accepted components on each slice into one witness set.
-For a lower dimensional set from a mixed intersection, `intersect_witness_sets`
-intersects that set alone, including points it shares with the larger components.
+For this, the equations of `W` and `V` are solved together, and for each component it is tested whether it is contained in both varieties. If a
+[`membership`](@ref) test is inconclusive, the component is left out and a warning is printed.
+
+Factors of the equations that do not vanish on the variety are left out. If there are no such factors, a part of the
+intersection can be contained in a larger component of the combined equations. In this case, a warning is printed.
+
+If `W` comes from an intersection that also has components of larger dimension, the points that `W` shares with them are also returned.
 """
 intersect_witness_sets(X::WitnessSet, Y::WitnessSet; kwargs...) =
     _accepted_intersection(X, Y; kwargs...).components
@@ -131,17 +137,28 @@ _warn_hidden(r) = isempty(r.hiding) || @warn string(
 )
 
 """
-    intersect(W::WitnessSet, V::WitnessSet)
+    intersect(W::WitnessSet, V::WitnessSet; options...)
     W ∩ V
 
-Intersect the varieties of two witness sets. Collect the accepted components on
-each slice into one [`WitnessSet`](@ref). Return that set when there is only one,
-or a vector for an empty intersection or several sets. If you intersect each set
-in a mixed-dimensional result with a hypersurface, points on a larger component
-of the full intersection do not count as isolated points. A lower dimensional
-set is then marked `W.residual`. Use `intersect(W, V; residual = false)` to
-intersect that set independently, or [`intersect_witness_sets`](@ref) to get
-its individual components.
+This intersects the varieties described by the witness sets `W` and `V`. Returns a [`WitnessSet`](@ref), if all components of the
+intersection have the same dimension. Otherwise, a vector of witness sets is returned. This vector is empty, if the intersection is empty.
+See [`intersect_witness_sets`](@ref) for the irreducible components of the intersection.
+
+If the intersection has components of different dimensions, the witness sets of smaller dimension have `residual == true`. When such a
+witness set is intersected with a hypersurface, only points are returned that do not lie on a component of larger dimension.
+Use `intersect(W, V; residual = false)` to get all points.
+
+### Example
+
+The following example intersects a curve with a sphere.
+
+```julia-repl
+julia> @var x y z
+julia> H = witness_set(x^2 + y^2 + z^2 - 1)
+julia> W = witness_set([x^2 + y^2 - 4; (x-1)^2 + (z-1)^2 - 1], codim = 2)
+julia> degree(intersect(W, H))
+8
+```
 """
 function Base.intersect(
         X::WitnessSet, Y::WitnessSet;
@@ -194,14 +211,14 @@ function _intersection_result(sets, all_sets = sets)
 end
 
 """
-    intersect(W::WitnessSet, h::Expression)
+    intersect(W::WitnessSet, h::Expression; options...)
     W ∩ h
 
-Intersect the variety of `W` with the hypersurface `h = 0`. Return one witness
-set if the intersection has one nonempty slice, or a vector otherwise. If
-`W.residual` is true, the cut keeps the equations of the larger components.
-Use `intersect(W, h; residual = false)` to cut `W` alone.
-See `intersect_hypersurface` for the options and path reports.
+This intersects the variety described by `W` with the hypersurface `h = 0`. Returns a [`WitnessSet`](@ref), if all components of the
+intersection have the same dimension, and a vector of witness sets otherwise.
+
+If `W.residual` is `true`, points on components of larger dimension of the previous intersection are left out. Use `intersect(W, h; residual = false)` to get
+all points. See [`intersect_hypersurface`](@ref) for the `options`.
 """
 function Base.intersect(W::WitnessSet, h::Symbolic; residual::Bool = W.residual, kwargs...)
     if residual
@@ -216,9 +233,9 @@ end
 Base.intersect(h::Symbolic, W::WitnessSet; kwargs...) = intersect(W, h; kwargs...)
 
 """
-    intersect_witness_sets(W::WitnessSet, h::Expression)
+    intersect_witness_sets(W::WitnessSet, h::Expression; options...)
 
-Return the components of `W ∩ h` as a vector of witness sets.
+Intersect the variety described by `W` with the hypersurface `h = 0`. Returns the irreducible components of the intersection as a vector of witness sets.
 """
 function intersect_witness_sets(
         W::WitnessSet, h::Symbolic; progress = nothing, show_progress = nothing,
@@ -314,12 +331,14 @@ function _projective_chart(F, groups, seed)
 end
 
 """
-    projective_nid(F; groups=nothing, seed=0, ...)
+    projective_nid(F; groups = nothing, seed = 0, options...)
 
-Decompose a homogeneous or multihomogeneous zero set in a generic affine
-chart. Keep one normalization equation per projective factor. A component
-contained in the excluded hyperplanes would be missed. For products,
-the degree of an affine component is not a multidegree.
+Computes the numerical irreducible decomposition of a variety in a product of projective spaces. Returns a [`ProjectiveDecomposition`](@ref).
+Here, `F` is a homogeneous or multihomogeneous polynomial system, and `groups` are the groups of variables. By default, all variables are in one group. The `options` are the same as for [`nid`](@ref).
+
+The decomposition is computed on a random affine chart with one linear equation for each projective space. Components that are contained in
+the hyperplanes at infinity of this chart are not found. Note that for a product of projective spaces the degree of a component is not a multidegree.
+See [`projective_witness_sets`](@ref) for the multidegrees.
 """
 function projective_nid(F; groups = nothing, seed::Integer = 0, kwargs...)
     chart = _projective_chart(F, groups, seed)
@@ -334,10 +353,13 @@ function projective_nid(F; groups = nothing, seed::Integer = 0, kwargs...)
 end
 
 """
-    projective_witness_sets(F, dimensions; groups=[variables(F)], ...)
+    projective_witness_sets(F, dimensions; groups = nothing, seed = 0, options...)
 
-Use one patch per projective factor. Each tuple of cut counts specifies
-one multidegree entry. Supply multihomogeneous equations.
+Computes multidegrees of a variety in a product of projective spaces. Here, `F` is a multihomogeneous polynomial system, and
+`groups` are the groups of variables. By default, all variables are in one group.
+
+Each entry of `dimensions` is a tuple with the number of linear equations for each projective space and specifies one entry of the multidegree.
+Returns a vector with one [`MultidegreeWitness`](@ref) for each entry of `dimensions`. The points are computed on a random affine chart.
 """
 function projective_witness_sets(
         F, dimensions; groups = nothing, seed::Integer = 0,
@@ -410,15 +432,18 @@ end
 const index_subsets = _index_subsets
 
 """
-    singular_locus(F; expected_rank, ...)
+    singular_locus(F; expected_rank, max_minors = 10_000, options...)
+    singular_locus(W::WitnessSet; expected_rank = codim(W), options...)
 
-Add Jacobian minors of the expected rank. For nonreduced input this finds
-rank drops of the original equations. These are candidates for further
-local analysis. Rank alone does not establish an embedded component.
+Computes the numerical irreducible decomposition of the set of points in ``F=0``, at which the rank of the Jacobian matrix is smaller than `expected_rank`.
+For this, the minors of the Jacobian matrix are added to the equations. An error is thrown, if there are more than `max_minors` minors.
+The other `options` are the same as for [`nid`](@ref).
 
-`singular_locus(W)` returns the rank drops on the variety of the witness set `W`. The default
-of `expected_rank` is `codim(W)`. The intersection of `W` with other components of its
-equations also belongs to the result.
+If the equations have multiplicities, the rank drops of the original equations are computed. The rank alone does not decide
+whether there is an embedded component. For this, see [`local_algebra`](@ref).
+
+For a witness set `W` only the components on the variety described by `W` are returned. Note that the intersection of `W` with other components
+of its equations also belongs to the result.
 """
 function singular_locus(W::WitnessSet; expected_rank::Int = codim(W), workers::Int = 1, kwargs...)
     D = singular_locus(
@@ -452,15 +477,16 @@ function singular_locus(F; expected_rank::Int, max_minors::Int = 10_000, kwargs.
 end
 
 """
-    ed_critical_points(F, center; ...)
+    ed_critical_points(F, center; options...)
+    ed_critical_points(W::WitnessSet, center; options...)
 
-Find the Euclidean distance (ED) critical points: the isolated regular
-stationary points of the squared distance to `center` on a smooth
-complete intersection by Lagrange multipliers. Inspect the singular locus
-separately. Real critical points alone do not describe the topology.
+Computes the Euclidean distance (ED) critical points. These are the critical points of the squared distance to `center` on the variety defined by
+``F=0``. Returns [`EDCriticalPoints`](@ref). The `options` are the same as for [`witness_superset`](@ref).
 
-For a witness set `W` as first argument, return only the points on the variety of `W`. The
-equations of `W` must still present a complete intersection.
+The critical points are computed with Lagrange multipliers. For this, the variety must be a smooth complete intersection, and only isolated
+non-singular solutions are returned. Singular points of the variety can be computed with [`singular_locus`](@ref).
+
+For a witness set `W` only the points on the variety described by `W` are returned. The equations of `W` must also define a complete intersection.
 """
 function ed_critical_points(
         W::WitnessSet, center::AbstractVector;
@@ -502,11 +528,12 @@ end
 export real_points_per_component, diagonal_intersection, deflate_witness
 
 """
-    real_points_per_component(F, center; ...)
+    real_points_per_component(F, center; options...)
 
-Collect real regular critical points and isolated real points of the
-Jacobian rank-drop locus. The output is a sample. It cannot certify
-emptiness or count connected components.
+Computes real points on the variety defined by ``F=0``. Here, `F` is a system with real coefficients. Returns [`RealPointsPerComponent`](@ref).
+
+The points are the real [`ed_critical_points`](@ref) for `center` and the isolated real points of the [`singular_locus`](@ref). Note that this is only a sample.
+It does not show that there are no real points, and it does not give the number of connected components.
 """
 function real_points_per_component(
         F, center::AbstractVector{<:Real}; seed::Integer = 0,
@@ -529,11 +556,13 @@ function real_points_per_component(
 end
 
 """
-    diagonal_intersection(X, Y; seed=0, ...)
+    diagonal_intersection(W::WitnessSet, V::WitnessSet; seed = 0, options...)
 
-Move the product witnesses to the diagonal with additional linear cuts
-for a proper intersection. A nontransverse endpoint is retained in the
-path report. Use `intersect_witness_sets` to search for excess dimensions.
+Intersect the varieties described by `W` and `V` by intersecting their product with the diagonal. Returns a [`NumericalIrreducibleDecomposition`](@ref)
+that is not decomposed.
+
+This assumes that the intersection is proper, i.e., it has dimension `dim(W) + dim(V) - n`, where `n` is the number of variables. Use [`intersect_witness_sets`](@ref) to
+also find components of larger dimension. Singular endpoints are only contained in the field `reports`.
 """
 function diagonal_intersection(
         X::WitnessSet, Y::WitnessSet; seed::Integer = 0,
@@ -587,11 +616,19 @@ function diagonal_intersection(
 end
 
 """
-    deflate_witness(F, L, points; max_depth=3, ...)
+    deflate_witness(F, L::LinearSubspace, points; max_depth = 3, options...)
 
-For generic points with the same rank, add Jacobian minors until the
-slice has regular witnesses. Keep the system before deflation in `W.system`.
-A special point can give a different rank sequence from the generic point.
+Computes a witness set from witness `points` at which the Jacobian matrix does not have full rank. Returns a [`DeflatedWitness`](@ref).
+
+In each step, minors of the Jacobian matrix are added to the equations until the points are non-singular solutions on the (affine)
+linear subspace `L`. The system before the deflation is stored in `W.system`, where `W` is the new witness set.
+The points must be general points of a component, and the Jacobian matrix must have the same rank at all points. At a special point the ranks can be different.
+
+### Options
+
+* `max_depth = 3`: the maximal number of deflation steps.
+* `max_minors = 10_000`: the maximal number of minors in one step.
+* `rtol = 1e-9`: the relative tolerance for the rank of the Jacobian matrix.
 """
 function deflate_witness(
         F, L::LinearSubspace, points; max_depth::Int = 3,
@@ -648,10 +685,19 @@ end
 """
     ProjectedWitness
 
-Result of [`project_witness`](@ref). Fields: `dimension` and `fiber_dimension` of the
-image, `projection`, `image_slice`, `source_slice`, `images` (witness points of the
-image), `lifts` (their preimages), `groups` (indices of the lifts of each image point)
-and `all_paths_regular`.
+The result of [`project_witness`](@ref).
+
+## Fields
+
+* `dimension`: the dimension of the image.
+* `fiber_dimension`: the dimension of the general fiber.
+* `projection`: the matrix of the linear map.
+* `image_slice`: the linear equations that intersect the image.
+* `source_slice`: the (affine) linear subspace that contains the preimages.
+* `images`: the witness points of the image.
+* `lifts`: the preimages of these points.
+* `groups`: the indices of the preimages of each point in `images`.
+* `all_paths_regular`: this is `true`, if there is one preimage for each point in the original witness set.
 """
 @named_result ProjectedWitness
 export ProjectedWitness
@@ -681,8 +727,14 @@ end
 """
     ProjectiveDecomposition
 
-Result of [`projective_nid`](@ref). Fields: `system`, `groups` (the projective factors),
-`patches` (one affine chart equation per factor) and `decomposition`.
+The result of [`projective_nid`](@ref).
+
+## Fields
+
+* `system`: the polynomial system.
+* `groups`: the groups of variables, one for each projective space.
+* `patches`: the equations of the affine chart, one for each projective space.
+* `decomposition`: the [`NumericalIrreducibleDecomposition`](@ref) on the affine chart.
 """
 @named_result ProjectiveDecomposition
 export ProjectiveDecomposition
@@ -711,8 +763,16 @@ end
 """
     MultidegreeWitness
 
-One entry of [`projective_witness_sets`](@ref). Fields: `counts` (linear cuts per
-projective factor), `patches`, `cuts`, `points`, `degree` and `reports`.
+One entry of the multidegree computed by [`projective_witness_sets`](@ref).
+
+## Fields
+
+* `counts`: the number of linear equations for each projective space.
+* `patches`: the equations of the affine chart.
+* `cuts`: the linear equations.
+* `points`: the witness points.
+* `degree`: the number of witness points.
+* `reports`: information about the paths.
 """
 @named_result MultidegreeWitness
 export MultidegreeWitness
@@ -735,8 +795,14 @@ end
 """
     EDCriticalPoints
 
-Result of [`ed_critical_points`](@ref). Fields: `points` (all isolated regular critical
-points of the squared distance to `center`), `real_points`, `result` and `center`.
+The result of [`ed_critical_points`](@ref).
+
+## Fields
+
+* `points`: the isolated non-singular critical points of the squared distance to `center`.
+* `real_points`: the real critical points.
+* `result`: the witness superset of the system with Lagrange multipliers.
+* `center`: the given point.
 """
 @named_result EDCriticalPoints
 export EDCriticalPoints
@@ -761,8 +827,13 @@ end
 """
     RealPointsPerComponent
 
-Result of [`real_points_per_component`](@ref). Fields: `points` (real sample points), `critical`
-(a [`EDCriticalPoints`](@ref)) and `singular` (the decomposition of the rank-drop locus).
+The result of [`real_points_per_component`](@ref).
+
+## Fields
+
+* `points`: the real points.
+* `critical`: the [`EDCriticalPoints`](@ref).
+* `singular`: the numerical irreducible decomposition of the singular locus.
 """
 @named_result RealPointsPerComponent
 export RealPointsPerComponent
@@ -791,8 +862,12 @@ end
 """
     DeflatedWitness
 
-Result of [`deflate_witness`](@ref). Fields: `witnesses` (a witness set of the deflated
-system) and `ranks` (the Jacobian rank at each deflation step).
+The result of [`deflate_witness`](@ref).
+
+## Fields
+
+* `witnesses`: a [`WitnessSet`](@ref) for the system after the deflation.
+* `ranks`: the rank of the Jacobian matrix in each step.
 """
 @named_result DeflatedWitness
 export DeflatedWitness

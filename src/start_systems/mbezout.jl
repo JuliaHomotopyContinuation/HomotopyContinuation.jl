@@ -242,11 +242,11 @@ function _MBezoutDPScratch(n::Int)
 end
 
 """
-    mbezout_dp(D::AbstractMatrix{<:Integer}, m::AbstractVector{<:Integer}) -> Union{Int128,BigInt}
+    mbezout_dp(D::AbstractMatrix{<:Integer}, m::AbstractVector{<:Integer})
 
-Exact coefficient of `∏ u_g^{m_g}` in `∏_{i=1}^n (∑_{g=1}^k D[i,g] u_g)` via mixed-radix
-dynamic programming with suffix-capacity pruning. Automatically promotes to `BigInt` on
-`Int128` overflow.
+Compute the multi-homogeneous Bézout number for the degrees `D[i,g]` of equation `i` in the variable group `g` and the
+group sizes `m`. This is the coefficient of `∏ u_g^{m_g}` in `∏_{i=1}^n (∑_{g=1}^k D[i,g] u_g)`. It is computed
+by dynamic programming. The result is an `Int128`, or a `BigInt` if this is too small.
 """
 function mbezout_dp(
         D::AbstractMatrix{<:Integer},
@@ -630,12 +630,12 @@ Base.@nospecializeinfer function _find_optimal_partition_core(
 end
 
 """
-    find_optimal_partition(supports::Vector{Matrix{Int32}}; exact_max_n = 9) -> (groups, bound)
-    find_optimal_partition(sys::ModelKit.System; exact_max_n = 9) -> (groups, bound)
+    find_optimal_partition(F::System; exact_max_n = 9)
+    find_optimal_partition(supports::Vector{Matrix{Int32}}; exact_max_n = 9)
 
-Discover the variable partition minimizing the multi-homogeneous Bézout bound:
-- Exact set-partition DFS for `n ≤ exact_max_n` (default `9`, Bell number `B_9 = 21,147`),
-- Agglomerative merge trajectory + 1-variable relocation/split local search for `n ≥ 10`.
+Find a partition of the variables for which the multi-homogeneous Bézout number is small. Returns a tuple with the
+first argument being the partition and the second the multi-homogeneous Bézout number. If there are at most `exact_max_n` variables,
+all partitions are considered and the result is optimal. For more variables a heuristic is used.
 """
 function find_optimal_partition(supports::Vector{Matrix{Int32}}; exact_max_n::Int = 9)
     n = length(supports)

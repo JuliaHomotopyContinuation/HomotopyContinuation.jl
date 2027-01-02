@@ -256,8 +256,7 @@ else # !WASM_BUILD
         ScaledSystem(F, row_scale, col_scale)
         ScaledSystem(F; row_scale = ones(size(F, 1)), col_scale = ones(size(F, 2)))
 
-    Non-parametric runtime wrapper representing `y ↦ row_scale ⊙ F(col_scale ⊙ y; p)` around
-    any [`OpaqueSystem`](@ref) or algebraic system `F`.
+    Construct the system `row_scale ⊙ F(col_scale ⊙ y; p)` in the variables `y`. Here, `⊙` is the entrywise product.
     """
     mutable struct ScaledSystem <: AbstractRuntimeSystem
         const F::OpaqueSystem
@@ -441,9 +440,8 @@ else # !WASM_BUILD
     @doc """
         FixedParamSystem(F, p)
 
-    Non-parametric runtime wrapper fixing parameters `p` of any [`OpaqueSystem`](@ref) or
-    algebraic system `F` without rebuilding symbolic DAGs or tapes. Update parameters in place
-    with `set_parameters!(S, p_new)`.
+    Construct a system from the given system `F` with the given parameters `p` fixed. In contrast to a symbolic
+    substitution, the parameters can be changed afterwards with `set_parameters!(S, p_new)`.
     """
     mutable struct FixedParamSystem <: AbstractRuntimeSystem
         const F::OpaqueSystem
@@ -582,8 +580,8 @@ else # !WASM_BUILD
         PatchedSystem(F, v::AbstractVector[, b = 1.0])
         PatchedSystem(F, patches::AbstractVector{<:AbstractVector})
 
-    Non-parametric runtime wrapper appending linear equations `A x - b = 0` (default `b = ones`)
-    to any [`OpaqueSystem`](@ref) or algebraic system `F`. Update patches in place with
+    Construct the system which consists of the equations of `F` and the linear equations `A x - b = 0`.
+    By default, all entries of `b` are one. The linear equations can be changed with
     `set_patches!(S, A_new[, b_new])`.
     """
     mutable struct PatchedSystem <: AbstractRuntimeSystem
@@ -888,9 +886,8 @@ else # !WASM_BUILD
     @doc """
         ComposedSystem(outer, inner)
 
-    Non-parametric runtime wrapper representing `x ↦ outer(inner(x))` with exact chain-rule
-    Jacobians and exact Faà di Bruno Taylor composition across `ComplexF64`, `ComplexDF64`,
-    `ComplexQD`, and `ComplexVec{2,4,8}`. Arbitrary nesting depths compile once total.
+    Construct the composition `outer(inner(x))` of two systems. The derivatives are computed with the chain rule.
+    It is also possible to compose more than two systems by nesting.
     """
     mutable struct ComposedSystem <: AbstractRuntimeSystem
         const outer::OpaqueSystem
@@ -1367,11 +1364,9 @@ else # !WASM_BUILD
     @doc """
         LinearBlendHomotopy(G, F; gamma = 1)
 
-    Non-parametric [`AbstractHomotopy`](@ref) representing the straight-line homotopy
-    `H(x, c) = (1 - c) F(x) + γ c G(x)` from start system `G` (`c = 1`) to target system `F`
-    (`c = 0`), backed by [`OpaqueSystem`](@ref). Automatically inherits zero-allocation scalar
-    F64/DD/QD tracking, mixed-DD residual polish, 2/4/8-wide SIMD batch tracking, packed SIMD
-    chord Newton, and Krawczyk certification when `F` has a symbolic representation.
+    Construct the straight line homotopy `H(x, t) = γ t G(x) + (1 - t) F(x)` where `γ` is `gamma`. In contrast to
+    [`StraightLineHomotopy`](@ref) the systems `G` and `F` do not need to have a symbolic representation.
+    The solutions can be certified if `F` has one.
     """
     struct LinearBlendHomotopy <: AbstractHomotopy
         G::OpaqueSystem
@@ -1604,11 +1599,9 @@ else # !WASM_BUILD
         ScaledHomotopy(H, row_scale, col_scale)
         ScaledHomotopy(H; row_scale = ones(size(H, 1)), col_scale = ones(size(H, 2)))
 
-    Non-parametric runtime homotopy wrapper `H̃(y, c) = row_scale ⊙ H(col_scale ⊙ y, c)` around
-    any [`AbstractHomotopy`](@ref) `H` (stored as an [`OpaqueHomotopy`](@ref)). Supports
-    scalar F64/mixed-DD/DD/QD tracking, 2/4/8-wide SIMD batch tracking, packed chord Newton,
-    and Krawczyk certification. Use `scale_point(H̃, x)` and `unscale_point(H̃, y)` to map
-    between original `x` and scaled `y` coordinates.
+    Construct the homotopy `row_scale ⊙ H(col_scale ⊙ y, t)` in the variables `y`. Here, `⊙` is the entrywise product.
+    For the result `K`, the functions `scale_point(K, x)` and `unscale_point(K, y)` convert between
+    the variables `x` of `H` and the variables `y`.
     """
     struct ScaledHomotopy <: AbstractHomotopy
         inner::OpaqueHomotopy
@@ -2043,9 +2036,9 @@ else # !WASM_BUILD
         PatchedHomotopy(H, v::AbstractVector[, b = 1.0])
         PatchedHomotopy(H, patches::AbstractVector{<:AbstractVector})
 
-    Non-parametric runtime homotopy wrapper appending linear patch equations `A x - b = 0`
-    (default `b = ones`) to any [`AbstractHomotopy`](@ref) `H` (including underdetermined
-    homogeneous homotopies). Update patches in place with `set_patches!(H, A_new[, b_new])`.
+    Construct the homotopy which consists of the equations of `H` and the linear equations `A x - b = 0`.
+    By default, all entries of `b` are one. This is useful for homogeneous homotopies with fewer equations than
+    variables. The linear equations can be changed with `set_patches!(H, A_new[, b_new])`.
     """
     mutable struct PatchedHomotopy <: AbstractHomotopy
         const inner::OpaqueHomotopy
@@ -2553,14 +2546,13 @@ else # !WASM_BUILD
     @doc """
         SlicedHomotopy(H, L::LinearSubspace; mode = :auto)
 
-    Non-parametric runtime homotopy wrapper restricting any [`AbstractHomotopy`](@ref) `H`
-    to an affine [`LinearSubspace`](@ref) `L`:
-    - `mode = :intrinsic`: tracks intrinsic coordinates `z ∈ ℂᵏ` with `x = u0 + Y z` (`m × k`).
-    - `mode = :extrinsic`: appends extrinsic subspace equations `A x - b = 0` (`(m + c) × n`).
-    - `mode = :auto`: selects `:intrinsic` when `dim(L) ≥ 1`, else `:extrinsic`.
+    Construct the restriction of the homotopy `H` to the linear subspace `L`. The subspace can be changed with
+    `set_subspace!(K, L_new)`, where `K` is the restricted homotopy. The functions `slice_coordinates(K, x)` and
+    `lift_coordinates(K, z)` convert between points `x` in the ambient space and the variables `z` of `K`.
 
-    Use `slice_coordinates(H_s, x)` and `lift_coordinates(H_s, z)` to convert between ambient
-    and sliced coordinates, and `set_subspace!(H_s, L_new)` to update `L` in place.
+    ### Options
+    * `mode = :auto`: If `:intrinsic`, the variables are the intrinsic coordinates of `L`. If `:extrinsic`, the
+      equations of `L` are added to the equations of `H`. The default is `:intrinsic` if the dimension of `L` is at least one.
     """
     mutable struct SlicedHomotopy <: AbstractHomotopy
         const inner::OpaqueHomotopy
@@ -3092,7 +3084,7 @@ else # !WASM_BUILD
     end
 
     # ---------------------------------------------------------------------------
-    # 9. Seamless integration with existing v2/v3 public constructors
+    # 9. Integration with the public constructors
     # ---------------------------------------------------------------------------
     # Normalize all runtime system wrappers into `ParameterHomotopy{OpaqueSystem}` so every
     # composition shares one compiled `ParameterHomotopy` / `BatchWorkspace` specialization.

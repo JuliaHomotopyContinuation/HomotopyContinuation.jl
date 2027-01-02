@@ -3,7 +3,7 @@ export certify, SolutionCertificate, CertificationResult, is_certified, certific
     duplicate_groups, distinctness_proven
 
 # Certification of endpoints with the Krawczyk operator and ε-inflation (Breiding, Rose,
-# Timme 2023; ported from v2's certification.jl). For an approximate zero x̃ of a square
+# Timme 2023). For an approximate zero x̃ of a square
 # system F, a nonsingular matrix C ≈ J(x̃)⁻¹ and a polydisk X ∋ x̃,
 #
 #     K(x̃, X) = x̃ - C F(x̃) + (I - C J(X)) (X - x̃).
@@ -22,14 +22,20 @@ const _CertArbMat = WASM_BUILD ? Nothing : Union{Nothing, Arblib.AcbMatrix}
 """
     SolutionCertificate
 
-Result of certifying one endpoint. For a certified square system the uniqueness polydisk
-contains exactly one zero, and the enclosure contains that zero. Use `uniqueness`
-and `enclosure` for the Float64 disk test. When `arb_uniqueness` and `arb_enclosure`
-are present, use those two fields for the proof. The Float64 `uniqueness` field then
-holds comparison data. A narrow Arb box can contain no representable Float64 point.
+Result of [`certify`](@ref) for a single solution. Contains the given solution and, if the certification was successful, two vectors of complex intervals in which
+the true solution is contained. Use [`certified_solution_interval`](@ref) and [`certified_solution_interval_after_krawczyk`](@ref) to obtain them. See also [`is_certified`](@ref),
+[`is_real`](@ref) and [`is_complex`](@ref).
 
-`solution` is the midpoint of `enclosure`. `precision` is 53 for the Float64 disk
-test or the working precision of the Arb test. `real` means the zero is proven real.
+## Fields
+
+* `certified`: Whether the certification was successful.
+* `real`: Whether the true solution is certified to be real.
+* `precision`: The precision (in bits) that was used. It is 53 if `Float64` was sufficient.
+* `solution`: The midpoint of `enclosure` as a `Vector{ComplexF64}`.
+* `enclosure` and `uniqueness`: Disks in the complex plane for every coordinate. There is exactly one solution in the product of the disks in `uniqueness`, and it is contained in
+  the product of the disks in `enclosure`.
+* `arb_enclosure` and `arb_uniqueness`: The corresponding intervals, if arbitrary precision was necessary, and `nothing` otherwise. In this case, they have to be used
+  instead of `enclosure` and `uniqueness`.
 """
 struct SolutionCertificate
     index::Int
@@ -59,7 +65,7 @@ SolutionCertificate(index, x) = SolutionCertificate(index, false, false, 0, Vect
 """
     is_certified(c::SolutionCertificate)
 
-Returns `true` if `c` proves that there is exactly one zero in its interval.
+Returns `true` if `c` is a certificate that `certified_solution_interval(c)` contains a unique zero.
 """
 is_certified(c::SolutionCertificate) = c.certified
 is_real(c::SolutionCertificate) = c.real
@@ -67,11 +73,15 @@ is_real(c::SolutionCertificate) = c.real
 """
     CertificationResult
 
-`certificates[i]` belongs to the i-th endpoint. `classes[i]` is 0 for an uncertified
-endpoint; certified endpoints with the same class are proven to be the same zero.
-`undecided` lists pairs of certified endpoints in different classes whose enclosures
-overlap but are not proven equal (empty for all practical inputs; then the classes are
-exactly the distinct zeros).
+The result of [`certify`](@ref) for multiple solutions.
+Contains a vector of [`SolutionCertificate`](@ref)s as well as a list of certificates
+which correspond to the same true solution.
+
+## Fields
+
+* `certificates`: The certificates in the order of the given solutions.
+* `classes`: Two certificates with the same entry in `classes` correspond to the same true solution. The entry is 0 if a solution could not be certified.
+* `undecided`: The pairs of certificates for which it could not be decided whether they correspond to the same true solution. See [`distinctness_proven`](@ref).
 """
 struct CertificationResult
     certificates::Vector{SolutionCertificate}
@@ -83,10 +93,10 @@ CertificationResult(cs, classes, undecided) = CertificationResult(cs, classes, u
 
 export show_straight_line_program
 """
-    show_straight_line_program([io,] C)
+    show_straight_line_program(C)
+    show_straight_line_program(io::IO, C)
 
-Print the evaluation instructions used by [`certify`](@ref). A collection
-assembled from independent certificates need not have a common program.
+Print a representation of the used straight line program. This throws an error if `C` does not contain a straight line program.
 """
 show_straight_line_program(C::CertificationResult) = show_straight_line_program(stdout, C)
 function show_straight_line_program(io::IO, C::CertificationResult)
@@ -113,32 +123,42 @@ end
 """
     certificates(C)
 
-The [`SolutionCertificate`](@ref)s of `C`, one for each given solution.
+Obtain the stored [`SolutionCertificate`](@ref)s. There is one for each given solution.
 """
 certificates(R::CertificationResult) = R.certificates
 """
     ncertified(C)
 
-The number of certified solutions of `C`. Some of them can be equal, see
+Returns the number of certified solutions. Some of them can be equal, see
 [`ndistinct_certified`](@ref).
 """
 ncertified(R::CertificationResult) = count(is_certified, R.certificates)
 """
     nreal_certified(C)
 
-The number of certified real solutions of `C`.
+Returns the number of certified real solutions.
 """
 nreal_certified(R::CertificationResult) = count(is_real, R.certificates)
-"Number of distinct certified zeros (classes), assuming undecided pairs are distinct."
+"""
+    ndistinct_certified(C)
+
+Returns the number of distinct certified solutions. Pairs of solutions for which this could not be
+decided are counted as distinct, see [`distinctness_proven`](@ref).
+"""
 ndistinct_certified(R::CertificationResult) = length(unique(filter(!iszero, R.classes)))
 """
     ndistinct_real_certified(C)
 
-The number of distinct certified real solutions of `C`.
+Returns the number of distinct certified real solutions.
 """
 ndistinct_real_certified(R::CertificationResult) =
     length(unique(R.classes[i] for i in eachindex(R.classes) if is_real(R.certificates[i])))
-"Groups of endpoints (indices, length ≥ 2) proven to be the same zero."
+"""
+    duplicate_groups(C)
+
+Returns the groups of indices of those given solutions that are certified to be the same solution.
+Groups with only one element are left out.
+"""
 function duplicate_groups(R::CertificationResult)
     g = Dict{Int, Vector{Int}}()
     for (i, c) in enumerate(R.classes)
@@ -146,7 +166,11 @@ function duplicate_groups(R::CertificationResult)
     end
     return sort!([v for v in values(g) if length(v) > 1])
 end
-"True if every pair of certified endpoints is proven either distinct or equal."
+"""
+    distinctness_proven(C)
+
+Returns `true` if for every pair of certified solutions it is proven that they are distinct or that they are equal.
+"""
 distinctness_proven(R::CertificationResult) = isempty(R.undecided)
 
 function Base.show(io::IO, R::CertificationResult)
@@ -222,7 +246,7 @@ function _print_certificate_intervals(io, c)
     return
 end
 
-# Preserve the v2 report format independently of the interactive display.
+# Keep the format of the report independent of the interactive display.
 _write_certificate(io, c::SolutionCertificate) = Printing.block(io) do io
     println(io, "SolutionCertificate:")
     _print_candidate(io, c)
@@ -499,8 +523,7 @@ end
 """
     CertifyCache(F::InterpretedSystem)
 
-Buffers for [`certify`](@ref). Supports both square (`m == n`) and overdetermined (`m > n`)
-systems.
+Contains the necessary data structures for [`certify`](@ref). The system `F` can be square or overdetermined.
 """
 mutable struct CertifyCache
     const F::InterpretedSystem
@@ -2152,7 +2175,7 @@ end
     certify_endpoint!(cache, x, p, index; level = :full, max_precision = CERTIFY_MAX_PRECISION,
                       real_system)
 
-Certify one endpoint `x` of `cache.F(x; p) = 0`; see [`certify`](@ref).
+Certify a single solution `x` of `cache.F(x; p) = 0`. See also [`certify`](@ref).
 """
 @native_nospecializeinfer function certify_endpoint!(
         c::CertifyCache, @nospecialize(x::AbstractVector),
@@ -2194,16 +2217,27 @@ certifiable(F::ModelKit.InterpretedSystem) = F
 certifiable(F) = nothing
 
 """
-    certify(F, xs, p = nothing; level = :full, max_precision = CERTIFY_MAX_PRECISION,
-            threading = true, summary = false, batch_size = 256, cache = nothing,
-            refine_solution = true, progress = :auto)
-    certify(F, xs, p, cache::CertificationCache; kwargs...)
+    certify(F, solutions, [p, certify_cache]; options...)
+    certify(F, result, [p, certify_cache]; options...)
 
-Certify the approximate zeros `xs` of the square or overdetermined system `F(x; p)` (a `System` or
-`InterpretedSystem`) with the Krawczyk method, and decide which certified zeros are
-distinct. The default result is a [`CertificationResult`](@ref).
-With `progress = :auto` a progress display is shown on a live terminal.
-The option `show_progress` remains available as an alias for `progress`.
+Attempt to certify that the given approximate `solutions` correspond to true solutions
+of the polynomial system ``F(x;p)``. Also attempts to certify for each solution whether it
+approximates a real solution. The certification is done using interval arithmetic and the
+Krawczyk method[^Moo77]. Returns a [`CertificationResult`](@ref) which additionally returns
+the number of distinct solutions. For more details see [^BRT20].
+
+## Options
+
+* `show_progress`: If `true` shows a progress bar of the certification process. By default, it is displayed on an interactive terminal.
+* `max_precision`: The maximal accuracy (in bits) that is used in the certification process.
+* `refine_solution = true`: Whether to refine the solutions with Newton's method before the certification.
+* `summary = false`: If `true`, only the numbers are returned and not the certificates. See [`CertificationSummary`](@ref).
+* `batch_size = 256`: The number of solutions that are certified together.
+* `threading = true`: Enable multi-threading for the computation.
+* `cache`: A [`CertificationCache`](@ref).
+
+[^Moo77]: Moore, Ramon E. "A test for existence of solutions to nonlinear systems." SIAM Journal on Numerical Analysis 14.4 (1977): 611-615.
+[^BRT20]: Breiding, P., Rose, K. and Timme, S. "Certifying zeros of polynomial systems using interval arithmetic." arXiv:2011.05000.
 """
 function certify end
 
@@ -2255,7 +2289,6 @@ end
     end
     return true
 end
-
 
 @noinline function _acb_mid_to_qd(V::Union{Arblib.AcbRefVector, Arblib.AcbMatrix})
     n = size(V, 1)
@@ -2363,13 +2396,13 @@ end
 """
     ncomplex_certified(C)
 
-The number of certified solutions of `C` that are proven not to be real.
+Returns the number of certified solutions that are certified to be non-real.
 """
 ncomplex_certified(R::CertificationResult) = count(_proven_nonreal, certificates(R))
 """
     ndistinct_complex_certified(C)
 
-The number of distinct certified solutions of `C` that are proven not to be real.
+Returns the number of distinct certified solutions that are certified to be non-real.
 """
 ndistinct_complex_certified(R::CertificationResult) =
     length(Set(R.classes[i] for i in eachindex(R.classes) if _proven_nonreal(R.certificates[i])))
@@ -2394,20 +2427,22 @@ export solution_candidate, initial_solution, certified_solution,
 """
     solution_candidate(c::SolutionCertificate)
 
-The numerical solution that `c` belongs to.
+Returns the given provided solution candidate.
 """
 solution_candidate(c::SolutionCertificate) = c.candidate
 
-"""The v2 name for [`solution_candidate`](@ref)."""
+"""The same as [`solution_candidate`](@ref)."""
 initial_solution(c::SolutionCertificate) = solution_candidate(c)
-"""The v2 name for [`certified_solution_interval`](@ref)."""
+"""The same as [`certified_solution_interval`](@ref)."""
 certified_solution(c::SolutionCertificate) = certified_solution_interval(c)
 
 """
     certified_solution_interval(c::SolutionCertificate)
 
-An `Arblib.AcbMatrix` with bounds on the uniqueness region. For the disk test,
-uniqueness applies to the disks, not the corners of their rectangular bounds. Returns `nothing` if `is_certified(c)` is `false`.
+Returns an `Arblib.AcbMatrix` representing a vector of complex intervals where a unique
+zero of the system is contained in. Returns `nothing` if `is_certified(c)` is `false`.
+
+If `Float64` was sufficient for the certification, the zero is unique in a product of disks. In this case, the intervals are the smallest rectangles that contain these disks.
 """
 function certified_solution_interval(c::SolutionCertificate)
     is_certified(c) || return nothing
@@ -2418,8 +2453,9 @@ end
 """
     certified_solution_interval_after_krawczyk(c::SolutionCertificate)
 
-Return the tighter enclosure obtained by the Krawczyk step, or `nothing` on failure.
-For the disk test, both interval functions give rectangular bounds on the proof disks.
+Returns an `Arblib.AcbMatrix` representing a vector of complex intervals where a unique
+zero of the system is contained in.
+This is the result of applying the Krawczyk operator to `certified_solution_interval(c)`. Returns `nothing` if `is_certified(c)` is `false`.
 """
 function certified_solution_interval_after_krawczyk(c::SolutionCertificate)
     is_certified(c) || return nothing
@@ -2440,8 +2476,9 @@ end
 """
     solution_approximation(c::SolutionCertificate)
 
-The midpoint of [`certified_solution_interval_after_krawczyk`](@ref) as a `Vector{ComplexF64}`. Returns
-`nothing` if `is_certified(c)` is `false`.
+If `is_certified(c)` is `true` this returns the midpoint of
+[`certified_solution_interval_after_krawczyk`](@ref) as a `Vector{ComplexF64}`.
+Returns `nothing` if `is_certified(c)` is `false`.
 """
 function solution_approximation(c::SolutionCertificate)
     is_certified(c) || return nothing
@@ -2452,15 +2489,15 @@ end
 """
     is_complex(c::SolutionCertificate)
 
-Returns `true` if `c` proves that the zero is not real. If `is_real(c)` and `is_complex(c)` are
-both `false`, the certificate does not decide this.
+Returns `true` if `c` certifies that the certified solution interval
+contains a non-real complex zero of the system. If both `is_real(c)` and `is_complex(c)` are `false`, it could not be decided whether the zero is real.
 """
 is_complex(c::SolutionCertificate) = _proven_nonreal(c)
 
 """
     distinct_certificates(C::CertificationResult)
 
-One certificate for each distinct certified zero.
+Obtain the certificates corresponding to the determined distinct solution intervals.
 """
 function distinct_certificates(C::CertificationResult)
     seen = Set{Int}()
@@ -2470,7 +2507,7 @@ end
 """
     distinct_solutions(C::CertificationResult)
 
-One numerical solution for each distinct certified zero.
+Obtain the solutions corresponding to the determined distinct solution intervals.
 """
 function distinct_solutions(C::CertificationResult)::Vector{Vector{ComplexF64}}
     out = Vector{ComplexF64}[]

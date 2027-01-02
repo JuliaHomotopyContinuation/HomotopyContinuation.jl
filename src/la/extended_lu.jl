@@ -619,8 +619,8 @@ end
 """
     inv_matrix!(C, F, e, Δ)
 
-Compute `C ≈ A⁻¹` from an already-factored `F` using work vectors `e` and `Δ` of length `n`.
-Uses LAPACK `zgetri!` for `SplitLU` with `n ≥ $(LAPACK_INV_MIN)` when `USE_LAPACK` is enabled.
+Compute the inverse of a matrix from its factorization `F` and store it in `C`. Here, `e` and `Δ` are vectors of length `n` used for intermediate results.
+For a `SplitLU` with `n ≥ $(LAPACK_INV_MIN)` the LAPACK function `zgetri!` is used, if `USE_LAPACK` is enabled.
 """
 function inv_matrix!(C::AbstractMatrix{T}, F, e::Vector{T}, Δ::Vector{T}) where {T}
     n = length(e)
