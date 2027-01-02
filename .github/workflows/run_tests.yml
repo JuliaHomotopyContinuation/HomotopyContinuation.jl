@@ -134,7 +134,7 @@ jobs:
       - uses: julia-actions/setup-julia@latest
         with:
           version: '1.13'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - uses: astral-sh/setup-uv@v5
