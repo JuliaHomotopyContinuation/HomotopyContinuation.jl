@@ -48,6 +48,7 @@ makedocs(
             "Certified tracking" => "certified_tracking.md",
             "Geometry" => "geometry.md",
             "Projections" => "projections.md",
+            "Visualization" => "visualization.md",
             "Checkpoints" => "checkpoints.md",
         ],
         "Miscellaneous" => "misc.md",

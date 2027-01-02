@@ -56,6 +56,10 @@ import ..StartSystems:
     needs_unlimited_support, choose_start_strategy, count_strategy_paths,
     build_start, bundle_name, build_bundle_pools, solve_bundle, start_system_symbol
 
+# The mixed cells of a fine mixed subdivision, for the Visualization submodule
+subdivision_cells(support, rng) =
+    MixedSubdivisions.fine_mixed_cells(support; rng, show_progress = false)
+
 include("polyhedral/binomial_hnf.jl")
 include("polyhedral/toric_homotopy.jl")
 include("polyhedral/toric_stage1.jl")

@@ -150,6 +150,14 @@ export AbstractProjectionMap, AuditFinding, AuditReport, CrossCheckResult,
     verify_pseudo_witness, witness_set, witness_sets, witness_superset,
     witness_supersets
 
+# Layer 12: Pictures of real varieties and related objects, as HTML files or (with
+# the Makie extension) figures.
+@static if !WASM_BUILD
+    include("Visualization.jl")
+    using .Visualization
+    export visualize, save_html
+end
+
 # Pkgimage precompilation workload
 !WASM_BUILD && include("precompile.jl")
 
