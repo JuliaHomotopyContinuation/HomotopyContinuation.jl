@@ -17,6 +17,42 @@ struct _PolyhedralBundle <: AbstractStartBundle
     vars::Vector{ModelKit.Variable}
 end
 
+function _shift_to_axes(A::Matrix{Int32})
+    m, n = size(A)
+    shifted = copy(A)
+    @inbounds for i in 1:m
+        low = A[i, 1]
+        for k in 2:n
+            low = min(low, A[i, k])
+        end
+        for k in 1:n
+            shifted[i, k] -= low
+        end
+    end
+    return shifted
+end
+
+# Some variable divides all terms.
+function _has_monomial_factor(A::Matrix{Int32})
+    for j in axes(A, 1)
+        smallest = typemax(Int32)
+        for k in axes(A, 2)
+            smallest = min(smallest, A[j, k])
+        end
+        smallest > 0 && return true
+    end
+    return false
+end
+
+function _append_zero_column(A::Matrix{Int32})
+    m, n = size(A)
+    B = zeros(Int32, m, n + 1)
+    @inbounds for k in 1:n, i in 1:m
+        B[i, k] = A[i, k]
+    end
+    return B
+end
+
 function _prepare_polyhedral_supports(
         supports::Vector{Matrix{Int32}},
         coeffs::Vector{Vector{ComplexF64}};
@@ -29,8 +65,7 @@ function _prepare_polyhedral_supports(
         for i in 1:n
             A = supports[i]
             size(A, 2) <= 1 && return nothing # single monomial => 0 roots in (ℂ*)^n
-            mins = minimum(A; dims = 2)
-            supp[i] = A .- mins
+            supp[i] = _shift_to_axes(A)
             target_cfs[i] = copy(coeffs[i])
         end
     else
@@ -48,7 +83,7 @@ function _prepare_polyhedral_supports(
                 supp[i] = copy(A)
                 target_cfs[i] = cf
             else
-                supp[i] = hcat(A, zeros(Int32, n, 1))
+                supp[i] = _append_zero_column(A)
                 push!(cf, zero(ComplexF64))
                 target_cfs[i] = cf
             end
@@ -279,7 +314,49 @@ struct _ToricCellSetupCtx{TL <: AbstractVector{<:AbstractVector{<:Integer}}}
     cell_r::Matrix{Int}
 end
 
-function _setup_toric_cell_with_hnf!(
+# The factors of the Hermite normal form `V * U = L` in the precisions of `_ToricCellSolver`.
+struct _HermiteFactors
+    L_f64::Matrix{Float64}
+    U_f64::Matrix{Float64}
+    L_dd::Matrix{Float64x2}
+    U_dd::Matrix{Float64x2}
+    L_big::Union{Nothing, Matrix{BigInt}}
+    U_big::Union{Nothing, Matrix{BigInt}}
+    diagL::Vector{Int}
+    fast_phase::Bool # all entries are small enough for Float64 phases
+end
+
+function _HermiteFactors(L::Matrix{TI}, U::Matrix{TI}) where {TI <: Integer}
+    n = size(L, 1)
+    L_f64 = Matrix{Float64}(undef, n, n)
+    U_f64 = Matrix{Float64}(undef, n, n)
+    max_LU = zero(TI)
+    @inbounds for k in eachindex(L, U)
+        L_f64[k] = Float64(L[k])
+        U_f64[k] = Float64(U[k])
+        max_LU = max(max_LU, abs(L[k]), abs(U[k]))
+    end
+    diagL = Vector{Int}(undef, n)
+    for k in 1:n
+        diagL[k] = Int(L[k, k])
+    end
+    fast_phase = max_LU <= 64
+    if max_LU > 10^14
+        no_dd = Matrix{Float64x2}(undef, 0, 0)
+        return _HermiteFactors(L_f64, U_f64, no_dd, no_dd, Matrix{BigInt}(L), Matrix{BigInt}(U), diagL, fast_phase)
+    end
+    n_dd = fast_phase ? 0 : n
+    L_dd = Matrix{Float64x2}(undef, n_dd, n_dd)
+    U_dd = Matrix{Float64x2}(undef, n_dd, n_dd)
+    # every entry is exact in Float64
+    @inbounds for k in eachindex(L_dd, U_dd)
+        L_dd[k] = Float64x2(L_f64[k])
+        U_dd[k] = Float64x2(U_f64[k])
+    end
+    return _HermiteFactors(L_f64, U_f64, L_dd, U_dd, nothing, nothing, diagL, fast_phase)
+end
+
+function _setup_toric_cell_solver!(
         ctx::_ToricCellSetupCtx,
         cid::Int,
         cell::MixedSubdivisions.MixedCell,
@@ -287,29 +364,26 @@ function _setup_toric_cell_with_hnf!(
         Δlg::Vector{Float64},
         w_tmp::Vector{Float64},
         e_cell::Vector{Int},
-        L::Matrix{TI},
-        U::Matrix{TI},
-    ) where {TI <: Integer}
+        factors::_HermiteFactors,
+    )
     n = ctx.n
     supp = ctx.supp
     virtual_log2 = ctx.virtual_log2
     g_cfs = ctx.g_cfs
     tbl = ctx.tbl
-    L_f64 = Float64.(L)
-    U_f64 = Float64.(U)
-    max_LU = max(
-        maximum(abs, U; init = zero(TI)),
-        maximum(abs, L; init = zero(TI))
-    )
-    max_V = maximum(abs, V_buf; init = Int32(0))
-    fast_phase = max_LU <= 64
-    need_big = max_LU > 10^14
-    L_big = need_big ? Matrix{BigInt}(L) : nothing
-    U_big = need_big ? Matrix{BigInt}(U) : nothing
-    L_dd = (fast_phase || need_big) ? Matrix{Float64x2}(undef, 0, 0) : Float64x2.(L)
-    U_dd = (fast_phase || need_big) ? Matrix{Float64x2}(undef, 0, 0) : Float64x2.(U)
-    diagL = Int[Int(L[k, k]) for k in 1:n]
-    inv_diagL_dd = (fast_phase || need_big) ? Float64x2[] : Float64x2[inv(Float64x2(d)) for d in diagL]
+    L_f64, U_f64, L_dd, U_dd = factors.L_f64, factors.U_f64, factors.L_dd, factors.U_dd
+    L_big, U_big, diagL = factors.L_big, factors.U_big, factors.diagL
+    fast_phase, need_big = factors.fast_phase, L_big !== nothing
+    max_V = Int32(0)
+    for v in V_buf
+        max_V = max(max_V, abs(v))
+    end
+    inv_diagL_dd = Float64x2[]
+    if !fast_phase && !need_big
+        for d in diagL
+            push!(inv_diagL_dd, inv(Float64x2(d)))
+        end
+    end
     vol128 = Int128(1)
     for d in diagL
         vol128 = Base.checked_mul(vol128, Int128(d))
@@ -427,13 +501,6 @@ function _setup_toric_cell_with_hnf!(
         r0, φ_f64, φ_turns, copy(V_buf), neg_gb_over_ga, L_big, U_big, fast_phase, max_V,
         vol, 0, Int32(cid)
     )
-
-    mh, m_max = exact_cell_exponents(supp, ctx.lifting, cell, L, U, tbl.eq_ptr)
-    cell_m_hat = ctx.cell_m_hat
-    @inbounds for t in 1:tbl.M_tot
-        cell_m_hat[t, cid] = mh[t]
-    end
-    ctx.cell_ρ[cid] = clamp(sqrt(m_max), 1.0, 2048.0)
     return nothing
 end
 
@@ -460,7 +527,14 @@ function _setup_toric_cell!(
         Δlg[i] = virtual_log2[i][bi] - virtual_log2[i][ai]
     end
     L, U = column_hnf(V_buf)
-    return _setup_toric_cell_with_hnf!(ctx, cid, cell, V_buf, Δlg, w_tmp, e_cell, L, U)
+    _setup_toric_cell_solver!(ctx, cid, cell, V_buf, Δlg, w_tmp, e_cell, _HermiteFactors(L, U))
+    mh, m_max = exact_cell_exponents(supp, ctx.lifting, cell, L, U, ctx.tbl.eq_ptr)
+    cell_m_hat = ctx.cell_m_hat
+    @inbounds for t in 1:ctx.tbl.M_tot
+        cell_m_hat[t, cid] = mh[t]
+    end
+    ctx.cell_ρ[cid] = clamp(sqrt(m_max), 1.0, 2048.0)
+    return nothing
 end
 
 function _build_polyhedral_components(
@@ -540,7 +614,7 @@ function _build_polyhedral_components(
 
     nw_cell = max(1, min(workers, Threads.nthreads(:default), n_cells))
     if nw_cell > 1 && n_cells >= 16
-        cell_work = [
+        cell_work = Tuple{Matrix{Int32}, Vector{Float64}, Vector{Float64}, Vector{Int}}[
             (
                 Matrix{Int32}(undef, n, n), Vector{Float64}(undef, n),
                 Vector{Float64}(undef, n), Vector{Int}(undef, n),
@@ -603,9 +677,12 @@ function _build_polyhedral_components(
     F_exprs = Vector{ModelKit.Expression}(undef, n)
     for i in 1:n
         G_exprs[i] = ModelKit.horner(ModelKit.poly_from_exponents_coefficients(supp[i], g_cfs[i], vars), vars)
-        shifted_i = only_torus && any(>(Int32(0)), minimum(supports[i]; dims = 2))
+        shifted_i = only_torus && _has_monomial_factor(supports[i])
         if shifted_i
-            nz = Int[k for k in eachindex(target_cfs[i]) if !iszero(target_cfs[i][k])]
+            nz = Int[]
+            for k in eachindex(target_cfs[i])
+                iszero(target_cfs[i][k]) || push!(nz, k)
+            end
             F_exprs[i] = isempty(nz) ? zero(ModelKit.Expression) :
                 ModelKit.horner(ModelKit.poly_from_exponents_coefficients(supp[i][:, nz], target_cfs[i][nz], vars), vars)
         else

@@ -435,13 +435,11 @@ function build_scaled_system(
     end
     # DAG-preserving power-of-2 substitution (bit-exact in F64/DD/QD/Arb; preserves factored
     # expressions and `defs`!)
-    sub_dict = Dict{ModelKit.Symbolic, Any}(
-        vars[j] => (
-            sc.e_var[j] == 0 ? ModelKit.Expression(vars[j]) :
-                ModelKit.Expression(sc.d_scale[j]) * vars[j]
-        )
-            for j in 1:n
-    )
+    sub_dict = Dict{ModelKit.Symbolic, Any}()
+    for j in 1:n
+        sub_dict[vars[j]] = sc.e_var[j] == 0 ? ModelKit.Expression(vars[j]) :
+            ModelKit.Expression(sc.d_scale[j]) * vars[j]
+    end
     new_defs = Pair{ModelKit.Variable, ModelKit.Expression}[
         lhs => ModelKit.subs(rhs, sub_dict) for (lhs, rhs) in ModelKit.definitions(sys_spec)
     ]
@@ -487,7 +485,7 @@ function _unscale_solve_result(
     )
     sc.is_identity && return R
     unscaled_records, unscaled_clusters = _unscale_records_and_clusters(R, sc.e_var)
-    conflicts = [copy(c) for c in R.conflicts]
+    conflicts = Vector{Int}[copy(c) for c in R.conflicts]
     unsure = copy(R.unsure)
     seconds = copy(R.seconds)
     cert_out = certify_records!(
@@ -526,7 +524,7 @@ function _lift_ab_initio_torn_result(
     lifted_records, lifted_clusters = lift_torn_records_and_clusters(
         R_core, F_lift, ev_dd, core_idx, n_full, q_empty, q_dd, q_dd, x_dd_buf, out_dd_buf
     )
-    conflicts = [copy(c) for c in R_core.conflicts]
+    conflicts = Vector{Int}[copy(c) for c in R_core.conflicts]
     unsure = copy(R_core.unsure)
     seconds = copy(R_core.seconds)
     ok_idx = Int[i for i in eachindex(lifted_records) if is_nonsingular(lifted_records[i])]

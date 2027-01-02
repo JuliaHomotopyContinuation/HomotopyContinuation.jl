@@ -60,11 +60,20 @@ function set_remaining! end
 @inline segment_endpoints(seg) = seg.seg
 @inline _segment_ends_at_target(seg) = segment_endpoints(seg)[2] == 0
 
-# Elapsed fraction of a linear chord starting exactly at p. The Taylor slope
-# already includes the chord length. Keep the small displacement for DD/QD too.
-struct StartTime
-    t::Float64
+# A time on a chord: `value` is the remaining fraction, or the elapsed fraction if
+# `from_start`. Each end keeps the full relative precision of the distance to it.
+struct PathTime
+    value::Float64
+    from_start::Bool
 end
+PathTime(r::Real) = PathTime(Float64(r), false)
+
+@inline remaining_time(r::Real) = Float64(r)
+@inline remaining_time(at::PathTime) = at.from_start ? 1 - at.value : at.value
+
+# The time passed to a homotopy with segment type `S`. A homotopy that brings its own
+# segment gets the plain remaining time; the segments of this package take a `PathTime`.
+@inline homotopy_time(::Type, at) = remaining_time(at)
 
 # Shared remaining-time chord state (`c: 1 -> 0`) used by all non-parameter built-in
 # homotopies (total-degree, multi-homogeneous, coefficient, toric, and subspace).
@@ -76,6 +85,7 @@ mutable struct ChordSegment
     chord::Bool
     const work::Any
 end
+@inline homotopy_time(::Type{ChordSegment}, at::PathTime) = at
 
 make_chord_segment(work = nothing) =
     ChordSegment(
@@ -106,23 +116,26 @@ end
     return S
 end
 
-@inline function set_remaining!(S::ChordSegment, ::AbstractHomotopy, clock::StartTime)
+@inline function set_remaining!(S::ChordSegment, H::AbstractHomotopy, at::PathTime)
+    at.from_start || return set_remaining!(S, H, at.value)
+    t = at.value
     if S.chord
         ca, cb = S.seg
         d = ca - cb
-        S.c = ca - clock.t * d
-        S.omc = (ComplexF64(1.0) - ca) + clock.t * d
+        S.c = ca - t * d
+        S.omc = (ComplexF64(1.0) - ca) + t * d
         S.dc = cb - ca
     else
-        S.c = ComplexF64(1.0 - clock.t)
-        S.omc = ComplexF64(clock.t)
+        S.c = ComplexF64(1.0 - t)
+        S.omc = ComplexF64(t)
         S.dc = ComplexF64(-1.0)
     end
     return S
 end
 
-@inline function _chord_c_omc_dc(::Type{E}, S::ChordSegment, at::StartTime) where {E}
-    tR = convert(real(E), at.t)
+@inline function _chord_c_omc_dc(::Type{E}, S::ChordSegment, at::PathTime) where {E}
+    at.from_start || return _chord_c_omc_dc(E, S, at.value)
+    tR = convert(real(E), at.value)
     if !S.chord
         tR == zero(real(E)) && return (one(E), zero(E), -one(E))
         omcE = E(tR)

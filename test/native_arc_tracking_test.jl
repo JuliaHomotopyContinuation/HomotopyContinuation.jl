@@ -261,7 +261,7 @@ end
     end
 end
 
-@testset "Compacted degree-2 arc predictor parity (poly pdeg=1/2, rational, chord switch)" begin
+@testset "Arc predictor agrees with the Taylor coefficients of F(x(s), p(s)) (poly pdeg=1/2, rational, chord switch)" begin
     HC = HomotopyContinuation
     rng = Random.Xoshiro(844)
     @var x[1:3] p[1:4]
@@ -298,9 +298,16 @@ end
         H = ParameterHomotopy(F, p0, p1; path = :arc, bend = 0.375)
         W = HC.HCCore.BatchWorkspace(H)
         HC.HCCore.init_batch_homotopy!(W, H)
-        tape = ModelKit.arc_predictor_tape(F.cache, ModelKit.ComplexVec8)
-        u_fast = zeros(ModelKit.ComplexVec8, 3)
-        u_ref = zeros(ModelKit.ComplexVec8, 3)
+        tapes = ModelKit.tapes(F.cache, Vector{ModelKit.ComplexVec8})
+        u = zeros(ModelKit.ComplexVec8, 3)
+        function coefficient(k, tx, w)
+            radius = 0.1
+            nodes = [radius * cispi(2m / 32) for m in 0:31]
+            series(A, j, s) = sum(ModelKit.lane(A.data[i, j], w) * s^(i - 1) for i in axes(A.data, 1))
+            return sum(nodes) do s
+                F([series(tx, j, s) for j in 1:3], [series(W.tp_arc, j, s) for j in 1:4]) ./ s^k
+            end ./ length(nodes)
+        end
         for (ca, cb, is_chord) in ((1.0, 0.0, false), (0.8, 0.2, true))
             HC.HCCore.set_batch_chord!(W, H, ca, cb, is_chord)
             @test W.arc_chord_ready
@@ -309,8 +316,6 @@ end
                     W.r_buf[w] = 0.05 + 0.9 * rand(rng)
                 end
                 HC.HCCore._pack_arc_params!(W, ca, cb, H.bend[], H.arc_weights, true)
-                HC.HCCore._pack_arc_params_into!(W.p_arc, 0, W, ca, cb)
-                HC.HCCore._pack_arc_p1_from_r!(W, ca, cb)
                 for i in 1:3
                     v0 = ModelKit.ComplexVec8(ntuple(_ -> randn(rng), 8), ntuple(_ -> randn(rng), 8))
                     v1 = ModelKit.ComplexVec8(ntuple(_ -> 0.1 * randn(rng), 8), ntuple(_ -> 0.1 * randn(rng), 8))
@@ -319,16 +324,10 @@ end
                     W.tx2.data[1, i] = v0; W.tx2.data[2, i] = v1
                     W.tx3.data[1, i] = v0; W.tx3.data[2, i] = v1; W.tx3.data[3, i] = v2
                 end
-                tag = (objectid(W), W.slope_gen)
                 for (K, tx) in ((1, W.tx1), (2, W.tx2), (3, W.tx3))
-                    ModelKit.taylor!(u_ref, Val(K), F, tx, W.tp_arc, K > 1, true)
-                    ModelKit.execute_arc_predictor_fast!(
-                        u_fast, Val(K), tape, tx, W.p_arc, W.p_arc_quad, tag, K > 1
-                    )
-                    for i in 1:3, w in 1:8
-                        a = ModelKit.lane(u_ref[i], w)
-                        b = ModelKit.lane(u_fast[i], w)
-                        @test isapprox(b, a; rtol = 1.0e-12, atol = 1.0e-12)
+                    ModelKit.arc_predict!(u, tapes, Val(K), tx, W.tp_arc)
+                    for w in 1:8
+                        @test isapprox(ModelKit.lane.(u, w), coefficient(K, tx, w); rtol = 1.0e-10)
                     end
                 end
             end

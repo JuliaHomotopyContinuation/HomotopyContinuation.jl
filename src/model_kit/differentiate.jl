@@ -57,13 +57,13 @@ Base.@nospecializeinfer function symbolic_gradient(@nospecialize(f::Symbolic), @
     root = Expression(f).id
     n = length(vars)
     (root == ID_ZERO || n == 0) && return fill(zero(Expression), n)
-    var_ids = Set{Int32}(v.expr_id for v in vars)
-    min_vid = minimum(var_ids)
+    var_ids = _variable_ids(vars)
+    min_vid = Int32(minimum(var_ids))
     root < min_vid && return fill(zero(Expression), n)
 
     # Topological forward filter: mark ONLY nodes that depend on at least one target variable
-    topo = sort!(collect(_reachable_dag_ids((root,); min_id = min_vid)))
-    has_var = Set{Int32}()
+    topo = Int32[id for id in _reachable_dag_ids((root,); min_id = min_vid)]
+    has_var = Set{Int}()
     for id in topo
         if id in var_ids
             push!(has_var, id)
@@ -75,7 +75,8 @@ Base.@nospecializeinfer function symbolic_gradient(@nospecialize(f::Symbolic), @
     end
     root in has_var || return fill(zero(Expression), n)
 
-    adj_terms = Dict{Int32, Vector{Expression}}(root => Expression[one(Expression)])
+    adj_terms = IdMap{Vector{Expression}}()
+    adj_terms[root] = Expression[one(Expression)]
     @inline function acc_adj!(cid::Int32, delta::Expression)
         (cid in has_var && delta.id != ID_ZERO) || return
         vt = get(adj_terms, cid, nothing)

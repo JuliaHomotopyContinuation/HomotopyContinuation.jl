@@ -46,7 +46,7 @@ function _tagged_branch_body(obj::Symbol, call::Expr, branches)
 end
 
 const UNROLLED_LU_MAX = 5
-const UNROLLED_SOLVE_MAX = WASM_BUILD ? 8 : 14
+const UNROLLED_SOLVE_MAX = 7
 const LAPACK_LU_MIN = 160
 const LAPACK_INV_MIN = 64
 
@@ -435,7 +435,7 @@ end
     n == 0 && return F
     USE_LAPACK && F.use_lapack && return _ldiv_lapack_in_place!(F, 'N')
     $([:(n == $i && return _ldiv_unrolled_inplace!(F, Val($i))) for i in 1:UNROLLED_SOLVE_MAX]...)
-    return _ldiv_loop_inplace!(F)
+    return _ldiv_tiled_inplace!(F)
 end
 
 @noinline function _cdiv_safe(br::Float64, bi::Float64, ar::Float64, ai::Float64)
@@ -461,59 +461,81 @@ end
     return _cdiv_safe(br, bi, ar, ai)
 end
 
-function _ldiv_loop_inplace!(F::SplitLU)
+# Left-looking solve in tiles of four rows. The short tile comes first, so every
+# later tile has exactly four rows and no remainder loop exists.
+@inline _load4(v, i) = @inbounds (v[i], v[i + 1], v[i + 2], v[i + 3])
+@inline _load4(A, i, j) = @inbounds (A[i, j], A[i + 1, j], A[i + 2, j], A[i + 3, j])
+@inline _tile_axpy(yr, yi, lr, li, br, bi) = (
+    ntuple(k -> @inbounds(muladd(-lr[k], br, muladd(li[k], bi, yr[k]))), Val(4)),
+    ntuple(k -> @inbounds(muladd(-lr[k], bi, muladd(-li[k], br, yi[k]))), Val(4)),
+)
+@inline _tile_entry(yr, yi, R, I, i, j, xr, xi) = @inbounds (
+    muladd(-R[i, j], xr, muladd(I[i, j], xi, yr)),
+    muladd(-R[i, j], xi, muladd(-I[i, j], xr, yi)),
+)
+@noinline function _ldiv_tiled_inplace!(F::SplitLU)
     R, I, ipiv, xr, xi, inv_re, inv_im = F.re, F.im, F.ipiv, F.xre, F.xim, F.inv_re, F.inv_im
     n = size(R, 1)
+    short = n & 3
     @inbounds begin
-        for i in 1:n
-            p = ipiv[i]
-            if p != i
-                xr[i], xr[p] = xr[p], xr[i]
-                xi[i], xi[p] = xi[p], xi[i]
-            end
+        for k in 1:(n - 1)
+            p = ipiv[k]
+            1 <= p <= n || _la_dimension_error("invalid pivot index")
+            xr[k], xr[p] = xr[p], xr[k]
+            xi[k], xi[p] = xi[p], xi[k]
         end
-        j = 1
-        while j < n
-            br, bi = xr[j], xi[j]
-            lr, li = R[j + 1, j], I[j + 1, j]
-            cr = muladd(-lr, br, muladd(li, bi, xr[j + 1]))
-            ci = muladd(-lr, bi, muladd(-li, br, xi[j + 1]))
-            xr[j + 1], xi[j + 1] = cr, ci
-            @simd ivdep for i in (j + 2):n
-                lr, li = R[i, j], I[i, j]
-                mr, mi = R[i, j + 1], I[i, j + 1]
-                sr = muladd(-lr, br, muladd(li, bi, xr[i]))
-                si = muladd(-lr, bi, muladd(-li, br, xi[i]))
-                xr[i] = muladd(-mr, cr, muladd(mi, ci, sr))
-                xi[i] = muladd(-mr, ci, muladd(-mi, cr, si))
+        for i in 2:short
+            ar, ai = xr[i], xi[i]
+            for j in 1:(i - 1)
+                ar, ai = _tile_entry(ar, ai, R, I, i, j, xr[j], xi[j])
             end
-            j += 2
+            xr[i], xi[i] = ar, ai
         end
-        j = n
-        while j ≥ 1
-            yr, yi = _cdiv_cached(xr[j], xi[j], inv_re[j], inv_im[j], R[j, j], I[j, j])
-            xr[j], xi[j] = yr, yi
-            j == 1 && break
-            ur, ui = R[j - 1, j], I[j - 1, j]
-            zr, zi = _cdiv_cached(
-                muladd(-ur, yr, muladd(ui, yi, xr[j - 1])),
-                muladd(-ur, yi, muladd(-ui, yr, xi[j - 1])),
-                inv_re[j - 1], inv_im[j - 1], R[j - 1, j - 1], I[j - 1, j - 1]
-            )
-            xr[j - 1], xi[j - 1] = zr, zi
-            @simd ivdep for i in 1:(j - 2)
-                ur, ui = R[i, j], I[i, j]
-                vr, vi = R[i, j - 1], I[i, j - 1]
-                sr = muladd(-ur, yr, muladd(ui, yi, xr[i]))
-                si = muladd(-ur, yi, muladd(-ui, yr, xi[i]))
-                xr[i] = muladd(-vr, zr, muladd(vi, zi, sr))
-                xi[i] = muladd(-vr, zi, muladd(-vi, zr, si))
+        for t in (short + 1):4:n
+            yr, yi = _load4(xr, t), _load4(xi, t)
+            for j in 1:(t - 1)
+                yr, yi = _tile_axpy(yr, yi, _load4(R, t, j), _load4(I, t, j), xr[j], xi[j])
             end
-            j -= 2
+            a1, b1 = yr[1], yi[1]
+            a2, b2 = _tile_entry(yr[2], yi[2], R, I, t + 1, t, a1, b1)
+            a3, b3 = _tile_entry(yr[3], yi[3], R, I, t + 2, t, a1, b1)
+            a4, b4 = _tile_entry(yr[4], yi[4], R, I, t + 3, t, a1, b1)
+            a3, b3 = _tile_entry(a3, b3, R, I, t + 2, t + 1, a2, b2)
+            a4, b4 = _tile_entry(a4, b4, R, I, t + 3, t + 1, a2, b2)
+            a4, b4 = _tile_entry(a4, b4, R, I, t + 3, t + 2, a3, b3)
+            xr[t], xr[t + 1], xr[t + 2], xr[t + 3] = a1, a2, a3, a4
+            xi[t], xi[t + 1], xi[t + 2], xi[t + 3] = b1, b2, b3, b4
+        end
+        for t in (n - 3):-4:(short + 1)
+            yr, yi = _load4(xr, t), _load4(xi, t)
+            for j in n:-1:(t + 4)
+                yr, yi = _tile_axpy(yr, yi, _load4(R, t, j), _load4(I, t, j), xr[j], xi[j])
+            end
+            a4, b4 = _tile_div(yr[4], yi[4], F, t + 3)
+            a3, b3 = _tile_entry(yr[3], yi[3], R, I, t + 2, t + 3, a4, b4)
+            a2, b2 = _tile_entry(yr[2], yi[2], R, I, t + 1, t + 3, a4, b4)
+            a1, b1 = _tile_entry(yr[1], yi[1], R, I, t, t + 3, a4, b4)
+            a3, b3 = _tile_div(a3, b3, F, t + 2)
+            a2, b2 = _tile_entry(a2, b2, R, I, t + 1, t + 2, a3, b3)
+            a1, b1 = _tile_entry(a1, b1, R, I, t, t + 2, a3, b3)
+            a2, b2 = _tile_div(a2, b2, F, t + 1)
+            a1, b1 = _tile_entry(a1, b1, R, I, t, t + 1, a2, b2)
+            a1, b1 = _tile_div(a1, b1, F, t)
+            xr[t], xr[t + 1], xr[t + 2], xr[t + 3] = a1, a2, a3, a4
+            xi[t], xi[t + 1], xi[t + 2], xi[t + 3] = b1, b2, b3, b4
+        end
+        for i in short:-1:1
+            ar, ai = xr[i], xi[i]
+            for j in n:-1:(i + 1)
+                ar, ai = _tile_entry(ar, ai, R, I, i, j, xr[j], xi[j])
+            end
+            xr[i], xi[i] = _tile_div(ar, ai, F, i)
         end
     end
     return F
 end
+@inline _tile_div(ar, ai, F::SplitLU, i) =
+    @inbounds _cdiv_cached(ar, ai, F.inv_re[i], F.inv_im[i], F.re[i, i], F.im[i, i])
 
 # Static unrolled in-place kernels for small n.
 function _factorize_unrolled_expr(N::Int)

@@ -953,7 +953,7 @@ function _boundary_start!(E::Endgame, r::TrackerResult)
     update_weights!(T, st.x)
     # The new chord has a different time scale. Rebuild the derivatives,
     # trust region and step proposal, then apply the usual branch checks.
-    taylor_coefficients!(T, st.x, st.r, st) || return :compute
+    taylor_coefficients!(T, st.x, path_time(st), st) || return :compute
     return _BoundaryStart(st)
 end
 

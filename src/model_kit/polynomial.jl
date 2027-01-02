@@ -117,7 +117,7 @@ end
 
 function _discover_poly_gens!(
         gen_idx::Dict{Int, Int}, gens::Vector{Int32},
-        deg_memo::Dict{Int, Int}, up_cache::Dict{Int, Int32}, id::Int32
+        deg_memo::Dict{Int, Int}, up_cache::IdMap{Int32}, id::Int32
     )
     iid = Int(id)
     haskey(deg_memo, iid) && return deg_memo[iid]
@@ -127,7 +127,11 @@ function _discover_poly_gens!(
     elseif nd.kind in (NK_VAR, NK_CONST)
         _reg_gen!(gen_idx, gens, id); 1
     elseif nd.kind === NK_ADD
-        maximum((_discover_poly_gens!(gen_idx, gens, deg_memo, up_cache, tid) for (tid, _) in nd.add_terms); init = 0)
+        largest = 0
+        for (tid, _) in nd.add_terms
+            largest = max(largest, _discover_poly_gens!(gen_idx, gens, deg_memo, up_cache, tid))
+        end
+        largest
     elseif nd.kind === NK_MUL
         sd = 0
         for (bid, bexp) in nd.mul_factors
@@ -140,11 +144,12 @@ function _discover_poly_gens!(
         end
         sd
     else
-        exp_self = get!(up_cache, iid) do
-            nd.kind === NK_UNARY ?
+        if !haskey(up_cache, iid)
+            up_cache[iid] = nd.kind === NK_UNARY ?
                 _apply_unary_expr(UnaryOp(nd.aux), expand(_expr_from_id(nd.aux2))).id :
                 (expand(_expr_from_id(nd.aux))^expand(_expr_from_id(nd.aux2))).id
         end
+        exp_self = up_cache[iid]
         sk = _node(exp_self).kind
         sk === NK_NUM ? 0 :
             !(sk in (NK_UNARY, NK_POW)) ? _discover_poly_gens!(gen_idx, gens, deg_memo, up_cache, exp_self) :
@@ -154,8 +159,8 @@ function _discover_poly_gens!(
 end
 
 function _eval_poly_dag!(
-        ::Type{K}, ng::Int, memo::Dict{Int, SparsePoly{K}},
-        gen_idx::Dict{Int, Int}, up_cache::Dict{Int, Int32}, id::Int32
+        ::Type{K}, ng::Int, memo::IdMap{SparsePoly{K}},
+        gen_idx::Dict{Int, Int}, up_cache::IdMap{Int32}, id::Int32
     ) where {K}
     iid = Int(id)
     haskey(memo, iid) && return memo[iid]
@@ -204,13 +209,13 @@ end
 
 @noinline _eval_poly_dag_expvec(
     ng::Int, gen_idx::Dict{Int, Int},
-    up_cache::Dict{Int, Int32}, id::Int32
+    up_cache::IdMap{Int32}, id::Int32
 ) =
-    _eval_poly_dag!(ExpVec, ng, Dict{Int, SparsePoly{ExpVec}}(), gen_idx, up_cache, id)
+    _eval_poly_dag!(ExpVec, ng, IdMap{SparsePoly{ExpVec}}(), gen_idx, up_cache, id)
 
 function _expand_to_sparse_poly(id::Int32; allow_sqrt::Bool = false)
     gen_idx = Dict{Int, Int}(); gens = Int32[]
-    deg_memo = Dict{Int, Int}(); up_cache = Dict{Int, Int32}()
+    deg_memo = Dict{Int, Int}(); up_cache = IdMap{Int32}()
     max_d = _discover_poly_gens!(gen_idx, gens, deg_memo, up_cache, id)
     ng = length(gens)
     if !allow_sqrt
@@ -220,7 +225,7 @@ function _expand_to_sparse_poly(id::Int32; allow_sqrt::Bool = false)
         end
     end
     if ng <= 16 && max_d < 255
-        return (_eval_poly_dag!(UInt128, ng, Dict{Int, SparsePoly{UInt128}}(), gen_idx, up_cache, id), gens)
+        return (_eval_poly_dag!(UInt128, ng, IdMap{SparsePoly{UInt128}}(), gen_idx, up_cache, id), gens)
     end
     return (Base.inferencebarrier(_eval_poly_dag_expvec)(ng, gen_idx, up_cache, id), gens)
 end
@@ -283,7 +288,7 @@ _depends_on_id(root::Int32, target::Int32) =
 
 function _classify_poly_gens(gens::Vector{Int32}, vars::AbstractVector{Variable})
     ng = length(gens)
-    var_pos = Dict{Int, Int}(Int(v.expr_id) => i for (i, v) in enumerate(vars))
+    var_pos = _id_positions(vars)
     gen_var_pos = zeros(Int, ng)
     gen_forbidden = falses(ng)
     all_target = true
@@ -394,7 +399,9 @@ function _dict_to_exp_coeff(D::Dict{Vector{Int}, Expression}, n::Int, unpack_coe
     M = Matrix{Int}(undef, n, m)
     raw_c = Vector{Any}(undef, m)
     for (j, e) in enumerate(E)
-        M[:, j] = e
+        for i in 1:n
+            M[i, j] = e[i]
+        end
         raw_c[j] = unpack_coeffs ? to_number(D[e]) : D[e]
     end
     return M, (isconcretetype(eltype(raw_c)) ? raw_c : _narrow_array(raw_c))
@@ -453,15 +460,18 @@ function poly_from_exponents_coefficients(
     )
     size(M, 1) == length(vars) || throw(DimensionMismatch("Exponent rows must match length(vars)"))
     size(M, 2) == length(c) || throw(DimensionMismatch("Exponent cols must match length(c)"))
-    return dag_sum(
-        dag_prod(
-            vcat(
-                Expression[Expression(c[j])],
-                Expression[Expression(vars[i])^Int(M[i, j]) for i in eachindex(vars) if M[i, j] != 0]
-            )
-        )
-            for j in eachindex(c)
-    )
+    return _sum_of_monomials(M, c, vars)
+end
+function _sum_of_monomials(M, c, vars)
+    terms = Expression[]
+    for j in axes(M, 2)
+        factors = Expression[Expression(c[j])]
+        for i in eachindex(vars)
+            M[i, j] != 0 && push!(factors, Expression(vars[i])^Int(M[i, j]))
+        end
+        push!(terms, dag_prod(factors))
+    end
+    return dag_sum(terms)
 end
 
 """
@@ -667,10 +677,10 @@ end
 Returns `true` if `f` is a polynomial (or a vector or system of polynomials).
 Returns `false` if `f` is not a polynomial but, e.g., a rational function.
 """
-is_polynomial(ex::Symbolic) = _is_poly_dag!(Dict{Int, Bool}(), Expression(ex).id)
+is_polynomial(ex::Symbolic) = _is_poly_dag!(IdMap{Bool}(), Expression(ex).id)
 is_polynomial(fs::AbstractArray{<:Symbolic}) = all(is_polynomial, fs)
 
-function _is_poly_dag!(memo::Dict{Int, Bool}, id::Int32)
+function _is_poly_dag!(memo::IdMap{Bool}, id::Int32)
     iid = Int(id)
     haskey(memo, iid) && return memo[iid]
     nd = _node(id)
@@ -739,9 +749,8 @@ function _horner_terms(terms::Vector{_HTerm}, prefer::Set{Int})
     for t in terms, (vid, k) in t.syms
         k > 0 && (counts[vid] = get(counts, vid, 0) + 1)
     end
-    # The generators below capture `best_v`, so it is assigned once.
     best_v = _most_frequent_variable(counts, prefer)
-    best_v == 0 && return dag_sum(_rebuild_hterm(t) for t in terms)
+    best_v == 0 && return dag_sum(Expression[_rebuild_hterm(t) for t in terms])
 
     with_v, without_v = _HTerm[], _HTerm[]
     minp, maxp = typemax(Int64), Int64(0)
@@ -755,8 +764,10 @@ function _horner_terms(terms::Vector{_HTerm}, prefer::Set{Int})
     end
     if !isempty(without_v) && length(with_v) >= 8 && maxp >= 32
         split = prevpow(2, maxp - 1)
-        lo = _HTerm[t for t in terms if get(t.syms, best_v, Int64(0)) < split]
-        hi = _HTerm[_shift_hterm(t, best_v, split) for t in terms if get(t.syms, best_v, Int64(0)) >= split]
+        lo, hi = _HTerm[], _HTerm[]
+        for t in terms
+            get(t.syms, best_v, Int64(0)) < split ? push!(lo, t) : push!(hi, _shift_hterm(t, best_v, split))
+        end
         if !isempty(lo) && !isempty(hi)
             return _horner_terms(lo, prefer) + (_expr_from_id(Int32(best_v)))^split * _horner_terms(hi, prefer)
         end
@@ -771,7 +782,7 @@ end
 Rewrite `f` using a multivariate Horner scheme. This reduces the number of multiplications.
 """
 horner(ex::Symbolic, vars::AbstractVector{Variable} = variables(ex)) =
-    _horner_dag!(Dict{Int, Expression}(), Expression(ex).id, Set{Int}(Int(v.expr_id) for v in vars))
+    _horner_dag!(IdMap{Expression}(), Expression(ex).id, _variable_ids(vars))
 
 function _collect_flat_add_terms!(
         offset::Base.RefValue{LitVal}, out::Vector{Tuple{Int32, LitVal}},
@@ -791,7 +802,7 @@ function _collect_flat_add_terms!(
     end
 end
 
-function _horner_dag!(memo::Dict{Int, Expression}, id::Int32, prefer::Set{Int})
+function _horner_dag!(memo::IdMap{Expression}, id::Int32, prefer::Set{Int})
     iid = Int(id)
     haskey(memo, iid) && return memo[iid]
     nd = _node(id)
@@ -817,12 +828,11 @@ function _horner_dag!(memo::Dict{Int, Expression}, id::Int32, prefer::Set{Int})
         terms = _HTerm[_extract_hterm(_horner_dag!(memo, tid, prefer).id, tc) for (tid, tc) in flat]
         Expression(offset[]) + _horner_terms(terms, prefer)
     elseif nd.kind === NK_MUL
-        dag_prod(
-            vcat(
-                Expression[Expression(nd.num)],
-                Expression[_horner_dag!(memo, bid, prefer)^bexp for (bid, bexp) in nd.mul_factors]
-            )
-        )
+        factors = Expression[Expression(nd.num)]
+        for (bid, bexp) in nd.mul_factors
+            push!(factors, _horner_dag!(memo, bid, prefer)^bexp)
+        end
+        dag_prod(factors)
     else
         _expr_from_id(id)
     end

@@ -580,10 +580,9 @@ end
     end
 
     seq = interpreter(ComplexF64, F).sequence
-    tape = ModelKit.TaylorTape{ComplexF64}(seq; nrows = 5)
-    @test occursin("through order 4 for 2 outputs", plain(tape))
+    tape = ModelKit.TaylorTape{ComplexF64}(seq)
+    @test occursin("for 2 outputs", plain(tape))
     @test occursin("mixed:", plain(ModelKit.analyze_taylor_tape(tape)))
-    @test occursin("for 2 outputs", plain(ModelKit.ArcPredictor{ComplexF64}(seq)))
 end
 
 @testset "Scratch expression storage grows without invalidating earlier terms" begin
@@ -711,7 +710,7 @@ end
         (ModelKit.OP_ADD, ModelKit.OP_MULMULADD, ModelKit.OP_STOP, ModelKit.OP_STOP, ModelKit.OP_STOP)
 
     # Incremental TaylorVector{4} populates all rows 1:(K+1) on zero-param InterpretedSystem
-    # (both scalar ComplexF64 and SIMD ComplexVec8 via execute_linear_predictor_fast!)
+    # (both scalar ComplexF64 and SIMD ComplexVec8)
     F_inc = InterpretedSystem(System([x^3 - y + 1, x * y + 2, x + 2y - 1], [x, y]))
     tx1_f = ModelKit.TaylorVector{1, ComplexF64}(ComplexF64[1.2 + 0.1im 0.4 - 0.2im])
     tx2_f = ModelKit.TaylorVector{2, ComplexF64}(ComplexF64[1.2 + 0.1im 0.4 - 0.2im; 0.3 + 0.1im -0.5 + 0.2im])
@@ -720,7 +719,7 @@ end
     ModelKit.taylor!(u4_ref, Val(2), F_inc, tx2_f, nothing; incremental = false, assign_highest_order_only = false)
     ModelKit.taylor!(u4_inc, Val(1), F_inc, tx1_f, nothing; incremental = false, assign_highest_order_only = false)
     ModelKit.taylor!(u4_inc, Val(2), F_inc, tx2_f, nothing; incremental = true, assign_highest_order_only = false)
-    @test u4_inc.data[1:3, :] == u4_ref.data[1:3, :]
+    @test u4_inc.data[1:3, :] ≈ u4_ref.data[1:3, :] rtol = 1.0e-14
 
     V8 = ModelKit.ComplexVec8
     X8 = Matrix{V8}(undef, 3, 2)

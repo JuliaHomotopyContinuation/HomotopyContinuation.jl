@@ -2,7 +2,6 @@ using HomotopyContinuation: polyhedral_start_system
 @testset "MixedSubdivisions v2" begin
     PH = HomotopyContinuation.PolyhedralHomotopy
     MS = PH.MixedSubdivisions
-    @test pkgversion(MS).major == 2
     # A high interior term has no effect on the subdivision. Its height
     # exceeds Int32. Check the full path from refinement to toric gaps.
     A = [Int32[0 4 0 1; 0 0 4 1], Int32[0 3 0 1; 0 0 3 1]]

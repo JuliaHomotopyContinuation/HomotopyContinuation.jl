@@ -66,24 +66,6 @@ function init_batch_homotopy!(W::BatchWorkspace, H::ParameterHomotopy)
     return nothing
 end
 
-function batch_taylor!(
-        A::_ArcBatch, H::ParameterHomotopy, order::Val, tx,
-        incremental::Bool
-    )
-    ModelKit.arc_predict!(A.u8, A.tapes, order, tx, A.tp_arc)
-    return nothing
-end
-@inline batch_taylor!(A::_ArcBatch, H::ParameterHomotopy, order::Val, tx; incremental::Bool = false) =
-    batch_taylor!(A, H, order, tx, incremental)
-
-@inline function pack_batch_homotopy!(
-        A::_ArcBatch, H::ParameterHomotopy,
-        ca::Float64, cb::Float64, is_chord::Bool, for_taylor::Bool
-    )
-    _pack_arc_params!(A, ca, cb, H.bend[], H.arc_weights::Vector{Float64}, for_taylor)
-    return nothing
-end
-
 # Outlined single-loop parameter packing helpers so LLVM cleanly vectorizes all
 # lanes to native SIMD FMAs and aligned vector stores in both JIT and pkgimages.
 @noinline function _pack_linear_base!(
@@ -168,25 +150,16 @@ function _set_chord_slopes!(
     pH, qH = W.pH, W.qH
     np = W.np
     if _curved(H)
-        d2 = d * d
         α = H.bend[]
         weights = H.arc_weights::Vector{Float64}
-        length(W.p_arc) == 2 * np || resize!(W.p_arc, 2 * np)
         length(W.p_arc_perp) == np || resize!(W.p_arc_perp, np)
-        length(W.p_arc_bend) == np || resize!(W.p_arc_bend, np)
-        length(W.p_arc_quad) == np || resize!(W.p_arc_quad, np)
         p_perp = W.p_arc_perp
-        p_bend = W.p_arc_bend
-        p_quad = W.p_arc_quad
         @inbounds for j in 1:np
             dqj = W.pq[j]
             dr, di = reim(dqj)
             αj = α * weights[j]
             p_sc[j] = -d * dqj
             p_perp[j] = ComplexF64(αj * di, -αj * dr)
-            p_bend[j] = ComplexF64(d * αj * di, -d * αj * dr)
-            qval = αj * d2
-            p_quad[j] = ComplexF64(-qval * di, qval * dr)
         end
         W.arc_chord_ready = true
     else
@@ -258,24 +231,6 @@ end
     return dest
 end
 
-@noinline function _pack_arc_p1!(
-        dest::Vector{ComplexVec{N}}, offset::Int,
-        s::Vector{ComplexF64}, bend::Vector{ComplexF64},
-        z_tup::NTuple{N, Float64},
-    ) where {N}
-    lanes = Val(N)
-    @inbounds for j in eachindex(s)
-        sj = s[j]; bj = bend[j]
-        sr, si = real(sj), imag(sj)
-        br, bi = real(bj), imag(bj)
-        dest[offset + j] = ComplexVec(
-            ntuple(w -> muladd(z_tup[w], br, sr), lanes),
-            ntuple(w -> muladd(z_tup[w], bi, si), lanes),
-        )
-    end
-    return dest
-end
-
 function _pack_arc_params_into!(
         dest::Vector{ComplexVec{N}}, offset::Int,
         W::BatchWorkspace, ca::Float64, cb::Float64
@@ -309,13 +264,6 @@ function _pack_arc_p1_from_r!(W::BatchWorkspace{N}, ca::Float64, cb::Float64) wh
     )
     _pack_arc_p1!(W.p_arc, W.np, W.p_slope_sc, W.p_arc_bend, z_tup)
     return nothing
-end
-
-@inline function _can_fast_arc_predictor(W::BatchWorkspace)::Bool
-    F_sys = W.F_sys
-    F_sys === nothing && return false
-    seq = F_sys.cache.f64.eval.sequence
-    return W.arc_chord_ready && W.slope_gen > 0 && (seq.is_poly_ops || seq.is_rat_ops)
 end
 
 # Curved edges carry per-coordinate quadratic arc weights `_arc_weight(j)`.
@@ -495,9 +443,6 @@ end
         if W.arc_chord_ready
             if !for_taylor
                 _pack_arc_params_into!(W.p8, 0, W, ca, cb)
-            elseif _can_fast_arc_predictor(W)
-                _pack_arc_params_into!(W.p_arc, 0, W, ca, cb)
-                _pack_arc_p1_from_r!(W, ca, cb)
             else
                 _pack_arc_params!(W, ca, cb, H.bend[], H.arc_weights::Vector{Float64}, true)
             end
@@ -511,10 +456,7 @@ end
     end
     _pack_batch_params!(W, ca, cb, is_chord)
     F_sys = W.F_sys
-    if for_taylor && !(
-            F_sys !== nothing &&
-                (F_sys.cache.f64.eval.sequence.is_poly_ops || F_sys.cache.f64.eval.sequence.is_rat_ops)
-        )
+    if for_taylor && F_sys === nothing
         @inbounds for j in 1:W.np
             W.tp_lin.data[1, j] = W.p8[j]
         end
@@ -535,21 +477,6 @@ end
     return nothing
 end
 
-# Non-polynomial curved-arc fallback for `InterpretedSystem` isolated behind `@cold` so
-# polynomial curved-arc batch tracking never compiles `execute_taylor_tape_poly!` for SIMD.
-@noinline function _batch_taylor_arc_fallback!(
-        W::BatchWorkspace, F_sys::ModelKit.InterpretedSystem, K::Int, incremental::Bool
-    )
-    if K == 1
-        ModelKit.taylor!(W.u8, Val(1), F_sys, W.tx1, W.tp_arc, incremental, true)
-    elseif K == 2
-        ModelKit.taylor!(W.u8, Val(2), F_sys, W.tx2, W.tp_arc, incremental, true)
-    else
-        ModelKit.taylor!(W.u8, Val(3), F_sys, W.tx3, W.tp_arc, incremental, true)
-    end
-    return nothing
-end
-
 # Separate curved-arc SIMD Taylor evaluation behind a runtime barrier so straight-line
 # parameter batch tracking does not eagerly compile curved-arc kernels during precompile.
 @noinline function _batch_taylor_arc!(
@@ -557,34 +484,13 @@ end
     )
     F_sys = W.F_sys
     if F_sys !== nothing
-        seq = F_sys.cache.f64.eval.sequence
-        if _is_arc_param(W.homotopy) && _can_fast_arc_predictor(W)
-            tape = ModelKit.arc_predictor_tape(F_sys.cache, eltype(W.p8))
-            tag = (objectid(W), W.slope_gen)
-            if K == 1
-                ModelKit.execute_arc_predictor_fast!(
-                    W.u8, Val(1), tape, W.tx1, W.p_arc, W.p_arc_quad, tag, incremental
-                )
-            elseif K == 2
-                ModelKit.execute_arc_predictor_fast!(
-                    W.u8, Val(2), tape, W.tx2, W.p_arc, W.p_arc_quad, tag, incremental
-                )
-            else
-                ModelKit.execute_arc_predictor_fast!(
-                    W.u8, Val(3), tape, W.tx3, W.p_arc, W.p_arc_quad, tag, incremental
-                )
-            end
-        elseif seq.is_poly_ops
-            t = ModelKit.tapes(F_sys.cache, typeof(W.p8))
-            if K == 1
-                ModelKit.arc_predict!(W.u8, t, Val(1), W.tx1, W.tp_arc)
-            elseif K == 2
-                ModelKit.arc_predict!(W.u8, t, Val(2), W.tx2, W.tp_arc)
-            else
-                ModelKit.arc_predict!(W.u8, t, Val(3), W.tx3, W.tp_arc)
-            end
+        t = ModelKit.tapes(F_sys.cache, typeof(W.p8))
+        if K == 1
+            ModelKit.arc_predict!(W.u8, t, Val(1), W.tx1, W.tp_arc)
+        elseif K == 2
+            ModelKit.arc_predict!(W.u8, t, Val(2), W.tx2, W.tp_arc)
         else
-            @cold _batch_taylor_arc_fallback!(W, F_sys, K, incremental)::Nothing
+            ModelKit.arc_predict!(W.u8, t, Val(3), W.tx3, W.tp_arc)
         end
     elseif !WASM_BUILD && W.F_int isa OpaqueSystem
         F_op = W.F_int::OpaqueSystem
@@ -608,13 +514,6 @@ end
     return nothing
 end
 
-@noinline function _batch_taylor_lin_fallback!(
-        W::BatchWorkspace, F_sys::ModelKit.InterpretedSystem, ::Val{K}, tx, incremental::Bool
-    ) where {K}
-    ModelKit.taylor!(W.u8, Val(K), F_sys, tx, W.tp_lin, incremental, true)
-    return nothing
-end
-
 @inline function _batch_taylor_param!(
         W::BatchWorkspace, H::ParameterHomotopy, F_sys::ModelKit.InterpretedSystem,
         ::Val{K}, tx, incremental::Bool
@@ -623,23 +522,10 @@ end
         @cold _batch_taylor_arc!(W, K, incremental)::Nothing
     else
         tape = ModelKit.predictor_tape(F_sys.cache, eltype(W.p8))
-        if W.slope_gen > 0 && (tape.sequence.is_poly_ops || tape.sequence.is_rat_ops)
-            if W.p_in_jac
-                jac = ModelKit.tapes(F_sys.cache, typeof(W.p8)).jac
-                p0_off = first(jac.sequence.parameters_range) - 1
-                ModelKit.execute_linear_predictor_fast!(
-                    W.u8, Val(K), tape, tx, jac.tape,
-                    W.p_slope_sc, (objectid(W), W.slope_gen), incremental, p0_off
-                )
-            else
-                ModelKit.execute_linear_predictor_fast!(
-                    W.u8, Val(K), tape, tx, W.p8,
-                    W.p_slope_sc, (objectid(W), W.slope_gen), incremental, 0
-                )
-            end
-        else
-            @cold _batch_taylor_lin_fallback!(W, F_sys, Val(K), tx, incremental)::Nothing
-        end
+        ModelKit.execute_linear_predictor!(
+            W.u8, K, tape, tx.data, W.p_in_jac ? tape.jacobian_tape : W.p8,
+            W.p_slope_sc, (objectid(W), W.slope_gen), incremental
+        )
     end
     return nothing
 end
@@ -661,11 +547,6 @@ end
 
 # The Jacobian tape can own the only copy of the current parameters.
 # Repeated chord corrections may reuse the previous transfer to the value tape.
-@inline function _batch_values!(A::_ArcBatch, u, x, first_call)
-    ModelKit.execute!(u, A.tapes.eval, x, A.p8)
-    return nothing
-end
-
 @inline function _batch_values!(W::BatchWorkspace, u, x, first_call)
     F_sys = W.F_sys
     if !(_is_param_homotopy(W.homotopy) && F_sys !== nothing)
@@ -705,17 +586,16 @@ end
     return nothing
 end
 
-@inline function batch_eval_chord!(W::_BatchBuffers, first_call::Bool = true)
+@inline function batch_eval_chord!(W::BatchWorkspace, first_call::Bool = true)
     _batch_values!(W, W.u8, W.x8, first_call)
-    W isa BatchWorkspace && _scale_u!(W)
+    _scale_u!(W)
     return nothing
 end
 
-@inline batch_eval_probe!(W::_BatchBuffers, u, x) = _batch_values!(W, u, x, true)
+@inline batch_eval_probe!(W::BatchWorkspace, u, x) = _batch_values!(W, u, x, true)
 
 @inline _incremental_batch_rows(W::BatchWorkspace) =
     _is_param_homotopy(W.homotopy) && W.F_sys !== nothing
-@inline _incremental_batch_rows(::_ArcBatch) = true
 
 @inline function _prepare_batch_taylor!(W, ca, cb, is_chord, is_init, first_slot)
     H, r_buf = W.homotopy, W.r_buf
@@ -725,26 +605,8 @@ end
     incremental_rows = _incremental_batch_rows(W)
     if incremental_rows && !_is_curved_param(H)
         # `_fire_newton!` / `_fire_init!` already packed valid parameters for every
-        # lane in `W.p8` (or `jac.tape` when `W.p_in_jac`). Only non-polynomial tapes
-        # read `W.tp_lin.data[1, :]`.
-        F_sys = W isa BatchWorkspace ? (W.F_sys::ModelKit.InterpretedSystem) : W.F_int
-        if !(F_sys.cache.f64.eval.sequence.is_poly_ops || F_sys.cache.f64.eval.sequence.is_rat_ops)
-            @inbounds for j in eachindex(W.p8)
-                W.tp_lin.data[1, j] = W.p8[j]
-            end
-        end
-    elseif incremental_rows && W isa BatchWorkspace && _is_arc_param(H) && _can_fast_arc_predictor(W)
-        # `_fire_newton!` / `_fire_init!` already packed valid `p0` for every lane in
-        # `W.p8` (or `jac.tape` when `W.p_in_jac`) matching `W.r_buf`; reuse `p0` and
-        # only compute the affine `p1` slice into `W.p_arc`.
-        if W.p_in_jac
-            jac = ModelKit.tapes((W.F_sys::ModelKit.InterpretedSystem).cache, typeof(W.p8)).jac
-            copyto!(W.p_arc, 1, jac.tape, first(jac.sequence.parameters_range), W.np)
-        else
-            copyto!(W.p_arc, 1, W.p8, 1, W.np)
-        end
-        _pack_arc_p1_from_r!(W, ca, cb)
-    elseif incremental_rows && W isa BatchWorkspace && _is_geo_param(H)
+        # lane in `W.p8` (or `jac.tape` when `W.p_in_jac`).
+    elseif incremental_rows && _is_geo_param(H)
         # Reuse the exponential values from the Jacobian evaluation.
         _pack_geo_taylor_from_p8!(W, H, ca, cb)
     else
@@ -761,7 +623,7 @@ end
 @inline function _prepare_batch_jacobian!(A, cfg)
     lu8 = A.lu8
     is_arc = _is_arc_param(A.homotopy)
-    direct_p = !WASM_BUILD && A isa BatchWorkspace && A.np >= 32 &&
+    direct_p = !WASM_BUILD && A.np >= 32 &&
         A.has_direct_param_tape &&
         (!_is_curved_param(A.homotopy) || (is_arc && A.arc_chord_ready)) &&
         let F_sys = A.F_sys::ModelKit.InterpretedSystem

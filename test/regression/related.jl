@@ -1,6 +1,6 @@
 module RelatedRegressionTests
 using HomotopyContinuation, LinearAlgebra, Test, Random
-import MixedSubdivisions
+using HomotopyContinuation.PolyhedralHomotopy: MixedSubdivisions
 const HC = HomotopyContinuation
 include("../test_systems.jl")
 

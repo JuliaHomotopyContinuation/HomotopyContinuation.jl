@@ -181,7 +181,7 @@ end
         pending::Vector{Tuple{Int, TrackerResult, Float64}}, lo::Int, m::Int
     )
     m == 0 && return 0
-    _, q_t = target_system_and_params(Ew.homotopy)
+    _, q_t = target_system_and_params(kernel_homotopy(Ew.homotopy))
     @inbounds for j in eachindex(W.p8)
         W.p8[j] = eltype(W.p8)(ComplexF64(q_t[j]))
     end

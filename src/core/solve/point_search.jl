@@ -296,14 +296,6 @@ const _VT_LEAF_CAP = 16
 const _KDCoordScalar = Union{Base.BitInteger, Base.IEEEFloat}
 _kd_eligible(::Type{T}) where {T} = T <: Union{_KDCoordScalar, Complex{<:_KDCoordScalar}}
 
-@inline function _kd_query_coord(x::AbstractVector, ax::Int32, ::Val{true})::Float64
-    a = Int(ax)
-    z = @inbounds x[(a + 1) >> 1]
-    return isodd(a) ? Float64(real(z)) : Float64(imag(z))
-end
-@inline _kd_query_coord(x::AbstractVector, ax::Int32, ::Val{false})::Float64 =
-    Float64(real(@inbounds x[Int(ax)]))
-
 """
     UniquePoints(v::AbstractVector, id;
                     distance = EuclideanNorm(),
@@ -352,6 +344,7 @@ mutable struct UniquePoints{T, I, D}
     const group::Union{Nothing, SymmetryGroup}
     # Unified PackedKDTree for default Euclidean metric (`nothing` for custom metrics / linear scan)
     const kd::Union{Nothing, PackedKDTree}
+    const candidates::Vector{Int}
     # Slab-allocated metric VoronoiTree fields (populated ONLY for custom metrics with triangle_inequality)
     root::Int32
     n_nodes::Int32
@@ -412,14 +405,14 @@ function UniquePoints(
     cap_pts = 16
     use_kd = triangle_inequality && (distance === _point_distance) && _kd_eligible(T)
     use_vt = triangle_inequality && !use_kd
-    kd = use_kd ? PackedKDTree(dim; is_complex = (T <: Complex), has_radii = false, cap_items = 64) : nothing
+    kd = use_kd ? PackedKDTree(dim; is_complex = (T <: Complex)) : nothing
     lp = use_vt ? Matrix{Int32}(undef, _VT_LEAF_CAP, 4) : Matrix{Int32}(undef, 0, 0)
     lpd = use_vt ? Matrix{Float64}(undef, _VT_LEAF_CAP, 4) : Matrix{Float64}(undef, 0, 0)
     return UniquePoints{T, I, typeof(distance)}(
         dim, 0,
         Matrix{T}(undef, dim, cap_pts),
         I[], zeros(T, dim), distance, triangle_inequality, group,
-        kd,
+        kd, Int[],
         Int32(0), Int32(0),
         Int32[], Int32[], Int32[], Float64[], Int32[], Int32[], Int32[],
         lp, lpd, Int32[], Int32(0),
@@ -478,199 +471,35 @@ end
 ## Default Euclidean Path: Unified `PackedKDTree`
 ##########################################################################
 
-@inline function _kd_scan_leaf_point(
-        P::UniquePoints{T, I}, kd::PackedKDTree, ls::Int32,
-        len::Int, x::AbstractVector, r::Float64, r_filt::Float64
-    ) where {T, I}
-    is_c = Val(T <: Complex)
-    @inbounds begin
-        ax1 = kd.leaf_ax1[ls]; ax2 = kd.leaf_ax2[ls]
-        c1 = _kd_query_coord(x, ax1, is_c)
-        c2 = _kd_query_coord(x, ax2, is_c)
-        lc1 = kd.leaf_c1; lc2 = kd.leaf_c2; lpts = kd.leaf_pts
-        data = P.data; ids = P.ids
-        for i in 1:len
-            if abs(c1 - lc1[i, ls]) <= r_filt && abs(c2 - lc2[i, ls]) <= r_filt
-                pk = Int(lpts[i, ls])
-                _euclid_within_slab(x, data, pk, r) && return ids[pk]
-            end
-        end
-    end
-    return nothing
-end
-
-@noinline function _kd_drain_point_search(
-        P::UniquePoints{T, I}, kd::PackedKDTree,
-        x::AbstractVector, r::Float64, r_filt::Float64
-    ) where {T, I}
-    is_c = Val(T <: Complex)
-    nodes = kd.nodes
-    st = kd.stack
-    @inbounds while !isempty(st)
-        u = pop!(st)
-        while true
-            nd = nodes[u]
-            if nd.left < Int32(0)
-                hit = _kd_scan_leaf_point(P, kd, -nd.left, Int(nd.right), x, r, r_filt)
-                hit === nothing || return hit
-                break
-            else
-                q = _kd_query_coord(x, nd.axis, is_c)
-                δ = q - nd.thresh
-                m = r == 0.0 ? 0.0 : (r * (1.0 + 1.0e-12) + 4.0 * eps(max(abs(q), abs(nd.thresh))) + 1.0e-300)
-                if δ <= 0.0
-                    -δ <= m && push!(st, nd.right)
-                    u = nd.left
-                else
-                    δ <= m && push!(st, nd.left)
-                    u = nd.right
-                end
-            end
-        end
-    end
-    return nothing
-end
-
-function _kd_search_point(
-        P::UniquePoints{T, I}, kd::PackedKDTree,
-        x::AbstractVector, r::Float64
-    ) where {T, I}
-    r_filt = r == 0.0 ? 0.0 : r * (1.0 + 1.0e-12) + 1.0e-300
-    if kd.root != Int32(0)
-        is_c = Val(T <: Complex)
-        nodes = kd.nodes
-        st = kd.stack; empty!(st)
-        u = kd.root
-        @inbounds while true
-            nd = nodes[u]
-            if nd.left < Int32(0)
-                hit = _kd_scan_leaf_point(P, kd, -nd.left, Int(nd.right), x, r, r_filt)
-                hit === nothing || return hit
-                break
-            else
-                q = _kd_query_coord(x, nd.axis, is_c)
-                δ = q - nd.thresh
-                m = r == 0.0 ? 0.0 : (r * (1.0 + 1.0e-12) + 4.0 * eps(max(abs(q), abs(nd.thresh))) + 1.0e-300)
-                if δ <= 0.0
-                    -δ <= m && push!(st, nd.right)
-                    u = nd.left
-                else
-                    δ <= m && push!(st, nd.left)
-                    u = nd.right
-                end
-            end
-        end
-        if !isempty(st)
-            hit2 = _kd_drain_point_search(P, kd, x, r, r_filt)
-            hit2 === nothing || return hit2
-        end
-    end
-    if !isempty(kd.wide_ids)
-        data = P.data; ids = P.ids
-        @inbounds for pk in kd.wide_ids
-            _euclid_within_slab(x, data, pk, r) && return ids[pk]
-        end
-    end
-    return nothing
-end
-
-# Fused single-descent search-and-insert for Euclidean `UniquePoints` backed by `PackedKDTree`.
-function _kd_add_point!(
-        P::UniquePoints{T, I}, kd::PackedKDTree,
-        x::AbstractVector, id::I, r::Float64
-    ) where {T, I}
-    if kd.n_items == 0
-        idx = _vt_store_point!(P, x, id)
-        Certification.kd_insert_id!(kd, P.data, Int(idx))
-        return (id, true)
-    end
-    if kd.root == Int32(0)
-        data = P.data; ids = P.ids
-        @inbounds for pk in kd.wide_ids
-            _euclid_within_slab(x, data, pk, r) && return (ids[pk], false)
-        end
-        idx = _vt_store_point!(P, x, id)
-        Certification.kd_insert_id!(kd, P.data, Int(idx))
-        return (id, true)
-    end
-
-    r_filt = r == 0.0 ? 0.0 : r * (1.0 + 1.0e-12) + 1.0e-300
-    is_c = Val(T <: Complex)
-    nodes = kd.nodes
-    st = kd.stack; pu = kd.path_u; pl = kd.path_left
-    empty!(st); empty!(pu); empty!(pl)
-    u = kd.root
-    @inbounds while true
-        nd = nodes[u]
-        nd.left < Int32(0) && break
-        q = _kd_query_coord(x, nd.axis, is_c)
-        δ = q - nd.thresh
-        m = r == 0.0 ? 0.0 : (r * (1.0 + 1.0e-12) + 4.0 * eps(max(abs(q), abs(nd.thresh))) + 1.0e-300)
-        go_l = δ <= 0.0
-        push!(pu, u); push!(pl, go_l)
-        if go_l
-            -δ <= m && push!(st, nd.right)
-            u = nd.left
+function _kd_set_point!(T::PackedKDTree, x::AbstractVector, r::Float64)
+    is_complex = T.rdim == 2 * length(x)
+    for i in eachindex(x)
+        if is_complex
+            T.center[2i - 1], T.center[2i] = reim(x[i])
         else
-            δ <= m && push!(st, nd.left)
-            u = nd.right
+            T.center[i] = Float64(real(x[i]))
         end
     end
+    fill!(T.radius, r)
+    T.finite = all(isfinite, T.center)
+    return T
+end
 
-    nd_leaf = @inbounds nodes[u]
-    ls = -nd_leaf.left
-    len = Int(nd_leaf.right)
-    hit = _kd_scan_leaf_point(P, kd, ls, len, x, r, r_filt)
+function _kd_search_point(P::UniquePoints, kd::PackedKDTree, x::AbstractVector, r::Float64)
+    for k in Certification.kd_candidates!(P.candidates, _kd_set_point!(kd, x, r))
+        _euclid_within_slab(x, P.data, k, r) && return P.ids[k]
+    end
+    return nothing
+end
+
+function _kd_add_point!(
+        P::UniquePoints{T, I}, kd::PackedKDTree, x::AbstractVector, id::I, r::Float64
+    ) where {T, I}
+    hit = _kd_search_point(P, kd, x, r)
     hit === nothing || return (hit, false)
-    if !isempty(st)
-        hit2 = _kd_drain_point_search(P, kd, x, r, r_filt)
-        hit2 === nothing || return (hit2, false)
-    end
-    if !isempty(kd.wide_ids)
-        data = P.data; ids = P.ids
-        @inbounds for pk in kd.wide_ids
-            _euclid_within_slab(x, data, pk, r) && return (ids[pk], false)
-        end
-    end
-
-    new_idx = _vt_store_point!(P, x, id)
-    # If storing `x` into narrower floating-point storage rounded coordinates, route using stored values.
-    if !(T === Float64 || T === ComplexF64 || eltype(x) === T)
-        Certification.kd_insert_id!(kd, P.data, Int(new_idx))
-        return (id, true)
-    end
-    kd.n_items += 1
-    scapegoat = Int32(0)
-    @inbounds for i in eachindex(pu)
-        anc = pu[i]
-        nd = nodes[anc]
-        nsz = nd.subsize + Int32(1)
-        nodes[anc] = Certification.KDNode(nd.left, nd.right, nd.axis, nsz, nd.thresh, nd.max_over)
-        if scapegoat == Int32(0) && nsz >= Int32(64) && nsz >= kd.rebuild_at[anc]
-            child_sz = (pl[i] ? nodes[nd.left].subsize : nodes[nd.right].subsize) + Int32(1)
-            if child_sz * Int32(4) > nsz * Int32(3)
-                scapegoat = anc
-            end
-        end
-    end
-    if len < Certification.KD_LEAF
-        nl = len + 1
-        @inbounds begin
-            ax1 = kd.leaf_ax1[ls]; ax2 = kd.leaf_ax2[ls]
-            kd.leaf_pts[nl, ls] = new_idx
-            kd.leaf_c1[nl, ls] = Certification.kd_store_coord(P.data, Int(new_idx), ax1)
-            kd.leaf_c2[nl, ls] = Certification.kd_store_coord(P.data, Int(new_idx), ax2)
-            nodes[u] = Certification.KDNode(-ls, Int32(nl), Int32(0), Int32(nl), 0.0, 0.0)
-        end
-    else
-        if !Certification.kd_split_leaf!(kd, P.data, u, new_idx)
-            Certification.kd_adjust_path_subsize!(kd, pu, Int32(0), Int32(1))
-        end
-    end
-    if scapegoat != Int32(0)
-        moved = Certification.kd_rebuild_subtree!(kd, P.data, scapegoat)
-        Certification.kd_adjust_path_subsize!(kd, pu, scapegoat, moved)
-    end
+    k = Int(_vt_store_point!(P, x, id))
+    # The stored coordinates can be rounded.
+    Certification.kd_insert!(_kd_set_point!(kd, view(P.data, :, k), 0.0), P.data, k)
     return (id, true)
 end
 

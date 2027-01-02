@@ -23,7 +23,7 @@ const public_names = readlines(joinpath(@__DIR__, "data", "public_names.tsv"))
             (HC, :NewtonEstimate), (HC.HCCore, :_ExcessSolutionCheck),
         ) : mod === HC.ModelKit ? (
             (mod, :DAGArena), (mod, :TapeAnalysis), (mod, :TaylorTape),
-            (mod, :ArcPredictor), (mod, :InstructionSequence),
+            (mod, :InstructionSequence),
         ) : ((mod, :codes),)
     types = Set{Any}()
     for (owner, name) in ([(mod, n) for n in names(mod)]..., extra...)

@@ -689,8 +689,9 @@ function _try_hypersurface_line_slice(
             C_mat[k, deg] = -(c[k] * ρk) * inv_lead_ρd
             ρk *= ρ
         end
+        # `eigvals!` with our sort: its own compiles every algorithm of `Base.sort!`.
         λ = try
-            LinearAlgebra.eigvals!(C_mat)
+            sort!(LinearAlgebra.LAPACK.geevx!('B', 'N', 'N', 'N', C_mat)[2]; by = reim)
         catch
             return nothing
         end

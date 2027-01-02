@@ -528,11 +528,26 @@ end
         for priv in (
                 :_OverdetCertState, :_RootIndex, :_RootStore, :_SparseRow,
                 :_certificate_relation, :_tighten_undecided_certificates!,
-                :_dense_squaring_matrix, :_kd_insert_cert!,
+                :_dense_squaring_matrix,
                 :_BatchCertState, :_SchurCertWork,
             )
             @test isdefined(HC.Certification, priv)
             @test !isdefined(HC, priv)
+        end
+        # The box index returns an inserted certificate for its own box and not for a distant one.
+        box(i, z) = SolutionCertificate(
+            i, true, true, 53, [z], [HC.ModelKit.CDisk(z, 1.0e-12)], [HC.ModelKit.CDisk(z, 1.0e-8)]
+        )
+        certs = [box(i, ComplexF64(i, -i)) for i in 1:100]
+        index = HC.Certification.PackedKDTree(1)
+        for i in eachindex(certs)
+            HC.Certification._kd_set_box!(index, certs[i].enclosure)
+            HC.Certification._kd_insert!(index, certs, i)
+        end
+        hits = Int[]
+        for i in eachindex(certs)
+            HC.Certification._kd_set_box!(index, certs[i].enclosure)
+            @test HC.Certification._kd_candidates!(hits, index) == [i]
         end
     end
 end

@@ -34,7 +34,14 @@
             b = A * randn(rng, ComplexF64, n)
             G.xre .= real.(b)
             G.xim .= imag.(b)
-            HomotopyContinuation.LA._ldiv_loop_inplace!(G)
+            HomotopyContinuation.LA._ldiv_tiled_inplace!(G)
+            L = UnitLowerTriangular(complex.(G.re, G.im))
+            U = UpperTriangular(complex.(G.re, G.im) ./ scale)
+            c = b ./ scale
+            for i in 1:n
+                c[i], c[G.ipiv[i]] = c[G.ipiv[i]], c[i]
+            end
+            @test isapprox(U \ (L \ c), complex.(G.xre, G.xim); rtol = 1.0e-10, atol = 0.0)
             # Both kernels evaluate the same operations via `muladd`, which LLVM may
             # contract into FMA differently across unrolled vs. `@simd` codegen on x86_64.
             @test isapprox(ldiv!(b, F, b), complex.(G.xre, G.xim); rtol = 1.0e-13, atol = 0.0)

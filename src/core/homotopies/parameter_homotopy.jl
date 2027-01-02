@@ -50,7 +50,12 @@ function ParameterHomotopy(
     isfinite(Float64(bend)) && (path === :arc || iszero(bend)) ||
         throw(ArgumentError("bend must be finite and requires path = :arc"))
     p, q = Vector{ComplexF64}(p), Vector{ComplexF64}(q)
-    geo = BitVector(path === :geometric && p[i] != 0 && q[i] != 0 for i in eachindex(q))
+    geo = falses(length(q))
+    if path === :geometric
+        for i in eachindex(q)
+            geo[i] = p[i] != 0 && q[i] != 0
+        end
+    end
     L = [geo[i] ? log(p[i] / q[i]) : zero(ComplexF64) for i in eachindex(q)]
     weights = path === :arc ? [_arc_weight(i) for i in eachindex(q)] : nothing
     return ParameterHomotopy(F, p, q, path, Ref(Float64(bend)), weights, L, geo, Ref(1))
@@ -211,10 +216,15 @@ mutable struct SegmentState
     chord::Bool
     restart::Union{Nothing, _LinearRestart}
 end
+@inline homotopy_time(::Type{SegmentState}, at::PathTime) = at
 function SegmentState(H::ParameterHomotopy)
     p, q = H.p, H.q
-    tp = ModelKit.TaylorVector{4}(Matrix(transpose(hcat(p, q .- p, zero(p), zero(p)))))
-    tp_lin = ModelKit.TaylorVector{2}(Matrix(transpose(hcat(p, q .- p))))
+    tp = ModelKit.TaylorVector{4}(ComplexF64, length(p))
+    tp_lin = ModelKit.TaylorVector{2}(ComplexF64, length(p))
+    for i in eachindex(p)
+        tp.data[1, i] = tp_lin.data[1, i] = p[i]
+        tp.data[2, i] = tp_lin.data[2, i] = q[i] - p[i]
+    end
     S = SegmentState(
         copy(p), zero(p), trues(length(p)), tp, tp_lin,
         (ComplexF64(1), ComplexF64(0)), false, nothing
@@ -225,9 +235,9 @@ end
 
 # The tracker uses a fresh unit interval on each retry. Map its clock to the
 # original interval before rounding each coordinate to the working precision.
-@noinline function _restart_parameters!(v, S, H, at, a::_LinearRestart)
-    pos = at isa StartTime ? _advance_restart(a, at.t, 1 - at.t) :
-        _advance_restart(a, 1 - at, at)
+@noinline function _restart_parameters!(v, S, H, at::PathTime, a::_LinearRestart)
+    pos = at.from_start ? _advance_restart(a, at.value, 1 - at.value) :
+        _advance_restart(a, 1 - at.value, at.value)
     fromp = pos.t < pos.r
     s = fromp ? pos.t : -pos.r
     @inbounds for i in eachindex(v)
@@ -289,7 +299,7 @@ end
 # r is the remaining fraction of the chord.
 function set_remaining!(S::SegmentState, H::ParameterHomotopy, r::Float64)
     if S.restart !== nothing
-        _restart_parameters!(S.pt, S, H, r, S.restart)
+        _restart_parameters!(S.pt, S, H, PathTime(r), S.restart)
         return S
     end
     H.path === :geometric && return set_remaining_geometric!(S, H, r)
@@ -297,14 +307,15 @@ function set_remaining!(S::SegmentState, H::ParameterHomotopy, r::Float64)
     return S.chord ? set_line!(S, H, S.seg[2] + r * (S.seg[1] - S.seg[2])) : set_line!(S, H, r)
 end
 
-function set_remaining!(S::SegmentState, H::ParameterHomotopy, clock::StartTime)
+function set_remaining!(S::SegmentState, H::ParameterHomotopy, at::PathTime)
+    at.from_start || return set_remaining!(S, H, at.value)
     if S.restart !== nothing
-        _restart_parameters!(S.pt, S, H, clock, S.restart)
+        _restart_parameters!(S.pt, S, H, at, S.restart)
         return S
     end
     fill!(S.fromp, true)
     @inbounds for i in eachindex(S.pt)
-        S.d[i] = clock.t * S.tp.data[2, i]
+        S.d[i] = at.value * S.tp.data[2, i]
         S.pt[i] = H.p[i] + S.d[i]
         S.tp.data[1, i] = S.pt[i]
         S.tp_lin.data[1, i] = S.pt[i]
@@ -433,17 +444,18 @@ end
 
 function extended_parameters_at!(
         v::AbstractVector{E}, S::SegmentState,
-        H::ParameterHomotopy, clock::StartTime, ::AbstractVector{E}
+        H::ParameterHomotopy, at::PathTime, L::AbstractVector{E}
     ) where {E}
-    S.restart === nothing || return _restart_parameters!(v, S, H, clock, S.restart)
-    if clock.t == 0.0
+    at.from_start || return extended_parameters_at!(v, S, H, at.value, L)
+    S.restart === nothing || return _restart_parameters!(v, S, H, at, S.restart)
+    if at.value == 0.0
         @inbounds for i in eachindex(v)
             v[i] = convert(E, H.p[i])
         end
         return v
     end
     R = real(E)
-    tR = convert(R, clock.t)
+    tR = convert(R, at.value)
     if !S.chord
         @inbounds for i in eachindex(v)
             pE = convert(E, H.p[i])
@@ -527,7 +539,7 @@ function extended_parameters_at!(
         v::AbstractVector{E}, S::SegmentState,
         H::ParameterHomotopy, r::Float64, L::AbstractVector{E}
     ) where {E}
-    S.restart === nothing || return _restart_parameters!(v, S, H, r, S.restart)
+    S.restart === nothing || return _restart_parameters!(v, S, H, PathTime(r), S.restart)
     # Fast exact endpoint shortcuts on the whole line (used on every refine_endpoint! / check_regular)
     if !S.chord
         if r == 0.0
@@ -652,7 +664,7 @@ function extended_taylor_params!(
         D = B.tp.data
         _fill_taylor_p0!(D, B, S, H, at, reuse_at)
         if _curved(H)
-            _, _, _, d, two_c_m1, d2 = _arc_base(S, at, E)
+            _, _, _, d, two_c_m1, d2 = _arc_base(S, remaining_time(at), E)
             R = real(E)
             α = H.bend[]
             weights = H.arc_weights::Vector{Float64}

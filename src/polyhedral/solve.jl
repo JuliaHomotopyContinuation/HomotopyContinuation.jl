@@ -206,7 +206,7 @@ Base.@nospecializeinfer @noinline function _solve_toric_stage1_impl(
     s_idx = 0
     for opts_r in retrack
         s_idx += 1
-        need_set = Set{Int}()
+        need_set = BitSet()
         for r in records
             is_nonsingular(r) || push!(need_set, r.start)
         end
@@ -219,7 +219,7 @@ Base.@nospecializeinfer @noinline function _solve_toric_stage1_impl(
             push!(need_set, pid)
         end
         isempty(need_set) && break
-        need = sort!(collect(need_set))
+        need = collect(need_set)
         push!(retracked, length(need))
         n_w_ret = min(nw, length(need))
         Ts_stage = if Ts_retrack !== nothing && s_idx <= length(Ts_retrack) &&
@@ -381,13 +381,9 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_core_impl(
     H1 = (pool1 === nothing ? bundle.H_toric : unwrap_homotopy(pool1.Hs[1]))::ToricHomotopy
     n_sys = size(H1.cell_e, 1)
     n_cells = size(H1.cell_e, 2)
-    extreme_cells = if H1.has_cell_gauge && n_cells > 0
-        BitVector(
-            any(j -> abs(H1.cell_e[j, cid]) >= _STAGE2_EXTREME_GAUGE_BITS, 1:n_sys)
-                for cid in 1:n_cells
-        )
-    else
-        falses(0)
+    extreme_cells = falses(H1.has_cell_gauge ? n_cells : 0)
+    for cid in eachindex(extreme_cells), j in 1:n_sys
+        abs(H1.cell_e[j, cid]) >= _STAGE2_EXTREME_GAUGE_BITS && (extreme_cells[cid] = true)
     end
     has_extreme = any(extreme_cells)
     path_cids = if has_extreme
@@ -421,7 +417,10 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_core_impl(
     R1.stopped && return stopped_result(empty_solve_result(targets, certify, endgame; expected))
     t_toric = time() - t0
 
-    idx1 = Int[r.start for r in R1.records if is_nonsingular(r)]
+    idx1 = Int[]
+    for r in R1.records
+        is_nonsingular(r) && push!(idx1, r.start)
+    end
     if !has_extreme
         s1_starts = any(i -> R1.records[i].x_ext !== nothing, idx1) ?
             Any[R1.records[i].x_ext !== nothing ? R1.records[i].x_ext : R1.records[i].x for i in idx1] :
@@ -458,7 +457,7 @@ Base.@nospecializeinfer @noinline function _solve_polyhedral_core_impl(
                 for k in 1:max(length(R1.retracked), length(R2.retracked))
         ]
         return Result(
-            records, [idx1[c] for c in R2.conflicts], idx1[R2.unsure], expected,
+            records, Vector{Int}[idx1[c] for c in R2.conflicts], idx1[R2.unsure], expected,
             retracked, seconds, R2.certification, R2.endgame, clusters, :two_stage, R2.targets
         )
     end

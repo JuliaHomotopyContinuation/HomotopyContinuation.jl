@@ -326,20 +326,6 @@ function _det_raw(F::BlockSchurLU, w::Int = 1)
     end
     ok_c, cr, ci, ca2, ec = _det_raw(F.lu, 1)
     ok_c || return (false, 0.0, 0.0, 0.0, 0)
-    lr, li, odd = 1.0, 0.0, false
-    @inbounds for blk in F.blocks
-        l = length(blk.lcols)
-        Lr, Li, piv = blk.Lr, blk.Li, blk.piv
-        for k in 1:l
-            odd ⊻= (piv[k] != k)
-            zr, zi = Lr[k, k], Li[k, k]
-            nr = muladd(lr, zr, -li * zi); li = muladd(lr, zi, li * zr); lr = nr
-        end
-    end
-    la2 = muladd(lr, lr, li * li)
-    if 0x1p-200 <= la2 <= 0x1p200
-        return _det_div_raw(ok_c, cr, ci, ca2, ec, true, lr, li, la2, 0, odd)
-    end
     ok_l, lr, li, la2, el, odd = _det_raw_local_scaled(F)
     return _det_div_raw(ok_c, cr, ci, ca2, ec, ok_l, lr, li, la2, el, odd)
 end
@@ -369,21 +355,6 @@ end
     end
     ok_c, cr, ci, ca2, ec = _det_raw(F.lu, w)
     ok_c || return (false, 0.0, 0.0, 0.0, 0)
-    lr, li, odd = 1.0, 0.0, false
-    @inbounds for blk in F.blocks
-        l = length(blk.lcols)
-        L, piv = blk.L, blk.piv
-        for k in 1:l
-            odd ⊻= (piv[w, k] != k)
-            a = L[k, k]
-            zr, zi = a.r[w], a.i[w]
-            nr = muladd(lr, zr, -li * zi); li = muladd(lr, zi, li * zr); lr = nr
-        end
-    end
-    la2 = muladd(lr, lr, li * li)
-    if 0x1p-200 <= la2 <= 0x1p200
-        return _det_div_raw(ok_c, cr, ci, ca2, ec, true, lr, li, la2, 0, odd)
-    end
     ok_l, lr, li, la2, el, odd = _det_raw_local_scaled(F, w)
     return _det_div_raw(ok_c, cr, ci, ca2, ec, ok_l, lr, li, la2, el, odd)
 end
@@ -431,16 +402,6 @@ function _det_raw(F::TriSchurLU, w::Int = 1)
     end
     ok_c, cr, ci, ca2, ec = _det_raw(F.lu, 1)
     ok_c || return (false, 0.0, 0.0, 0.0, 0)
-    inv_dr, inv_di = F.inv_dr, F.inv_di
-    lr, li = 1.0, 0.0
-    @inbounds for i in 1:F.spec.k
-        zr, zi = inv_dr[i], inv_di[i]
-        nr = muladd(lr, zr, -li * zi); li = muladd(lr, zi, li * zr); lr = nr
-    end
-    la2 = muladd(lr, lr, li * li)
-    if 0x1p-200 <= la2 <= 0x1p200
-        return _det_div_raw(ok_c, cr, ci, ca2, ec, true, lr, li, la2, 0, false)
-    end
     ok_l, lr, li, la2, el = _det_raw_local_scaled(F)
     return _det_div_raw(ok_c, cr, ci, ca2, ec, ok_l, lr, li, la2, el, false)
 end
@@ -465,17 +426,6 @@ end
     end
     ok_c, cr, ci, ca2, ec = _det_raw(F.lu, w)
     ok_c || return (false, 0.0, 0.0, 0.0, 0)
-    inv_d = F.inv_d
-    lr, li = 1.0, 0.0
-    @inbounds for i in 1:F.spec.k
-        a = inv_d[i]
-        zr, zi = a.r[w], a.i[w]
-        nr = muladd(lr, zr, -li * zi); li = muladd(lr, zi, li * zr); lr = nr
-    end
-    la2 = muladd(lr, lr, li * li)
-    if 0x1p-200 <= la2 <= 0x1p200
-        return _det_div_raw(ok_c, cr, ci, ca2, ec, true, lr, li, la2, 0, false)
-    end
     ok_l, lr, li, la2, el = _det_raw_local_scaled(F, w)
     return _det_div_raw(ok_c, cr, ci, ca2, ec, ok_l, lr, li, la2, el, false)
 end
@@ -494,17 +444,6 @@ end
 
 function _det_raw(F::BandedLU, w::Int = 1)
     F.nonsingular[] || return (false, 0.0, 0.0, 0.0, 0)
-    Br, Bi, ipiv, diag = F.Br, F.Bi, F.ipiv, F.diag
-    lr, li, odd = 1.0, 0.0, false
-    @inbounds for k in 1:F.n
-        odd ⊻= (ipiv[k] != k)
-        zr, zi = Br[diag, k], Bi[diag, k]
-        nr = muladd(lr, zr, -li * zi); li = muladd(lr, zi, li * zr); lr = nr
-    end
-    la2 = muladd(lr, lr, li * li)
-    if 0x1p-200 <= la2 <= 0x1p200
-        return _det_div_raw(true, 1.0, 0.0, 1.0, 0, true, lr, li, la2, 0, odd)
-    end
     return _det_raw_scaled(F, w)
 end
 
@@ -522,18 +461,6 @@ end
 
 @inline function _det_raw(F::BatchBandedLU{W}, w::Int) where {W}
     F.nonsingular[w] || return (false, 0.0, 0.0, 0.0, 0)
-    B, ipiv, diag = F.B, F.ipiv, F.diag
-    lr, li, odd = 1.0, 0.0, false
-    @inbounds for k in 1:F.n
-        odd ⊻= (ipiv[w, k] != k)
-        a = B[diag, k]
-        zr, zi = a.r[w], a.i[w]
-        nr = muladd(lr, zr, -li * zi); li = muladd(lr, zi, li * zr); lr = nr
-    end
-    la2 = muladd(lr, lr, li * li)
-    if 0x1p-200 <= la2 <= 0x1p200
-        return _det_div_raw(true, 1.0, 0.0, 1.0, 0, true, lr, li, la2, 0, odd)
-    end
     return _det_raw_scaled(F, w)
 end
 

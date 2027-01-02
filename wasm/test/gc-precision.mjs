@@ -67,8 +67,14 @@ function run(base64) {
     return { d, endgame, ...(endgame ? {} : { dd, qd }), n, error }
   }
   // Take x close to a pole at the midpoint. The endpoint is well scaled.
-  // The direct path must use QD and drop back down before it finishes.
-  function peak() {
+  // Each direct path must use QD. Whether it is back in Float64 at the end depends on
+  // rounding, so only one of the paths has to be.
+  function peaks() {
+    const paths = [5e-8, 6e-8, 7e-8, 8e-8, 9e-8].map(peak)
+    if (!paths.some((p) => p.n === 1)) throw Error('No return to Float64 ' + JSON.stringify(paths))
+    return paths
+  }
+  function peak(distance) {
     t.begin_segment(2)
     for (const [slot, a] of [
       [0, -1],
@@ -79,31 +85,32 @@ function run(base64) {
       [19, 1],
     ])
       t.coefficient(slot, a, 0, a, 0)
-    t.coefficient(1, 1, 0, -1, 2e-8)
+    t.coefficient(1, 1, 0, -1, distance)
     const start = [1, 0, 2, 0, 0, 0]
     const check = () => {
       if (
         !(
           Math.abs(t.coordinate(0) + 1) < 1e-13 &&
-          Math.abs(t.coordinate(1) + 2e-8) < 1e-13 &&
+          Math.abs(t.coordinate(1) + distance) < 1e-13 &&
           Math.abs(t.coordinate(2)) < 1e-13 &&
-          Math.abs(t.coordinate(3) + 2e-8) < 1e-13
+          Math.abs(t.coordinate(3) + distance) < 1e-13
         )
       )
         throw Error('Wrong endpoint after precision change')
     }
     const steps = t.follow(...start)
     const dd = t.follow_dd_steps(),
-      qd = t.follow_qd_steps()
-    if (!(steps > 0 && qd > 0 && t.endpoint_limbs() === 1))
-      throw Error('No return to Float64 ' + JSON.stringify({ steps, dd, qd }))
+      qd = t.follow_qd_steps(),
+      n = t.endpoint_limbs()
+    if (!(steps > 0 && qd > 0))
+      throw Error('No quad-double steps ' + JSON.stringify({ distance, steps, dd, qd }))
     check()
     if (t.follow_endgame(0, ...start) <= 0 || t.endpoint_kind() !== 1)
       throw Error('Endgame failed after passing near a pole')
     check()
-    return { peak: true, dd, qd }
+    return { distance, dd, qd, n }
   }
-  return [path(1e6), path(1e9), path(2), path(1e6, true), path(1e8, true), path(2e8, true), peak()]
+  return [path(1e6), path(1e9), path(2), path(1e6, true), path(1e8, true), path(2e8, true), ...peaks()]
 }
 const data = bytes.toString('base64')
 

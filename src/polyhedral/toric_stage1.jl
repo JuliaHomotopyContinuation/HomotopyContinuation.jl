@@ -123,12 +123,15 @@ function _toric_gauged_duplicates!(
     cell_e = H.cell_e
     cell_of_path = H.cell_of_path
 
-    ok = Int[i for i in 1:N if is_nonsingular(records[i])]
+    ok = Int[]
+    for i in 1:N
+        is_nonsingular(records[i]) && push!(ok, i)
+    end
     M = length(ok)
     M == 0 && return Vector{Int}[], Int[]
 
     ests = Vector{NewtonEstimate}(undef, M)
-    ws = [Vector{Float64}(undef, n) for _ in 1:M]
+    ws = Vector{Float64}[Vector{Float64}(undef, n) for _ in 1:M]
     cids = Vector{Int}(undef, M)
     log2_y = Matrix{Float64}(undef, n, M)
     max_log2_y = Vector{Float64}(undef, M)
@@ -160,7 +163,7 @@ function _toric_gauged_duplicates!(
     # Two endpoints converging to the same y* must agree on log2(||y*||_∞) within << 1 bit.
     sort!(conv; by = k -> max_log2_y[k])
     parent = collect(1:M)
-    unsure_set = Set{Int}(unconverged)
+    unsure_set = BitSet(unconverged)
     nc = length(conv)
     @inbounds for a in 1:(nc - 1)
         ia = conv[a]
@@ -223,9 +226,12 @@ function _toric_gauged_duplicates!(
         root = uf_find(parent, idx)
         push!(get!(groups, root, Int[]), ok[idx])
     end
-    conflicts = Vector{Int}[sort!(g) for g in values(groups) if length(g) > 1]
+    conflicts = Vector{Int}[]
+    for g in values(groups)
+        length(g) > 1 && push!(conflicts, sort!(g))
+    end
     sort!(conflicts; by = first)
-    return conflicts, sort!(collect(unsure_set))
+    return conflicts, collect(unsure_set)
 end
 
 # Retrack a single gauged ToricHomotopy path with optional local complex detour fallback

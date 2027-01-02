@@ -23,10 +23,9 @@
         pred = @inferred ModelKit._predictor_tape(F.cache, V)
         @test t === ModelKit.tapes(F.cache, Vector{V})
         @test pred === ModelKit._predictor_tape(F.cache, V)
-        @test size(pred.tape, 1) == 4 && eltype(pred.tape) === V
+        @test pred === ModelKit.taylor_tape(t)
         @test eltype(t.jac.tape) === V
         @test t.eval.sequence.is_poly_ops || t.jac.fused !== nothing
-        @test t.taylor === nothing
         # Rows 1:20 hold values and Jacobians. Rows 21:32 and 33:44 hold
         # the three predictor coefficients for straight and curved paths.
         out = zeros(ComplexF64, 44, 8)
@@ -47,9 +46,8 @@
                 out[1:20, offset + w] = ModelKit.lane.(vcat(u, vec(J)), w)
             end
             for k in 1:3
-                ModelKit.execute_linear_predictor_fast!(
-                    u, Val(k), pred, TaylorVector{k}(tx),
-                    t.jac.tape, slope, (UInt(7), 1), k > 1, first(pr) - 1
+                ModelKit.execute_linear_predictor!(
+                    u, k, pred, tx, tp[1, :], slope, (UInt(7), 1), k > 1
                 )
                 for w in 1:N
                     out[(17 + 4k):(20 + 4k), offset + w] = ModelKit.lane.(u, w)
@@ -75,35 +73,20 @@
         F = InterpretedSystem(system)
         C = F.cache
         @test C.simd2 === C.simd4 === C.simd8 === nothing
-        @test C.predictor2 === C.predictor4 === C.predictor === nothing
-        @test isnothing(C.predictor_plan)
         out = packed_outputs(F, X, P, slope, Val(2))
-        plan = C.predictor_plan
-        @test plan isa ModelKit._PredictorPlan
-        @test C.simd4 === C.simd8 === C.predictor4 === C.predictor === nothing
+        @test C.simd4 === C.simd8 === nothing
         # The compiler can fuse muladd differently for each width.
         out4 = packed_outputs(F, X, P, slope, Val(4))
         @test all(isapprox.(out, out4; atol = 2.0e-14, rtol = 2.0e-14))
-        @test C.simd8 === C.predictor === nothing
+        @test C.simd8 === nothing
         out8 = packed_outputs(F, X, P, slope, Val(8))
         @test all(isapprox.(out, out8; atol = 2.0e-14, rtol = 2.0e-14))
-        @test C.predictor === ModelKit._predictor_tape(C)
         @test isempty(C.other)
-        @test C.predictor_plan === plan
-        for (t, other) in ((C.predictor2, C.predictor4), (C.predictor4, C.predictor))
-            @test t.lin_k2 === other.lin_k2 === plan.k2
-            @test t.tape !== other.tape
-            @test t.pred_scalars !== other.pred_scalars
-            @test t.dirty_high !== other.dirty_high
-            @test t.slope_tag !== other.slope_tag
-        end
-        full = ModelKit.taylor_tape(C.simd2)
-        @test full !== C.predictor2 && full.lin_k2 !== plan.k2
-        @test size(full.tape, 1) == ModelKit.TAYLOR_MAX_ORDER + 1
+        # The predictor extends the tape of the Jacobian of its width.
+        @test C.simd4.taylor.rows[1].tape === C.simd4.jac.tape
         worker = HomotopyContinuation.worker_system(F)
         fresh = ModelKit._predictor_tape(worker.cache, ModelKit.ComplexVec4)
-        @test fresh.tape !== C.predictor4.tape
-        @test fresh.pred_scalars !== C.predictor4.pred_scalars
+        @test fresh.jacobian_tape !== C.simd4.jac.tape && isempty(fresh.rows)
         # Compare each lane with a scalar evaluation on the original system.
         u, J = zeros(ComplexF64, 4), zeros(ComplexF64, 4, 4)
         for i in 1:8

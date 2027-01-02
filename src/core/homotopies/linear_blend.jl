@@ -91,6 +91,54 @@ end
 batch_eval_target(H::AbstractLinearBlendHomotopy) = batch_eval_system(H.F)
 batch_scaling(H::AbstractLinearBlendHomotopy) = batch_scaling(H.F)
 
+# A blend that tracks as the parameter homotopy `kernel` on one appended tape. The parameters
+# are `c kernel.p + (1 - c) kernel.q`.
+abstract type AbstractTapeBlendHomotopy <: AbstractLinearBlendHomotopy end
+
+kernel_homotopy(H::AbstractTapeBlendHomotopy) = H.kernel
+worker_kernel(H::AbstractTapeBlendHomotopy) =
+    ParameterHomotopy(_fork_interpreted(H.kernel.F), H.kernel.p, H.kernel.q)
+homotopy_lu(H::AbstractTapeBlendHomotopy, n::Integer) =
+    H.jac_subset_F ? solver_lu(H.kernel.F, n) : SolverLU(SplitLU(Int(n)))
+homotopy_lu(H::AbstractTapeBlendHomotopy, m::Integer, n::Integer) =
+    H.jac_subset_F ? solver_lu(H.kernel.F, m, n) :
+    (Int(m) > Int(n) ? SolverLU(SplitQR(Int(m), Int(n))) : SolverLU(SplitLU(Int(n))))
+
+# Direct evaluation with a `ChordSegment`. The tracker runs the kernel homotopy instead.
+make_homotopy_work(::Type{E}, H::AbstractTapeBlendHomotopy) where {E} =
+    ModelKit.TaylorVector{2}(E, length(H.kernel.p))
+@inline homotopy_work_type(::Type{E}, ::Type{<:AbstractTapeBlendHomotopy}) where {E} =
+    ModelKit.TaylorVector{2, E}
+function _blend_parameters!(work::ModelKit.TaylorVector{2, E}, H::AbstractTapeBlendHomotopy, c::E, omc::E, dc::E) where {E}
+    K, tp = H.kernel, work.data
+    for i in eachindex(K.p)
+        p, q = convert(E, K.p[i]), convert(E, K.q[i])
+        tp[1, i], tp[2, i] = c * p + omc * q, dc * p - dc * q
+    end
+    return tp
+end
+function homotopy_eval_and_jac_t!(
+        u::Vector{E}, U::Matrix{E}, H::AbstractTapeBlendHomotopy, x::AbstractVector, c::E, omc::E, work
+    ) where {E}
+    tp = _blend_parameters!(work, H, c, omc, zero(E))
+    ModelKit.evaluate_and_jacobian!(u, U, H.kernel.F, x, view(tp, 1, :))
+    return nothing
+end
+function homotopy_eval_t!(
+        u::Vector{E}, H::AbstractTapeBlendHomotopy, x::AbstractVector, c::E, omc::E, work
+    ) where {E}
+    tp = _blend_parameters!(work, H, c, omc, zero(E))
+    ModelKit.evaluate!(u, H.kernel.F, x, view(tp, 1, :))
+    return nothing
+end
+@inline function homotopy_taylor_t!(
+        u::Vector{E}, ::Val{K}, H::AbstractTapeBlendHomotopy, tx, c0::E, omc0::E, c1::E, work, incremental::Bool
+    ) where {K, E}
+    _blend_parameters!(work, H, c0, omc0, c1)
+    ModelKit.taylor!(u, Val(K), H.kernel.F, tx, work, incremental, true)
+    return nothing
+end
+
 ##############################################################################
 # 2. Boundary Fiber `HomotopySliceSystem` (`c = r_e`) for `DuplicateCache`
 ##############################################################################

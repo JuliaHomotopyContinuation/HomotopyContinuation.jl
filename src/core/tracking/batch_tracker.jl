@@ -396,28 +396,9 @@ _batch_had_from_tape!(slots, ids, tape::Vector{ComplexVec{N}}, rp, si, m, n, ini
     return nothing
 end
 
-@noinline function _batch_had_all!(
-        slots::Vector{BatchSlot}, batch_ids::Vector{Int},
-        A::_ArcBatch, W::BatchWorkspace, m::Int, is_init::Bool
-    )
-    n = A.n
-    n >= 5 || return nothing
-    if !isempty(W.jac_row_ptr)
-        _batch_had_from_tape_lanes!(
-            slots, batch_ids, A.tapes.jac.tape,
-            W.jac_row_ptr, W.jac_slot_idx, m, n, is_init
-        )
-    else
-        @inbounds for w in 1:m
-            _had_set_ok!(slots, batch_ids, w, false, is_init)
-        end
-    end
-    return nothing
-end
-
 # Use the packed point and parameters at the last Newton linearization.
 # The two Taylor scratch vectors are free until the next Taylor calculation.
-@noinline function _packed_probe!(A::_BatchBuffers, m)
+@noinline function _packed_probe!(A::BatchWorkspace, m)
     n = _width(A)
     shifted = reinterpret(reshape, Float64, A.dy1)
     raw = reinterpret(reshape, Float64, A.x8)
@@ -437,7 +418,7 @@ end
             A.dy2[i] = A.scale_c[i] * A.dy2[i]
         end
     end
-    if A isa BatchWorkspace && A.lu8.tag == BLU_QR
+    if A.lu8.tag == BLU_QR
         # A probe for one lane solves all right-hand sides. Later
         # lanes still need their Newton residual for the consistency check.
         res = (A.lu8.qr::BatchQR{_width(A)}).orth_res
@@ -500,29 +481,32 @@ end
     extract_lane!(slot.lu, W.lu8, lane)
     LinearAlgebra.ldiv!(slot.ẋ, slot.lu, slot.u)
     slot.st.solves += 1
-    return _probe_test_scalar_lane!(slot.st, slot.w, slot.ẋ, raw_dx, lane, _width(W), arm_only)
+    @inbounds for i in 1:n
+        slot.ẋ[i] -= ComplexF64(raw_dx[lane, i], raw_dx[li, i])
+    end
+    return arm_only ? _probe_arm_store!(slot.st, slot.w, slot.ẋ) :
+        _probe_test!(slot.st, slot.w, false, slot.ẋ)
 end
 
 function _probe_lane!(slot, A, lane, is_init, arm_only::Bool = false)
     n = _width(A)
-    u = reinterpret(reshape, Float64, A.dy1)
     d = reinterpret(reshape, Float64, A.Δx8)
+    z = slot.ẋ
     if _slot_factors(A)
         # A slot can move between lanes. Solve with its own last full LU.
-        z = _decoupled_solve_lane!(slot, reinterpret(reshape, Float64, A.dy2), lane, A.m)
-        if arm_only
-            return _probe_arm_store!(
-                slot.st, slot.w,
-                i -> z[i] - ComplexF64(d[lane, i], d[lane + n, i])
-            )
+        solved = _decoupled_solve_lane!(slot, reinterpret(reshape, Float64, A.dy2), lane, A.m)
+        @inbounds for i in eachindex(z)
+            z[i] = solved[i] - ComplexF64(d[lane, i], d[lane + n, i])
         end
-        return _probe_test!(
-            slot.st, slot.w, is_init,
-            i -> z[i] - ComplexF64(d[lane, i], d[lane + n, i])
-        )
+    else
+        u = reinterpret(reshape, Float64, A.dy1)
+        slot.st.solves += 1
+        @inbounds for i in eachindex(z)
+            z[i] = ComplexF64(u[lane, i] - d[lane, i], u[lane + n, i] - d[lane + n, i])
+        end
     end
-    slot.st.solves += 1
-    return _probe_test_batch!(slot.st, slot.w, is_init, u, d, lane, n, arm_only)
+    return arm_only ? _probe_arm_store!(slot.st, slot.w, z) :
+        _probe_test!(slot.st, slot.w, is_init, z)
 end
 
 @noinline function _restore_scalar_tracker!(
@@ -597,8 +581,8 @@ Base.@nospecializeinfer function _emit_endpoint!(
 end
 
 # Only pass the two chord bounds through the dynamic tracker dispatch.
-@noinline function _retire_at_end!(
-        A::_BatchBuffers, W::BatchWorkspace, T_sc::Tracker, @nospecialize(sink),
+Base.@nospecializeinfer @noinline function _retire_at_end!(
+        W::BatchWorkspace, T_sc::Tracker, @nospecialize(sink),
         ca::Float64, cb::Float64, sid::Int, w::Int
     )
     slot = W.slots[sid]
@@ -626,14 +610,14 @@ end
     pre_lu = T_sc.LU
     has_pre_lu = false
     init_acc = slot.last_nrm
-    if A isa BatchWorkspace && W.m == W.n && W.scale_d === nothing && W.scale_c === nothing &&
+    if W.m == W.n && W.scale_d === nothing && W.scale_c === nothing &&
             T_sc.LU isa SolverLU && isfinite(init_acc) && init_acc <= 1.0e-4
-        if _slot_factors(A)
+        if _slot_factors(W)
             if LinearAlgebra.issuccess(slot.lu) && LA.compatible_solver_lu(slot.lu, T_sc.LU)
                 pre_lu = slot.lu
                 has_pre_lu = true
             end
-        elseif try_extract_lane!(T_sc.LU, A.lu8, w) && LinearAlgebra.issuccess(T_sc.LU)
+        elseif try_extract_lane!(T_sc.LU, W.lu8, w) && LinearAlgebra.issuccess(T_sc.LU)
             pre_lu = T_sc.LU
             has_pre_lu = true
         end
@@ -740,7 +724,7 @@ Base.@nospecializeinfer @noinline function _handoff_tau_collapse!(
     copyto!(T_sc.x̂, slot.x̂)
     r = slot.r′
     scale, edge = _tau_scales(st, r, 1.0 - r)
-    _refresh_tau_cold!(T_sc, st, r, r, scale, edge, cfg.max_level)
+    _refresh_tau_cold!(T_sc, st, PathTime(r), r, scale, edge, cfg.max_level)
     T_sc.rung[] == F64 && return false
     # The probe promoted this step. Finish it at the new precision, then
     # transfer ownership of the accepted point to the scalar tracker.
@@ -748,6 +732,7 @@ Base.@nospecializeinfer @noinline function _handoff_tau_collapse!(
     st.r = r
     update_weights!(T_sc, st.x)
     _commit_history!(st, slot.h, cfg.regular)
+    reanchor_probe!(T_sc, st, cfg.regular)
     _use_det(cfg.regular) && _det_reanchor!(st, dd_buffer(T_sc).LU, 1)
     _advance_step!(
         st, 1.0 - r, cfg.opts, T_sc.τ[], slot.conv_iters, slot.last_nrm,
@@ -761,7 +746,7 @@ Base.@nospecializeinfer @noinline function _handoff_tau_collapse!(
     true
 end
 
-function _enqueue_or_retire!(
+Base.@nospecializeinfer function _enqueue_or_retire!(
         W::BatchWorkspace, T_sc::Tracker, @nospecialize(sink),
         cfg::BatchCfg, sid::Int
     )
@@ -810,7 +795,7 @@ function _enqueue_or_retire!(
     return nothing
 end
 
-function _handle_rejected!(
+Base.@nospecializeinfer function _handle_rejected!(
         W::BatchWorkspace, T_sc::Tracker, @nospecialize(sink),
         cfg::BatchCfg, sid::Int, nrm::Float64, Θ::Float64
     )
@@ -832,7 +817,7 @@ end
 
 # Run the Taylor passes (k=1,2,3) + 3× `batch_ldiv!` directly on `W.lu8`.
 function _run_immediate_taylor!(
-        W::_BatchBuffers,
+        W::BatchWorkspace,
         ca::Float64, cb::Float64, is_chord::Bool, is_init::Bool, x8_valid::Bool = false
     )
     n = W.n
@@ -970,7 +955,7 @@ end
 end
 
 @inline function _decoupled_taylor_step!(
-        W::_BatchBuffers, ::Val{K}, tx_k,
+        W::BatchWorkspace, ::Val{K}, tx_k,
         raw_dy, raw_dst, raw_dst2, m::Int, copy_dst2::Bool
     ) where {K}
     batch_taylor!(W, W.homotopy, Val(K), tx_k, K > 1)
@@ -1010,7 +995,7 @@ end
 
 # Run decoupled Taylor passes with scalar solves on each slot.
 function _run_decoupled_taylor!(
-        W::_BatchBuffers,
+        W::BatchWorkspace,
         m::Int, ca::Float64, cb::Float64, is_chord::Bool
     )
     m_eq, n = W.m, W.n
@@ -1080,7 +1065,7 @@ function _run_decoupled_taylor!(
     return ok_mask
 end
 
-@inline function _batch_accept_and_advance!(
+Base.@nospecializeinfer @inline function _batch_accept_and_advance!(
         W::BatchWorkspace, T_sc::Tracker,
         @nospecialize(sink), cfg::BatchCfg, sid::Int, qr_F = nothing, qr_w::Int = 1
     )
@@ -1119,7 +1104,6 @@ Base.@propagate_inbounds function Base.getindex(A::_JacobianLane, i::Int, j::Int
 end
 
 @inline _slot_factors(W::BatchWorkspace) = W.lu8.tag == BLU_SLOT
-@inline _slot_factors(::_ArcBatch) = false
 
 # The first Newton iteration always refreshes a slot's factors. A second
 # iteration may reuse them even if the scheduler moved the slot to another lane.
@@ -1186,7 +1170,7 @@ end
     return reused
 end
 
-function _fire_init!(
+Base.@nospecializeinfer function _fire_init!(
         W::BatchWorkspace, T_sc::Tracker, @nospecialize(sink),
         cfg::BatchCfg, m::Int
     )
@@ -1366,7 +1350,7 @@ end
     return m
 end
 
-@inline function _pack_chord_x!(A::_BatchBuffers, chord_mask::Int)
+@inline function _pack_chord_x!(A::BatchWorkspace, chord_mask::Int)
     W_w = _width(A)
     n = A.n
     d = A.scale_d
@@ -1407,14 +1391,14 @@ end
 
 # Both Newton loops finish a converged lane here. Only lanes that still
 # need Taylor coefficients remain in the returned mask.
-@inline function _finish_newton_lane!(
-        A::_BatchBuffers, W::BatchWorkspace,
+Base.@nospecializeinfer @inline function _finish_newton_lane!(
+        A::BatchWorkspace, W::BatchWorkspace,
         T_sc::Tracker, @nospecialize(sink), cfg::BatchCfg, sid, w, k, nrm, Θ
     )
     slot = W.slots[sid]
     opts = cfg.opts
     if opts.polish_cond < Inf
-        needs_polish = (A isa BatchWorkspace && A.direct_jac) ?
+        needs_polish = A.direct_jac ?
             _batch_needs_polish_tape(A, w, slot.w, nrm, opts.polish_cond) :
             _batch_needs_polish(W.U8, W.u8, w, slot.w, nrm, opts.polish_cond)
         if needs_polish
@@ -1429,7 +1413,7 @@ end
         st.accepted += 1
         slot.last_nrm = nrm
         _batch_update_weights!(slot, opts, cfg.s)
-        _retire_at_end!(A, W, T_sc, sink, cfg.ca, cfg.cb, sid, w)
+        _retire_at_end!(W, T_sc, sink, cfg.ca, cfg.cb, sid, w)
         return 0
     end
     slot.last_nrm = nrm
@@ -1440,8 +1424,8 @@ end
 
 # Immediate in-place batch chord Newton reusing the hot LU factors in `A.lu8`
 # and the already-packed parameters in `A.p8` (outlined so `_fire_newton!` stays lean).
-@noinline function _fire_chord_loop!(
-        A::_BatchBuffers, W::BatchWorkspace,
+Base.@nospecializeinfer @noinline function _fire_chord_loop!(
+        A::BatchWorkspace, W::BatchWorkspace,
         T_sc::Tracker, @nospecialize(sink), cfg::BatchCfg, m::Int,
         chord_mask::Int, conv_mask::Int
     )::Tuple{Int, Bool}
@@ -1542,8 +1526,13 @@ end
     return conv_mask, x8_valid
 end
 
-function _fire_newton!(
-        A::_BatchBuffers, W::BatchWorkspace,
+# Values of all lanes without a Jacobian: on the parameter tape, or through the homotopy's own kernel.
+has_packed_residual(W::BatchWorkspace) =
+    (_is_param_homotopy(W.homotopy) && W.F_sys !== nothing) ||
+    (!WASM_BUILD && W.vtable.eval_values != C_NULL)
+
+Base.@nospecializeinfer function _fire_newton!(
+        A::BatchWorkspace, W::BatchWorkspace,
         T_sc::Tracker, @nospecialize(sink), cfg::BatchCfg, m::Int, is_draining::Bool
     )
     opts = cfg.opts
@@ -1558,11 +1547,7 @@ function _fire_newton!(
     end
     # The slot backend handles chord corrections in _slot_newton!. For a
     # backend without a packed residual kernel the scalar driver takes over.
-    packed_chord = W.m == n && !_slot_factors(A) &&
-        (
-        A isa _ArcBatch || (_is_param_homotopy(A.homotopy) && A.F_sys !== nothing) ||
-            (!WASM_BUILD && A isa BatchWorkspace && A.vtable.eval_values != C_NULL)
-    )
+    packed_chord = W.m == n && !_slot_factors(A) && has_packed_residual(A)
     _pack_batch_x!(A, m, true)
     reused = UInt8(0)
     if _slot_factors(A)
@@ -1659,7 +1644,7 @@ function _fire_newton!(
             if action !== :skip
                 arm = action === :arm
                 use_sc_probe = !probed && st.accepted > 0 && scalar_probes < 2 &&
-                    A isa BatchWorkspace && !_slot_factors(A) && A.F_sys !== nothing
+                    !_slot_factors(A) && A.F_sys !== nothing
                 hit = if use_sc_probe
                     scalar_probes += 1
                     _scalar_lane_probe!(A, slot, w, arm)
@@ -1744,7 +1729,7 @@ function _fire_newton!(
     return nothing
 end
 
-function _fire_taylor!(
+Base.@nospecializeinfer function _fire_taylor!(
         W::BatchWorkspace, T_sc::Tracker, @nospecialize(sink),
         cfg::BatchCfg, m::Int
     )
@@ -1766,12 +1751,15 @@ function _fire_taylor!(
     return nothing
 end
 
+# The type of the start vectors is dynamic here. The tracker passes without an allocation, its options do not.
+load_start!(st::TrackState, x::AbstractVector, T_sc::Tracker) = reset_track_state!(st, x, T_sc.options)
+
 # Core unified batch driver over a chunk of start vectors `starts[idx_range[p]]`.
-function batch_track_chunk!(
+Base.@nospecializeinfer function batch_track_chunk!(
         W::BatchWorkspace, T_sc::Tracker, @nospecialize(sink),
-        starts::AbstractVector, idx_range::AbstractVector{Int},
+        @nospecialize(starts::AbstractVector), @nospecialize(idx_range::AbstractVector{Int}),
         from::Float64, to::Float64, limit::Int, pause::Bool,
-        blowup_σ::Union{Nothing, Vector{Float64}} = nothing,
+        @nospecialize(blowup_σ::Union{Nothing, Vector{Float64}} = nothing),
         blowup_thresh::Float64 = Inf,
         dd_limit::Int = T_sc.options.max_dd_steps
     )
@@ -1812,7 +1800,7 @@ function batch_track_chunk!(
     W.active = 0
 
     next_pos = 1
-    total = length(idx_range)
+    total = length(idx_range)::Int
     width = _width(W)
     # Below break-even lane count during chunk draining, scalar tracking is 1.5x–9x faster
     # per path-step than firing underfilled SIMD factorizations and Taylor passes.
@@ -1822,11 +1810,11 @@ function batch_track_chunk!(
     while true
         while !isempty(free_slots) && next_pos ≤ total
             sid = pop!(free_slots)
-            k = idx_range[next_pos]
+            k = idx_range[next_pos]::Int
             next_pos += 1
             slot = slots[sid]
             slot.path_idx = k
-            reset_track_state!(slot.st, starts[k], opts)
+            load_start!(slot.st, starts[k], T_sc)
             fill!(slot.M, 0.0)
             fill!(slot.w, 1.0)
             fill!(slot.inv_w, 1.0)

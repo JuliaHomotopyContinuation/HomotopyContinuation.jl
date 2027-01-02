@@ -42,21 +42,21 @@ function _validate_defs(
         vars::Vector{Variable}, params::Vector{Variable}
     )
     isempty(defs) && return
-    var_set, param_set = Set{Variable}(vars), Set{Variable}(params)
-    defined_so_far = Set{Variable}()
-    all_def_lhs = Set{Variable}(first(d) for d in defs)
+    known = union!(_variable_ids(vars), _variable_ids(params))
+    defined_so_far = Set{Int}()
+    all_def_lhs = _variable_ids(Variable[first(d) for d in defs])
     length(all_def_lhs) == length(defs) || throw(ArgumentError("Duplicate LHS variable in `defs`"))
     for (lhs, rhs) in defs
-        (lhs in var_set || lhs in param_set) &&
+        lhs.expr_id in known &&
             throw(ArgumentError("Definition variable $lhs clashes with system variables/parameters"))
         for u in variables(rhs)
-            if u in all_def_lhs && !(u in defined_so_far)
+            if u.expr_id in all_def_lhs && !(u.expr_id in defined_so_far)
                 throw(ArgumentError("Definition $lhs => $rhs references $u before $u is defined (cyclic or out-of-order `defs`)"))
             end
-            (u in var_set || u in param_set || u in defined_so_far) ||
+            (u.expr_id in known || u.expr_id in defined_so_far) ||
                 throw(ArgumentError("Definition $lhs => $rhs references undeclared variable $u"))
         end
-        push!(defined_so_far, lhs)
+        push!(defined_so_far, lhs.expr_id)
     end
     return
 end
@@ -65,21 +65,22 @@ function _check_declared_vars(
         exprs::Vector{Expression}, vars::Vector{Variable},
         params::Vector{Variable}, defs::Vector{Pair{Variable, Expression}}
     )
-    allowed = Set{Variable}(vars); union!(allowed, params)
+    allowed = union!(_variable_ids(vars), _variable_ids(params))
     for (lhs, _) in defs
-        push!(allowed, lhs)
+        push!(allowed, lhs.expr_id)
     end
     for u in variables(exprs)
-        u in allowed || throw(ArgumentError("Variable $u appears in expressions but is not declared in variables, parameters, or defs"))
+        u.expr_id in allowed || throw(ArgumentError("Variable $u appears in expressions but is not declared in variables, parameters, or defs"))
     end
     return
 end
 
 # A name that is used twice would get two values, and only one of them would count.
 function _check_distinct_symbols(vars::Vector{Variable}, params::Vector{Variable})
-    allunique(vars) || throw(ArgumentError("a variable is declared more than once"))
-    allunique(params) || throw(ArgumentError("a parameter is declared more than once"))
-    both = intersect(vars, params)
+    param_ids = _variable_ids(params)
+    length(_variable_ids(vars)) == length(vars) || throw(ArgumentError("a variable is declared more than once"))
+    length(param_ids) == length(params) || throw(ArgumentError("a parameter is declared more than once"))
+    both = Variable[v for v in vars if v.expr_id in param_ids]
     return isempty(both) || throw(
         ArgumentError(
             string(join(both, ", "), " declared both as variable and as parameter")
@@ -111,7 +112,7 @@ struct System
         _check_declared_vars(exprs, vars, params, defs)
         if variable_groups !== nothing
             flat = reduce(vcat, variable_groups; init = Variable[])
-            (Set(flat) == Set(vars) && length(flat) == length(vars)) ||
+            (_variable_ids(flat) == _variable_ids(vars) && length(flat) == length(vars)) ||
                 throw(ArgumentError("variable_groups must partition `variables`"))
         end
         return new(
@@ -193,10 +194,10 @@ function System(
     all_v = ModelKit.variables(all_rhs; parameters = Variable[first(d) for d in ds])
     if variable_groups === nothing
         pvec = parameters === nothing ? Variable[] : collect(Variable, parameters)
-        vvec = variables === nothing ? setdiff(all_v, pvec) : collect(Variable, variables)
+        vvec = variables === nothing ? _without(all_v, pvec) : collect(Variable, variables)
     elseif variables === nothing
         vvec = reduce(vcat, variable_groups; init = Variable[])
-        pvec = parameters === nothing ? setdiff(all_v, vvec) : collect(Variable, parameters)
+        pvec = parameters === nothing ? _without(all_v, vvec) : collect(Variable, parameters)
     else
         vvec = collect(Variable, variables)
         pvec = parameters === nothing ? Variable[] : collect(Variable, parameters)
@@ -268,12 +269,7 @@ function System(
         coefficients::AbstractVector{<:AbstractVector};
         variables::AbstractVector{Variable}, parameters::AbstractVector{Variable} = Variable[]
     )
-    exs = map(support, coefficients) do A, c
-        dag_sum(
-            c[k] * dag_prod(variables[i]^Int(a[i]) for i in 1:length(variables) if a[i] != 0)
-                for (k, a) in enumerate(eachcol(A))
-        )
-    end
+    exs = map((A, c) -> _sum_of_monomials(A, c, variables), support, coefficients)
     return System(exs, collect(Variable, variables), collect(Variable, parameters))
 end
 System(F::System) = F
@@ -376,7 +372,7 @@ function Base.show(io::IO, F::_SymContainer)
 end
 
 function _eval_sym_container(F::_SymContainer, x::AbstractVector, t_val, p::Union{Nothing, AbstractVector})
-    memo = Dict{Int, Any}()
+    memo = IdMap{Any}()
     F isa Homotopy && (memo[Int(F.t.expr_id)] = t_val)
     length(x) == length(F.variables) || throw(DimensionMismatch("Expected $(length(F.variables)) variables, got $(length(x))"))
     for (v, xv) in zip(F.variables, x)
@@ -413,7 +409,7 @@ replaced by their definitions.
 """
 function inline_defs(F::_SymContainer)
     isempty(F.defs) && return copy(F.expressions)
-    memo = Dict{Int, Expression}()
+    memo = IdMap{Expression}()
     for (lhs, rhs) in F.defs
         memo[Int(lhs.expr_id)] = _subs_dag!(memo, rhs.id)
     end
@@ -468,9 +464,9 @@ function sub_system(S::System, eq_indices::AbstractVector{<:Integer})
     sub_exprs = Expression[S.expressions[i] for i in eq_indices]
     vg = S.variable_groups === nothing ? nothing : [copy(g) for g in S.variable_groups]
     isempty(S.defs) && return System(sub_exprs, copy(S.variables), copy(S.parameters), vg, Pair{Variable, Expression}[])
-    def_by_id = Dict{Int32, Int}(first(d).expr_id => k for (k, d) in enumerate(S.defs))
+    def_by_id = _id_positions(Variable[first(d) for d in S.defs])
     needed = falses(length(S.defs))
-    visited = Set{Int32}()
+    visited = Set{Int}()
     stack = Int32[e.id for e in sub_exprs]
     while !isempty(stack)
         id = pop!(stack)
@@ -478,7 +474,7 @@ function sub_system(S::System, eq_indices::AbstractVector{<:Integer})
         push!(visited, id)
         nd = _node(id)
         if nd.kind === NK_VAR
-            dk = get(def_by_id, id, 0)
+            dk = get(def_by_id, Int(id), 0)
             if dk != 0 && !needed[dk]
                 needed[dk] = true; push!(stack, S.defs[dk][2].id)
             end
@@ -552,8 +548,8 @@ Returns the system `F` where all floating point numbers are replaced by exact nu
 function exact_system(F::System)
     roots = Int32[e.id for e in F.expressions]
     append!(roots, (rhs.id for (_, rhs) in F.defs))
-    all(id -> _has_exact_literals(_node(id)), _reachable_dag_ids(roots)) && return F
-    memo = Dict{Int, Expression}()
+    all(id -> _has_exact_literals(_node(Int32(id))), _reachable_dag_ids(roots)) && return F
+    memo = IdMap{Expression}()
     new_defs = Pair{Variable, Expression}[lhs => _exactify_dag!(memo, rhs.id) for (lhs, rhs) in F.defs]
     G = System(
         Expression[_exactify_dag!(memo, e.id) for e in F.expressions],
@@ -572,14 +568,14 @@ function _exact_system_for_program(F::System)::System
     append!(roots, (rhs.id for (_, rhs) in F.defs))
     all_exact = true
     for id in _reachable_dag_ids(roots)
-        nd = _node(id)
+        nd = _node(Int32(id))
         if !_has_exact_literals(nd)
             all_exact = false
             _has_finite_literals(nd) || return F
         end
     end
     all_exact && return F
-    memo = Dict{Int, Expression}()
+    memo = IdMap{Expression}()
     new_defs = Pair{Variable, Expression}[lhs => _exactify_dag!(memo, rhs.id) for (lhs, rhs) in F.defs]
     G = System(
         Expression[_exactify_dag!(memo, e.id) for e in F.expressions],
@@ -666,9 +662,12 @@ end
 end
 
 function _matches_parameter_degrees(F::System, degrees::Vector{Int})
-    memo = Dict{Int32, Int}(p.expr_id => 1 for p in F.parameters)
+    memo = Dict{Int, Int}()
+    for p in F.parameters
+        memo[Int(p.expr_id)] = 1
+    end
     function pdegree(id::Int32)::Int
-        return get!(memo, id) do
+        return get!(memo, Int(id)) do
             nd = _node(id)
             if nd.kind === NK_ADD
                 d = lit_iszero(nd.num) ? nothing : 0
@@ -693,19 +692,20 @@ function _matches_parameter_degrees(F::System, degrees::Vector{Int})
         end
     end
     for (lhs, rhs) in F.defs
-        memo[lhs.expr_id] = pdegree(rhs.id)
+        memo[Int(lhs.expr_id)] = pdegree(rhs.id)
     end
     return all(i -> pdegree(F.expressions[i].id) == degrees[i], eachindex(degrees))
 end
 
-struct _NodeInfo
-    vars::BitSet
-    tdeg::Int
-    vdeg::Vector{Int}
-    pdeg::Int
+# Mutable, because every use of the recursive result would otherwise copy it to the heap.
+mutable struct _NodeInfo
+    const vars::BitSet
+    const tdeg::Int
+    const vdeg::Vector{Int}
+    const pdeg::Int
 end
 
-function _analyze_node!(memo::Dict{Int32, _NodeInfo}, id::Int32, n::Int)
+function _analyze_node!(memo::IdMap{_NodeInfo}, id::Int32, n::Int)
     haskey(memo, id) && return memo[id]
     nd = _node(id)
     info = if nd.kind in (NK_NUM, NK_CONST, NK_VAR)
@@ -766,7 +766,7 @@ function analyze_system(F::System)
         cached = F._analysis[]
         cached === nothing || return cached::SystemAnalysis
         m, n = size(F)
-        memo = Dict{Int32, _NodeInfo}()
+        memo = IdMap{_NodeInfo}()
         for (j, v) in enumerate(F.variables)
             vd = zeros(Int, n); vd[j] = 1
             memo[v.expr_id] = _NodeInfo(BitSet((j,)), 1, vd, 0)
@@ -862,7 +862,7 @@ end
 
 function _topo_sort_defs(defs::Vector{Pair{Variable, Expression}})
     length(defs) <= 1 && return defs
-    idx_of = Dict{Int32, Int}(first(d).expr_id => i for (i, d) in enumerate(defs))
+    idx_of = _id_positions(Variable[first(d) for d in defs])
     state = zeros(UInt8, length(defs))
     ordered = Pair{Variable, Expression}[]; sizehint!(ordered, length(defs))
     function visit(i::Int)
@@ -870,7 +870,7 @@ function _topo_sort_defs(defs::Vector{Pair{Variable, Expression}})
         state[i] == 1 && throw(ArgumentError("Cycle detected while topologically sorting `defs`"))
         state[i] = 1
         for u in variables(last(defs[i]))
-            j = get(idx_of, u.expr_id, 0); j > 0 && visit(j)
+            j = get(idx_of, Int(u.expr_id), 0); j > 0 && visit(j)
         end
         state[i] = 2
         return push!(ordered, defs[i])
@@ -903,14 +903,22 @@ function tear(F::System; allow_rational::Bool = false, preserve_bezout::Bool = f
     return _tear_impl(F, allow_rational, preserve_bezout)
 end
 
+function _bezout_bound(total_degrees::Vector{Int})
+    bound = BigInt(1)
+    for d in total_degrees
+        bound *= max(d, 1)
+    end
+    return bound
+end
+
 function _tear_impl(F::System, allow_rational::Bool, preserve_bezout::Bool)
     m, n = size(F)
     active_eqs, active_vars = trues(m), trues(n)
-    orig_var_idx = Dict{Int32, Int}(v.expr_id => j for (j, v) in enumerate(F.variables))
+    orig_var_idx = _id_positions(F.variables)
     new_defs = copy(F.defs)
-    trans_deps = Dict{Int32, BitSet}()
+    trans_deps = IdMap{BitSet}()
     elims = TornElimination[]
-    eq_vars_cache = [variables(e) for e in F.expressions]
+    eq_vars_cache = Vector{Variable}[variables(e) for e in F.expressions]
 
     while true
         cur_eq_idx, cur_var_idx = findall(active_eqs), findall(active_vars)
@@ -933,7 +941,7 @@ function _tear_impl(F::System, allow_rational::Bool, preserve_bezout::Bool)
         end
 
         ana = analyze_system(System(F.expressions[cur_eq_idx], F.variables[cur_var_idx], F.parameters, nothing, sorted_defs))
-        cur_bezout = (preserve_bezout && ana.is_polynomial) ? prod(BigInt(max(d, 1)) for d in ana.total_degrees) : BigInt(0)
+        cur_bezout = (preserve_bezout && ana.is_polynomial) ? _bezout_bound(ana.total_degrees) : BigInt(0)
 
         best_cand = nothing
         best_score = (typemax(Int), typemax(Int), typemax(Int), typemax(Int), typemax(Int), typemax(Int))
@@ -950,7 +958,8 @@ function _tear_impl(F::System, allow_rational::Bool, preserve_bezout::Bool)
                     if u == vj
                         explicit = true
                     elseif u.expr_id != vj.expr_id && haskey(trans_deps, u.expr_id)
-                        if !haskey(orig_var_idx, u.expr_id) || !active_vars[orig_var_idx[u.expr_id]]
+                        orig_j = get(orig_var_idx, Int(u.expr_id), 0)
+                        if orig_j == 0 || !active_vars[orig_j]
                             (glob_j in trans_deps[u.expr_id]) && (hidden = true; break)
                         end
                     end
@@ -969,11 +978,11 @@ function _tear_impl(F::System, allow_rational::Bool, preserve_bezout::Bool)
                 rhs = -(subs(f_i, vj => zero(Expression)) / c_ij)
                 if preserve_bezout && ana.is_polynomial
                     is_const_piv || continue
-                    rem_eqs = [F.expressions[k] for k in cur_eq_idx if k != glob_i]
-                    rem_vars = [F.variables[k] for k in cur_var_idx if k != glob_j]
+                    rem_eqs = deleteat!(F.expressions[cur_eq_idx], loc_i)
+                    rem_vars = deleteat!(F.variables[cur_var_idx], loc_j)
                     if !isempty(rem_eqs) && !isempty(rem_vars)
-                        trial_ana = analyze_system(System(rem_eqs, rem_vars, F.parameters, nothing, _topo_sort_defs(vcat(new_defs, [vj => rhs]))))
-                        (!trial_ana.is_polynomial || prod(BigInt(max(d, 1)) for d in trial_ana.total_degrees) > cur_bezout) && continue
+                        trial_ana = analyze_system(System(rem_eqs, rem_vars, F.parameters, nothing, _topo_sort_defs(push!(copy(new_defs), vj => rhs))))
+                        (!trial_ana.is_polynomial || _bezout_bound(trial_ana.total_degrees) > cur_bezout) && continue
                     end
                 end
 
@@ -1013,7 +1022,10 @@ Returns a point in the variables of `T.original`. If the system has parameters, 
 function reconstruct(T::TornSystem, x_core::AbstractVector, p::Union{Nothing, AbstractVector} = nothing)
     length(x_core) == length(T.core_var_indices) ||
         throw(DimensionMismatch("Expected $(length(T.core_var_indices)) core coordinates, got $(length(x_core))"))
-    memo = Dict{Int, Any}(Int(T.original.variables[orig_j].expr_id) => x_core[k] for (k, orig_j) in enumerate(T.core_var_indices))
+    memo = IdMap{Any}()
+    for (k, orig_j) in enumerate(T.core_var_indices)
+        memo[T.original.variables[orig_j].expr_id] = x_core[k]
+    end
     if !isempty(T.original.parameters)
         p === nothing && throw(ArgumentError("System requires parameters"))
         for (pv, val) in zip(T.original.parameters, p)
@@ -1066,6 +1078,14 @@ end
     return (0.6 + 0.8 * ((z >> 32) / 4294967296.0)) * cis(2π * ((z & 0xffffffff) / 4294967296.0))
 end
 
+function _row(A::Matrix{ComplexF64}, i::Int)
+    row = Vector{ComplexF64}(undef, size(A, 2))
+    for j in eachindex(row)
+        row[j] = A[i, j]
+    end
+    return row
+end
+
 """
     matroid_circuit_squaring(F::System; seed, tol = 1e-9)
 
@@ -1077,16 +1097,19 @@ Note that the new system can have more solutions than `F`.
 function matroid_circuit_squaring(F::System; seed::UInt64 = 0x5eedcafe12345678, tol::Float64 = 1.0e-9)
     m, n = size(F); np = nparameters(F)
     ana = analyze_system(F); FI = InterpretedSystem(F)
-    x_rand = [_det_complex(seed, j) for j in 1:n]
-    p_rand = [_det_complex(seed ⊻ 0xdeadbeefcafebabe, j) for j in 1:np]
+    x_rand = ComplexF64[_det_complex(seed, j) for j in 1:n]
+    p_rand = ComplexF64[_det_complex(seed ⊻ 0xdeadbeefcafebabe, j) for j in 1:np]
     J = zeros(ComplexF64, m, n)
     evaluate_and_jacobian!(zeros(ComplexF64, m), J, FI, x_rand, np == 0 ? nothing : p_rand)
 
-    row_norms = [LinearAlgebra.norm(@view J[i, :]) for i in 1:m]
+    row_norms = Float64[LinearAlgebra.norm(_row(J, i)) for i in 1:m]
     rn_tol = tol * maximum(row_norms; init = 0.0)
     J_eq = copy(J)
     for i in 1:m
-        row_norms[i] > 0 && (J_eq[i, :] ./= row_norms[i])
+        row_norms[i] > 0 || continue
+        for j in 1:n
+            J_eq[i, j] /= row_norms[i]
+        end
     end
 
     order = sortperm(
@@ -1098,34 +1121,56 @@ function matroid_circuit_squaring(F::System; seed::UInt64 = 0x5eedcafe12345678, 
     basis = Int[]; Q_orth = Matrix{ComplexF64}(undef, n, 0)
     for i in order
         row_norms[i] <= rn_tol && continue
-        v = conj.(Vector{ComplexF64}(@view J_eq[i, :]))
+        v = _row(J_eq, i)
+        for j in 1:n
+            v[j] = conj(v[j])
+        end
         if size(Q_orth, 2) > 0
             v .-= Q_orth * (Q_orth' * v); v .-= Q_orth * (Q_orth' * v)
         end
         nv = LinearAlgebra.norm(v)
         if nv > 100 * eps(Float64) * sqrt(n)
-            push!(basis, i); Q_orth = hcat(Q_orth, v ./ nv)
+            push!(basis, i)
+            Q_next = Matrix{ComplexF64}(undef, n, length(basis))
+            copyto!(Q_next, Q_orth)
+            for j in 1:n
+                Q_next[j, end] = v[j] / nv
+            end
+            Q_orth = Q_next
             length(basis) == n && break
         end
     end
 
-    r = length(basis); basis_set = Set{Int}(basis)
-    excess = [i for i in 1:m if !(i in basis_set)]
-    basis_pos = Dict{Int, Int}(b => k for (k, b) in enumerate(basis))
+    r = length(basis)
+    basis_pos = zeros(Int, m)
+    for (k, b) in enumerate(basis)
+        basis_pos[b] = k
+    end
+    excess = Int[]
+    for j in 1:m
+        basis_pos[j] == 0 && push!(excess, j)
+    end
     A = zeros(ComplexF64, r, m)
     for (k, b) in enumerate(basis)
         A[k, b] = one(ComplexF64)
     end
 
-    qr_BT = _mk_ls_factor(Matrix{ComplexF64}(transpose(@view J_eq[basis, :])))
+    B_transposed = Matrix{ComplexF64}(undef, n, r)
+    for (k, b) in enumerate(basis), j in 1:n
+        B_transposed[j, k] = J_eq[b, j]
+    end
+    qr_BT = _mk_ls_factor(B_transposed)
     circuits = Dict{Int, Vector{Int}}()
     for (e_idx, j) in enumerate(excess)
         if row_norms[j] <= rn_tol || r == 0
             circuits[j] = Int[]; continue
         end
-        c_vec = _mk_ls_solve(qr_BT, Vector{ComplexF64}(@view J_eq[j, :]))
+        c_vec = _mk_ls_solve(qr_BT, _row(J_eq, j))
         cmax = maximum(abs, c_vec; init = 0.0)
-        circ = Int[basis[k] for k in 1:r if abs(c_vec[k]) > tol * max(cmax, 1.0)]
+        circ = Int[]
+        for k in 1:r
+            abs(c_vec[k]) > tol * max(cmax, 1.0) && push!(circ, basis[k])
+        end
         circuits[j] = circ
         scale_j = row_norms[j] > 0 ? row_norms[j] : 1.0
         for b_i in circ
@@ -1135,11 +1180,11 @@ function matroid_circuit_squaring(F::System; seed::UInt64 = 0x5eedcafe12345678, 
         end
     end
 
-    preserved_vars = [Set{Int}(ana.row_vars[b]) for b in basis]
+    preserved_vars = BitSet[BitSet(ana.row_vars[b]) for b in basis]
     for j in excess, b_i in circuits[j]
         union!(preserved_vars[basis_pos[b_i]], ana.row_vars[j])
     end
-    return MatroidSquaring(basis, excess, circuits, A, [sort!(collect(s)) for s in preserved_vars])
+    return MatroidSquaring(basis, excess, circuits, A, Vector{Int}[collect(s) for s in preserved_vars])
 end
 
 ##########################################################################
@@ -1155,15 +1200,15 @@ end
 end
 
 function _homogenize_node!(
-        memo::Dict{Int32, Tuple{Expression, Vector{Int}}}, id::Int32,
-        var_group::Dict{Int32, Int}, hom_vars::Vector{Variable}, G::Int
+        memo::IdMap{Tuple{Expression, Vector{Int}}}, id::Int32,
+        var_group::Dict{Int, Int}, hom_vars::Vector{Variable}, G::Int
     )::Tuple{Expression, Vector{Int}}
     haskey(memo, id) && return memo[id]
     nd = _node(id)
     res = if nd.kind in (NK_NUM, NK_CONST)
         (_expr_from_id(id), zeros(Int, G))
     elseif nd.kind === NK_VAR
-        d = zeros(Int, G); g = get(var_group, id, 0); g > 0 && (d[g] = 1)
+        d = zeros(Int, G); g = get(var_group, Int(id), 0); g > 0 && (d[g] = 1)
         (_expr_from_id(id), d)
     elseif nd.kind === NK_MUL
         facs = Expression[Expression(nd.num)]; d = zeros(Int, G)
@@ -1226,8 +1271,11 @@ function homogenize(
     else
         Variable[unique_variable(G == 1 ? :x₀ : Symbol(:h_, g), all_existing, Variable[]) for g in 1:G]
     end
-    var_group = Dict{Int32, Int}(v.expr_id => g for (g, grp) in enumerate(groups) for v in grp)
-    memo = Dict{Int32, Tuple{Expression, Vector{Int}}}()
+    var_group = Dict{Int, Int}()
+    for (g, group) in enumerate(groups), v in group
+        var_group[Int(v.expr_id)] = g
+    end
+    memo = IdMap{Tuple{Expression, Vector{Int}}}()
     new_defs = Pair{Variable, Expression}[]
     for (lhs, rhs) in F.defs
         rh, rd = _homogenize_node!(memo, rhs.id, var_group, hvars, G)
@@ -1237,7 +1285,7 @@ function homogenize(
     new_eqs = Expression[first(_homogenize_node!(memo, ex.id, var_group, hvars, G)) for ex in F.expressions]
     new_groups = Vector{Variable}[vcat(groups[g], [hvars[g]]) for g in 1:G]
     new_vars = reduce(vcat, new_groups; init = Variable[])
-    seen_v = Set{Int32}(v.expr_id for v in new_vars)
+    seen_v = _variable_ids(new_vars)
     unlisted = Variable[v for v in F.variables if !(v.expr_id in seen_v)]
     return isempty(unlisted) ? System(new_eqs, new_vars, F.parameters, new_groups, new_defs) :
         System(new_eqs, vcat(new_vars, unlisted), F.parameters, nothing, new_defs)
@@ -1254,7 +1302,7 @@ function dehomogenize(F::System; hom_vars::Union{Nothing, Variable, AbstractVect
         hom_vars !== nothing ? collect(Variable, hom_vars) :
         F.variable_groups !== nothing ? Variable[last(g) for g in F.variable_groups] :
         isempty(F.variables) ? Variable[] : Variable[last(F.variables)]
-    hset = Set{Int32}(v.expr_id for v in hvars)
+    hset = _variable_ids(hvars)
     sub = Dict{Variable, Expression}(v => one(Expression) for v in hvars)
     new_defs = Pair{Variable, Expression}[lhs => subs(rhs, sub) for (lhs, rhs) in F.defs]
     new_eqs = Expression[subs(ex, sub) for ex in F.expressions]
