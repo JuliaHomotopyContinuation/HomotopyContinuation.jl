@@ -141,7 +141,7 @@ jobs:
         with:
           enable-cache: true
       - uses: julia-actions/cache@v3
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: wasm/build/deps
           key: wasm-deps-${{ hashFiles('wasm/setup.sh') }}
