@@ -1,6 +1,6 @@
 export Tracker, TrackerOptions, TrackerResult, track, is_success, AbstractPathTracker
 
-"""Supertype for path trackers that return a path result, such as [`EndgameTracker`](@ref)."""
+"""Supertype for path trackers that return a [`PathResult`](@ref), such as [`EndgameTracker`](@ref)."""
 abstract type AbstractPathTracker end
 Base.broadcastable(T::AbstractPathTracker) = Ref(T)
 
@@ -55,56 +55,61 @@ const _STRICT_RULES = _safety_only(_REGULAR_DEFAULT)
     with_options(o; first_probe = false, triggered_probe = false)
 
 """
-    TrackerOptions(; kwargs...)
+    TrackerOptions(; options...)
+    TrackerOptions(profile; options...)
 
-Options of the tracker: `predictor = :taylor` of order `predictor_order` (1 = Euler, at
-most 3), or `predictor = :pade21`, the coordinate-wise Padé(2,1) approximant
-`xᵢ + h x₁ᵢ + h² x₂ᵢ / (1 − h x₃ᵢ/x₂ᵢ)` (needs `predictor_order = 3`; falls back to Taylor
-in coordinates where `x₂ᵢ` or `x₃ᵢ` is negligible over the step). The Newton corrector
-uses at most `max_newton` iterations. The usual first trial uses `initial_step`
-(default `0.05`) as an upper limit. The tracker can estimate a local first step on
-short segments and double the step after `successes_to_grow` consecutive successes.
-On regular Float64 paths it can grow sooner after one correction or when a
-contraction estimate establishes convergence. If the correction already meets
-`newton_tol`, its ratio alone does not trigger earlier growth.
+The set of options for a [`Tracker`](@ref). The `profile` can be `:fast`, `:default` or `:thorough`. It determines the limits `max_steps`, `max_dd_steps`, `max_qd_steps` and `max_cost_units`.
 
-With `trust_region = true` (needs `predictor_order = 3`) the initial step limit is
-`β_τ · τ`. Here `τ` is the minimum of `|x₂ᵢ| / |x₃ᵢ|` over significant coordinates.
-With `predictor = :pade21` and `β_τ ≤ 0.8`, the tracker can use a shared Padé
-denominator and adjust this limit on smooth segments. It estimates the distance
-to a singularity from three Taylor coefficients. Several singularities can give
-conflicting estimates. The determinant and Newton checks reduce the risk of a
-branch jump. These checks do not certify path identity.
+## Options
 
-Newton converges when `‖Δx‖_w ≤ newton_tol` in the weighted norm `‖v‖_w = maxᵢ |vᵢ| / wᵢ`
-with `wᵢ = max(|xᵢ|, fᵢ)`. The floor `fᵢ` handles coordinates passing through zero; it is
-chosen by `floor`:
+* `max_steps = 10_000`: The maximal number of steps a tracker attempts.
+* `max_dd_steps = 3_000` and `max_qd_steps = 400`: The maximal number of steps in double-double and in quad-double arithmetic.
+* `max_cost_units = 60_000`: A limit for the total work. A step in `Float64` counts as 1, a step with double-double residuals as 2, a step in double-double arithmetic as 15
+  and a step in quad-double arithmetic as 150.
+* `initial_step = 0.05`: The maximal size of the first step.
+* `min_step = 1e-48`: The minimal step size. If a smaller step size would
+  be necessary, then the tracking gets terminated.
+* `successes_to_grow = 3`: The step size is doubled after this number of successful steps. In some situations it is already increased earlier.
+* `max_precision = :quad_double`: The highest precision that is used. Possible values are `:float64`, `:double_double` and `:quad_double`.
+* `residual = :adaptive`: The precision for evaluating the homotopy in Newton's method (`:float64`, `:double_double` or `:adaptive`). For `:adaptive` double-double arithmetic is used if it is necessary.
 
-- `:path_max`: `fᵢ = scale_floor · max(Mᵢ, sᵢ)`, where `Mᵢ` is the largest `|xᵢ|` at the
-  accepted points of the path so far and `sᵢ` the start-set scale from
-  [`set_scale!`](@ref) (0 if not set). `sᵢ` matters for coordinates that start at a
-  numerical zero, whose own size gives no scale.
-- `:start_set`: `fᵢ = scale_floor · sᵢ`, where `sᵢ` is the median of `|xᵢ|` over the start
-  solutions of the homotopy (set with [`set_scale!`](@ref)).
-Both variants scale with the coordinate, so the test is invariant under variable scaling
-`x → D x` (and Newton steps are invariant under equation scaling). There is one exception:
-if `sᵢ` is only rounding noise compared with the other coordinates, then `sᵢ` is replaced by
-the largest `sⱼ`.
+### Predictor
 
-For square systems, `factorization = tag` selects a custom ComplexF64 Jacobian
-factorization. Define [`factorization_workspace`](@ref) for your tag type and
-[`factorize_jacobian!`](@ref) for the corresponding workspace. See
-`docs/factorizations.md` for the contract and examples.
+* `predictor = :pade21`: The predictor. For `:pade21` every coordinate is approximated by a Padé approximant of type (2,1). If this is not possible, the Taylor polynomial is used. For `:taylor`
+  the Taylor polynomial is always used.
+* `predictor_order = 3`: The order of the Taylor polynomial (1, 2 or 3). The order 1 is Euler's method. The Padé approximant requires order 3.
+* `trust_region = true`: Whether the step size is limited by an estimate `τ` for the distance to the nearest singularity. This requires `predictor_order = 3`.
+  Here, `τ` is the minimum of ``|x₂ᵢ| / |x₃ᵢ|``, where ``x₂`` and ``x₃`` are the Taylor coefficients of order 2 and 3.
+* `β_τ = 0.4`: The factor for this limit, i.e. the step size is at most `β_τ * τ`. For `:pade21` and `β_τ ≤ 0.8` it can be adjusted along the path.
+  Use a smaller value for a more conservative path tracking.
+
+### Newton's method
+
+The size of a vector is measured in the weighted maximum norm ``‖v‖ = maxᵢ |vᵢ| / wᵢ`` with the weights ``wᵢ = max(|xᵢ|, fᵢ)``. Here, ``fᵢ`` is a lower bound, which is needed if a coordinate is close to zero.
+
+* `max_newton = 3`: The maximal number of Newton steps.
+* `newton_tol = 1e-8`: The tolerance for the norm of the Newton update.
+* `max_contraction = 0.5`: A step is rejected if the quotient of the norms of two successive Newton updates is at least this number.
+* `final_newton = 3`: The maximal number of additional Newton steps at the end of the path.
+* `floor = :path_max`: The choice of ``fᵢ``. For `:path_max` it is `scale_floor` times the largest value of ``|xᵢ|`` along the path so far, or times the scale from [`set_scale!`](@ref) if this is larger.
+  For `:start_set` only the scale from [`set_scale!`](@ref) is used.
+* `scale_floor = 1e-4`: See `floor`.
+* `polish_cond = Inf`: If the condition number is larger than this, there are up to three additional Newton steps.
+
+### Custom factorizations
+
+* `factorization = nothing`: For square systems, this can be used to define a custom factorization of the Jacobian. See [`factorization_workspace`](@ref), [`factorize_jacobian!`](@ref) and
+  the file `docs/factorizations.md`.
 """
 Base.@kwdef struct TrackerOptions{Tag}
     initial_step::Float64 = 0.05
     predictor::Symbol = :pade21
     predictor_order::Int = 3
-    # smallest step (as v2's min_step_size). The tracker steps in the remaining time
+    # smallest step. The tracker steps in the remaining time
     # r = 1 - t, which has full relative resolution near the target, so steps far below
     # eps are meaningful there; a step too short to change r ends the path as well.
     min_step::Float64 = 1.0e-48
-    # accepted + rejected steps per path (v2: max_steps = 10_000)
+    # accepted + rejected steps per path
     max_steps::Int = 10_000
     # separate step caps while running in DOUBLE_DOUBLE / QUAD_DOUBLE (~15× / ~150× cost
     # per step vs Float64), preventing a stalled path near a mid-path pole or discriminant
@@ -263,18 +268,25 @@ end
 """
     TrackerResult
 
-`status` is `:success`, `:step_size_too_small`, `:max_steps`, `:accuracy_limit` (Newton
-stalls at `max_precision`), `:terminated_nonfinite` or an invalid start code. Use
-[`is_invalid_startvalue`](@ref) to test the latter. The properties `return_code` and
-`solution` give the v2 code and coordinates. The field `t` is the fraction of the
-segment completed. For the actual path parameter, use `state(tracker).t`.
-`reason` classifies the exit cleanly as `:ok`, `:pinched_singularity`, `:divisor_blowup`,
-`:budget_progressing`, `:accuracy_limit`, `:invalid_start`, or `:nonfinite`.
-`cost_units` records total weighted step work `1*N_f64 + 2*N_ddres + 15*N_dd + 150*N_qd`.
-On non-`:success` exits, `(chk_t, chk_x)` holds the last clean pre-stall checkpoint (if any)
-so local bypass detours can branch right ahead of the obstacle without re-tracking from `t = 0`.
-`accuracy` is the last Newton update in the weighted norm: at the endpoint on success,
-at the point where tracking stopped otherwise.
+Containing the result of tracking a path with a [`Tracker`](@ref).
+
+## Fields
+
+* `return_code::Symbol`: A code indicating whether the tracking was successful (`:success`).
+  See [`TrackerCode`](@ref) for all possible values.
+* `solution`: The solution when the tracking stopped.
+* `t::Float64`: The fraction of the path that has been tracked. It is 1 if the tracking was successful. Use `state(tracker).t` for the value of ``t``.
+* `accuracy::Float64`: Estimate of the relative accuracy of the `solution`.
+* `accepted_steps::Int`: Number of steps that got accepted.
+* `rejected_steps::Int`: Number of steps that got rejected.
+* `extended_precision::Bool`: Indicate whether the `solution` is also stored in extended precision. In this case, it is given by `x_ext`.
+* `extended_precision_used::Bool`: This is `true` if during the tracking at any point extended precision was used.
+* `status::Symbol`: A more detailed version of the return code. Possible values are `:success`, `:max_steps`, `:accuracy_limit`, `:step_size_too_small`, `:terminated_nonfinite`, `:terminated_off_variety` (the
+  endpoint does not satisfy all equations of an overdetermined system), `:terminated_invalid_startvalue` and `:terminated_invalid_startvalue_singular_jacobian`.
+* `reason::Symbol`: An explanation for the status. For example, `:pinched_singularity` means that the path is close to a singularity, `:divisor_blowup` that the coordinates become very large, and
+  `:budget_progressing` that the limit for the number of steps was reached although the path still made progress.
+* `cost_units::Int`: The total work, see the option `max_cost_units` of [`TrackerOptions`](@ref).
+* `chk_t` and `chk_x`: If the tracking was not successful, this is an earlier point on the path, if available. The value `chk_t` is also a fraction of the path.
 """
 struct TrackerResult
     status::Symbol

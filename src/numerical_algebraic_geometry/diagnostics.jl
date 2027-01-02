@@ -5,17 +5,19 @@ export diagnose, RecoveryReport
     diagnose(run)
     diagnose(err)
 
-Summarize retries and unresolved stages of a numerical decomposition, a
-checkpointed certified path run or a rejected checkpoint. Each event gives
-the reason, action, result and affected indices. For a decomposition,
-`report` indexes `D.reports`. A clean report does not prove completeness.
+Returns a [`RecoveryReport`](@ref) with the stages that were repeated or could not be resolved. The argument is a numerical irreducible decomposition,
+the result of [`checkpointed_certify_paths`](@ref), or the error of a rejected checkpoint.
+
+For every event the report contains the reason, the action, the outcome and the affected indices. For a decomposition `D`
+the entry `report` is the index in `D.reports`. Note that the decomposition can be incomplete even if there are no events.
 """
 function diagnose end
 
 """
     RecoveryReport
 
-Result of [`diagnose`](@ref) with a `status` and the vector `events`.
+The result of [`diagnose`](@ref). It contains the vector `events` and the `status`, which is `:ok` if there are no events, `:recovered` if all problems
+were resolved, and `:partial` or `:blocked` otherwise.
 """
 struct RecoveryReport
     status::Symbol
@@ -269,7 +271,7 @@ end
 Base.show(io::IO, ::MIME"text/plain", D::NumericalIrreducibleDecomposition) =
     Printing.block(io -> _show_decomposition(io, D), io)
 
-# v2's table of dimensions and degrees for `(dimension, degree)` pairs.
+# The table of dimensions and degrees for `(dimension, degree)` pairs.
 function _degree_table(io::IO, dd; title = "degrees of components")
     rows = Any[]
     for d in sort!(unique(first.(dd)); rev = true)
@@ -344,7 +346,7 @@ function _show_decomposition(io::IO, D::NumericalIrreducibleDecomposition)
         end
     end
     println(io, "• random_seed: ", sprint(show, seed(D)))
-    # Information that v2 did not have.
+    # Further information.
     _nid_might_have_diagnostics(D) && Base.inferencebarrier(_show_nid_diagnostics)(io, D)
     return nothing
 end

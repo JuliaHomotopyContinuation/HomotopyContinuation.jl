@@ -1,13 +1,10 @@
-# Review the v3 interface
+# Examples
 
-Run the [Jupyter notebook](review.ipynb) or the [Julia script](review.jl).
-Both contain the same examples, explanations and checks. The notebook shows
-the plots with the results. The script prints the paths to the three SVG files.
+The examples are available as a [Jupyter notebook](review.ipynb) and as a [Julia script](review.jl). Both contain the same computations and explanations. In the notebook the plots are displayed below the computations. The script prints the paths of the three SVG files instead.
 
-## Run the demo
+## Run the examples
 
-Start in the root of this repository. Use Julia 1.13 or later.
-Install the project dependencies once.
+Julia 1.13 or later is needed. First, install the dependencies of the project from the root of this repository.
 
 ```sh
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
@@ -15,14 +12,13 @@ julia --project=. -e 'using Pkg; Pkg.instantiate()'
 
 ### Julia
 
-Run the script in a terminal to see the live progress panels.
+If the script is run in a terminal, progress bars are displayed during the computations.
 
 ```sh
 julia --project=. --threads=2 examples/review.jl
 ```
 
-To inspect the results after the run, start `julia --project=. --threads=2`
-and enter the following commands at the Julia prompt.
+To study the results afterwards, start `julia --project=. --threads=2` and run the following commands.
 
 ```julia
 include("examples/review.jl")
@@ -37,90 +33,60 @@ certification(geo_projective)
 
 ### JupyterLab
 
-Use JupyterLab with the IJulia kernel. If you need the kernel, run
-`julia -e 'using Pkg; Pkg.add("IJulia")'` from your usual Julia environment.
-On macOS or Linux, start JupyterLab with this command.
+For the notebook the IJulia kernel is needed. It can be installed by `julia -e 'using Pkg; Pkg.add("IJulia")'`. On macOS or Linux, JupyterLab is then started as follows.
 
 ```sh
 JULIA_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 jupyter lab examples/review.ipynb
 ```
 
-Select the Julia 1.13 kernel or a later Julia kernel. Select **Run → Run All Cells**.
-You can also use **Shift+Enter** to run one cell at a time. Start with a fresh
-kernel. The first cell checks that Julia loaded the package from this checkout.
+Select the kernel for Julia 1.13 or later. To run the whole notebook use Run → Run All Cells in the menu. To run a single cell use Shift+Enter. We recommend to start with a new kernel. The first cell checks that the package is loaded from this repository.
 
-## What to inspect
+## Contents
 
-Allow four to six minutes on a fast computer with two Julia threads.
-Initial compilation can take longer. The large examples use real calculations
-to keep the progress panels visible. Run times and the order of the solutions
-can change. Compare the counts and the checks below each result.
+With two threads the computations take between four and six minutes on a fast computer, and longer if the package must be compiled first. Some of the examples are large, so that one can see the progress bars. The running times and the order of the solutions can change from run to run. The numbers of solutions should not change.
 
-| Section | Check |
+| Section | Content |
 | --- | --- |
-| 1. Total degree | Track one path. Solve all 131,072 paths. Compare the short and full reports, the residuals and the plot. |
-| 2. Certification | Shift the periodic sequences. The two lists have 262,144 entries and 131,072 distinct certified roots. Read back the saved points and certify them again. The iterator finds four real roots. |
-| 3. Polyhedral starts | Compare 8,193 paths with the total degree bound of 1,594,323. |
-| 4. Monodromy | Start from one equilibrium. Track 59,049 roots to each of nine loads. The sweep tracks 531,441 paths. Compare the real root counts with the numerical stability test. |
-| 5. Witness sets | Compare an affine surface with a projective curve. Both have degree 59,049. Decompose a different system into two curves of degree 128 and test membership. |
-| 6. Pseudo-witness sets | Inspect 6,561 certified lifts of a polynomial map. The trace test gives numerical evidence of completeness. |
-| 7. Tracking | Inspect a single step and a singular endpoint. Compare endpoint certificates with proofs for 4,096 full paths. In the last example two uncertain endpoints give zero accepted solutions. |
-| 8. Certified permutations | Inspect two loops that permute the same roots. Check the group order of 8,192 and the 2,048 pairs it preserves. |
+| 1. Total degree | We track a single path, and then all 131,072 paths. We show the short and the full output, the residuals and a plot. |
+| 2. Certification | We shift periodic sequences and certify both lists. Together they have 262,144 entries and 131,072 distinct solutions. The solutions are saved, read from the file and certified again. With an iterator we find four real solutions. |
+| 3. Polyhedral starts | A polyhedral start system with 8,193 paths. The total degree bound is 1,594,323. |
+| 4. Monodromy | We start from one equilibrium and find 59,049 solutions. They are tracked to nine different loads, which gives 531,441 paths. We compare the number of real solutions with a numerical test for stability. |
+| 5. Witness sets | An affine surface and a projective curve, both of degree 59,049. Then, we decompose another system into two curves of degree 128 and test membership. |
+| 6. Pseudo-witness sets | The image of a polynomial map with 6,561 certified preimages. The trace test indicates that no points are missing. |
+| 7. Tracking | Single steps of the tracker and a singular endpoint. We compare certificates for endpoints with certificates for 4,096 paths. In the last example there are two uncertain endpoints, and therefore no solutions are returned. |
+| 8. Certified permutations | Two loops that permute the same solutions. The group has order 8,192 and preserves 2,048 pairs. |
 
 ### Mixed dimensions in Section 5
 
-The second part of Section 5 follows [Paul Breiding’s paper](https://arxiv.org/pdf/2608.01966).
-Start with the three equations in Example 1.1. Compare `nid` with
-`regeneration` followed by `decompose`. Inspect the two real sections in
-`components.svg`. Check the eight isolated points, a special line, membership,
-a sphere intersection, equation order, projective dimensions and a rational curve.
-The last cell repeats Example 1.1 with 50 seeds. For each seed, `paper_checks`
-records the degree comparison and the diagnostic status separately.
-A match does not prove that the calculation found every component.
-The demo also checks all eight isolated points for seed 8044. Two paths
-reached the same endpoint in an earlier version of v3 for this seed.
-The demo sets seeds for repeatable comparisons. To check the published calls
-with their original options, run `julia --project=. test/nid_examples.jl`.
-The [migration guide](../docs/hc-migration.md#how-does-v3-check-the-witness-sets)
-explains how v3 checks a sample and when it changes the chart.
+The second part of Section 5 follows the article [Numerical Irreducible Decomposition in Julia](https://arxiv.org/pdf/2608.01966). We start with the system of three equations from Example 1.1 and compare `nid` with `regeneration` followed by `decompose`. The file `components.svg` shows two real sections of the variety. Then, we consider the eight isolated points, a special line, membership tests, the intersection with a sphere, the order of the equations, dimensions in projective space, and a rational curve.
 
-## JupyterLab previews
+In the last cell Example 1.1 is computed with 50 different seeds. For every seed `paper_checks` stores whether the degrees are correct and, separately, the status of `diagnose`. Correct degrees do not prove that all components were found. For seed 8044 the eight isolated points are also compared, because two paths had the same endpoint for this seed in an earlier version of the code.
 
-The first panel shows a total degree solve in progress. The path count
-increases before the endgame determines the solution count.
+In the examples the seeds are fixed. To run the examples from the article with their original options use `julia --project=. test/nid_examples.jl`. How witness sets are checked is explained in the [guide for numerical algebraic geometry](../docs/geometry.md#recover-missing-witness-points).
 
-![Total degree solve at ten percent](total-degree-progress.png)
+## Pictures
 
-The first plot shows the initial coordinates of all periodic sequences.
+The first picture shows the progress bar for a total degree homotopy. The number of solutions is only known after the endgame.
+
+![Progress bar for a total degree homotopy at ten percent](total-degree-progress.png)
+
+The next picture shows the first coordinates of all periodic sequences.
 
 ![Periodic points of the quadratic map](periodic-points.png)
 
-The second plot shows where the stable equilibrium count drops to one.
+In the last picture one can see where the number of stable equilibria decreases to one.
 
-![Result of the spring load sweep in JupyterLab](spring-load.png)
+![Number of equilibria for different loads](spring-load.png)
 
-The notebook replaces each progress panel in the cell when the counts change.
-It retains the last panel. A terminal shows the native animation. Redirected
-output uses a plain text log. **Phase time** measures one stage of a solve.
-**Total time** measures the full call, including compilation.
-Use `progress = false` to skip the panel for an individual call.
-Certified tracking shows processed paths, successful proofs and step counts.
-Certified monodromy also shows the loop number and endpoint matches.
-Each loop starts at zero. The final panel combines both loops.
+In the notebook the progress bar is updated in the cell, and its last state is kept. In a terminal it is animated. If the output is redirected to a file, plain text is written. "Phase time" is the time for one step of a computation, and "Total time" is the time for the whole call including compilation. Use `progress = false` to disable the progress bar for a single call.
 
-The final section lists all measured times and the output directory.
-Each run keeps its own temporary directory. It contains `points.txt`,
-`loads.txt`, `certificates.txt`, `periodic-points.svg`, `spring-load.svg` and
-`components.svg`.
-Use `read_solutions` and `read_parameters` for the first two files.
-The certificate file is a report for inspection.
+For certified path tracking, the number of paths, the number of certified paths and the number of steps are displayed. For certified monodromy, the number of the loop and the number of matched endpoints are displayed as well. The counting starts at zero for every loop, and the last output is for both loops together.
 
-## Keep the two versions in sync
+At the end, the script prints all running times and the name of the output directory. Every run has its own temporary directory with the files `points.txt`, `loads.txt`, `certificates.txt`, `periodic-points.svg`, `spring-load.svg` and `components.svg`. The first two can be read with `read_solutions` and `read_parameters`. The file with the certificates is only meant for reading.
 
-Edit [review.jl](review.jl). Each `# %%` starts a code cell. Each
-`# %% [markdown]` starts a text cell. Both versions use
-[review_support.jl](review_support.jl) for timing, progress and plots.
-Use Python 3 to generate a clean notebook and check it.
+## How to change the examples
+
+Changes should be made in [review.jl](review.jl). Here, `# %%` starts a cell with code, and `# %% [markdown]` starts a cell with text. The functions for measuring times, for the progress bars and for the plots are in [review_support.jl](review_support.jl). The notebook is then generated and checked with Python 3.
 
 ```sh
 python3 examples/build_review.py

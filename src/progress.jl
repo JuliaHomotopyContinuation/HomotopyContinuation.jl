@@ -5,14 +5,17 @@ using ..Printing: Printing
 export TerminalProgress
 
 """
-    TerminalProgress(io=stderr; live=..., color=..., interval=0.1)
+    TerminalProgress(io = stderr; live, color, interval = 0.1)
 
-Display solve, tracking, monodromy, certification or decomposition progress.
-Live mode redraws a small panel in place.
-Redirected streams receive plain text. Set `interval` in seconds between
-intermediate frames. The ETA covers the current phase, leg, target or trace
-test. The display shows `--:--` when no estimate is available. A resize
-starts a new panel to avoid erasing earlier terminal output.
+A progress bar that is displayed in the stream `io`. It can be passed as `progress` to functions like `solve`.
+
+The estimated remaining time only refers to the current step of the computation. It is displayed as `--:--` if there is no estimate.
+
+### Options
+
+* `live`: Whether the progress bar is updated in place. Otherwise, plain text is printed. By default, this is `true` for an interactive terminal.
+* `color`: Whether colors are used. By default, this is the case if `live = true`, unless the environment variable `NO_COLOR` is set.
+* `interval = 0.1`: The minimal time in seconds between two updates.
 """
 struct TerminalProgress
     io::IO
@@ -225,7 +228,7 @@ Base.@kwdef mutable struct _ProgressPanel
     last_frame::Float64 = -Inf
     method::String = ""
     homotopy::String = ""
-    # Panels without a v2 counterpart (pseudo witness sets).
+    # Panels for pseudo witness sets.
     input::String = ""
     layer::String = ""
     stage::String = ""
@@ -332,7 +335,7 @@ end
 function _progress_meter!(add, p, e, width, desc; show_counts = true)
     done = p.finished ? p.total : p.done
     finished = p.finished || (p.total > 0 && done >= p.total)
-    timing = _v2_timing(e, e.elapsed - p.phase_start; finished, phase = p.mode === :solve)
+    timing = _timing_string(e, e.elapsed - p.phase_start; finished, phase = p.mode === :solve)
     line = desc
     if p.total > 0
         percent = string(_progress_units(done, p.total, 100), "%")
@@ -382,8 +385,8 @@ function _remember_row!(p, row)
     return push!(p.completed, row)
 end
 
-# v2 durations: h:mm:ss.
-function _v2_time(seconds)
+# Durations: h:mm:ss.
+function _time_string(seconds)
     t = isfinite(seconds) ? max(0, floor(Int, seconds)) : 0
     minutes, sec = divrem(t, 60)
     h, m = divrem(minutes, 60)
@@ -391,11 +394,11 @@ function _v2_time(seconds)
 end
 
 # `ETA: h:mm:ss` while an estimate exists, otherwise the elapsed time.
-function _v2_timing(e, elapsed; finished::Bool = false, phase::Bool = false)
+function _timing_string(e, elapsed; finished::Bool = false, phase::Bool = false)
     s = e.eta_seconds
     !finished && e.eta_scope !== :none && !isnothing(s) && isfinite(s) &&
-        return "ETA: " * _v2_time(ceil(s))
-    return (phase ? "Phase time: " : "Time: ") * _v2_time(elapsed)
+        return "ETA: " * _time_string(ceil(s))
+    return (phase ? "Phase time: " : "Time: ") * _time_string(elapsed)
 end
 
 _is_final(p) = p.finished || !isempty(p.stopped) || !isempty(p.summary)
@@ -406,7 +409,7 @@ function _set_entry!(v::Vector{Pair{Int, T}}, d::Int, x::T) where {T}
     return v
 end
 
-# Counters added in v3: retries and checkpoints.
+# Counters for retries and checkpoints.
 function _extra_values!(vals, p)
     p.retries > 0 && push!(vals, "Retries" => string(p.retries))
     if p.saved + p.reused + p.repaired > 0
@@ -441,7 +444,7 @@ function _update_panel!(p, e, width)
     return _update_mode_panel!(_progress_mode(p.mode), p, e, width)
 end
 
-# Pseudo witness set panels have no v2 counterpart.
+# Panels for pseudo witness sets.
 function _generic_lines!(add, p, e)
     final = _is_final(p)
     add(p.layer, "1")
@@ -574,7 +577,7 @@ function _progress_option(progress, show_progress, default = nothing)
     return show_progress
 end
 
-# Running counts that v2 showed below its progress bars.
+# Running counts that are shown below the progress bars.
 const _PROGRESS_COUNTS = (
     :regular, :real_regular, :singular, :real_singular, :certified,
     :real_certified, :failed, :paths, :results,
@@ -693,8 +696,8 @@ const label = _label
 const quantity = _quantity
 const spinner = _spinner
 const method_label = _method_label
-const v2_time = _v2_time
-const v2_timing = _v2_timing
+const time_string = _time_string
+const timing_string = _timing_string
 const set_entry! = _set_entry!
 const size_summary = _size_summary
 const counts = _counts

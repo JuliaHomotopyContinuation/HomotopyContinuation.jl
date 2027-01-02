@@ -10,7 +10,7 @@ using HomotopyContinuation: HomotopyContinuation
 using SemialgebraicSets: SemialgebraicSets
 
 # Unexported bindings intentionally exposed on the root `HomotopyContinuation`
-# module for `wasm/`, `docs/`, and `test/compatibility/surface.jl`.
+# module for `wasm/`, `docs/`, and `test/public_names_test.jl`.
 const ROOT_COMPAT_BINDINGS = Set{Symbol}(
     [
         :AnonymousHomotopy,

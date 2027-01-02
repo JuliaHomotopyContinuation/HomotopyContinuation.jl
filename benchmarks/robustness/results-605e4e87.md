@@ -1,43 +1,45 @@
-# Regular path assignments before the three fixes
+# Wrong endpoints at commit 605e4e87
 
-The reference and all measurements in this report use [commit 605e4e87](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/commit/605e4e875b5d4646313551642c48e4c685a7dfbf) on an Apple M4 with Julia 1.13.3. The tests use one BLAS thread. The solver code is unchanged.
+This report describes three types of wrong endpoints that were found at [commit 605e4e87](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/commit/605e4e875b5d4646313551642c48e4c685a7dfbf), before they were corrected. We used an Apple M4, Julia 1.13.3 and one BLAS thread. The method is explained in [Does every path end at the correct solution?](README.md).
 
-## Three failures with known roots
+## Three examples
 
-The certified tracker proved all 49 paths on eight small systems. Each path also has an independent formula for its root. With the ordinary `solve` defaults, all 49 paths reported success. **Ten reached the wrong root.** The same ten failed the assignment check when the solver certified the endpoints and ran all reverse checks.
+There are eight small systems with 49 paths. All of these paths were certified, and there is also a formula for each endpoint. With the default options `solve` reported success for all 49 paths, but ten endpoints were wrong. The same ten endpoints were wrong when the endpoints were certified and all paths were tracked backwards.
 
-| Example | Change | Evidence | Location |
+| Example | Change | Result | Where the error occurred |
 |---|---|---|---|
-| Narrow rational turn, gap `1e-22` | Seven starts to eight | The first seven assignments changed. All eight were wrong. All reverse checks passed. | The batch returned the wrong roots at the boundary. The scalar replay with the same scale stopped. With seven starts the solver retried and recovered. |
-| Flat derivatives at the boundary | Compare the boundary and the target | Both paths reached the right boundary points. The endgame exchanged the two roots. | The reverse check covered only the segment to the boundary. |
-| Cubic turn | Reduce the initial step from `0.05` to `0.0495` | Both assignments changed. Both roots still passed endpoint certification. Both reverse checks reported a mismatch. | The scalar tracker changed branches before the boundary. |
+| Narrow turn of a rational curve, distance `1e-22` | Eight instead of seven start solutions | The first seven endpoints changed, and all eight were wrong. Tracking backwards did not show this. | The tracker for several paths returned the wrong solutions at the beginning of the endgame. The tracker for a single path with the same scaling stopped. With seven start solutions the paths were therefore tracked again, and the result was correct. |
+| Small derivatives at the beginning of the endgame | Compare this point with the target | Both paths were correct up to this point. In the endgame the two solutions were exchanged. | Tracking backwards only tests the path up to the beginning of the endgame. |
+| Turn of a cubic curve | Initial step `0.0495` instead of `0.05` | Both endpoints changed, but they could still be certified as solutions. Tracking backwards showed the error for both of them. | The tracker for a single path changed the branch before the endgame. |
 
-These are deliberately difficult cases. Their failure rate is unsuitable for estimating the frequency of failures in ordinary systems.
+These examples were constructed to be difficult. They don't show how often such an error occurs for other systems.
 
-### One floating-point increment
+### Two neighboring step sizes
 
-For the cubic example, let `u = 2p³ − 1`. The two roots are `±(u − 0.25i) / hypot(u, 0.25)`. The parameter runs from −112 to 16. The first pass ends at 3.2. I used bisection between the two initial step sizes to isolate adjacent Float64 values.
+In the example with the cubic curve let u = 2p³ − 1. The two solutions are ±(u − 0.25i) / √(u² + 0.25²), and the parameter p goes from −112 to 16. The endgame starts at p = 3.2. By bisection we found two neighboring floating-point numbers for the initial step, for which the results are different.
 
 | Initial step | Accepted | Rejected | Result for both starts |
 |---|---:|---:|---|
 | `0.04967359808426127` | 16 | 0 | Wrong root |
 | `0.04967359808426128` | 21 | 2 | Correct root |
 
-At accepted step 10, both runs have `p ≈ −0.301`. The first run accepts a step to `p ≈ 0.947` and the error increases from `1.84e-6` to 2. The other run rejects the trial. Its next accepted step ends at `p ≈ 0.323`. Changing the default step by one floating-point increment did not reproduce this error. The adjacent pair came from the search.
+In both cases p ≈ −0.301 at the tenth accepted step. With the smaller initial step, a step to p ≈ 0.947 is accepted, and the error increases from `1.84e-6` to 2. With the larger one this step is rejected, and the next accepted step ends at p ≈ 0.323. If the default initial step is replaced by the next floating-point number, the error does not occur.
 
-### Controls that located the failures
+### Further experiments
 
-1. On the narrow turn, the batch accepted 25 steps without rejection. The seven-start scalar first attempt stopped after 58 accepted steps.
-2. For the flat example, the first three derivatives provide little information at the boundary. Both roots were correct when the solver tracked directly to the target.
-3. For the cubic example, disabling boundary forcing or halving the trust factor restored both assignments. Disabling radius expansion or switching to the coordinate predictor alone did not. These controls narrow the investigation. They do not prove which rule caused the failure.
+1. For the narrow turn the tracker for several paths accepted 25 steps and rejected none. With seven start solutions the tracker for a single path stopped after 58 accepted steps.
+2. In the second example the first three derivatives are almost zero at the beginning of the endgame. If the solutions are tracked directly to the target, both endpoints are correct.
+3. For the cubic curve both endpoints were correct after `boundary_forcing` was switched off or the factor for the trust region was divided by two. It was not sufficient to switch off the expansion of the radius or to use the coordinate predictor. This does not prove which part of the algorithm caused the error.
 
-Both direct scalar configurations reached 39 correct roots and stopped on ten paths. Neither returned an incorrect success. The direct tracker has no automatic solver retries. A stop and a wrong assignment require separate counts.
+If the tracker is used without `solve`, then 39 endpoints were correct for both sets of options, and it stopped for the other ten paths. There were no wrong endpoints. The tracker does not repeat a path with other options, and one should distinguish a path that stopped from a path with a wrong endpoint.
 
 ## Matched benchmark
 
-Each of the eight runs used all 140,875 ordered starts on 46 systems. The certified reference selected up to 64 evenly spaced indices per system before any solver comparison. The sample contained 2,484 starts. The certified tracker proved 2,301 paths on 45 systems. It reached the step limit on 165 paths and returned `singular` on 18. Neither code proves a path assignment.
+In each of eight runs all 140,875 paths of the 46 systems were tracked. Up to 64 start solutions with evenly spaced indices were chosen for each system before the runs, in total 2,484. Of these, 2,301 paths in 45 systems were certified. For 165 paths the maximal number of steps was reached, and for 18 paths the result was `singular`. In both cases nothing is known about the endpoint.
 
-All eight runs matched all 2,301 certified assignments. Both direct scalar configurations also matched all 2,301. **101 sampled paths with a regular result in the base run still lack a path certificate.** The other unsampled results have only the comparisons between runs.
+All 2,301 certified endpoints were correct in all eight runs, and also for the tracker with both sets of options. There are 101 chosen paths with a regular endpoint that could not be certified. For the paths that were not chosen, we can only compare the runs with each other.
+
+The first run used eight threads. The next table shows the number of paths that changed.
 
 | Change from the eight-worker base run | Changed status | Changed work |
 |---|---:|---:|
@@ -49,23 +51,23 @@ All eight runs matched all 2,301 certified assignments. Both direct scalar confi
 | Reverse start order | 1 | 12,854 |
 | One worker | 0 | 303 |
 
-When both runs returned a regular point, no scaled displacement exceeded `1e-8`. Work includes step counts, cost and retry stage. A change in work alone is diagnostic.
+If both endpoints were regular, the distance between them was never greater than `1e-8`. Here, the work consists of the numbers of steps, the cost and the number of attempts. A change of the work is not an error.
 
-**RC circuit, issue #414.** All status changes came from the badly scaled instance. They affected 16 distinct starts on the forced linear route. For example, start 30 changed from an endgame failure to a path to infinity when the initial step changed by one floating-point increment. This comparison disabled automatic normalization. With the usual two-stage route, all eight control runs gave 96 regular results and 48 paths to infinity. No status changed. The linear reference does not apply to that route.
+For the RC circuit (issue #414) the changes of the status belong to the badly scaled instance. They concern 16 start solutions for the straight line. For example, start solution 30 was a failure in the endgame and became a path to infinity after the initial step was replaced by the next floating-point number. In this comparison the automatic normalization was switched off. With the usual path, which has two segments, there were 96 regular solutions and 48 paths to infinity in all eight runs, and no status changed. The reference for the straight line can't be used for this path.
 
-**Jacobian system, issue #574.** The first and second calls differed in endgame work for 259 singular paths and 44 paths to infinity. The first attempt counts did not change. The effect also occurred with one worker on both calls. Later calls with one and eight workers agreed. The unchanged eight-worker repeat also reproduced the 303 differences. No path classification changed in these repeats.
+For the Jacobian system (issue #574) the first and the second run needed a different number of steps in the endgame for 259 singular paths and 44 paths to infinity. The number of steps before the endgame was the same. This also happened when both runs used one thread. Later runs with one and with eight threads were equal. The 303 differences were also found when the run with eight threads was repeated. The classification of the paths did not change.
 
-## Decision rule
+## When a change is accepted
 
-Require zero wrong assignments and zero lost regular paths on the certified set. Investigate every change of status or large displacement outside that set. Keep the same reference when testing a fix. Run the unchanged control before attributing a work difference to the change. See [the reproduction instructions](README.md).
+There should be no wrong endpoints and no lost regular paths among the certified paths. For the other paths, every change of the status and every large distance should be examined. A correction is tested with the same reference, and the run without the change should be repeated before a different number of steps is explained by the change. The commands are given [here](README.md).
 
-## Retest with the same references
+## Results after the correction
 
-The [solver fixes](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/commit/dfc9f79f2d10c51f7ddde3d8f2218c3a43c11b0a) kept the existing scalar and SIMD decision rules together. The SIMD predictor now uses the scalar Taylor quotient recurrence for expressions that depend only on parameters or time. The common step calculation limits the first step when the first two derivatives are negligible and there is no pole estimate. It also halves a step if the projected tangent reverses early.
+In the [correction](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/commit/dfc9f79f2d10c51f7ddde3d8f2218c3a43c11b0a) the trackers for one and for several paths use the same rules. The predictor for several paths now computes the Taylor coefficients of quotients that only depend on parameters or time as the one for a single path. Furthermore, the first step is limited if the first two derivatives are almost zero and the distance to the next pole could not be estimated, and a step is divided by two if the projected tangent changes its direction too early.
 
 | Small test | Original wrong assignments | After the fixes |
 |---|---:|---:|
 | 49 default solver paths | 10 | 0 |
 | 480 comparisons across all solver trials | 85 | 0 |
 
-These counts overlap. Direct tracking still stops on ten paths in each configuration. Solver recovery completes those paths. The two adjacent initial steps on the cubic example now give the same correct assignment.
+The 49 paths are contained in the 480 comparisons. The tracker alone still stops for ten paths with both sets of options, and `solve` tracks them again successfully. For the two neighboring initial steps the endpoints for the cubic curve are the same now, and they are correct.

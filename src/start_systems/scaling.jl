@@ -55,12 +55,10 @@ end
 
 """
     extract_polynomial_support(F, target_parameters = nothing; max_terms = typemax(Int))
-        -> Union{Nothing, Tuple{Vector{Matrix{Int32}}, Vector{Vector{ComplexF64}}}}
 
-Extract monomial exponent matrices (`n × m_i`, `Int32`) and filtered nonzero `ComplexF64`
-coefficients for every equation of polynomial system `F`, inlining `defs` and specializing
-`target_parameters` if present. Returns `nothing` if the total expanded term count would
-exceed `max_terms` (when `max_terms < typemax(Int)`).
+Return the support of the polynomial system `F` and the corresponding nonzero coefficients. The columns of the `i`-th matrix of
+the support are the exponent vectors of the `i`-th equation. If `F` has parameters, their values are
+`target_parameters`. Returns `nothing` if the expanded system has more than `max_terms` terms.
 """
 function extract_polynomial_support(
         F::StartSystemInput,
@@ -198,9 +196,8 @@ end
 """
     TorusScaling
 
-Exact power-of-2 variable and equation torus scaling:
-`x_j = 2^(e_var[j]) * y_j`, `f̃_i(y) = 2^(r_eq[i]) * f_i(2^e_var ⊙ y)`.
-Zero mantissa rounding across `Float64`, `ComplexDF64`, `ComplexQD`, and `Arb`.
+A data structure for the scaling `x_j = 2^(e_var[j]) * y_j` of the variables and the scaling of the equations
+`f_i` by `2^(r_eq[i])`. Since all factors are powers of two, the scaling does not introduce rounding errors.
 """
 struct TorusScaling
     e_var::Vector{Int}
@@ -216,12 +213,13 @@ end
 
 """
     compute_torus_scaling(supports, coeffs; λ = 1e-3, max_exp = 450)
-        -> (TorusScaling, Vector{Vector{ComplexF64}})
 
-Solve the regularized within-equation `log₂`-covariance SPD ridge problem for variable
-exponents `v` (`λ = 1e-3`), round to exact integer binary powers `e_j = clamp(round(v_j), ±max_exp)`
-and `r_i = clamp(round(-mean_k(log2|c_{i,k}| + ⟨a_{i,k}, e⟩)), ±max_exp)`, and scale
-coefficients bit-exactly via two-step `ldexp`.
+Compute a scaling of the variables and equations such that the coefficients of each equation have a similar size.
+Returns a `TorusScaling` and the scaled coefficients.
+
+The exponents of the variables minimize the variance of the `log₂` of the absolute values of the coefficients within the equations. Here, `λ`
+is the regularization parameter of this least squares problem. The solution is rounded to integers between `-max_exp` and `max_exp`.
+Afterwards, each equation is scaled such that the mean of the logarithms is close to zero.
 """
 function compute_torus_scaling(
         supports::Vector{Matrix{Int32}},
@@ -317,12 +315,11 @@ function compute_torus_scaling(
 end
 
 """
-    compute_dag_scaling(sys::ModelKit.System; max_exp = 200) -> TorusScaling
+    compute_dag_scaling(sys::ModelKit.System; max_exp = 200)
 
-Fallback exact power-of-2 row balancing for large unexpanded polynomial DAGs where monomial
-support extraction was skipped (`supports === nothing`). Evaluates `sys` at deterministic
-unit-torus probes so each equation row has magnitude `O(1)` relative to `γ_i (x_i^{d_i} - 1)`
-without changing variable coordinates (`e_var == 0`).
+Compute a scaling of the equations for systems which are too large to be expanded. For this, the system is evaluated at a few points
+whose coordinates have absolute value one. Each equation is multiplied by a power of two such that its values have
+absolute value about one. The variables are not scaled. Returns a `TorusScaling`.
 """
 function compute_dag_scaling(sys::ModelKit.System; max_exp::Int = 200)
     m, n = size(sys)

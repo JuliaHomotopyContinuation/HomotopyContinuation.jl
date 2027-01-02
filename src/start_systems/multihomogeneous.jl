@@ -7,9 +7,10 @@
 """
     LinearProductStartSystem
 
-Haar-uniform Bombieri-Weyl unit-norm linear-product start system matching variable
-partition `groups = (Z_1, ..., Z_k)` and multidegree matrix `D::Matrix{Int}` (`n × k`):
+A start system for a partition `groups = (Z_1, ..., Z_k)` of the variables and a matrix `D` of degrees, where `D[i,g]` is
+the degree of equation `i` in the variable group `Z_g`. Each equation is a product of linear polynomials. That is,
 `G_i(y) = γ_i ∏_{g : D[i,g] > 0} ∏_{l=1}^{D[i,g]} (∑_r a_{i,g,l,r} y_{Z_g[r]} - b_{i,g,l})`.
+The coefficient vectors of the linear polynomials are random vectors of norm one.
 """
 struct LinearProductStartSystem
     n::Int
@@ -322,10 +323,8 @@ end
 """
     MultiHomogeneousHomotopy(F, G::LinearProductStartSystem; is_chart = false)
 
-Linear-in-`c` multi-homogeneous homotopy `H(y, c) = (1 - c) F(y) + c G(y)` (`c: 1 → 0`),
-with Haar Bombieri-Weyl linear-product start system `G`, zero-safe prefix-suffix
-evaluation/Jacobian, SIMD batch tracking, `ComplexDF64`/`ComplexQD`
-rungs, and multi-projective `∏ ℙ^{m_g}` chart compactification.
+Construct the homotopy `H(x, t) = (1 - t) F(x) + t G(x)` from the multi-homogeneous start system `G` at `t = 1`
+to the target system `F` at `t = 0`.
 """
 struct MultiHomogeneousHomotopy{S} <: AbstractLinearBlendHomotopy
     F::S
@@ -503,10 +502,10 @@ end
 """
     MultiHomogeneousStartSolutionsIterator <: AbstractVector{Vector{ComplexF64}}
 
-Block-factorized random-access start solutions iterator for a [`LinearProductStartSystem`](@ref).
-Enumerates admissible equation-to-group assignments `φ` with `|φ⁻¹(g)| = m_g` and caches
-small per-group `m_g × m_g` linear solves (`N_{φ,g} ≤ 2048`), solving larger blocks on demand
-via binary search + mixed-radix decoding.
+An iterator providing the start solutions of a `LinearProductStartSystem`. For every start solution each equation is assigned
+to a variable group, such that the group `g` with `m_g` variables gets `m_g` equations. Then, one linear factor is chosen in every
+equation, and a linear system is solved for each variable group. Only the solutions of small
+blocks are stored.
 """
 struct MultiHomogeneousStartSolutionsIterator <: AbstractVector{Vector{ComplexF64}}
     G::LinearProductStartSystem
@@ -709,9 +708,9 @@ end
 """
     multihomogeneous_bezout_number(F; variable_groups = nothing, target_parameters = nothing)
 
-Return the multi-homogeneous Bézout bound for polynomial system `F`, honoring explicit
-`variable_groups` (or `F.variable_groups`) if supplied, and otherwise running automatic
-partition optimization ([`find_optimal_partition`](@ref)).
+Returns the multi-homogeneous Bézout number of the polynomial system `F` with respect to the given variable groups.
+By default, these are the variable groups of `F`. If there are none, a partition of the variables is computed with
+[`find_optimal_partition`](@ref).
 """
 function multihomogeneous_bezout_number(
         F::StartSystemInput;
@@ -748,11 +747,11 @@ end
 
 """
     multihomogeneous_start_system(F; variable_groups = nothing, target_parameters = nothing,
-        scaling = :none, seed = nothing) -> (MultiHomogeneousHomotopy, MultiHomogeneousStartSolutionsIterator)
+        scaling = :none, seed = nothing)
 
-Construct a multi-homogeneous linear-product start system, homotopy, and block-factorized
-start solutions iterator for polynomial system `F`.
-Defaults to `scaling = :none` so `H(x, 0) = 0` is directly in `F`'s original coordinates.
+Construct a multi-homogeneous start system for the square polynomial system `F`. Returns a `MultiHomogeneousHomotopy`
+and an iterator for the start solutions. By default, the solutions of the homotopy at `t = 0` are the solutions of `F`. If
+`scaling = :auto`, the variables and equations are scaled.
 """
 function multihomogeneous_start_system(
         F::StartSystemInput;

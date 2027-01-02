@@ -6,28 +6,26 @@ export AbstractAlgorithm, AbstractStartSystem, AbstractStartSystemAlgorithm,
 """
     AbstractAlgorithm
 
-Abstract supertype for typed homotopy-continuation solver algorithms passed to
-[`solve`](@ref), [`result_iterator`](@ref), and [`solve_many`](@ref).
+An abstract type for the algorithms that can be passed to
+[`solve`](@ref), [`result_iterator`](@ref) and [`solve_many`](@ref).
 """
 abstract type AbstractAlgorithm end
 
 """
     AbstractStartSystem <: AbstractAlgorithm
 
-Abstract supertype for typed ab-initio start-system algorithms (`TotalDegree`,
-`MultiHomogeneous`, `Polyhedral`, `AutoStartSystem`).
+An abstract type for the start systems. These are `TotalDegree`,
+`MultiHomogeneous`, `Polyhedral` and `AutoStartSystem`.
 """
 abstract type AbstractStartSystem <: AbstractAlgorithm end
 
-"""Alias for [`AbstractStartSystem`](@ref)."""
+"""The same as [`AbstractStartSystem`](@ref)."""
 const AbstractStartSystemAlgorithm = AbstractStartSystem
 
 """
     ProfileMode
 
-Scoped enum selecting the solver speed/robustness profile for
-[`SolveOptions`](@ref HomotopyContinuation.HCCore.SolveOptions):
-`ProfileMode.DEFAULT`, `ProfileMode.FAST`, or `ProfileMode.THOROUGH`.
+The profile of the computation. This is an option of [`SolveOptions`](@ref HomotopyContinuation.HCCore.SolveOptions). Possible values are `ProfileMode.DEFAULT`, `ProfileMode.FAST` and `ProfileMode.THOROUGH`. The last one is for difficult systems.
 """
 module ProfileMode
     @enum T::UInt8 DEFAULT FAST THOROUGH
@@ -37,9 +35,7 @@ end
 """
     TargetMode
 
-Scoped enum selecting which solution classes
-[`SolveOptions`](@ref HomotopyContinuation.HCCore.SolveOptions) targets:
-`TargetMode.ISOLATED`, `TargetMode.REGULAR`, or `TargetMode.ALL`.
+The type of solutions that are computed. This is an option of [`SolveOptions`](@ref HomotopyContinuation.HCCore.SolveOptions). Possible values are `TargetMode.ISOLATED`, `TargetMode.REGULAR` for non-singular solutions only, and `TargetMode.ALL` for also including points on positive dimensional components.
 """
 module TargetMode
     @enum T::UInt8 ISOLATED REGULAR ALL
@@ -49,10 +45,7 @@ end
 """
     CertifyMode
 
-Scoped enum selecting endpoint certification level for
-[`SolveOptions`](@ref HomotopyContinuation.HCCore.SolveOptions) and
-[`CertifyOptions`](@ref HomotopyContinuation.HCCore.CertifyOptions):
-`CertifyMode.AUTO`, `CertifyMode.NONE`, `CertifyMode.MILD`, or `CertifyMode.FULL`.
+The level of the certification of the solutions. This is an option of [`SolveOptions`](@ref HomotopyContinuation.HCCore.SolveOptions) and [`CertifyOptions`](@ref HomotopyContinuation.HCCore.CertifyOptions). Possible values are `CertifyMode.AUTO`, `CertifyMode.NONE`, `CertifyMode.MILD` and `CertifyMode.FULL`.
 """
 module CertifyMode
     @enum T::UInt8 AUTO NONE MILD FULL
@@ -62,9 +55,7 @@ end
 """
     VerifyMode
 
-Scoped enum selecting reverse-path verification policy for
-[`SolveOptions`](@ref HomotopyContinuation.HCCore.SolveOptions):
-`VerifyMode.NONE`, `VerifyMode.RETRACKED`, or `VerifyMode.ALL`.
+The paths which are checked by tracking them back. This is an option of [`SolveOptions`](@ref HomotopyContinuation.HCCore.SolveOptions). Possible values are `VerifyMode.NONE`, `VerifyMode.RETRACKED` for the paths that were tracked more than once, and `VerifyMode.ALL`.
 """
 module VerifyMode
     @enum T::UInt8 NONE RETRACKED ALL
@@ -74,9 +65,7 @@ end
 """
     ScalingMode
 
-Scoped enum selecting system scaling policy for
-[`SolveOptions`](@ref HomotopyContinuation.HCCore.SolveOptions):
-`ScalingMode.AUTO` or `ScalingMode.NONE`.
+Whether the equations are scaled. This is an option of [`SolveOptions`](@ref HomotopyContinuation.HCCore.SolveOptions). Possible values are `ScalingMode.AUTO` and `ScalingMode.NONE`.
 """
 module ScalingMode
     @enum T::UInt8 AUTO NONE
@@ -86,9 +75,7 @@ end
 """
     TearingMode
 
-Scoped enum selecting block-triangular tearing aggressiveness for
-[`SolveOptions`](@ref HomotopyContinuation.HCCore.SolveOptions):
-`TearingMode.AUTO`, `TearingMode.SAFE`, `TearingMode.AGGRESSIVE`, or `TearingMode.NONE`.
+Whether variables that appear linearly are eliminated. This is an option of [`SolveOptions`](@ref HomotopyContinuation.HCCore.SolveOptions). Possible values are `TearingMode.AUTO`, `TearingMode.SAFE` (the same as `AUTO`), `TearingMode.AGGRESSIVE` and `TearingMode.NONE`.
 """
 module TearingMode
     @enum T::UInt8 AUTO SAFE AGGRESSIVE NONE
@@ -98,10 +85,7 @@ end
 """
     ProjectiveMode
 
-Scoped enum selecting affine vs. projective solving for
-[`SolveOptions`](@ref HomotopyContinuation.HCCore.SolveOptions) and
-[`CertifyOptions`](@ref HomotopyContinuation.HCCore.CertifyOptions):
-`ProjectiveMode.AUTO`, `ProjectiveMode.AFFINE`, or `ProjectiveMode.PROJECTIVE`.
+Whether the solutions are points in affine or in projective space. This is an option of [`SolveOptions`](@ref HomotopyContinuation.HCCore.SolveOptions) and [`CertifyOptions`](@ref HomotopyContinuation.HCCore.CertifyOptions). Possible values are `ProjectiveMode.AUTO`, `ProjectiveMode.AFFINE` and `ProjectiveMode.PROJECTIVE`. With `AUTO` the solutions of homogeneous systems are points in projective space.
 """
 module ProjectiveMode
     @enum T::UInt8 AUTO AFFINE PROJECTIVE
@@ -111,11 +95,7 @@ end
 """
     ProgressMode
 
-Scoped enum controlling progress display for
-[`SolveOptions`](@ref HomotopyContinuation.HCCore.SolveOptions),
-[`CertifyOptions`](@ref HomotopyContinuation.HCCore.CertifyOptions), and
-[`CertifiedTrackOptions`](@ref HomotopyContinuation.CertifiedPathTracking.CertifiedTrackOptions):
-`ProgressMode.AUTO`, `ProgressMode.OFF`, or `ProgressMode.ON`.
+Whether a progress bar is displayed. This is an option of [`SolveOptions`](@ref HomotopyContinuation.HCCore.SolveOptions), [`CertifyOptions`](@ref HomotopyContinuation.HCCore.CertifyOptions) and [`CertifiedTrackOptions`](@ref HomotopyContinuation.CertifiedPathTracking.CertifiedTrackOptions). Possible values are `ProgressMode.AUTO`, `ProgressMode.OFF` and `ProgressMode.ON`. With `AUTO` it is displayed on an interactive terminal.
 """
 module ProgressMode
     @enum T::UInt8 AUTO OFF ON
@@ -123,14 +103,14 @@ module ProgressMode
 end
 
 """
-    SolveOptions(; kwargs...)
+    SolveOptions(; options...)
 
-Concrete option bundle for the typed, inferable solver API
-([`solve`](@ref), [`result_iterator`](@ref), [`solve_many`](@ref)).
+A data structure for the options of [`solve`](@ref), [`result_iterator`](@ref) and [`solve_many`](@ref). If the options are passed in this form, the type of the
+result can be inferred by the compiler.
 
-All standard option combinations share the single concrete type `SolveOptions{Nothing}`,
-while custom Jacobian factorization tags passed through `tracker_options = TrackerOptions(; factorization = tag)`
-preserve their concrete `SolveOptions{typeof(tag)}` type.
+The possible options are `workers`, `threading`, `seed`, `only_torus`, `balance`, `scaling`, `tearing`, `projective`, `targets`, `profile`, `verify`, `certify`, `endgame`,
+`tracker_options`, `deflation`, `detours`, `expected`, `rtol`, `show_progress`, `catch_interrupt`, `batch_size` and `checkpoint_revision`. See [`solve`](@ref) for
+their meaning.
 """
 struct SolveOptions{Tag}
     workers::Int
@@ -564,12 +544,12 @@ function _solve_reusing_starts_typed(
 end
 
 """
-    solve(H::AbstractHomotopy, starts, opts::SolveOptions) -> Result
-    solve(F, starts, opts::SolveOptions; start_parameters, target_parameters, variable_groups = nothing) -> Result
-    solve(S::Solver, opts::SolveOptions; target_parameters = nothing) -> Result
-    solve(S::Solver, starts, opts::SolveOptions; start_parameters = nothing, target_parameters = nothing) -> Result
+    solve(H::AbstractHomotopy, starts, opts::SolveOptions)
+    solve(F, starts, opts::SolveOptions; start_parameters, target_parameters, variable_groups = nothing)
+    solve(S::Solver, opts::SolveOptions; target_parameters = nothing)
+    solve(S::Solver, starts, opts::SolveOptions; start_parameters = nothing, target_parameters = nothing)
 
-Typed, strictly inferable entry points returning a concrete [`Result`](@ref).
+Variants of [`solve`](@ref) where the options are given by `opts`. Returns a [`Result`](@ref).
 """
 function solve(
         H::AbstractHomotopy, starts::AbstractVector, opts::SolveOptions
@@ -621,11 +601,11 @@ function solve(
 end
 
 """
-    result_iterator(H::AbstractHomotopy, starts, opts::SolveOptions = SolveOptions(); bitmask = nothing) -> ResultIterator
-    result_iterator(F, starts, opts::SolveOptions = SolveOptions(); start_parameters, target_parameters, variable_groups = nothing, bitmask = nothing) -> ResultIterator
-    result_iterator(F, alg::AbstractStartSystem, opts::SolveOptions = SolveOptions(); variable_groups = nothing, target_parameters = nothing, bitmask = nothing) -> ResultIterator
+    result_iterator(H::AbstractHomotopy, starts, opts::SolveOptions = SolveOptions(); bitmask = nothing)
+    result_iterator(F, starts, opts::SolveOptions = SolveOptions(); start_parameters, target_parameters, variable_groups = nothing, bitmask = nothing)
+    result_iterator(F, alg::AbstractStartSystem, opts::SolveOptions = SolveOptions(); variable_groups = nothing, target_parameters = nothing, bitmask = nothing)
 
-Construct a lazy [`ResultIterator`](@ref) with a concrete, statically inferred return type.
+Construct a [`ResultIterator`](@ref). This is similar to [`solve`](@ref) with the option `iterator_only = true`, but the options are given by `opts`.
 """
 function result_iterator end
 
@@ -676,12 +656,10 @@ function result_iterator(
 end
 
 """
-    solve_many(F, starts, targets, opts::SolveOptions = SolveOptions(); start_parameters, variable_groups = nothing) -> Vector{Result}
-    solve_many(F, alg::AbstractStartSystem, targets, opts::SolveOptions = SolveOptions(); variable_groups = nothing) -> Vector{Result}
+    solve_many(F, starts, targets, opts::SolveOptions = SolveOptions(); start_parameters, variable_groups = nothing)
+    solve_many(F, alg::AbstractStartSystem, targets, opts::SolveOptions = SolveOptions(); variable_groups = nothing)
 
-Solve `F` across a collection of target parameter vectors `targets` by reusing
-[`Solver`](@ref) instances (in parallel across targets when multiple workers are
-available) and returning a concrete `Vector{Result}`.
+Solve the system `F` for many target parameters. Here, `targets` is a list of target parameters. Returns a `Vector{Result}` with one [`Result`](@ref) for each of them.
 """
 function solve_many end
 
@@ -991,8 +969,8 @@ export CertifyOptions, certify_summary
         threading = nothing, batch_size = 256, refine_solution = true,
         projective = ProjectiveMode.AUTO, progress = ProgressMode.AUTO)
 
-Zero-parameter, concrete configuration struct for typed [`certify`](@ref) and
-[`certify_summary`](@ref) calls.
+A data structure for the options of [`certify`](@ref) and [`certify_summary`](@ref). See [`certify`](@ref) for their meaning.
+With `workers = 0` all available threads are used.
 """
 struct CertifyOptions
     level::CertifyMode.T
@@ -1102,9 +1080,9 @@ function _certify_typed_extract(xs, variable_groups)
 end
 
 """
-    certify(F, xs, opts::CertifyOptions; target_parameters = nothing, cache = nothing, variable_groups = nothing) -> CertificationResult
+    certify(F, solutions, opts::CertifyOptions; target_parameters = nothing, cache = nothing, variable_groups = nothing)
 
-Typed, strictly inferable certification returning a concrete [`CertificationResult`](@ref).
+A variant of [`certify`](@ref) where the options are given by `opts`. Returns a [`CertificationResult`](@ref).
 """
 function certify(
         F::Union{System, InterpretedSystem},
@@ -1130,9 +1108,10 @@ function certify(
 end
 
 """
-    certify_summary(F, xs, opts::CertifyOptions = CertifyOptions(); target_parameters = nothing, cache = nothing, variable_groups = nothing) -> CertificationSummary
+    certify_summary(F, solutions, opts::CertifyOptions = CertifyOptions(); target_parameters = nothing, cache = nothing, variable_groups = nothing)
 
-Typed, strictly inferable streaming certification returning a concrete [`CertificationSummary`](@ref).
+Certify the given solutions and return only a [`CertificationSummary`](@ref) and not the certificates. This is useful for a large number of solutions.
+See also [`certify`](@ref).
 """
 function certify_summary(
         F::Union{System, InterpretedSystem},

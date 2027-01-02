@@ -1,15 +1,15 @@
-# HomotopyContinuation side of the harness: track v2's start solutions p₀ → p₁ with HomotopyContinuation's tracker.
+# Track the cached start solutions from p₀ to p₁ with the scalar tracker.
 #
 #   julia --project=benchmarks benchmarks/harness/run.jl <label> [interpreted] [scaled]
 #
 # `scaled` tracks every system after a fixed random rescaling G(y) = c .* F(D y), with
 # row factors cᵢ and column factors D = diag(dⱼ) drawn from 10^U(-3, 3) (seeded), from
 # y₀ = D⁻¹ x₀. The scaling wraps the unchanged program (`Scaled` below): inputs are
-# multiplied by d, outputs by c. Endpoints are mapped back (x = D y) before they are compared with v2
-# and certified, and system names get the suffix `~scaled`. A scaling-invariant tracker
+# multiplied by d, outputs by c. Endpoints are mapped back (x = D y) before they are compared
+# with the reference endpoints and certified, and system names get the suffix `~scaled`. A scaling-invariant tracker
 # gives the same steps and failures with and without it.
 #
-# Needs benchmarks/cache/*.jls from benchmarks/hc/reference.jl.
+# Needs benchmarks/cache/*.jls from benchmarks/reference/reference.jl.
 #
 # Outputs (see benchmarks/log/README.md):
 #   benchmarks/results/<commit>_<label>_<mode>.tsv   one row per path
@@ -73,7 +73,7 @@ commit = commit_id()
 mkpath(RESULTS)
 mkpath(dirname(RUNS))
 results_file = "$(commit)_$(label)_$(mode)$(scaled ? "_scaled" : "").tsv"
-endpoints = Dict{String, Any}() # name => (; status, x), certified by benchmarks/hc/certify.jl
+endpoints = Dict{String, Any}() # name => (; status, x), certified by benchmarks/reference/certify.jl
 new_runs = !isfile(RUNS)
 runs = open(RUNS, "a")
 new_runs && println(runs, join(RUN_COLUMNS, '\t'))

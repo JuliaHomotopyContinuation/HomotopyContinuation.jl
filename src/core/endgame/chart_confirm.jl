@@ -582,14 +582,14 @@ end
 end
 
 """
-    confirm(E::Endgame, x, r_e, R::EndgameResult) -> EndgameResult
+    confirm(E::Endgame, x, r_e, R::EndgameResult)
 
-Track from the boundary point `x` (remaining time `r_e`) to `r = 0` with at most
-`confirm_budget` steps: if the endpoint passes the regularity test the path is regular,
-otherwise `R` (with the steps added). On polynomial systems, diverging blowups switch
-into a valuation-guided multi-projective chart (`src/charts.jl`) to either prove
-infinity rigorously (`:certified_infinity` / `:chart_infinity`) or recover huge finite
-regular zeros.
+Check the result `R` of the endgame by tracking the path from the point `x` at ``t = r_e`` to ``t = 0`` with at most `confirm_budget` steps. If the endpoint
+is a regular solution, this is the new result. Otherwise, `R` is returned, where the number of steps is updated.
+
+If the system is polynomial and the coordinates become large, the path is tracked in a chart of a product of projective spaces. This chart is chosen by using
+the valuation of the path. Either a regular solution with large coordinates is found, or the path diverges. In the second case `confirmation` is `:certified_infinity`, if this is proven,
+and `:chart_infinity` otherwise.
 """
 @noinline function _dd_polish_target!(
         E::Endgame, x_start::Vector{ComplexF64};

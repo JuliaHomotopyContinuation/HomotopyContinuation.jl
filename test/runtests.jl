@@ -5,12 +5,12 @@ using HomotopyContinuation: ComplexDF64
 
 Random.seed!(0x8b868a97)
 
-const V2_SHARDS = [
-    "v2_solve" => ["v2/solve.jl", "v2/related.jl"],
-    "v2_certification" => ["v2/certification.jl"],
-    "v2_nid" => ["v2/nid.jl"],
-    "v2_bricard" => ["v2/bricard.jl"],
-    "v2_monodromy" => ["v2/monodromy.jl"],
+const REGRESSION_SHARDS = [
+    "regression_solve" => ["regression/solve.jl", "regression/related.jl"],
+    "regression_certification" => ["regression/certification.jl"],
+    "regression_nid" => ["regression/nid.jl"],
+    "regression_bricard" => ["regression/bricard.jl"],
+    "regression_monodromy" => ["regression/monodromy.jl"],
 ]
 
 const TEST_SHARDS = Pair{String, Vector{String}}[
@@ -67,18 +67,22 @@ const TEST_SHARDS = Pair{String, Vector{String}}[
         "monodromy_failure_log_test.jl",
         "review_bugfixes_test.jl",
     ],
-    V2_SHARDS...,
-    "compat_interface" => [
+    REGRESSION_SHARDS...,
+    "interface" => [
         "interface_test.jl",
         "interface_geometry_test.jl",
         "interface_paths_test.jl",
         "api_test.jl",
         "native_interface_test.jl",
-        "hc_monodromy_test.jl",
-        "hc_certification_test.jl",
-        "compatibility/surface.jl",
-        "compatibility/shared.jl",
-        "compatibility/regressions.jl",
+        "monodromy_fibers_test.jl",
+        "certification_cache_test.jl",
+        "public_names_test.jl",
+        "public_api_test.jl",
+        "public_geometry_test.jl",
+        "public_tracking_test.jl",
+        "public_modelkit_test.jl",
+        "interface_regressions_test.jl",
+        "usage_examples_test.jl",
         "submodule_boundaries_test.jl",
         "typed_api_test.jl",
     ],
@@ -95,7 +99,7 @@ const TEST_SHARDS = Pair{String, Vector{String}}[
         "progress_test.jl",
         "progress_render_test.jl",
         "geometry_test.jl",
-        "intersection_compat_test.jl",
+        "intersection_test.jl",
         "component_groups_test.jl",
         "nag_verification_test.jl",
         "regeneration_batch_test.jl",
@@ -138,9 +142,9 @@ function _select_test_files(spec::AbstractString)
         return [f for (name, files) in TEST_SHARDS if name != "model_kit" for f in files]
     end
     shard_map = Dict{String, Vector{String}}(TEST_SHARDS)
-    shard_map["v2"] = [f for (_, files) in V2_SHARDS for f in files]
+    shard_map["regression"] = [f for (_, files) in REGRESSION_SHARDS for f in files]
     shard_map["benchmarks"] = BENCHMARK_TESTS
-    shard_map["v2_extensive"] = ["v2/extensive.jl"]
+    shard_map["regression_extensive"] = ["regression/extensive.jl"]
     selected = String[]
     for part in split(s, ',')
         key = strip(part)
@@ -148,7 +152,7 @@ function _select_test_files(spec::AbstractString)
         if haskey(shard_map, key)
             append!(selected, shard_map[key])
         else
-            valid = join(vcat([first(p) for p in TEST_SHARDS], ["benchmarks", "v2", "v2_extensive", "non_model_kit", "all"]), ", ")
+            valid = join(vcat([first(p) for p in TEST_SHARDS], ["benchmarks", "regression", "regression_extensive", "non_model_kit", "all"]), ", ")
             error("Unknown HC_TESTSET entry $(repr(key)). Valid values: $valid")
         end
     end

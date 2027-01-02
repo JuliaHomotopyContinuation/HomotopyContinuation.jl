@@ -787,7 +787,7 @@ end
     @test [r.x for r in res_batch.records] == [r.x for r in res_mt.records]
 end
 
-@testset "Public tracker interface from v2" begin
+@testset "Public tracker interface" begin
     @var x y a t
     H = Homotopy([x^2 - (4 - 3t)], [x], t)
     T = Tracker(InterpretedHomotopy(H))

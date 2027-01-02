@@ -24,9 +24,11 @@ export CertifiedBox, CertifiedTubeSegment, CertifiedPathResult
 """
     CertifiedBox
 
-Certified polydisk (or Arb box) enclosure of an isolated zero of `F(x; p) = 0` in chart
-`chart` (`0` = affine chart `ℂⁿ`; `j ∈ 1:n` = canonical projective chart `Xⱼ = 1` where
-coordinate `j` holds `X₀` and coordinate `k ≠ j` holds `Xₖ`).
+A certified enclosure of a solution of ``F(x; p) = 0``. The disks (resp. intervals) around `center` with radii `radius` contain the solution, and this is the
+only solution within the radii `uniqueness_radius`. If arbitrary precision was necessary, `center_arb` and `uniqueness_arb` are the corresponding intervals. Otherwise, they are `nothing`.
+
+If `chart = 0`, the coordinates are the usual affine coordinates. If `chart = j`, they are the coordinates in the chart ``Xⱼ = 1`` of projective space. Then, the `j`-th entry is the
+homogeneous coordinate ``X₀`` and the `k`-th entry is ``Xₖ`` for ``k ≠ j``.
 """
 struct CertifiedBox
     center::Vector{ComplexF64}
@@ -57,8 +59,8 @@ end
 """
     CertifiedTubeSegment
 
-One certified step along a path piece (`t ∈ [t0, t1]`, parameterized as `t0 + τ * h` for
-`τ ∈ [0, alpha]`), recorded when `save_tubes = true` for certified braid strand separation.
+A certified neighborhood of a solution path for a single step from `t0` to `t1`. It is stored if the option `save_tubes = true` is used in [`certify_path`](@ref), and it is required
+for [`separate_strands`](@ref).
 """
 struct CertifiedTubeSegment
     t0::Float64x2
@@ -78,7 +80,18 @@ end
 """
     CertifiedPathResult
 
-Result of tracking a single root along a piecewise-linear parameter path via [`certify_path`](@ref).
+The result of [`certify_path`](@ref).
+
+## Fields
+
+* `certified`: Whether the path is certified.
+* `return_code`: The reason why the tracking stopped. Possible values are `:certified`, `:singular`, `:precision_exhausted`, `:step_limit`, `:cancelled`, `:excess_solution` and
+  `:start_uncertified`.
+* `start_box` and `end_box`: A [`CertifiedBox`](@ref) for the start and for the end of the path.
+* `steps` and `rejections`: The number of accepted and rejected steps.
+* `max_tier` and `max_precision_bits`: The highest arithmetic (`:cdisk`, `:mixed_dd`, `:dddisk` or `:arb`) and the highest precision (in bits) that were used.
+* `chart_switches`: The number of changes of the chart for `projective = true`.
+* `tubes`: The [`CertifiedTubeSegment`](@ref)s for each line segment if `save_tubes = true`, and `nothing` otherwise.
 """
 struct CertifiedPathResult
     certified::Bool
@@ -260,9 +273,9 @@ _map_chart_disks(x::Vector{B}, c_old::Int, c_new::Int) where {B} = _map_chart(x,
 @noinline _map_chart_arb(x::Vector{Acb}, c_old::Int, c_new::Int) = _map_chart(x, c_old, c_new)
 
 """
-    boxes_disjoint(a::CertifiedBox, b::CertifiedBox) -> Bool
+    boxes_disjoint(a::CertifiedBox, b::CertifiedBox)
 
-Return `true` iff the enclosures of `a` and `b` are rigorously proven disjoint.
+Returns `true` if it is proven that the enclosures of `a` and `b` are disjoint. In this case, they belong to distinct solutions.
 """
 function boxes_disjoint(a::CertifiedBox, b::CertifiedBox)
     n = length(a.center)
@@ -294,9 +307,9 @@ function boxes_disjoint(a::CertifiedBox, b::CertifiedBox)
 end
 
 """
-    enclosure_in_uniqueness(enc::CertifiedBox, target::CertifiedBox) -> Bool
+    enclosure_in_uniqueness(a::CertifiedBox, b::CertifiedBox)
 
-Return `true` iff the enclosure of `enc` lies strictly inside the uniqueness polydisk/box of `target`.
+Returns `true` if it is proven that the enclosure of `a` is contained in the interior of the region of uniqueness of `b`. In this case, they belong to the same solution.
 """
 function enclosure_in_uniqueness(enc::CertifiedBox, target::CertifiedBox)
     n = length(enc.center)

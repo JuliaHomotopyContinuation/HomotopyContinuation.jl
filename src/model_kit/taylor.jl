@@ -1,8 +1,8 @@
 """
     TruncatedTaylorSeries(coefficients)
 
-A Taylor series with `N` coefficients of type `T`. Index the series by
-order, starting at `0` for the constant term.
+A data structure representing a truncated Taylor series with the given coefficients.
+The coefficient of order `k` of `s` is `s[k]`. In particular, the constant term is `s[0]`.
 """
 struct TruncatedTaylorSeries{N, T}
     val::NTuple{N, T}
@@ -47,7 +47,8 @@ end
 """
     TaylorVector{N,T}
 
-A vector of Taylor series with `N` terms. Each element is a `TruncatedTaylorSeries{N,T}`.
+A data structure representing a vector of Taylor series with `N` terms.
+Each element is a `TruncatedTaylorSeries{N,T}`.
 """
 struct TaylorVector{N, T} <: AbstractVector{TruncatedTaylorSeries{N, T}}
     data::Matrix{T}
@@ -73,7 +74,7 @@ Base.fill!(v::TaylorVector, x) = fill!(v.data, x)
 """
     vectors(TV::TaylorVector{N})
 
-Return the Taylor series as `N` separate vector views.
+Return the Taylor series as `N` separate vectors. These are views into `TV`.
 """
 @inline vectors(TV::TaylorVector{N}) where {N} = ntuple(k -> view(TV.data, k, :), Val(N))
 Base.@propagate_inbounds Base.getindex(TV::TaylorVector{N}, i::Integer) where {N} =

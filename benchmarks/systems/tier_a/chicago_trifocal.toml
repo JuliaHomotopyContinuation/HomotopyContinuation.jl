@@ -76,7 +76,7 @@ target_parameters = "GPU-v2/problems/trifocal_2op1p_30x30/target_params.txt"
 
 [verification]
 status = "verified"
-method = "All 312 GPU-v2 start solutions have residual <= 9.3e-12 at the GPU-v2 start parameters; v2 monodromy_solve from the first one finds 312 (123 s)."
+method = "All 312 GPU-v2 start solutions have residual <= 9.3e-12 at the GPU-v2 start parameters; HomotopyContinuation.jl 2 monodromy_solve from the first one finds 312 (123 s)."
 hc_version = "2.22.4"
 verified_count = 312
 date = "2026-11-07"

@@ -72,6 +72,7 @@ Depth = 2
 ```@contents
 Pages = [
     "misc.md",
+    "structure.md",
 ]
 Depth = 2
 ```

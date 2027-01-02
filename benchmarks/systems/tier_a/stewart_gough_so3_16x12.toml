@@ -58,4 +58,4 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Wndr.jl overdetermined monodromy_solve + Krawczyk certification + verify_completeness: 40/40 certified roots; specialization to example_parameters yields 40/40 certified real postures."
+method = "HomotopyContinuation.jl overdetermined monodromy_solve + Krawczyk certification + verify_completeness: 40/40 certified roots; specialization to example_parameters yields 40/40 certified real postures."

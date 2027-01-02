@@ -22,7 +22,7 @@ def endgame_inputs(directory, acsv=False):
         name = row['system']
         path = directory / (name + '.jls')
         if not path.is_file():
-            raise FileNotFoundError(f'Missing {path}. Run benchmarks/hc/tier_c_multistart.jl first.')
+            raise FileNotFoundError(f'Missing {path}. Run benchmarks/reference/tier_c_multistart.jl first.')
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         for version in ('v0', 'v1', 'v2'):
             yield f'{name}__{version}', digest, row['suite']

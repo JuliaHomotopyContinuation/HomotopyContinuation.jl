@@ -1,5 +1,4 @@
 # Small affine systems with known components. Make a fresh System for every trial.
-# The same expressions work with either HomotopyContinuation v3 or v2.
 function example(name)
     @var x y z
     a = x - 1

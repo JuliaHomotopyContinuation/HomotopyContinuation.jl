@@ -1,10 +1,8 @@
 """
     SplitQR(m, n; equilibrate = m == n)
 
-Workspace for the Householder QR factorization of a complex `m × n` (`m ≥ n`) matrix
-with power-of-2 row equilibration (`D_r A = Q R`) if `equilibrate = true`. Real and imaginary parts are stored
-as separate `Float64` matrices so inner dot-product and rank-2 reflector update loops
-vectorize cleanly over rows.
+A data structure for the Householder QR factorization of a complex `m × n` matrix with `m ≥ n`. As in `SplitLU`, the real and imaginary parts are stored separately.
+If `equilibrate = true`, the rows of the matrix are first scaled by powers of 2.
 """
 struct SplitQR
     m::Int

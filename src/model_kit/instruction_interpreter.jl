@@ -688,8 +688,8 @@ end
 """
     Interpreter
 
-An instruction sequence and its numerical workspace. Use [`interpreter`](@ref)
-to prepare an interpreter for a specific arithmetic type.
+A data structure for a program that evaluates a system or homotopy in a fixed number type.
+See also [`interpreter`](@ref).
 """
 mutable struct Interpreter{V <: AbstractVector}
     sequence::InstructionSequence
@@ -710,8 +710,7 @@ Base.show(io::IO, I::Interpreter{T}) where {T} =
 """
     interpreter(T, F)
 
-Construct an [`Interpreter`](@ref) with a workspace of element type `T`
-for the system or homotopy `F`.
+Construct an [`Interpreter`](@ref) for the evaluation of the system or homotopy `F` with numbers of type `T`.
 """
 interpreter(::Type{T}, F::Union{System, Homotopy}; kwargs...) where {T} =
     interpreter(Vector{T}, F; kwargs...)
@@ -5228,11 +5227,12 @@ end
     execute_taylor!(u, ::Val{K}, I::TaylorTape, x, t, p; incremental = false,
                     assign_highest_order_only = u isa Vector)
 
-Compute the Taylor series of order `K` of the outputs at `x` (coefficients of `x` beyond
-those given are zero), continuation parameter `t` (`nothing` or a tuple) and parameters
-`p`. With `incremental = true`, the previous call must have been order `K-1` at the same
-base point with the same coefficients 0:K-2 of `x`, `t` and `p`; only coefficients `K-1`
-and `K` of `x` are read.
+Compute the Taylor series of order `K` for variables `x`, continuation parameter `t` and parameters `p`.
+Here, `t` is `nothing` or a tuple. Coefficients of `x` which are not given are zero.
+
+If `incremental = true`, the result of the previous call is used. In this case, the previous call must have been
+of order `K-1` with the same coefficients `0:K-2` of `x`, `t` and `p`. Only the coefficients `K-1` and `K` of `x`
+are read.
 """
 @noinline function _execute_taylor_simd_high!(
         ::Val{K},

@@ -11,7 +11,6 @@
 # failed paths and the singular clusters that are not complete cycles. Rows go to
 # benchmarks/log/solve_runs.tsv (or `HC_RUNS`); non-default labels end in @<mode>. Endpoints go to
 # benchmarks/cache/endpoints/<commit>_solve-<label>_<mode>[_scaled].jls, in run.jl format.
-# The opt-in hybrid compiles only the Float64 joint residual/Jacobian. All modes certify interpreted.
 using HomotopyContinuation, HomotopyContinuation.ModelKit, Serialization, Printf, Dates
 include(joinpath(@__DIR__, "load_system.jl"))
 include(joinpath(@__DIR__, "evaluators.jl"))

@@ -92,9 +92,9 @@ end
 """
     TotalDegreeStartSolutionsIterator <: AbstractVector{Vector{ComplexF64}}
 
-Memoryless O(1)-lookup start solutions iterator for `y_i^{d_i} - 1 = 0` (`i = 1..n`).
-Stores only the `O(∑ d_i)` roots of unity `cispi(2k / d_i)` and decodes index `idx` in
-mixed radix `(d_1, ..., d_n)` on demand.
+An iterator providing the solutions of `x_i^{d_i} - 1 = 0` for `i = 1, ..., n`. Only the roots of unity are stored. The
+start solution with a given index is computed when it is needed.
+See also `total_degree_start_solutions`.
 """
 struct TotalDegreeStartSolutionsIterator <: AbstractVector{Vector{ComplexF64}}
     degrees::Vector{Int}
@@ -158,13 +158,9 @@ end
 """
     TotalDegreeHomotopy(F, degrees, γ; chart_spec = nothing)
 
-Linear-in-`c` total-degree homotopy in the remaining-time convention (`c: 1 → 0`):
-`H_i(y, c) = (1 - c) F_i(y) + c γ_i (y_i^{d_i} - 1)` (`γ_i ∈ S^1`).
-
-Preserves `F`'s unexpanded DAG (including `defs`), evaluates the
-diagonal start system directly in `O(n)` without a second `InterpretedSystem`, supports
-SIMD batch tracking, `ComplexDF64`/`ComplexQD` rungs, and unweighted
-`ℙ^n` projective chart compactification.
+Construct the homotopy `H(x, t) = (1 - t) F(x) + t G(x)` from the total degree start system
+`G_i(x) = γ_i (x_i^{d_i} - 1)` at `t = 1` to the target system `F` at `t = 0`. Here, the `γ_i` are complex numbers of
+absolute value one.
 """
 struct TotalDegreeHomotopy{S} <: AbstractLinearBlendHomotopy
     F::S
@@ -482,8 +478,9 @@ end
 """
     bezout_number(F; target_parameters = nothing)
 
-Return the total-degree Bézout bound `∏_i deg(f_i)` of polynomial system `F`.
-Returns `0` if `F` contains an inconsistent nonzero constant equation.
+Returns the Bézout number of the polynomial system `F`. This is the product of the degrees of the equations.
+If one of the equations is a nonzero constant, the result is `0`. An overdetermined system is first replaced by a
+square system.
 """
 function bezout_number(
         F::StartSystemInput;
@@ -509,9 +506,11 @@ end
 """
     total_degree(F; options...)
 
-A solver for the total degree start system and its start solutions. The same as
+Solve the system `F` using a total degree homotopy.
+This returns a path tracker and an iterator to compute the start solutions. It is the same as
 `solver_startsolutions(F; start_system = :total_degree, options...)`.
 
+## Example
 ```julia
 S, starts = total_degree(F)
 results = track.(S, starts)
@@ -522,17 +521,25 @@ total_degree(F; kwargs...) = solver_startsolutions(F; start_system = :total_degr
 """
     total_degree_start_solutions(degrees)
 
-An iterator over the solutions of `xᵢ^dᵢ = 1` for the given degrees `dᵢ`.
+Returns an iterator of the start solutions of the system
+```math
+\\begin{array}{rl}
+    z_1^{d_1} - 1 &= 0 \\\\
+    z_2^{d_2} - 1 &= 0 \\\\
+    &\\vdots \\\\
+    z_n^{d_n} - 1 &= 0 \\\\
+\\end{array}
+```
+where ``d_i`` is `degrees[i]`.
 """
 total_degree_start_solutions(d) = TotalDegreeStartSolutionsIterator(d)
 
 """
     total_degree_start_system(F; target_parameters = nothing, scaling = :none, seed = nothing)
-        -> (TotalDegreeHomotopy, TotalDegreeStartSolutionsIterator)
 
-Construct the total-degree homotopy `H(x, c) = (1 - c) F(x) + c γ ⊙ (x^d - 1)` and its
-memoryless start solutions iterator for polynomial system `F`.
-Defaults to `scaling = :none` so `H(x, 0) = 0` is directly in `F`'s original coordinates.
+Construct a total degree start system for the square polynomial system `F`. Returns a `TotalDegreeHomotopy`
+and an iterator for the start solutions. By default, the solutions of the homotopy at `t = 0` are the solutions of `F`.
+If `scaling = :auto`, the variables and equations are scaled.
 """
 function total_degree_start_system(
         F::StartSystemInput;

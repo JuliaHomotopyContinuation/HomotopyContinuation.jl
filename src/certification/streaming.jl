@@ -3,16 +3,12 @@ export CertificationSummary
 """
     CertificationSummary
 
-Certify batches in parallel. Each worker uses a private cache. A result
-iterator tracks each selected path once and supplies its successful endpoints.
-With `summary = true`, return counts and the distinctness verdict. Keep at
-most one batch of representative certificates in memory, in addition to the
-current input batch. A temporary file holds older proof boxes. The spatial
-index and file offsets grow with the number of distinct representatives.
-Use `distinctness_proven` before using the distinct count. The field
-`undecided` refers to equality between roots. Use `nreal_certified` and
-`ncomplex_certified` for proofs of reality and nonreality. The remaining
-certified roots have undecided reality.
+The result of [`certify`](@ref) with the option `summary = true`. It contains the numbers of certified solutions, but not the certificates.
+Use [`ncertified`](@ref), [`ndistinct_certified`](@ref), [`nreal_certified`](@ref) and [`ncomplex_certified`](@ref) to obtain them.
+
+If [`distinctness_proven`](@ref) returns `false`, it could not be decided for some solutions whether they are equal. In this case, [`ndistinct_certified`](@ref) is only
+an upper bound for the number of distinct certified solutions.
+If there are many distinct solutions, their certificates are moved to a temporary file during the computation.
 """
 struct CertificationSummary
     certified::Int
@@ -46,7 +42,7 @@ Base.show(io::IO, ::MIME"text/plain", s::CertificationSummary) = Printing.block(
         io, "• $bound$(s.distinct) distinct certified $(Printing.plural("interval", s.distinct)) ",
         _reality_counts(s.distinct, s.distinct_real, s.distinct_nonreal)
     )
-    # Information that v2 did not have.
+    # Further information.
     s.undecided && Printing.warnln(
         io,
         "• distinctness not proven (overlapping intervals), see distinctness_proven"
@@ -68,14 +64,15 @@ export nnotcertified, certificate_index
 """
     nnotcertified(C)
 
-The number of given solutions that could not be certified.
+Return the number of given solutions that could not be certified.
 """
 nnotcertified(s::CertificationSummary) = s.failed
 nnotcertified(C::CertificationResult) = length(certificates(C)) - ncertified(C)
 """
     certificate_index(c::SolutionCertificate)
 
-The index of the solution that `c` belongs to in the list given to [`certify`](@ref).
+Return the index of the solution certificate. Here the index refers to the index of the
+provided solution candidates.
 """
 certificate_index(c::SolutionCertificate) = c.index
 nduplicates(s::CertificationSummary) = s.certified - s.distinct

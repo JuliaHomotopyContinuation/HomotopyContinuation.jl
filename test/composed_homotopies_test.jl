@@ -364,7 +364,7 @@ end # _ComposedHomotopyTestHelpers
         S_fp = HC.HCCore.FixedParamSystem(F_par, p0)
         @test occursin("FixedParamSystem", sprint(show, S_fp))
         @test FixedParameterSystem(HC.HCCore.OpaqueSystem(F_par), p0) isa HC.HCCore.FixedParamSystem
-        @test FixedParameterSystem(F_par, p0) isa MK.System  # v2 symbolic behavior preserved
+        @test FixedParameterSystem(F_par, p0) isa MK.System  # a symbolic system
         _check_sys_parity(S_fp, fix_parameters(F_par, p0), x0, nothing)
         p1 = ComplexF64[-0.9 + 0.7im, 2.2 - 0.3im]
         HC.HCCore.set_parameters!(S_fp, p1)
@@ -390,7 +390,7 @@ end # _ComposedHomotopyTestHelpers
         @test occursin("ComposedSystem", sprint(show, S_comp))
         @test CompositionSystem(HC.HCCore.OpaqueSystem(F_out), G_in) isa HC.HCCore.ComposedSystem
         @test (HC.HCCore.OpaqueSystem(F_out) ∘ G_in) isa HC.HCCore.ComposedSystem
-        @test CompositionSystem(F_out, G_in) isa MK.System  # v2 symbolic behavior preserved
+        @test CompositionSystem(F_out, G_in) isa MK.System  # a symbolic system
         p_shared = ComplexF64[0.7 + 0.1im, -0.4 + 0.6im, 1.2 - 0.3im]
         _check_sys_parity(S_comp, compose(F_out, G_in), x0, p_shared)
 

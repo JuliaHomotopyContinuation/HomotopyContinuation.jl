@@ -26,7 +26,7 @@ export AbstractProjectionMap, LinearProjection, PolynomialMap, RationalMap,
 """
     AbstractProjectionMap
 
-A map `π` from the variety of a system to ℂᵐ: a [`LinearProjection`](@ref), a
+An abstract type for maps `π` from a variety to `ℂᵐ`. This can be a [`LinearProjection`](@ref), a
 [`PolynomialMap`](@ref) or a [`RationalMap`](@ref).
 """
 abstract type AbstractProjectionMap end
@@ -36,8 +36,7 @@ abstract type AbstractProjectionMap end
     LinearProjection(indices::AbstractVector{Int}, n::Int; variables = Variable[])
     LinearProjection(proj_vars::AbstractVector{Variable}, all_vars::AbstractVector{Variable})
 
-Linear projection `π(x) = A * x` from `ℂⁿ` to `ℂᵐ`. Pure coordinate projections
-store `coordinate_indices` for direct slicing and fiber homogenization.
+The linear map `π(x) = A * x` from `ℂⁿ` to `ℂᵐ`. It is also possible to define a projection to some of the coordinates, either by their `indices` or by the variables `proj_vars`.
 """
 struct LinearProjection <: AbstractProjectionMap
     matrix::Matrix{ComplexF64}
@@ -100,7 +99,7 @@ end
     PolynomialMap(G::System)
     PolynomialMap(exprs::AbstractVector{<:Expression}, vars::AbstractVector{Variable})
 
-Regular polynomial map `π: ℂⁿ → ℂᵐ`, `x ↦ (g₁(x), …, gₘ(x))`.
+The polynomial map `π: ℂⁿ → ℂᵐ`, `x ↦ (g₁(x), …, gₘ(x))`.
 """
 struct PolynomialMap <: AbstractProjectionMap
     system::System
@@ -124,9 +123,8 @@ PolynomialMap(exprs::AbstractVector{<:ModelKit.Symbolic}, vars::AbstractVector{V
     RationalMap(exprs, vars)
     RationalMap(F::System)
 
-Rational map `π: ℂⁿ ⇢ ℂᵐ`, `x ↦ (p₁(x)/q₁(x), …, pₘ(x)/qₘ(x))`.
-Pullback slices clear denominators automatically while filtering base-locus poles
-via double-double and Arblib interval exclusion.
+The rational map `π: ℂⁿ ⇢ ℂᵐ`, `x ↦ (p₁(x)/q₁(x), …, pₘ(x)/qₘ(x))`.
+Points where one of the denominators is zero are removed in all computations.
 """
 struct RationalMap <: AbstractProjectionMap
     numerators::System
@@ -702,16 +700,21 @@ end
 """
     PseudoWitnessSet
 
-First-class numerical representation of the Zariski closure `Y = closure(π(X)) ⊆ ℂᵐ`
-of the image of an algebraic variety `X ⊆ ℂⁿ` under a linear, polynomial, or rational
-map `π: X ⇢ ℂᵐ`, without explicit symbolic elimination.
+A data structure for the closure `Y = closure(π(X)) ⊆ ℂᵐ` of the image of a variety `X ⊆ ℂⁿ` under a linear, polynomial or rational
+map `π`. It contains the intersection of `Y` with a linear subspace of complementary dimension. The intersection points are represented by their preimages in `X`.
+Equations for `Y` are not needed. See [`pseudo_witness_set`](@ref).
 
-Fields include `system` (original source equations), `support` (reduced equations),
-`map::AbstractProjectionMap`, `source_dim`, `image_dim`, `fiber_dim`, `image_slice`,
-`fiber_slice`, `images` (`deg(Y)` distinct projected points), `lifts` (grouped upstairs
-lifts per image point), `lift_mode` (`:single_per_image` or `:all_lifts`),
-`fiber_degree`, `certification`, `image_boxes`, `coverage`, `trace_status`,
-`trace_error`, `square`, and `reports`.
+The following fields are of interest:
+
+* `images`: the points of `Y` on the linear subspace. Their number is the degree of `Y`.
+* `lifts`: for every point in `images` a vector of preimages.
+* `lift_mode`: whether there is one preimage for every point (`:single_per_image`) or all preimages on the linear subspace of the fiber (`:all_lifts`).
+* `image_slice` and `fiber_slice`: the linear subspaces that are intersected with the image and with the fiber.
+* `source_dim`, `image_dim` and `fiber_dim`: the dimensions of `X`, of `Y` and of a general fiber.
+* `fiber_degree`: see [`fiber_degree`](@ref).
+* `system`, `support` and `map`: the system that defines `X`, the reduced equations, and the map `π`.
+* `coverage`, `trace_status` and `trace_error`: whether all points were found, and the result of the trace test.
+* `certification`, `image_boxes`, `square` and `reports`.
 """
 struct PseudoWitnessSet
     system::System
@@ -738,61 +741,61 @@ end
 """
     source_dim(PW::PseudoWitnessSet)
 
-Dimension of the variety `X` that is mapped.
+Returns the dimension of the variety `X` that is mapped.
 """
 source_dim(PW::PseudoWitnessSet) = PW.source_dim
 """
     target_dim(PW::PseudoWitnessSet)
 
-Dimension of the space that contains the image. This is also `ambient_dim(PW)`.
+Returns the dimension `m` of the space `ℂᵐ` that contains the image. This is the same as `ambient_dim(PW)`.
 """
 target_dim(PW::PseudoWitnessSet) = target_dim(PW.map)
 """
     image_dim(PW::PseudoWitnessSet)
 
-Dimension of the image. This is also `dim(PW)`.
+Returns the dimension of the image. This is the same as `dim(PW)`.
 """
 image_dim(PW::PseudoWitnessSet) = PW.image_dim
 """
     fiber_dim(PW::PseudoWitnessSet)
 
-Dimension of a general fiber, `source_dim(PW) - image_dim(PW)`.
+Returns the dimension of a general fiber. This is `source_dim(PW) - image_dim(PW)`.
 """
 fiber_dim(PW::PseudoWitnessSet) = PW.fiber_dim
 """
     fiber_degree(PW::PseudoWitnessSet)
 
-Number of points of a general fiber on the fiber slice.
+Returns the number of points in the intersection of a general fiber with the linear subspace `fiber_slice(PW)`. If this number was not computed, the value is `nothing`.
 """
 fiber_degree(PW::PseudoWitnessSet) = PW.fiber_degree
 """
     image_points(PW::PseudoWitnessSet)
 
-The points of the image on the image slice. This is also `solutions(PW)`.
+Returns the points of the image on the linear subspace `image_slice(PW)`. This is the same as `solutions(PW)`.
 """
 image_points(PW::PseudoWitnessSet) = PW.images
 """
     lifts(PW::PseudoWitnessSet)
 
-For each point of `image_points(PW)` the vector of its lifts in `X`.
+Returns for every point in `image_points(PW)` a vector of preimages in `X`.
 """
 lifts(PW::PseudoWitnessSet) = PW.lifts
 """
     projection_map(PW::PseudoWitnessSet)
 
-The map `π`, see [`AbstractProjectionMap`](@ref).
+Returns the map `π`. See [`AbstractProjectionMap`](@ref).
 """
 projection_map(PW::PseudoWitnessSet) = PW.map
 """
     image_slice(PW::PseudoWitnessSet)
 
-The linear subspace `M` that cuts the image.
+Returns the (affine) linear subspace of `ℂᵐ` that is intersected with the image.
 """
 image_slice(PW::PseudoWitnessSet) = PW.image_slice
 """
     fiber_slice(PW::PseudoWitnessSet)
 
-The linear subspace `N` that cuts a general fiber.
+Returns the (affine) linear subspace of `ℂⁿ` that is intersected with the fibers.
 """
 fiber_slice(PW::PseudoWitnessSet) = PW.fiber_slice
 
@@ -831,8 +834,7 @@ end
 """
     ProjectedDecomposition
 
-Collection of `PseudoWitnessSet`s obtained by projecting a reducible or
-mixed-dimension `NumericalIrreducibleDecomposition` under a map `π`.
+The result of [`project_decomposition`](@ref). Contains a [`PseudoWitnessSet`](@ref) for the image of every component of a numerical irreducible decomposition.
 """
 struct ProjectedDecomposition
     source::NumericalIrreducibleDecomposition
@@ -864,7 +866,7 @@ function Base.show(io::IO, PD::ProjectedDecomposition)
     )
 end
 
-"""End-to-end verification report produced by `verify_pseudo_witness`."""
+"""The result of [`verify_pseudo_witness`](@ref). The `status` is `:verified`, `:needs_resolution` or `:contradiction`."""
 struct PseudoVerificationReport
     status::Symbol
     evidence_level::Symbol
@@ -923,17 +925,22 @@ function _robust_numerical_rank(
 end
 
 """
-    image_dimension(F, map, points; expected_source_dim=nothing, rtol=1e-9, gap_ratio=1e5)
+    image_dimension(F, map, points; options...)
 
-Compute `(source_dim, image_dim, fiber_dim)` at one or more smooth points on `V(F)`
-using the stacked Jacobian rank formula (Chen-Kileel Thm. 1 / Hauenstein-Sommese Lem. 3):
+Computes the dimension of the variety `X` defined by `F`, of its image under `map` and of a general fiber. Returns an [`ImageDimension`](@ref).
+
+The dimensions are computed from the ranks of the Jacobian matrices at the given `points`, which should be general points of `X`:
 
     dim(X) = nullity(J_F(x)),
     dim(closure(π(X))) = nullity(J_F(x)) - nullity([J_F(x); J_π(x)]),
     fiber_dim = nullity([J_F(x); J_π(x)]).
 
-Points are evaluated directly without rescaling (preserving inhomogeneous varieties),
-and non-reduced / mixed-dimension inconsistencies are explicitly flagged.
+If there are several points, it is also checked whether the dimensions are the same at all points.
+
+### Options
+
+* `expected_source_dim = nothing`: the dimension of `X`, if it is known. If the nullity of `J_F(x)` is larger, the field `non_reduced` of the result is `true`.
+* `rtol = 1e-9` and `gap_ratio = 1e5`: the tolerances for the numerical rank.
 """
 image_dimension(F, map, points::AbstractVector; kwargs...) =
     ImageDimension(_image_dimension_impl(F, map, points; kwargs...))
@@ -1288,15 +1295,20 @@ function _projected_trace_on_param_system(
 end
 
 """
-    projected_trace_test(PW::PseudoWitnessSet; orientations=2, seed=0, threading=true, polish_dd=true, tol=1e-8)
+    projected_trace_test(PW::PseudoWitnessSet; options...)
 
-Verify completeness of a `PseudoWitnessSet` using the projected (downstairs) trace test
-(Leykin-Rodriguez-Sottile Rem. 7-8; Chen-Kileel 2019).
+Performs a trace test for the image points of `PW` to verify whether the pseudo-witness set is complete. Returns a [`TraceTestResult`](@ref).
 
-Translates `PW.image_slice` parallel to itself while holding `PW.fiber_slice` fixed,
-tracks **exactly one representative upstairs lift per distinct image point**, polishes in
-double-double precision, and checks affine linearity of `∑ π(xᵢ(t))` across `orientations`
-independent complex directions.
+The linear subspace `image_slice(PW)` is moved parallel to itself, while `fiber_slice(PW)` is fixed. It is checked whether the sum of the image points moves linearly. For this, one preimage
+for every image point is tracked. See Leykin, Rodriguez and Sottile, "Trace test" (2018), Remarks 7 and 8.
+
+### Options
+
+* `orientations = 2`: the number of random directions.
+* `polish_dd = true`: if `true`, the points are refined in double-double arithmetic.
+* `tol = 1e-8`: the tolerance for the trace.
+* `seed = 0`: the random seed.
+* `threading = true`: enable multi-threading.
 """
 projected_trace_test(PW::PseudoWitnessSet; kwargs...) =
     TraceTestResult(merge((; test = :projected), _projected_trace_test_impl(PW; kwargs...)))
@@ -1334,11 +1346,20 @@ function _projected_trace_test_impl(
 end
 
 """
-    fiber_trace_test(PW::PseudoWitnessSet; max_fibers=3, orientations=2, seed=0, threading=true, tol=1e-8)
+    fiber_trace_test(PW::PseudoWitnessSet; options...)
 
-Verify completeness of generic fiber slices `π⁻¹(yᵢ) ∩ X ∩ L_fib` when `PW.lift_mode === :all_lifts`
-and `PW.fiber_dim > 0`. Holds `PW.image_slice` fixed and translates `PW.fiber_slice` parallel
-to itself, testing affine linearity of the upstairs sum `∑ x_{i,j}(t)` for each sampled fiber.
+Performs a trace test for the fibers to verify whether all preimages on the linear subspace `fiber_slice(PW)` were found. Returns a [`TraceTestResult`](@ref).
+
+Here, `fiber_slice(PW)` is moved parallel to itself, while `image_slice(PW)` is fixed. The test is only applicable if the fibers have positive dimension and
+if `PW` contains all preimages, i.e., `PW.lift_mode === :all_lifts`. Otherwise, the status is `:not_applicable`.
+
+### Options
+
+* `max_fibers = 3`: the maximal number of fibers that are tested.
+* `orientations = 2`: the number of random directions.
+* `tol = 1e-8`: the tolerance for the trace.
+* `seed = 0`: the random seed.
+* `threading = true`: enable multi-threading.
 """
 fiber_trace_test(PW::PseudoWitnessSet; kwargs...) =
     TraceTestResult(merge((; test = :fiber), _fiber_trace_test_impl(PW; kwargs...)))
@@ -2331,22 +2352,29 @@ end
 ##########################################################################
 
 """
-    pseudo_witness_set(W::WitnessSet, map; method=:auto, ...)
-    pseudo_witness_set(F, map; seed_point=nothing, ...)
-    pseudo_witness_set(map::AbstractProjectionMap; ...)  # unconstrained X = ℂⁿ
+    pseudo_witness_set(W::WitnessSet, map; options...)
+    pseudo_witness_set(F, map; options...)
+    pseudo_witness_set(map::AbstractProjectionMap; options...)
 
-Construct a verified `PseudoWitnessSet` representing `Y = closure(π(X))`.
+Computes a [`PseudoWitnessSet`](@ref) for the closure of the image of a variety `X` under `map`. The variety is given by a witness set `W` or by a system `F`. If only the map is given, we have `X = ℂⁿ`.
 
-- From a `WitnessSet` with a `LinearProjection`, `method = :auto` uses verified
-  specialization (Hauenstein-Sommese), tracking all `deg(X)` paths with strict
-  `PathAccounting`, constant fiber-degree verification, DD polishing, Arblib image boxes,
-  and a multi-orientation DD projected trace test. Pass `method = :monodromy` to use
-  single-seed monodromy instead (faster when `deg(X) ≫ deg(Y)`).
-- For `PolynomialMap` / `RationalMap`, or from `(F, map)` / unconstrained `X = ℂⁿ`,
-  uses single-seed projected monodromy (Chen-Kileel) with 1 lift per distinct image point,
-  full-system DD overdetermined filtering, Arblib image boxes, and DD projected trace test.
-  Monodromy cannot leave the component it starts on. If `W` is reducible, the result can
-  describe the image of one component only. Use [`decompose`](@ref) on `W` first.
+If `F` defines more than one component, one has to pass a `seed_point` on one of them, or use [`project_decomposition`](@ref).
+Note that monodromy can't leave the component it starts on. If `W` is not irreducible, the result can therefore describe the image of only one component. In this case, use [`decompose`](@ref) first.
+
+### Options
+
+* `method = :auto`: the method for a witness set `W`. Possible values are
+  - `:specialization`: move the linear subspace of `W` to a subspace that is compatible with the map. All points of `W` are tracked and all preimages are stored. This is the default for a [`LinearProjection`](@ref), and it is not possible for other maps.
+  - `:monodromy`: compute the image points by monodromy and store one preimage for every image point. This is the default for a [`PolynomialMap`](@ref) and a [`RationalMap`](@ref). It is useful if the degree of `X` is much larger than the degree of the image.
+* `seed_point = nothing`: a point on `X` where the monodromy starts. Only for a system `F` or for a map.
+* `do_trace = true`: if `true`, a [`projected_trace_test`](@ref) is performed.
+* `trace_tol = 1e-8`: the tolerance for the trace test.
+* `tol = 1e-8`: the tolerance for comparing points.
+* `max_loops_no_progress = 4`: the maximal number of monodromy loops without progress.
+* `certify_overdetermined = false`: if `true`, it is required that all equations are certified when there are more equations than variables. Otherwise, only a square subsystem is certified.
+* `show_progress`: indicate whether a progress bar should be displayed.
+* `seed = 0`: the random seed.
+* `threading = true`: enable multi-threading.
 """
 Base.@nospecializeinfer function pseudo_witness_set(
         W::WitnessSet, @nospecialize(map);
@@ -2527,10 +2555,18 @@ Base.@nospecializeinfer function pseudo_witness_set(
 end
 
 """
-    project_decomposition(D::NumericalIrreducibleDecomposition, map; seed=0, threading=true, method=:auto, prune=false, ...)
+    project_decomposition(D::NumericalIrreducibleDecomposition, map; options...)
 
-Project every irreducible component of a `NumericalIrreducibleDecomposition` under `map`, supporting
-reducible and mixed-image-dimension varieties.
+Computes a [`PseudoWitnessSet`](@ref) for the image of every component of `D` under `map`. The images can have different dimensions. Returns a [`ProjectedDecomposition`](@ref).
+
+### Options
+
+* `prune = false`: if `true`, images that are contained in the image of another component are removed.
+* `method = :auto`: see [`pseudo_witness_set`](@ref).
+* `seed = 0`: the random seed.
+* `threading = true`: enable multi-threading.
+
+The other options are the same as for [`pseudo_witness_set`](@ref).
 """
 Base.@nospecializeinfer function project_decomposition(
         D::NumericalIrreducibleDecomposition,
@@ -2799,14 +2835,21 @@ function audit(
 end
 
 """
-    cross_check(PW::PseudoWitnessSet; checks=:auto, seed=0, threading=true, tol=1e-8)
+    cross_check(PW::PseudoWitnessSet; options...)
 
-Run independent verification cross-checks on a `PseudoWitnessSet`:
-- `:projected_trace`: fresh multi-orientation DD projected trace test
-- `:fiber_trace`: fresh DD fiber trace test (when `lift_mode === :all_lifts` and `fiber_dim > 0`)
-- `:fresh_image_slice`: transport 1 lift per image to a fresh random image slice and certify all `deg(Y)` distinct image boxes
-- `:overdetermined_dd`: DD residual check on all original source equations `PW.system`
-- `:monodromy_vs_specialization`: independent monodromy discovery from one seed point comparing discovered image degree
+Performs further tests for the pseudo-witness set `PW`. Returns a vector of [`CrossCheckResult`](@ref)s.
+
+### Options
+
+* `checks = :auto`: the tests. By default, these are all tests in the following list except for the last one.
+  - `:projected_trace`: repeat the [`projected_trace_test`](@ref).
+  - `:fiber_trace`: repeat the [`fiber_trace_test`](@ref), if it is applicable.
+  - `:fresh_image_slice`: move the image points to a new random linear subspace and check whether they are still distinct.
+  - `:overdetermined_dd`: check in double-double arithmetic whether all preimages satisfy the original equations.
+  - `:monodromy_vs_specialization`: compute the degree of the image again by monodromy, starting from one point.
+* `tol = 1e-8`: the tolerance for the tests.
+* `seed = 0`: the random seed.
+* `threading = true`: enable multi-threading.
 """
 Base.@nospecializeinfer function cross_check(
         PW::PseudoWitnessSet;
@@ -3006,13 +3049,19 @@ Base.@nospecializeinfer @noinline function _cross_check_pw_impl(
 end
 
 """
-    verify_pseudo_witness(PW::PseudoWitnessSet; level=:standard, seed=0, threading=true, tol=1e-8)
+    verify_pseudo_witness(PW::PseudoWitnessSet; options...)
 
-End-to-end audit and independent cross-checking of a `PseudoWitnessSet`.
-Levels:
-- `:standard`: `audit` + `:projected_trace` + `:overdetermined_dd`
-- `:thorough`: adds `:fiber_trace` + `:fresh_image_slice`
-- `:paranoid`: adds `:monodromy_vs_specialization`
+Checks the pseudo-witness set `PW` with [`audit`](@ref) and [`cross_check`](@ref). Returns a [`PseudoVerificationReport`](@ref).
+
+### Options
+
+* `level = :standard`: determines which tests are performed. Possible values are
+  - `:standard`: the tests `:projected_trace` and `:overdetermined_dd`.
+  - `:thorough`: also the tests `:fiber_trace` and `:fresh_image_slice`.
+  - `:paranoid`: also the test `:monodromy_vs_specialization`.
+* `tol = 1e-8`: the tolerance for the tests.
+* `seed = 0`: the random seed.
+* `threading = true`: enable multi-threading.
 """
 Base.@nospecializeinfer function verify_pseudo_witness(
         PW::PseudoWitnessSet;
@@ -3139,9 +3188,8 @@ Progress.update_panel!(::_PseudoWitnessProgress, p, e, width::Int) = _update_pse
 """
     ImageDimension
 
-Result of [`image_dimension`](@ref). Fields: `source_dim`, `image_dim`, `fiber_dim`
-(estimates), `source_dims`, `image_dims`, `fiber_dims` (one per point), `consistent`,
-`consistent_image`, `non_reduced` and `min_gap` (the smallest singular value gap).
+The result of [`image_dimension`](@ref). The fields are `source_dim`, `image_dim` and `fiber_dim`, the vectors `source_dims`, `image_dims` and `fiber_dims`
+with the dimensions at every point, `consistent` and `consistent_image` (whether these are the same at all points), `non_reduced` and `min_gap` (the smallest gap between singular values).
 """
 @named_result ImageDimension
 export ImageDimension
@@ -3171,9 +3219,9 @@ end
 """
     TraceTestResult
 
-Result of [`projected_trace_test`](@ref), [`fiber_trace_test`](@ref) and
-[`multiprojective_trace_test`](@ref). The field `test` names the test and `status` gives
-its outcome. The other fields are those of the test, e.g. `error`, `errors`,
+The result of [`projected_trace_test`](@ref), [`fiber_trace_test`](@ref) and
+[`multiprojective_trace_test`](@ref). The field `test` is the name of the test. The `status` is `:heuristic_complete` if the test was passed,
+`:failed` if not, and `:not_applicable` if there is nothing to test. The other fields depend on the test, e.g. `error`, `errors`,
 `fiber_errors`, `pair_results`, `orientations` and `tracked_paths`.
 """
 @named_result TraceTestResult

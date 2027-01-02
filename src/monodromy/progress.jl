@@ -66,14 +66,14 @@ Base.@nospecializeinfer function _publish_discovery!(@nospecialize(m), @nospecia
     Base.inferencebarrier(_publish_discovery_active!)(m::_DiscoveryMonitor, snapshot, force)
 end
 
-# The monodromy counter line: v2's open counter of solutions.
+# The monodromy counter line: an open counter of solutions.
 function _monodromy_head(p, e)
     d = p.discovery
     f = p.final
     sols = f !== nothing ? f.solutions : d === nothing ? 0 : d.solutions
     orbs = f !== nothing ? f.orbits : d === nothing ? 0 : d.orbits
     label = orbs != sols ? "Solutions (modulo group action) found: $orbs" : "Solutions found: $sols"
-    return (label, "Time: " * Progress.v2_time(e.elapsed))
+    return (label, "Time: " * Progress.time_string(e.elapsed))
 end
 
 function _monodromy_values(p)
@@ -85,7 +85,7 @@ function _monodromy_values(p)
     push!(vals, "tracked paths" => string(src.paths))
     push!(vals, "solutions in current (last) loop" => "$(src.current_loop) ($(src.last_loop))")
     push!(vals, "generated loops (no change)" => "$(src.cycles) ($(src.no_change))")
-    # Information that v2 did not have.
+    # Further information.
     est = src.estimate
     isfinite(est) && push!(vals, "estimated number of solutions" => string(round(est; digits = 1)))
     src.failures > 0 && push!(vals, "failed paths" => string(src.failures))

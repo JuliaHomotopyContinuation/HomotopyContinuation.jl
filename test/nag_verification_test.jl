@@ -330,7 +330,7 @@ include(joinpath(@__DIR__, "fixtures", "nag", "examples.jl"))
         end
     end
 
-    @testset "Calls and options as in version 2" begin
+    @testset "Calls and options" begin
         H = HomotopyContinuation
         @var a b c
         f = (a^2 + b^2 - 1) * ((a - 1)^2 + (b - 1)^2 - 1)

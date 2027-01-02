@@ -173,7 +173,7 @@ function _proof_lines!(add, p, e, width)
             haskey(p.counts, :steps) ? "Tracking paths" : "Checking paths"
         Progress.meter!(add, p, e, width, title * "..."; show_counts = final || p.phase !== :step)
     else
-        add("Time: " * Progress.v2_time(e.elapsed))
+        add("Time: " * Progress.time_string(e.elapsed))
     end
     return Progress.values!(add, _proof_values(p))
 end

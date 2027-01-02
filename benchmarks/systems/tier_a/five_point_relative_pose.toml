@@ -44,7 +44,7 @@ target_parameters = "GPU-v2/problems/5pt_rel_pos_alg_form_quat/target_params.txt
 
 [verification]
 status = "verified"
-method = "All 40 GPU-v2 start solutions have residual <= 1.6e-13 at the GPU-v2 start parameters; v2 monodromy_solve from the first one finds 40 (10 s)."
+method = "All 40 GPU-v2 start solutions have residual <= 1.6e-13 at the GPU-v2 start parameters; HomotopyContinuation.jl 2 monodromy_solve from the first one finds 40 (10 s)."
 hc_version = "2.22.4"
 verified_count = 40
 date = "2026-11-07"

@@ -49,7 +49,7 @@
     @test membership(part, W.points[2]) === :inconclusive
 end
 
-@testset "Boolean membership uses the v2 comparison radius" begin
+@testset "Boolean membership uses atol and rtol" begin
     @var x y
     F = System([y], [x, y])
     W = witness_set(F, LinearSubspace([1 0], [1]), [[1, 0]])
@@ -248,7 +248,7 @@ end
     end
 end
 
-@testset "Monodromy and decomposition calls from v2 scripts" begin
+@testset "Monodromy and decomposition calls" begin
     @var x y p
     @test nid === numerical_irreducible_decomposition
     @test n_components === ncomponents

@@ -1,7 +1,11 @@
 export real_solutions, nreal, results, failed, singular, statistics, ResultStatistics, is_positive,
     newton, NewtonResult, solution
 
-"""Build a system from expressions. Specify the variable order when it matters."""
+"""
+    solve(f::AbstractVector{<:Expression}; variables, parameters, variable_groups, options...)
+
+Solve the system given by a list of expressions. The same as `solve(System(f; variables, parameters, variable_groups); options...)`.
+"""
 function solve(
         rows::AbstractVector{<:ModelKit.Symbolic}, args...;
         variable_ordering = nothing, variables = variable_ordering, parameters = nothing,
@@ -27,7 +31,12 @@ function certify(
     return certify(System(rows; variables, parameters), args...; kwargs...)
 end
 
-"""Track the supplied zeros of G to F. As in v2, `gamma = 1` preserves the supplied phase. Set `gamma = nothing` for a random phase."""
+"""
+    solve(G, F, start_solutions; gamma = 1, options...)
+
+Track the given solutions of the system `G` to solutions of the system `F` with the homotopy ``\\gamma t G(x) + (1 - t) F(x)``.
+With `gamma = nothing` a random number is used for ``\\gamma``.
+"""
 function solve(
         G::_StartSystemInput, F::_StartSystemInput, starts::AbstractVector;
         seed = nothing, γ = 1, gamma = γ, start_parameters = nothing, target_parameters = nothing,
@@ -70,7 +79,10 @@ end
 """
     Tracker(H::Homotopy; parameters = ComplexF64[], options = TrackerOptions())
 
-A tracker for single paths of the homotopy `H`. `options` can be a named tuple.
+Construct a tracker for the given homotopy `H`. If `H` has parameters, their values are given by `parameters`.
+For `options` see also [`TrackerOptions`](@ref). It is also possible to pass the options as a named tuple.
+
+### Example
 
 ```julia-repl
 julia> @var x t;
@@ -89,14 +101,18 @@ Tracker(H::ModelKit.Homotopy; parameters = ComplexF64[], options = TrackerOption
 )
 
 """
-    track(T::Tracker, x, t₁, t₀ = 0; options...)
+    track(tracker::Tracker, x::AbstractVector, t₁, t₀ = 0; options...)
 
-Track the solution `x` from `t₁` to `t₀`. The same as `track(T, x; from = t₁, to = t₀)`.
+Track the given solution `x` at `t₁` using `tracker` to a solution at `t₀`. This is the same as `track(tracker, x; from = t₁, to = t₀)`.
 """
 track(T::Tracker, x::AbstractVector, t₁::Number, t₀::Number = 0; kwargs...) =
     track(T, x; from = t₁, to = t₀, kwargs...)
 
-"""Track a symbolic homotopy from t = 1 to t = 0 with fixed parameters."""
+"""
+    solve(H::Homotopy, start_solutions; parameters = ComplexF64[], options...)
+
+Track the given solutions of ``H(x, 1) = 0`` to solutions of ``H(x, 0) = 0``.
+"""
 function solve(
         H::ModelKit.Homotopy, starts::AbstractVector;
         parameters = ComplexF64[], seed = nothing, kwargs...
@@ -485,25 +501,39 @@ end
 """
     certification(R)
 
-The [`CertificationResult`](@ref) for the solutions of `R`, or `nothing` if they were not certified.
+Returns the [`CertificationResult`](@ref) for the solutions of `R`, or `nothing` if they were not certified.
 """
 certification(R::Result) = R.certification
 """
     is_positive(x; tol = 1e-8)
-    is_positive(r; tol = 1e-8)
+    is_positive(r::PathResult; tol = 1e-8)
 
-Returns `true` if all coordinates of the point `x`, or of the solution of the path result `r`, are
-real and positive. For a certificate the answer is a proof.
+Checks whether all coordinates of the point `x`, or of the solution of the path result `r`, are real and positive.
+Here, a coordinate is considered as real if the absolute value of its imaginary part is at most `tol`.
+
+    is_positive(C::SolutionCertificate)
+
+Checks whether it is certified that the solution is real and positive.
 """
 is_positive(x::AbstractVector; tol::Real = 1.0e-8) = all(z -> abs(imag(z)) <= tol && real(z) > 0, x)
 is_positive(r::PathResult; kwargs...) = is_success(r) && is_positive(r.x; kwargs...)
 """
     ResultStatistics
 
-Path and solution counts for a [`Result`](@ref). As in v2, `singular`
-counts distinct singular endpoints and `singular_with_multiplicity` counts
-paths to them. The properties `paths`, `regular` and `excess` are aliases
-of `total`, `nonsingular` and `excess_solution`.
+The numbers of solutions and paths returned by [`statistics`](@ref).
+
+## Fields
+
+* `total` (or `paths`): The number of tracked paths.
+* `nonsingular` (or `regular`), `singular` and `real`: The number of non-singular, singular and real solutions.
+  Here, every solution is counted once.
+* `real_nonsingular` and `real_singular`: The number of real non-singular and real singular solutions.
+* `singular_with_multiplicity` and `real_singular_with_multiplicity`: The number of singular solutions counted with multiplicities.
+* `at_infinity`: The number of paths going to infinity.
+* `excess_solution` (or `excess`): The number of excess solutions.
+* `failed`: The number of failed paths.
+* `unsure`: The number of uncertain endpoints.
+* `stopped`: Whether the computation was stopped early.
 """
 Base.@kwdef struct ResultStatistics
     total::Int
@@ -553,8 +583,9 @@ end
 """
     statistics(R::Result; real_atol = 1e-6, real_rtol = 0.0)
 
-Count paths by outcome, distinct solutions and real solutions. Pass
-`real_atol` and `real_rtol` to adjust the tolerances of [`is_real`](@ref).
+Statistic about the number of (real) singular and non-singular solutions etc. Returns a [`ResultStatistics`](@ref).
+The tolerances `real_atol` and `real_rtol` are those of [`is_real`](@ref).
+
 For a [`MonodromyResult`](@ref HomotopyContinuation.Monodromy.MonodromyResult) see [`MonodromyStatistics`](@ref HomotopyContinuation.Monodromy.MonodromyStatistics).
 """
 statistics(R::Result; kwargs...) = ResultStatistics(R; kwargs...)
@@ -587,9 +618,16 @@ end
 """
     NewtonResult
 
-The result of [`newton`](@ref) with the fields `return_code`, `x`, `iterations` (also `iters`),
-`residual`, `accuracy` (the norm of the last correction), and `contraction_ratio`. Use
-`is_success(r)` and `solution(r)`.
+Result returned by [`newton`](@ref).
+
+## Fields
+
+* `return_code::Symbol`: Can be `:success`, `:rejected`, `:max_iters`, `:singular` or `:nonfinite`.
+* `x::Vector{ComplexF64}`: The last value obtained.
+* `accuracy::Float64`: Estimate of the absolute distance of `x` to a true zero. This is the norm of the last Newton update.
+* `residual::Float64`: The infinity norm of the system at `x`.
+* `iterations::Int` (or `iters`): Number of iterations performed.
+* `contraction_ratio::Float64`: The ratio of the norms of the last two Newton updates.
 """
 struct NewtonResult
     return_code::Symbol
@@ -607,9 +645,11 @@ residual(r::NewtonResult) = r.residual
 is_success(r::NewtonResult) = r.return_code === :success
 Base.show(io::IO, ::MIME"text/plain", r::NewtonResult) = Printing.block(io -> Printing.fieldnames_block(io, r), io)
 """
-    solution(r)
+    solution(r::PathResult)
+    solution(r::TrackerResult)
+    solution(r::NewtonResult)
 
-The solution of the path result `r`, or of a [`NewtonResult`](@ref), as a `Vector{ComplexF64}`.
+Get the solution of the path, or the point computed by [`newton`](@ref).
 """
 solution(r::Union{NewtonResult, PathResult, TrackerResult}) = r.x
 
@@ -632,8 +672,7 @@ export NewtonCache
 """
     NewtonCache(F)
 
-Preallocate storage for repeated calls to [`newton`](@ref) on one system.
-Use a separate cache for each concurrent call.
+Pre-allocates the necessary memory for [`newton`](@ref). Note that a cache must not be used by several tasks at the same time.
 """
 struct NewtonCache
     work::CertifyCache
@@ -646,19 +685,40 @@ NewtonCache(F::Union{InterpretedSystem, SquaredSystem}) =
 Base.show(io::IO, c::NewtonCache) = print(io, "NewtonCache(", join(size(c.work.F), "×"), ")")
 
 """
-    newton(F, x, p = nothing, norm = InfNorm(), cache = NewtonCache(F); options...)
+    newton(
+        F,
+        x₀::AbstractVector,
+        p = nothing,
+        norm::AbstractNorm = InfNorm(),
+        cache::NewtonCache = NewtonCache(F);
+        options...
+    )
 
-Refine a point by Newton or least squares steps. Require both a small
-coordinate correction and a small residual. This is a numerical test.
+An implementation of a local Newton's method with various options to specify
+convergence criteria. If `F` is overdetermined, the Gauss-Newton method is used.
+Returns a [`NewtonResult`](@ref).
+The computations are always performed in complex arithmetic with
+double precision, i.e., using `Complex{Float64}`.
+The optional `cache` argument pre-allocates the necessary memory.
+This is useful if the method is called repeatedly.
 
-The residual must be at most `atol` in the infinity norm. Each correction
-must be at most `max(atol, rtol * abs(x[i]))` in its coordinate. The same
-bound applies to the norm of the correction with `norm(x)` as the scale.
-If `atol = 0`, use `rtol` as the residual limit.
-Use `max_iters` for the iteration limit and
-`max_abs_norm_first_update` or `max_rel_norm_first_update` to reject a
-large initial step. `contraction_factor` sets the required decrease between
-successive steps for the first `min_contraction_iters` iterations.
+### Options
+
+* `atol = 1e-12`: The method is declared converged if the infinity norm of ``F(xᵢ)`` is at most `atol` and if the next Newton update ``Δxᵢ`` satisfies
+  `norm(Δxᵢ) ≤ max(atol, rtol * norm(xᵢ))`. The second condition must also hold for the absolute value of every coordinate.
+* `rtol = atol`: The relative tolerance for the Newton update. If `atol = 0`, then `rtol` is also used for the norm of ``F(xᵢ)``.
+* `max_iters = 20`: The maximal number of iterations.
+* `extended_precision = true`: Whether to use extended precision for the evaluation
+  of ``F(x)``. This can increase the achievable accuracy.
+* `contraction_factor = 1.0`: The Newton updates have to satisfy
+  ``|xᵢ₊₁ - xᵢ| < a^{2^{i-1}}|xᵢ - xᵢ₋₁|`` for ``i ≥ 1`` where ``a`` is `contraction_factor`.
+* `min_contraction_iters = typemax(Int)`: The minimal number of iterations the
+  `contraction_factor` has to be satisfied. If after `min_contraction_iters` many
+  iterations the contraction factor is not satisfied the step is accepted anyway.
+* `max_abs_norm_first_update = Inf`: The initial guess `x₀` is rejected if
+  `norm(x₁ - x₀) > max_abs_norm_first_update`.
+* `max_rel_norm_first_update = max_abs_norm_first_update`: The initial guess `x₀`
+  is rejected if `norm(x₁ - x₀) > max_rel_norm_first_update * norm(x₀)`.
 """
 function newton(
         F::_StartSystemInput, x::AbstractVector, p = nothing,
@@ -721,7 +781,7 @@ Base.:∘(outer::System, inner::System) = compose(outer, inner)
 """
     FixedParameterSystem(F, p)
 
-The system `F` with the parameters `p`. The same as [`fix_parameters`](@ref).
+Construct a system from the given system `F` with the given parameters `p` fixed. The same as [`fix_parameters`](@ref).
 """
 FixedParameterSystem(F::_StartSystemInput, p::AbstractVector) = fix_parameters(F, p)
 
@@ -747,7 +807,21 @@ for op in (:solve, :certify)
     end
 end
 
-"""Substitute the outputs of the inner system into the outer system in variable order."""
+"""
+    compose(G, F)
+
+Construct the composition ``G(F(x))``. You can also use the infix operator `∘` (written by \\circ).
+The parameters of the composition are the parameters of `F` and `G`. Parameters which appear in both systems are identified.
+
+### Example
+```julia
+@var a b c x y z
+g = System([a * b * c])
+f = System([x + y, y + z, x + z])
+compose(g, f)
+(g ∘ f)([x, y, z])
+```
+"""
 function compose(outer::_StartSystemInput, inner::_StartSystemInput)
     g, f = _unwrap_modelkit_system(outer), _unwrap_modelkit_system(inner)
     nvariables(g) == length(f) || throw(DimensionMismatch("outer input and inner output sizes differ"))
@@ -758,7 +832,15 @@ function compose(outer::_StartSystemInput, inner::_StartSystemInput)
     return System(rows, f.variables, params; variable_groups = f.variable_groups)
 end
 
-"""Set all parameters in a system. Retain the exact binary value of each floating point input."""
+"""
+    fix_parameters(F, p)
+
+Fix the parameters of the given system `F`. Returns a [`System`](@ref) without parameters.
+
+    fix_parameters(H::Homotopy, p)
+
+Fix the parameters of the given homotopy `H`.
+"""
 function fix_parameters(F::_StartSystemInput, p::AbstractVector)
     sys = ModelKit.exact_system(_unwrap_modelkit_system(F))
     length(sys.parameters) == length(p) || throw(DimensionMismatch("invalid parameter count"))
@@ -768,25 +850,26 @@ end
 
 export semialgebraic_solver
 """
-    semialgebraic_solver(; real_tol = 1e-8, kwargs...)
+    semialgebraic_solver(; real_tol = 1e-8, real_rtol = 0, excess_residual_tol = nothing, options...)
 
-Load SemialgebraicSets to use HomotopyContinuation as an algebraic solver. It returns
-numerical real regular solutions. It returns nothing if a finite set of
-regular solutions could not be established.
+Construct a solver for SemialgebraicSets. This requires to load `SemialgebraicSets`. The other options are passed to [`solve`](@ref).
+
+The solver returns the real solutions. It returns `nothing` if there are singular solutions or failed paths, or if the result of `solve` is not
+complete. See also [`SemialgebraicSetsHCSolver`](@ref).
 """
 function semialgebraic_solver end
 
 """
-    solve(f; options...)
+    solve(f::Expression; options...)
 
-Solve one equation `f = 0` in one variable.
+Solve the equation ``f = 0`` in one variable.
 """
 solve(f::ModelKit.Symbolic, args...; kwargs...) = solve([f], args...; kwargs...)
 
 """
     solve(F, L::LinearSubspace; options...)
 
-Compute the isolated points of `F = 0` on the linear subspace `L`. The same as
+Compute the isolated points in the intersection of the variety ``F = 0`` and the linear subspace `L`. The same as
 `solve(F; target_subspace = L)`.
 """
 solve(F::_StartSystemInput, L::LinearSubspace; kwargs...) = solve(F; target_subspace = L, kwargs...)

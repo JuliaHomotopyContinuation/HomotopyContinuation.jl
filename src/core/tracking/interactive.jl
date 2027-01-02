@@ -1,20 +1,25 @@
 export PathStepper, init!, step!, iterator, path_info, is_finished, PathInfo, path_table
 
-"""State of a paused scalar path. The path has exclusive use of its tracker."""
+"""A path that is tracked step by step, see [`init!`](@ref) and [`step!`](@ref). The tracker must not be used for another path at the same time."""
 mutable struct PathStepper{T <: Tracker}
     tracker::T
     state::Union{TrackState, TrackerResult}
 end
 
 """
-    init!(T::Tracker, x; from = 1, to = 0)
-    init!(T::Tracker, x, t₁, t₀ = 0)
+    init!(T::Tracker, x₁, t₁, t₀ = 0)
+
+Setup `T` to track `x₁` from `t₁` to `t₀`. Returns `true` if `x₁` is a valid start solution.
+
     init!(T::Tracker, t₀)
 
-Initialize a path from `x` at `t₁` to `t₀`. With keyword bounds the result is a
-[`PathStepper`](@ref). With positional bounds the result is `true` if tracking can
-start. Use [`status`](@ref) to inspect the tracker and [`step!`](@ref) to advance it.
-With only `t₀`, continue from the current point on a new segment.
+Setup `T` to continue tracking the current solution to `t₀`.
+
+    init!(T::Tracker, x₁; from = 1, to = 0)
+
+Setup `T` to track `x₁` from `from` to `to`, and return a [`PathStepper`](@ref).
+
+Use [`step!`](@ref) to perform the steps and [`status`](@ref) to get the current status.
 """
 function init!(T::Tracker, x::AbstractVector; from::Number = 1.0, to::Number = 0.0)
     from == to && throw(ArgumentError("from and to must differ"))
@@ -24,16 +29,18 @@ function init!(T::Tracker, x::AbstractVector; from::Number = 1.0, to::Number = 0
     return PathStepper(T, T.current)
 end
 
-"""Return `true` when a [`PathStepper`](@ref) has reached a final status, including a failure."""
+"""Returns `true` if the tracking of a [`PathStepper`](@ref) is finished. Note that this is also the case if the tracking was not successful."""
 is_finished(path::PathStepper) = path.state isa TrackerResult
 is_success(path::PathStepper) = is_finished(path) && is_success(path.state)
 
 """
-    step!(path::PathStepper)
     step!(T::Tracker)
 
-Attempt one step. The first form returns the path. The second returns `true` if
-the tracker accepted the step. The regular tracking limits also apply to paused paths.
+Perform a single tracking step. Returns `true` if the step was accepted.
+
+    step!(path::PathStepper)
+
+Perform a single tracking step and return `path`.
 """
 function step!(path::PathStepper)
     s = path.state
@@ -54,7 +61,7 @@ function step!(path::PathStepper)
     return path
 end
 
-"""Return a snapshot. The value of t is the fraction of the segment completed."""
+"""Returns the current state of a [`PathStepper`](@ref) as a named tuple. Here, `t` is the fraction of the path that has been tracked."""
 function path_info(path::PathStepper)
     s = path.state
     if s isa TrackerResult
@@ -72,8 +79,7 @@ end
 """
     PathInfo
 
-Step-by-step record of one tracked path, returned by [`path_info`](@ref).
-Show it, or print its table with [`path_table`](@ref).
+Contains information about all steps of a path. It is returned by [`path_info`](@ref). See also [`path_table`](@ref).
 """
 struct PathInfo
     # per step
@@ -98,15 +104,13 @@ const _PRECISION_NAMES = ("F64", "DD", "QD")
     path_info(S::Solver, x₀, t₁ = 1.0, t₀ = 0.0)
     path_info(S::Solver, starts, i)
 
-Track the path from `x₀` at `t₁` to `t₀` one step at a time and return a
-[`PathInfo`](@ref) with one row per attempted step: whether it was accepted,
-the time `t` where it started, its step size `Δt`, the norm `|x|` after the
-step and the precision of the step (`F64`, `DD` or `QD`).
-`info.contraction[i]` gives the last available ratio of successive weighted Newton
-correction norms on trial `i`, or `NaN` when no estimate is available. The ratio
-describes convergence at one parameter value. It does not certify path identity.
-For a solver, track the path of the `i`-th start solution with a fresh tracker
-for the solver's homotopy and tracker options.
+Track the path from `x₀` at `t₁` to `t₀` and return a [`PathInfo`](@ref) with information about every step. This is useful if you want to inspect a specific path.
+For a `Solver` it is also possible to give the list of start solutions and the index `i` of the path. Note that no endgame is used. The solver must be constructed with `tearing = :none` if the system contains variables that can be eliminated.
+
+The information is displayed as a table with one row for each step. It contains whether the step was accepted, the value of `t` at the beginning of the step, the step size `Δt`, the maximum norm `|x|` of the solution after the step and the
+precision (`F64`, `DD` or `QD`).
+
+The field `contraction` contains for each step the ratio of the norms of the last two updates in Newton's method, or `NaN` if it is not available.
 """
 function path_info(T::Tracker, x₀::AbstractVector, t₁::Number = 1.0, t₀::Number = 0.0)
     path = init!(T, x₀; from = t₁, to = t₀)
@@ -138,7 +142,7 @@ path_table(info::PathInfo) = path_table(stdout, info)
 """
     path_table([io,] info::PathInfo)
 
-Print the table of steps of a [`PathInfo`](@ref).
+Print a table with all steps of a path. See [`path_info`](@ref).
 """
 function path_table(io::IO, info::PathInfo)
     fmt(x) = isfinite(x) ? string(round(x; sigdigits = 3)) : string(x)
@@ -192,15 +196,19 @@ Base.show(io::IO, it::_PathIterator) =
 """
     iterator(T::Tracker, x₁, t₁ = 1.0, t₀ = 0.0)
 
-Iterate over the points `(x, t)` of the path from `x₁` at `t₁` to `t₀`, one for each accepted step.
-For double-double or quad-double complex starts, the points keep the input precision.
-If the path fails, the last value of `t` is not `t₀`.
+Prepare a tracker to make it usable as a (stateful) iterator. Use this if you want to inspect a specific
+path. In each iteration the tuple `(x, t)` is returned. The first tuple is `(x₁, t₁)`, and then there is one tuple for each accepted step.
 
+## Example
+
+Assume you have a `Tracker` `T` and you want to track `x₁` from 1.0 to 0.25:
 ```julia
 for (x, t) in iterator(T, x₁, 1.0, 0.25)
     println("x at t = \$t: \$x")
 end
 ```
+
+If the tracking is not successful, the last value of `t` is different from `t₀`.
 """
 function iterator(T::Tracker, x₁::AbstractVector, t₁::Number = 1.0, t₀::Number = 0.0)
     R = t₁ isa Real && t₀ isa Real ? Float64 : ComplexF64

@@ -432,10 +432,8 @@ else # !WASM_BUILD
     @doc """
         OpaqueHomotopy(H::AbstractHomotopy)
 
-    Type-erased wrapper around any [`AbstractHomotopy`](@ref) using native `@cfunction`
-    vtables. Every concrete homotopy compiles its own specialized, zero-allocation evaluation
-    and Taylor callbacks while `Tracker`, `Endgame`, `ChartBundle`, `HomotopySliceSystem`,
-    `_SolverPool`, and `solve` compile once and never recompile for new or composed homotopies.
+    A data structure which hides the type of a homotopy `H`. The functions for the evaluation of `H` are called by pointers.
+    Therefore, the path tracker, the endgame and `solve` are compiled only once and not for every type of homotopy.
     """
     mutable struct OpaqueHomotopy <: AbstractHomotopy
         const inner::AbstractHomotopy
@@ -497,7 +495,7 @@ else # !WASM_BUILD
         )
     end
 
-    # Backward-compatibility alias for docs and user code calling `AnonymousHomotopy(H)`
+    # Alias for docs and user code calling `AnonymousHomotopy(H)`
     const AnonymousHomotopy = OpaqueHomotopy
 
     const _TrackerHomotopy = OpaqueHomotopy

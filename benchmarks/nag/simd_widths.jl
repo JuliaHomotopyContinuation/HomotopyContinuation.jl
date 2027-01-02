@@ -1,6 +1,5 @@
 # julia --threads=1 --project=. benchmarks/nag/simd_widths.jl
-# The same public solve call runs on v2.24.1. Check the endpoint of every
-# labelled path, including partial batches and the last worker chunk.
+# Check the endpoint of every labelled path, including partial batches and the last worker chunk.
 using HomotopyContinuation, LinearAlgebra, Statistics
 
 function labelled_paths()

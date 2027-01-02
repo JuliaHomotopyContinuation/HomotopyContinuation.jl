@@ -779,10 +779,11 @@ end
 ##########################################################################
 
 """
-    DirectionalEvaluator{T}(S_or_H; max_lanes::Int = 8)
+    DirectionalEvaluator{T}(F; max_lanes::Int = 8)
 
-Zero-allocation matrix-free forward (`jvp!`) and reverse (`vjp!`) directional AD evaluator
-backed by an uncompacted SSA `InstructionSequence` (`compact = false`).
+A data structure for the computation of directional derivatives of a system or homotopy `F` with entries of
+type `T`. See `ModelKit.jvp!` and `ModelKit.vjp!`. The Jacobian matrix is not computed. The number of
+directions that are treated at the same time is `max_lanes`.
 """
 mutable struct DirectionalEvaluator{T}
     interp::Interpreter{Vector{T}}
@@ -817,9 +818,9 @@ end
     jvp!(u, V, evaluator, x, Q, p = nothing)
     jvp!(u, V, evaluator, x, Q, t, p = nothing)
 
-Store `J(x) * Q` in `V` for a direction vector or matrix `Q`. Use a
-`ModelKit.DirectionalEvaluator` for a system or a homotopy. Supply `t` for a
-homotopy. Pass `nothing` for `u` to omit the function value.
+Compute the product `J(x) * Q` of the Jacobian with a vector or matrix `Q` and store the result in `V`.
+The value of the system is stored in `u`, unless `u` is `nothing`. Here, `evaluator` is a
+`ModelKit.DirectionalEvaluator`. For a homotopy also the value of `t` is needed.
 """
 function jvp!(
         u::Union{Nothing, AbstractVector}, V::AbstractVecOrMat, de::DirectionalEvaluator{T},
@@ -841,9 +842,9 @@ jvp!(
     vjp!(u, W, evaluator, x, A, p = nothing)
     vjp!(u, W, evaluator, x, A, t, p = nothing)
 
-Store `A * J(x)` in `W` for a matrix `A`, or `transpose(J(x)) * A` for a
-vector `A`. Supply `t` for a homotopy. Pass `nothing` for `u` to omit the
-function value.
+Compute the product `A * J(x)` of a matrix `A` with the Jacobian and store the result in `W`. If `A` is a vector,
+this is `transpose(J(x)) * A`. The value of the system is stored in `u`, unless `u` is `nothing`.
+Here, `evaluator` is a `ModelKit.DirectionalEvaluator`. For a homotopy also the value of `t` is needed.
 """
 vjp!(
     u::Union{Nothing, AbstractVector}, W::AbstractVecOrMat, de::DirectionalEvaluator{T},

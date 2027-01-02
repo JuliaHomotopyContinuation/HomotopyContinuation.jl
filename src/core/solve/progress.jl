@@ -143,7 +143,7 @@ end
 
 _count(p, key) = get(p.counts, key, 0)
 
-# The values below the bar, with v2's labels.
+# The values below the bar.
 function _solver_values(p)
     f = p.final
     vals = Pair{String, String}[]
@@ -182,7 +182,7 @@ function _solver_values(p)
             proof = isnothing(dn) ? "($distinct_real real)" : Certification.reality_counts(distinct, distinct_real, dn)
             push!(vals, label => "$distinct $proof")
         end
-        # Information that v2 did not have.
+        # Further information.
         if f !== nothing && f.undecided > 0
             # A streaming summary retains the verdict, not the list of pairs.
             push!(
@@ -208,7 +208,7 @@ function _solver_values(p)
         push!(vals, "# non-singular solutions (real)" => "$regular ($real_regular)")
         push!(vals, "# singular endpoints (real)" => "$singular ($real_singular)")
         push!(vals, "# total solutions (real)" => "$(regular + singular) ($(real_regular + real_singular))")
-        # Information that v2 did not have.
+        # Further information.
         if f !== nothing && f.certified !== nothing
             push!(vals, "# certified (distinct)" => "$(f.ncertified) ($(f.certified))")
         elseif p.phase === :certification

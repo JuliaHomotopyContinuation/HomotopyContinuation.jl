@@ -19,9 +19,9 @@ export MultiprojectiveWitnessCollection, multiprojective_witness_collection,
 """
     MultiprojectiveWitnessCollection
 
-Witness set collection `{W_e}_{|e| = m}` for a `m`-dimensional subvariety
-`V ⊆ ℙ^{n₁} × … × ℙ^{n_k}` using one shared generic affine chart (`patches`) and
-shared generic factor hyperplanes (`hyperplanes`) across all multidegree types `e`.
+Contains the witness points of an `m`-dimensional variety `V ⊆ ℙ^{n₁} × … × ℙ^{n_k}` for every multidegree `e` with `|e| = m`.
+Here, `e[i]` is the number of linear equations in the variables of the `i`-th factor. All multidegrees use the same affine charts (`patches`)
+and the same linear forms (`hyperplanes`). See [`multiprojective_witness_collection`](@ref).
 """
 struct MultiprojectiveWitnessCollection
     system::System
@@ -73,11 +73,18 @@ function _multidegree_tuples(dims::Vector{Int}, m::Int)
 end
 
 """
-    multiprojective_witness_collection(F, dim; groups, seed=0, threading=true, ...)
+    multiprojective_witness_collection(F, dim; groups, options...)
 
-Compute the full multiprojective witness collection `{W_e}_{|e| = dim}` of a
-multihomogeneous system `F` in `ℙ^{n₁} × … × ℙ^{n_k}` on a shared generic affine chart
-with shared factor hyperplanes (required by Leykin-Rodriguez-Sottile Algorithm 18).
+Computes a [`MultiprojectiveWitnessCollection`](@ref) for the components of dimension `dim` of the variety defined by the multihomogeneous system `F`
+in `ℙ^{n₁} × … × ℙ^{n_k}`. The result can be used for [`multiprojective_trace_test`](@ref) and [`multiprojective_membership`](@ref).
+
+### Options
+
+* `groups`: the variable groups. There must be at least two groups.
+* `seed = 0`: the random seed.
+* `threading = true`: enable multi-threading.
+
+All other options are passed to [`witness_superset`](@ref).
 """
 function multiprojective_witness_collection(
         F, m::Int;
@@ -215,17 +222,20 @@ function _affine_curve_dd_trace(
 end
 
 """
-    multiprojective_trace_test(MC::MultiprojectiveWitnessCollection; orientations=2, seed=0, threading=true, tol=1e-8)
+    multiprojective_trace_test(MC::MultiprojectiveWitnessCollection; options...)
 
-Verify completeness of a biprojective witness collection in `ℙ^{n₁} × ℙ^{n₂}` using
-**Leykin-Rodriguez-Sottile (2017) Algorithm 18** (with the boundary fix for single-factor
-varieties `V₁ × {p₂}` and `{p₁} × V₂`):
+Performs a trace test to verify whether `MC` is complete. This is implemented for varieties in a product `ℙ^{n₁} × ℙ^{n₂}` of two projective spaces.
+Returns a [`TraceTestResult`](@ref).
 
-- Checks Khovanskii-Teissier log-concavity `d_{m₁,m₂}² ≥ d_{m₁-1,m₂+1} d_{m₁+1,m₂-1}`.
-- For each adjacent pair `(W_{m₁,m₂}, W_{m₁+1,m₂-1})` on the sliced curve `C_{m₁}`,
-  tracks `W_{m₁,m₂} ∪ W_{m₁+1,m₂-1}` along the bilinear-to-linear homotopy
-  `h(t) = (1 - t) γ ℓ^(1)_{m₁+1} ℓ^(2)_{m₂} + t g` (tracking ONLY `d_{m₁,m₂} + d_{m₁+1,m₂-1}`
-  paths — zero exponential Segre blowup!) and runs a DD affine curve trace test on `C_{m₁} ∩ V(g)`.
+We use Algorithm 18 in Leykin, Rodriguez and Sottile, "Trace test" (2018). For every two neighboring multidegrees `(m₁, m₂)` and `(m₁ + 1, m₂ - 1)` the witness points
+are moved to an intersection with one linear equation. Then, the trace test for affine curves is applied. It is also checked whether the multidegrees are log-concave.
+
+### Options
+
+* `orientations = 2`: the number of random directions in the trace test.
+* `tol = 1e-8`: the tolerance for the trace.
+* `seed = 0`: the random seed.
+* `threading = true`: enable multi-threading.
 """
 multiprojective_trace_test(MC::MultiprojectiveWitnessCollection; kwargs...) =
     TraceTestResult(merge((; test = :multiprojective), _multiprojective_trace_test_impl(MC; kwargs...)))
@@ -460,12 +470,18 @@ function _normalize_to_patches(MC::MultiprojectiveWitnessCollection, pt::Abstrac
 end
 
 """
-    multiprojective_membership(MC::MultiprojectiveWitnessCollection, point; seed=0, threading=true, tol=1e-7)
+    multiprojective_membership(MC::MultiprojectiveWitnessCollection, point; options...)
 
-Test membership of a multiprojective point in `V ⊆ ℙ^{n₁} × … × ℙ^{n_k}` using
-**Hauenstein-Rodriguez (2017) Algorithm 3.2**: iterates over all nonempty multidegree
-slice types `e` so that non-transversality on one slice type cannot cause a false
-inconclusive verdict (Prop. 3.3 guarantees a transversal slice type exists).
+Tests whether `point` is contained in the variety described by `MC`. Returns a [`MultiprojectiveMembership`](@ref).
+
+We use Algorithm 3.2 of Hauenstein and Rodriguez (2017). Since the linear subspaces through `point` need not be transversal for every multidegree,
+the test is repeated for all multidegrees with witness points until the point is found.
+
+### Options
+
+* `tol = 1e-7`: the tolerance for comparing points.
+* `seed = 0`: the random seed.
+* `threading = true`: enable multi-threading.
 """
 multiprojective_membership(MC::MultiprojectiveWitnessCollection, pt::AbstractVector; kwargs...) =
     MultiprojectiveMembership(_multiprojective_membership_impl(MC, pt; kwargs...))
@@ -566,9 +582,8 @@ end
 """
     MultiprojectiveMembership
 
-Result of [`multiprojective_membership`](@ref). Fields: `status` (`:member`,
-`:nonmember` or `:inconclusive`), `matched_type` (the multidegree entry that contains
-the point) and `reason`.
+The result of [`multiprojective_membership`](@ref). The fields are `status` (`:member`,
+`:nonmember` or `:inconclusive`), `matched_type` (the multidegree for which the point was found, or `nothing`) and `reason`.
 """
 @named_result MultiprojectiveMembership
 export MultiprojectiveMembership
