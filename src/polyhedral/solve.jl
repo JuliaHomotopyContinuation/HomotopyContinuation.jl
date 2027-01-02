@@ -646,6 +646,7 @@ of ``F_i``. See also [^LW96].
     polyhedral(support, coefficients; options...)
 
 It is also possible to provide directly the support and coefficients of the system `F` to be solved.
+The columns of the matrix `support[i]` are the exponents of the `i`-th polynomial, and `coefficients[i]` are the corresponding coefficients.
 
 [^HS95]: Birkett Huber and Bernd Sturmfels. "A Polyhedral Method for Solving Sparse Polynomial Systems." Mathematics of Computation, vol. 64, no. 212, 1995, pp. 1541–1555
 [^LW96]: T.Y. Li and Xiaoshen Wang. "The BKK root count in C^n". Math. Comput. 65, 216 (October 1996), 1477–1484.
@@ -657,5 +658,12 @@ function polyhedral(support, coeffs; kwargs...)
         isfinite(z) && (!iszero(z) || iszero(c)) ||
             throw(ArgumentError("coefficient outside the range of ComplexF64"))
     end
-    return polyhedral(ModelKit.System(support, coeffs); kwargs...)
+    isempty(support) && throw(ArgumentError("expected at least one equation"))
+    n = size(first(support), 1)
+    all(A -> size(A, 1) == n, support) ||
+        throw(ArgumentError("the supports have different numbers of variables"))
+    length(support) == length(coeffs) && all(size.(support, 2) .== length.(coeffs)) ||
+        throw(ArgumentError("the numbers of terms and coefficients do not coincide"))
+    variables = ModelKit.Variable[ModelKit.Variable(:x, i) for i in 1:n]
+    return polyhedral(ModelKit.System(support, coeffs; variables); kwargs...)
 end

@@ -226,6 +226,20 @@ function _possible_polytope_face(ω, d)
     return (p > 0 ? max(p, q) : q - p) <= d
 end
 
+# Values of τ = log(t) at which the paths are compared. The last one is max_tau.
+# It is not closer than 2 to the previous one, because the tests for convergence
+# and divergence compare consecutive values.
+function _polytope_tau_grid(max_tau::Float64)
+    grid = filter(
+        <=(max_tau - 2.0),
+        [0.7, 1.6, 2.8, 4.2, 6.0, 8.2, 10.8, 13.8, 17.2, 21.0, 25.0]
+    )
+    while !isempty(grid) && max_tau - last(grid) > 6.0
+        push!(grid, last(grid) + 4.0)
+    end
+    return push!(grid, max_tau)
+end
+
 """
     query_newton_polytope(O::NewtonPolytopeOracle, ω; options...)
 
@@ -237,16 +251,17 @@ See Hauenstein and Sottile, "Newton polytopes and witness sets" (2014), and Brys
 
 ### Options
 
-* `max_tau = 26.0`: the paths are tracked until `log(t)` is at least this value.
+* `max_tau = 29.0`: the paths are tracked until `log(t)` is equal to this value.
 * `threading = true`: enable multi-threading.
 """
 function query_newton_polytope(
         O::NewtonPolytopeOracle, ω_in::AbstractVector{<:Real};
-        max_tau::Float64 = 26.0, target_tol::Float64 = 1.0e-4,
+        max_tau::Real = 29.0, target_tol::Float64 = 1.0e-4,
         div_thresh::Float64 = 1.0e5, threading::Bool = true, workers::Int = default_workers(threading)
     )
     k = O.k
     length(ω_in) == k || throw(DimensionMismatch("direction ω must have length $k"))
+    isfinite(max_tau) && max_tau > 0 || throw(ArgumentError("max_tau must be positive and finite"))
     ω = Float64.(ω_in)
     ω_norm = LinearAlgebra.norm(ω, Inf)
     if ω_norm == 0.0
@@ -282,7 +297,7 @@ function query_newton_polytope(
     end
 
     # Track active paths along exponential log-time schedule τ = 0 → max_tau
-    tau_grid = Float64[0.7, 1.6, 2.8, 4.2, 6.0, 8.2, 10.8, 13.8, 17.2, 21.0, 25.0, max(max_tau, 29.0)]
+    tau_grid = _polytope_tau_grid(Float64(max_tau))
     active_ids = collect(1:d)
     active_states = copy.(O.base_states)
     prev_s = ComplexF64[z[1] for z in O.base_states]
@@ -303,7 +318,6 @@ function query_newton_polytope(
 
     for (step_idx, τ_next) in enumerate(tau_grid)
         isempty(active_ids) && break
-        τ_next > max_tau + 4.0 && break
         λ_next = ComplexF64[exp(τ_next * ω_hat[i]) for i in 1:k]
         # Avoid overflow in Float64 (exp(300) ok, exp(30) ≈ 1e13 super safe!)
         if any(z -> !isfinite(z) || abs(z) > 1.0e150 || abs(z) < 1.0e-150, λ_next)

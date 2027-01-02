@@ -33,7 +33,7 @@ Performance information:
   not checked. If it is `:mismatch`, the path has returned to a different point.
 * `endgame`: The [`EndgameResult`](@ref) (`nothing` if no endgame was used).
 
-Additional path and solution informations:
+Additional path and solution information:
 * `valuation`: An approximation of the valuation of the
   Puiseux series expansion of ``x(t)``.
 * `cluster`: The index of the [`SingularCluster`](@ref) in the [`Result`](@ref) (0 if the solution is not singular).

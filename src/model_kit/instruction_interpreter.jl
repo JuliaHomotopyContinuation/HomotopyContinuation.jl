@@ -5223,17 +5223,6 @@ end
     return _check_taylor_dims(length(u), length(x), isnothing(p) ? -1 : length(p), seq)
 end
 
-"""
-    execute_taylor!(u, ::Val{K}, I::TaylorTape, x, t, p; incremental = false,
-                    assign_highest_order_only = u isa Vector)
-
-Compute the Taylor series of order `K` for variables `x`, continuation parameter `t` and parameters `p`.
-Here, `t` is `nothing` or a tuple. Coefficients of `x` which are not given are zero.
-
-If `incremental = true`, the result of the previous call is used. In this case, the previous call must have been
-of order `K-1` with the same coefficients `0:K-2` of `x`, `t` and `p`. Only the coefficients `K-1` and `K` of `x`
-are read.
-"""
 @noinline function _execute_taylor_simd_high!(
         ::Val{K},
         I::TaylorTape{T},
@@ -5410,6 +5399,17 @@ function execute_taylor!(
     return u
 end
 
+"""
+    execute_taylor!(u, ::Val{K}, I::TaylorTape, x, t, p; incremental = false,
+                    assign_highest_order_only = u isa Vector)
+
+Compute the Taylor series of order `K` for variables `x`, continuation parameter `t` and parameters `p`.
+Here, `t` is `nothing` or a tuple. Coefficients of `x` which are not given are zero.
+
+If `incremental = true`, the result of the previous call is used. In this case, the previous call must have been
+of order `K-1` with the same coefficients `0:K-2` of `x`, `t` and `p`. Only the coefficients `K-1` and `K` of `x`
+are read.
+"""
 @inline function execute_taylor!(
         u::AbstractArray,
         V::Val{K},

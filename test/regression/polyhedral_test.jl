@@ -17,6 +17,18 @@
         end
     end
 
+    @testset "Support and coefficients" begin
+        # x² - 4 = 0 and xy - 2 = 0
+        support = [[2 0; 0 0], [1 0; 1 0]]
+        coefficients = [[1, -4], [1, -2]]
+        tracker, starts = polyhedral(support, coefficients; seed = 17)
+        results = track.(tracker, starts)
+        @test all(is_success, results)
+        @test sort(real.(solution.(results))) ≈ [[-2, -1], [2, 1]]
+        @test_throws ArgumentError polyhedral(support, [[1, -4], [1]])
+        @test_throws ArgumentError polyhedral([[2 0; 0 0], [1 0]], coefficients)
+    end
+
     @testset "affine + torus solutions" begin
         @var x y
         f = System([2y + 3 * y^2 - x * y^3, x + 4 * x^2 - 2 * x^3 * y])
