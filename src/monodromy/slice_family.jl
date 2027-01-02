@@ -14,8 +14,8 @@
 abstract type _SliceFamily end
 
 """
-Affine slices `{A x = b}` of codimension `c` in `ℂⁿ` with parameters `[vec(A); b]`.
-`L0` is the base slice, if known.
+Linear subspaces `{A x = b}` of codimension `c` in `ℂⁿ` with parameters `[vec(A); b]`.
+Here, `L0` is the linear subspace from which the loops start, if it is known.
 """
 struct _LinearSlices <: _SliceFamily
     n::Int

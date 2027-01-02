@@ -1,94 +1,51 @@
 # Restart a computation from a checkpoint
 
-A checkpoint stores the result of a completed stage. HomotopyContinuation checks the result
-before it saves it. HomotopyContinuation checks it again before it uses it. No checkpoint
-contains a live tracker or a worker task.
+A long computation can be interrupted, for example because a job on a cluster reaches its time limit. For this situation the results of completed stages can be stored on disk. Such a stored result is called a *checkpoint*. It is checked before it is saved and again before it is used.
 
-For a restart on disk, set `checkpoints` to a nonempty directory path or
-to `DirectoryCheckpoints(path)`. HomotopyContinuation creates the directory if necessary.
-Use the same directory for the restart. The default `checkpoints = nothing`
-disables persistent checkpoints.
+To use checkpoints, set the option `checkpoints` to the path of a directory or to `DirectoryCheckpoints(path)`. The directory is created if it does not exist. To continue the computation, repeat the same call with the same directory. By default, `checkpoints = nothing` and nothing is stored on disk.
 
 ## Monodromy failure log
 
-Set `failure_log = "logs/failures.tsv"` in `monodromy_solve` to record failed
-discovery segments and rejected endpoints. The default is off. You can change
-the file on restart. HomotopyContinuation appends each record immediately and closes the file.
-Use one file per system. A restart can repeat work after the last checkpoint.
-The file contains attempts, so repeated attempts can appear more than once.
+With `failure_log = "logs/failures.tsv"` the function `monodromy_solve` writes a table of all failed paths and rejected endpoints. By default, no such file is written. Each row is appended immediately. One should use a separate file for each system. The file can be changed when the computation is continued. Since some work after the last checkpoint is repeated, a path can appear more than once.
 
-Use `stage` to separate tracking failures from endpoint checks. For a petal,
-`loop_or_edge` gives the loop number and `start_orbit` identifies the start
-at the hub. For a graph, use the edge number and `route` to identify the
-source. The `x_start` column gives the start of the failed **leg**.
-The `t` column gives the progress on that leg from 0 to 1. The tracker can
-also return an earlier point in `checkpoint_t` and `checkpoint_x`.
+The most important columns are the following.
 
-For parameter homotopies, use `p_start`, `p_target`, `x_start` and `scale`
-to repeat a segment on the same tracking system. With tearing, use the
-reduced system. Slice moves store the two slice descriptions. Intrinsic
-slice failures can have an ambient start and an intrinsic stop point.
-Complex vectors use `real,imag` pairs separated by `;`. The real scale
-vector uses the same separator. An empty field indicates an absent vector.
+| Column | Meaning |
+|---|---|
+| `stage` | Distinguishes failures in the tracking from failures in checking the endpoint. |
+| `loop_or_edge`, `start_orbit`, `route` | For the strategy `:petal`, the number of the loop and the index of the start solution. For a graph, the number of the edge, where `route` gives the direction. |
+| `x_start`, `t` | The start point of the failed leg and the progress on this leg from 0 to 1. |
+| `checkpoint_t`, `checkpoint_x` | An earlier point on the path, if the tracker returned one. |
+| `p_start`, `p_target`, `scale` | Together with `x_start` these values can be used to repeat the path of a parameter homotopy. If tearing is used, they refer to the reduced system. |
+| `residual_inf`, `jacobian_cond_2` | The residual and the condition number of the (unscaled) Jacobian at the point where the path stopped, in double precision. The value is `NaN` if it could not be computed. |
 
-HomotopyContinuation evaluates `residual_inf` and the unscaled Jacobian condition number
-`jacobian_cond_2` at the reported stop point in double precision. An
-unavailable measurement has the value `NaN`. These diagnostics do not
-certify a solution or prove that a path encountered a singularity.
+If a linear subspace is moved, the two subspaces are stored instead of the parameters. In this case, the start point can be given in the coordinates of the ambient space and the stop point in intrinsic coordinates. A complex vector is written as pairs `real,imag` separated by `;`, and the real vector `scale` uses the same separator. An empty field means that there is no value. Note that a large condition number does not prove that there is a singularity on the path.
 
 ## Automatic recovery
 
-HomotopyContinuation can repeat a failed operation at each of the following stages.
-It keeps the original evidence. Use `diagnose(D)` for a decomposition,
-`diagnose(run)` for a certified path run or `diagnose(err)` after a
-`CheckpointRejected` exception.
+If some paths fail, or if a check is not successful, a part of the computation is repeated with different settings. What has happened can be seen with `diagnose(D)` for a decomposition, `diagnose(run)` for certified paths and `diagnose(err)` for an exception of type `CheckpointRejected`. The original results are kept in the reports.
 
-| Observation | Recovery action | Acceptance check |
+| Observation | What is repeated | When the new result is accepted |
 |---|---|---|
-| A stored record fails its checksum or its validation | Recompute that record or load the previous monodromy state. | Apply the same stage checks again. |
-| A certified path reaches a step or precision limit or appears singular | Track only the affected paths from the last checked roots. Change the predictor and first step. | Use the same parameter segment, the same step count and precision limits per attempt, and the same proof checks. Certify the endpoints again and separate them from all earlier endpoints. |
-| An ordinary incremental move has a failed reverse check or an uncertain regular endpoint | Try certified forward tracking from the original start. | Accept only a successful proof. The first path verdict stays in the report. |
-| The first homotopy of `:regeneration` or `:u_regeneration` fails, or its endpoints cannot start the second one | Repeat it with fresh random data from the same witnesses, up to five attempts. | All paths must pass. The last attempt keeps the paths that succeed, and the result is partial. |
-| Two paths of an intersection have the same regular endpoint | Track both paths again with the thorough profile. | The endpoints must differ. Otherwise the report lists them in `collisions` and is partial. |
-| An independent slice has failed or duplicate paths | Use a new start seed and the thorough profile. For a failed lower slice with a common explicit factor, solve the cofactor equations. | Require fewer unresolved paths and retain every accepted regular root class on the full slice. Keep any isolated multiple witness that passes the local checks. |
-| A winding cycle is incomplete | Retry the same slice with the Cauchy endgame. | Check the cycles again. Apply the same retention test. |
-| A regular endpoint is uncertain | Retry the slice without automatic scaling. | Keep the same certification requirements. A large coordinate alone cannot establish divergence. |
-| A singular cluster remains | Check the local algebra before adding equations, or check membership in an earlier set. | See [singular witness recovery](geometry.md#recover-singular-witnesses). |
-| The whole sample has a finite trace error at or above the tolerance and a group remains undecided | [Search for missing witnesses](geometry.md#recover-missing-witness-points) on the same slice. | Check all original points, distinctness and the equations. Repeat the partition and trace tests. Keep all accepted groups and known orbits. |
-| A partition fails a trace test | Try new loops. For an ordinary overdetermined system try random square equations. | Preserve every accepted group and every known orbit. A group proved incomplete must gain witnesses. Each new group must pass the numerical trace test. |
+| A stored record is damaged or does not pass its checks. | The record is computed again, or the previous state of the monodromy computation is used. | The same checks are passed. |
+| A certified path reaches the limit for the steps or the precision, or appears to be singular. | Only these paths are tracked again from the last checked points, with a different predictor and first step. | The same parameter segment, limits and proofs are used. The endpoints are certified again and are different from all other endpoints. |
+| For an ordinary move, tracking back fails or it is not clear whether the endpoint is regular. | The path is tracked with certified path tracking from its start point. | The path is certified. The first result stays in the report. |
+| The first homotopy of `:regeneration` or `:u_regeneration` fails, or its endpoints can't be used as start points for the second one. | The step is repeated with new random data, up to five times. | All paths are successful. After the last trial the successful paths are kept, and the result is partial. |
+| Two paths of an intersection have the same regular endpoint. | Both paths are tracked again with stricter settings. | The endpoints are different. Otherwise, they are listed in `collisions`, and the result is partial. |
+| For `:slices`, some paths fail or are duplicates. | The slice is solved again with a new seed and stricter settings. If all equations have a common factor, the equations for the cofactors are solved. | There are fewer unresolved paths, and no regular solution is lost. Isolated points with multiplicities that passed the local tests are kept. |
+| A cycle in the endgame is incomplete. | The slice is solved again with the Cauchy endgame. | The same as in the previous row, and the cycles are complete. |
+| It is not clear whether an endpoint is regular. | The slice is solved again without automatic scaling. | The endpoint can be certified. A large coordinate alone does not mean that the path diverges. |
+| Several paths end at the same singular point. | The local algebra is computed, or membership in a component of larger dimension is tested. | See [singular witness points](geometry.md#recover-singular-witnesses). |
+| The trace of all witness points is not zero and some points can't be classified. | We [search for missing witness points](geometry.md#recover-missing-witness-points) on the same slice. | The new points are distinct and satisfy the equations. The decomposition is computed again and passes the trace test. |
+| A group of points does not pass the trace test. | New monodromy loops are used and, if there are more equations than needed, other random combinations of the equations. | Components that were already found are preserved, and each new group passes the trace test. |
 
-The first partition attempt allows 15 consecutive loops without progress.
-If a merge occurred and two or more groups still fail the trace test,
-the automatic second attempt allows 30 such loops. Otherwise the limit
-stays at 15. Set `max_loops_no_progress` explicitly to use the same limit
-on both attempts. Set `retry = false` to disable the second attempt.
-Each retry must preserve previously accepted groups. A higher limit
-can reuse the last saved partition for the same system and seed.
+Errors in reading or writing a file are not repeated. Tolerances are never increased, and certified paths are never replaced by ordinary ones.
 
-A singular endgame alone does not trigger a repeat of an entire dimension.
-The solver selects one slice retry. It can change scaling and the endgame
-in the same retry. `r.retry` contains both attempts, the new seed, the
-scaling and endgame settings, the action and the acceptance decision.
-If every equation contains h, the zero set is the union of h = 0 and
-the zero set of the cofactors. Only slices below the hypersurface
-dimension can use the cofactor retry. The full system remains available
-for endpoint checks.
+The decomposition stops after 15 loops without progress. If points were joined but at least two groups still fail the trace test, a second attempt uses 30 such loops. With `max_loops_no_progress` the same number is used for both attempts. The second attempt and all other repetitions are disabled by `retry = false`.
 
-The slice checkpoint key includes the retry settings. Slice moves
-have their own checkpoints. HomotopyContinuation can use the same path records after
-a restart and repeat the local tests. For a slice with singular clusters,
-`r.raw_statuses` contains the selected solve before recovery.
-`r.decisions` links the path indices to earlier or new witness sets.
-In a product of projective spaces, `slice_type` refers to an entry of
-the result of `projective_witness_sets`.
+For `:slices` each slice is solved again at most once. The report `r` of a slice contains both attempts in `r.retry`, together with the new seed, the settings and the decision. If there are singular points, `r.raw_statuses` contains the status of the paths before these points were analyzed, and `r.decisions` assigns the paths to witness sets. In a product of projective spaces `slice_type` refers to an entry of the result of `projective_witness_sets`.
 
-The initial solver also has its own path retries. HomotopyContinuation does not retry an
-I/O error as a mathematical failure. It does not relax a tolerance or
-replace certified paths with ordinary tracking.
-
-The following example makes the first step too small for the step budget
-on the second leg. The automatic retry changes the first step and keeps
-the same budget.
+In the following example the first step on the second leg is chosen too small for the maximal number of steps. The first attempt fails. Then, the first step is changed automatically, while the maximal number of steps remains the same.
 
 ```julia
 using HomotopyContinuation
@@ -103,25 +60,22 @@ report.events                  # The two retries on leg 2
 run.history[2].retries         # Original results and replacement settings
 ```
 
-Set `retry = false` for a run without the extra recovery attempts.
-A change to this switch preserves earlier accepted path proofs. Use
-`restart_from` to force a new calculation. The
-[tests](../test/retry_test.jl) also cover a batch where one path passes
-and two fail. Only the two failed paths are repeated. No dependent leg
-starts if the new results fail validation.
+Only the failed paths of a batch are repeated, and the next leg starts after all paths have passed the checks. Changing `retry` does not invalidate earlier results. To compute them again use `restart_from`. Further cases can be found in the [tests](../test/retry_test.jl).
 
-The status `:ok` means the report has no recorded issues. `:recovered`
-means that the extra checks or a retry resolved the issues. `:partial` means that
-uncertainty remains. `:blocked` means the next stage could not start.
-None of these states proves that the full decomposition is complete.
+The status of a report has one of the following values.
+
+| Status | Meaning |
+|---|---|
+| `:ok` | There were no problems. |
+| `:recovered` | All problems were resolved by further checks or by repeating a part of the computation. |
+| `:partial` | Some problems remain. |
+| `:blocked` | The next stage could not be started. |
+
+Note that `:ok` and `:recovered` do not prove that a decomposition is complete.
 
 ## Run the three legs of u-regeneration
 
-The moves below follow the same steps as `method = :u_regeneration`, but with
-certified paths and explicit waypoints.
-
-Run these commands from the repository root. Use a private directory on
-a local disk.
+Recall that u-regeneration intersects a witness set with a hypersurface in three steps (see [choose a method](geometry.md#choose-a-method)). In this section we do these steps explicitly with certified paths and restart the computation in a second process. Both commands are run from the root of the repository.
 
 ```sh
 store=$(mktemp -d)
@@ -129,27 +83,21 @@ julia --project=. benchmarks/nag/checkpoints.jl "$store" 2
 julia --project=. benchmarks/nag/checkpoints.jl "$store"
 ```
 
-The [example](../benchmarks/nag/checkpoints.jl) intersects the affine line
-with x² − 4 = 0. Start at x = 0 with u = 1 and u = −1.
+The [example](../benchmarks/nag/checkpoints.jl) intersects the affine line with x² − 4 = 0. We start at x = 0 with u = 1 and u = −1.
 
 | Leg | Move | Check at the end |
 |---|---|---|
 | 1 | Change x = 0 to x + u = 1/4. | Both roots of u² = 1 have a distinct lift. |
-| 2 | Change u² − 1 to i(x² − 4). Keep the slice fixed. | Each lift ends at a distinct root of the new system. |
+| 2 | Change u² − 1 to i(x² − 4). The slice is fixed. | The lifts end at distinct zeros of the new system. |
 | 3 | Change the slice to u = 0. | The two endpoints have x = −2 and x = 2. |
 
-The first process saves four batches. The second process checks these
-batches and tracks only the two paths of leg 3. It keeps both coordinates.
-Here the degree bound of two proves that the two distinct roots exhaust
-the univariate problem. A general system needs its own completeness proof.
+The first process computes the legs 1 and 2 and saves four batches. The second process checks these batches and only tracks the two paths of leg 3. Since x² − 4 has degree two, the two distinct zeros are all zeros. For a general system this needs a separate proof.
 
-The [restart tests](../test/checkpoints_test.jl) also cover a singular
-target, a truncated file and a batch with the wrong path order. The
-last case has a valid checksum. The check at the join rejects it.
-Another test moves to x² = 10⁻⁸⁷ and back. The restart uses the
-arbitrary-precision enclosure from the first move.
+The [tests](../test/checkpoints_test.jl) also contain a singular target, a truncated file and a batch in which the paths are in the wrong order. In another test we move to x² = 10⁻⁸⁷ and back, for which the enclosures are stored in arbitrary precision.
 
 ## Restart or change a leg
+
+The function `checkpointed_certify_paths` tracks certified paths along a sequence of parameters, called waypoints. Two consecutive waypoints define one leg. The start points are divided into batches, and after each leg each batch is saved.
 
 ```julia
 using HomotopyContinuation
@@ -165,55 +113,37 @@ retry = checkpointed_certify_paths(store, F, starts, waypoints;
     batch_size = 32, leg_options = Dict(2 => (max_precision = 2048,)))
 ```
 
-Use the same system, ordered starts, parameters and options to resume.
-Each pair of consecutive waypoints defines one leg. A batch contains a
-fixed range of start indices. Changing the worker count preserves these
-ranges. Changing the batch size can change them.
+To continue a computation, the system, the start points and their order, the waypoints and the options must be the same. The number of threads can be different, but another batch size can change the batches.
 
-* After an interruption, repeat the call. HomotopyContinuation repeats unfinished batches.
-  Each batch depends on the corresponding batch in the preceding leg.
-* If a file is missing or fails a checksum or validation, HomotopyContinuation repeats that batch
-  and all its subsequent moves. It checks the other batches for reuse.
-* To correct a route, change the relevant waypoints. The first changed
-  segment and its successors get new keys. Earlier legs remain available.
-* If you suspect a tracking error, set `restart_from` to the first suspect
-  leg. Use `restart_from = 1` to track all paths again. Increment `revision`
-  if you change the algorithm or the rules for accepting results.
-* If a new batch fails validation, HomotopyContinuation throws `CheckpointRejected`.
-  Inspect `err.value.leg`, `err.value.indices` and `err.value.results`.
-  A failure can occur even if all the individual paths succeeded.
-  For example, two endpoint boxes could overlap.
+* After an interruption, repeat the call. Only the unfinished batches are computed. If a file is missing or damaged, this batch is computed again on this leg and on all later legs.
+* If some of the waypoints are changed, the legs before the first change are reused.
+* With `restart_from = j` the leg j and all later legs are computed again. For `restart_from = 1` nothing is reused.
+* The option `revision` should be changed if the algorithm or the rules for accepting a result are changed.
+* If a new batch does not pass the checks, a `CheckpointRejected` exception is thrown. It contains `err.value.leg`, `err.value.indices` and `err.value.results`. This can also happen if all paths were successful, for example if the boxes of two endpoints overlap.
 
-`run.boxes` contains the final certified boxes in start order.
-`run.history` gives the leg, indices, key, result identifier and source
-of each batch. The source is `:computed` for a new key, `:reused` for a
-valid record and `:repaired` for a rejected record that HomotopyContinuation replaced.
-`:refreshed` means HomotopyContinuation bypassed lookup. This also occurs after HomotopyContinuation
-computes the preceding batch for the first time.
+The result has the field `run.boxes`, the certified boxes for the endpoints in the order of the start points, and the field `run.history`, which contains the leg, the indices, the key and the source of each batch. The source has one of the following values.
 
-### What the checks establish
+| Source | Meaning |
+|---|---|
+| `:computed` | There was no stored result. |
+| `:reused` | The stored result was used. |
+| `:repaired` | The stored result was rejected and computed again. |
+| `:refreshed` | The batch was computed without looking for a stored result, because of `restart_from` or because the batch on the previous leg was computed. |
 
-1. HomotopyContinuation certifies the starting roots and proves that their boxes are disjoint.
-2. The [path driver](../src/certified_path_tracking/checkpointed_paths.jl) requires one
-   successful certified path per start. At each join, one root enclosure
-   must lie inside the other box's uniqueness region for the same system.
-3. HomotopyContinuation certifies each endpoint again at the specified parameter value.
-   It checks the identity of the root and separation from every preceding
-   endpoint in that leg. For d endpoints this takes up to d(d − 1)/2
-   pair checks per pass. The next leg uses the new enclosures.
-4. HomotopyContinuation starts the next leg only after all batches pass. A saved batch
-   alone gives no evidence that the whole leg passed.
+### What is proved
 
-Reuse trusts the original path certificate. The endpoint check cannot
-prove which path reached that endpoint. The stored result does not contain
-a proof of every tracking step for a separate checker.
+1. The start points are certified, and their boxes are disjoint.
+2. For every start point and every leg there is a certified path. Where two legs meet, one box lies in the region in which the zero of the other box is unique (see the [implementation](../src/certified_path_tracking/checkpointed_paths.jl)).
+3. The endpoints are certified for the given parameters, and they are pairwise distinct. For d endpoints this needs up to d(d − 1)/2 comparisons.
+4. A leg only starts if all batches of the previous leg have passed.
 
-This driver supports regular paths of square affine systems. It does
-not certify singular endpoints, membership, irreducibility or the
-completeness of the starting set. Ordinary tracking does not
-give the same path proof.
+If a batch is reused, its path certificates are trusted. The stored data do not contain a proof for every step that could be checked independently.
+
+The function is for regular paths of square affine systems. It does not certify singular endpoints, and it does not prove that the start points are all solutions.
 
 ## Restart the initial solve
+
+The function `solve` can also be continued. As an example we consider a system with 20 solutions.
 
 ```julia
 using HomotopyContinuation
@@ -225,27 +155,15 @@ R = solve(F; start_system = :polyhedral, checkpoints = store,
 ndistinct_certified(R.certification)  # 20
 ```
 
-Repeat the call with the same inputs and directory. HomotopyContinuation saves the
-first tracking pass and the initial endgames in batches of 64 paths
-by default. The total-degree and multihomogeneous methods each use one
-tracking pass. The polyhedral method saves both the toric pass and the
-coefficient pass. The example uses three batches for each pass and three
-for the endgames.
+Here, the tracking of the paths and the endgames are saved in batches. The default for `batch_size` is 64. For the polyhedral homotopy both the toric pass and the coefficient pass are saved, so the example has three batches for each pass and three for the endgames. The total degree and multihomogeneous homotopies have a single pass.
 
-HomotopyContinuation uses the actual homotopy data and starts to identify tracking work.
-It uses the boundary points after retracking to identify endgames.
-A loaded batch supplies the same numerical evidence as the earlier run.
-The [solver](../src/core/solve/checkpoints.jl) still compares roots across
-batches, checks cycles and assembles the final certification result.
-It can reuse individual certificates. A restart can repeat setup,
-retracking, reverse checks, cluster analysis and final processing.
+After a restart, some parts are computed again. This includes the setup, the comparison of solutions from different batches, paths that are tracked a second time, and the final [certification](../src/core/solve/checkpoints.jl), for which individual certificates can be reused.
 
-This option applies to `solve(F; ...)` with a polynomial system and no
-supplied start points. The method `:slices` of `nid` calls it. The [interruption tests](../test/solve_checkpoint_test.jl)
-stop a solve twice, replace a damaged batch and check a singular cluster
-whose two paths are in different batches.
+Checkpoints are available for `solve(F; ...)` if `F` is a system of polynomials and no start points are given. The method `:slices` of `nid` uses this function. In the [tests](../test/solve_checkpoint_test.jl) a computation is interrupted twice, a damaged batch is replaced, and two paths in different batches end at the same singular point.
 
 ## Resume monodromy
+
+In the following example `monodromy_solve` is stopped after at least five paths, and then continued.
 
 ```julia
 using HomotopyContinuation
@@ -259,54 +177,28 @@ result = monodromy_solve(F, [1], [1]; graph = :K4, seed = 3, workers = 1,
     checkpoints = path)
 ```
 
-In another Julia process, supply the existing directory and recreate
-the same problem. Keep the seed, worker count and tracking settings.
-With a store, the default seed is zero. You can change the timeout,
-stop callback and limit on loops without progress. The timeout starts
-again. Path counts include earlier work and can include a final
-transport to the requested fiber.
+It is also possible to continue in another Julia process. For this, the same system, seed, number of workers and tracking options must be used. If checkpoints are used, the default seed is zero. The timeout, the function `stop_callback` and the maximal number of loops without progress can be changed. The timeout starts again, whereas the number of paths includes the earlier ones.
 
-| Calculation | Save point | Checks on restart |
+| Computation | When it is saved | What is done after a restart |
 |---|---|---|
-| `monodromy_solve` | When all active loops or the graph finish, after a stop request and at a time interval | Check graph and orbit indices, point data, certificate or convergence flags, and outstanding work. Rebuild locks, evaluators and trackers. Restore the random generators and pending queues. |
-| `monodromy_decompose!` | The initial trace samples and each completed loop | Rebuild the base fiber. Check the partition and recompute trace decisions. Keep separate records for numerical and certified tracking. |
-| `certify_monodromy_group` | Each successful loop | Certify the base fiber again. Check path starts, match endpoints to base boxes and check the permutation. Recompute the group from accepted permutations. Failed loops remain unsaved. |
-| [`certify_component_groups`](geometry.md#check-component-groups-after-decomposition) | Each successful proof loop on a witness slice | Rebuild the group and compare the current component labels and proposed generators again. Keep the same seed to extend the loop count. |
+| `monodromy_solve` | When the active loops or the graph are finished, when the computation is stopped, and after a time interval. | The solutions, the loops and the random number generators are restored and checked. |
+| `monodromy_decompose!` | After the first trace samples and after each loop. | The partition is checked and the trace tests are computed again. Numerical and certified tracking have separate checkpoints. |
+| `certify_monodromy_group` | After each successful loop. | The base points are certified again, the endpoints are compared with them, and the group is computed again from the permutations. Loops that failed are not saved. |
+| [`certify_component_groups`](geometry.md#check-component-groups-after-decomposition) | After each successful loop of a witness slice. | The group is computed again and compared with the components and the given generators. With the same seed the number of loops can be increased. |
 
-The discovery scheduler checks `checkpoint_interval` in seconds.
-The default is 120. When a save is due, workers finish their current
-batches before HomotopyContinuation writes the snapshot. No worker starts another
-batch during the save. Set the interval to `Inf` for saves only at
-round boundaries and stops. A long batch, trace test or write can
-exceed the interval. The interval does not give a maximum recovery time.
+The time interval for `monodromy_solve` is `checkpoint_interval = 120` seconds. The file is written after all threads have finished their current batches, so that the actual interval can be longer. With `checkpoint_interval = Inf` it is only saved at the end of a round and when the computation is stopped.
 
-With `graph = :petal`, up to two loops can use the same solution set.
-Each loop has its own parameters, next orbit index and optional permutation.
-HomotopyContinuation saves these together with the shared solutions after all active batches
-finish. A restart can also read a checkpoint from the earlier single-loop
-scheduler. Use the new scheduler to read a checkpoint with two active loops.
+For `graph = :petal` up to two loops are active at the same time, and both are saved together with the solutions. Checkpoints from older versions with a single loop can still be read, but older versions can't read a checkpoint with two loops.
 
-Discovery and partitioning alternate between two records. If the
-newer record is damaged, HomotopyContinuation tries the preceding one. A process
-interruption during a decomposition loop usually costs one loop.
-The first trace calculation and final transport can require a repeat.
-An interrupted certified group calculation repeats the unfinished loop.
+There are always two records, so that the previous one is used if the newer one is damaged. If a decomposition is interrupted, usually one loop is lost. The first trace samples and the final move to the given parameters may have to be repeated.
 
-Discovery checkpoints retain the original numerical evidence. Loading
-the graph does not certify every path. Use `certify_monodromy_group`
-when the path permutations require proof. Set `checkpoint_revision`
-to a new value when you change the code, a custom sampler or a symmetry.
-Custom functions must derive their choices from the supplied data and
-random generator. A checkpoint cannot restore external mutable state.
+A checkpoint for `monodromy_solve` contains numerical results, and loading it does not certify the paths. For this use `certify_monodromy_group`. If a function for sampling parameters or a group action is changed, set `checkpoint_revision` to a new value. Such functions should only depend on their arguments and the given random number generator, because other data can't be restored.
 
 ## Use the same store for other stages
 
-Use a private directory for large jobs. The optional `MemoryCheckpoints()`
-store keeps a copy of each record in the current process. Use it only
-for small jobs or tests. In the [stage API](../src/checkpoints.jl), a stage key
-depends on its name, revision, inputs and ordered parent result identifiers.
-A result identifier also includes the result bytes. A different accepted
-parent result changes the keys of its dependents.
+Checkpoints can also be used for other computations. The function `checkpoint!` computes a result and saves it. If the function is called again with the same name and the same input, the stored result is returned. The results of other stages are passed as `parents`. If one of them changes, all stages that depend on it are computed again.
+
+In the following example we first compute two roots of unity and then points on a line.
 
 ```julia
 using HomotopyContinuation
@@ -324,71 +216,33 @@ end
 checkpoint_value(points)  # [5//4, -3//4]
 ```
 
-Use exact arithmetic for this example. For floating-point data, use
-enclosures or specify the numerical evidence and its limits. A validator
-must return `true` to accept a result. Its strength determines what the
-checkpoint establishes. The API gives the computation and validator
-independent copies of inputs and parent values. A failed computation or
-check leaves the previous record in place. Use `refresh = true` to bypass
-lookup for one stage. If the result bytes do not change, dependent
-stages retain their keys. The path driver also forces a replay of
-subsequent moves for a batch that it had to compute again.
+The function `validate` must return `true` for a correct result. What is known about a checkpoint depends on this test. In the example we use exact arithmetic. For floating point numbers one should use enclosures, or a test with a tolerance. If the computation or the test fails, the previous record is kept. With `refresh = true` the stored result is ignored.
 
-Include every relevant input. For random choices, first save a stage that
-generates the actual matrices, slice coefficients and equation order from
-a seed and a problem specification. Pass that checkpoint as a parent.
-Keep the original specification and the code to run the stages again.
-The store does not infer a job from a directory of records.
+`MemoryCheckpoints()` stores the results in the memory of the current process and is useful for small examples. For large computations use a directory.
+
+All data on which the result depends should be given as input. If random numbers are used, it is best to compute the matrices, slices and orders in a first stage from a seed, and to pass this stage as a parent. The program itself and the description of the problem should be kept, because they can't be recovered from the directory. For more information see the [implementation](../src/checkpoints.jl).
 
 ### Storage requirements
 
-HomotopyContinuation streams the record to a temporary file in the checkpoint directory.
-It reads that file in blocks of up to 256 KiB to calculate the checksum.
-After the checks pass, HomotopyContinuation writes the checksum and renames the file.
-On restart, HomotopyContinuation verifies the checksum before it decodes the data.
-The file format is unchanged.
+Each record is first written to a temporary file in the same directory, and the file is renamed after it has passed the checks. Therefore, an interruption does not destroy the last complete record. For monodromy, there should be enough disk space for two records and one temporary file. The current state of the computation stays in memory while it is written.
 
-The solver keeps its current state during the write. Julia also uses
-memory to track references between objects. A restart needs memory for
-the decoded state. For monodromy, allow disk space for two saved records
-and one temporary file during replacement.
-
-* Only use trusted writers and trusted directories. HomotopyContinuation checks a
-  [SHA-256](https://docs.julialang.org/en/v1/stdlib/SHA/) digest over the
-  key and payload before decoding. A writer can replace both. Julia
-  [Serialization](https://docs.julialang.org/en/v1/stdlib/Serialization/)
-  requires trusted data.
-* The key includes the format version, Julia version, machine type and
-  versions of HomotopyContinuation, Arblib and MultiFloats. Keep the same environment.
-  The store does not detect local code changes. Use `revision` to
-  separate them. A different byte representation can cause a cache miss.
-* Use one writer per key. A temporary file and a rename in the same
-  directory prevent a partial record from replacing the last good record.
-  This does not guarantee persistence after a power failure. I/O and
-  decoding errors stop the run. Correct the cause before you restart.
-* For another storage system, implement `HomotopyContinuation.read_checkpoint(store, key)`
-  and `HomotopyContinuation.write_checkpoint!(store, key, bytes)` for a subtype of
-  `CheckpointStore`. Reads must return a byte vector or `nothing` for a
-  missing key. Writes must publish a complete record atomically.
+* Only use directories whose content you trust. Each file has a [SHA-256](https://docs.julialang.org/en/v1/stdlib/SHA/) checksum, which is checked before the data are read. This detects damaged files, but not files that were changed on purpose, and Julia's [Serialization](https://docs.julialang.org/en/v1/stdlib/Serialization/) is only safe for trusted data.
+* A checkpoint can only be used with the same versions of Julia, HomotopyContinuation.jl, Arblib and MultiFloats, and on the same type of machine. Changes in your own code are not detected. In this case, use another `revision`.
+* Only one process should write to a directory for the same computation.
+* After a power failure it is not guaranteed that the last record was written. If there is an error in reading or writing a file, the computation stops.
+* To use a different kind of storage, define a subtype of `CheckpointStore` with the methods `HomotopyContinuation.read_checkpoint(store, key)` and `HomotopyContinuation.write_checkpoint!(store, key, bytes)`. The first returns a vector of bytes, or `nothing` if the key does not exist. The second must write the record completely or not at all.
 
 ## Checkpoints for numerical decomposition
 
-The [implementation guide](geometry.md) lists the current save points.
-The table gives the validation requirements for extending those stages.
-The driver reconstructs the containment and merge decisions from saved
-path results. It retains these decisions in `D.reports` during the run.
+The function `nid` saves its intermediate results in several stages, which are described in the [guide](geometry.md). The following table explains what should be stored for each stage, and what has to be checked before the next stage starts. It is meant for extending the implementation. During the computation the decisions are also available in `D.reports`.
 
-| Stage | Save | Condition for the next stage |
+| Stage | What is stored | What has to be checked |
 |---|---|---|
-| Prepare the equations | Original and transformed equations, scaling, order, random matrices, slices, chart and seed | Check dimensions, degrees and indices. Keep the relation to every original equation. |
-| Test containment | Input witness set, equation, sample points and evidence for each decision | Separate contained, cut and unresolved points. Repeat uncertain tests with a new sample. |
-| Lift and track | Parent witness and root index for each lift, actual auxiliary slice, complex factor and path batches | For q witnesses and degree e, account for all q e lifts. Check every join before the next move. |
-| Project and merge | Endpoints before projection, projected candidates and unresolved paths per dimension | Recheck the original equations. Keep singular and infinite endpoints separate. Never infer an empty set from failed paths. |
-| Filter by membership | Candidates before filtering, higher-dimensional sets, test slices and individual path results | Retain unresolved points. A failed membership path cannot establish nonmembership. |
-| Split components | Loop permutations, orbit merges, trace samples and independent degree bounds | Check bijections and repeat on a fresh slice. A trace test alone cannot prove completeness. |
+| Prepare the equations | The original and the transformed equations, scaling, order, random matrices, slices, chart and seed. | Dimensions, degrees and indices. The relation to every original equation must be known. |
+| Test containment in a hypersurface | The witness set, the equation, the sample points and the reason for each decision. | Points that are contained, not contained and undecided are separated. Uncertain tests are repeated with a new sample. |
+| Lift and track | For each lift the witness point and the root of unity, the slice, the complex factor and the batches of paths. | For q witness points and an equation of degree e there are q e lifts. The points where two moves meet are compared. |
+| Project and merge | The endpoints before the projection, the projected points and the unresolved paths for each dimension. | The original equations are satisfied. Singular endpoints and paths to infinity are kept separately. Failed paths do not imply that the set is empty. |
+| Test membership | The points before the test, the sets of larger dimension, the slices and the results of all paths. | Undecided points are kept. If a path fails, this does not mean that the point is not contained. |
+| Decompose into components | The permutations of the loops, the orbits, the samples for the trace test and degree bounds. | The permutations are bijections, and the test is repeated on another slice. A trace test alone does not prove completeness. |
 
-Keep a separate checkpoint for each decision that removes candidates.
-If a membership test changes, repeat the filtering and component split.
-Reuse the unfiltered points. If a slice changes, repeat all stages that
-depend on that slice. Keep each dimension's input separate from its
-output until all required checks pass.
+Each decision that removes points should have its own checkpoint. Then, if a membership test is changed, only this test and the decomposition have to be repeated. If a slice is changed, all stages that depend on it have to be repeated.

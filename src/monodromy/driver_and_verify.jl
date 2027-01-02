@@ -794,25 +794,26 @@ function monodromy_solve(
 end
 
 """
-    monodromy_solve(F; options...) -> MonodromyResult
-    monodromy_solve(F, starts, p; options...) -> MonodromyResult
+    monodromy_solve(F, [sols, p]; options...)
 
-Solve the system `F(x; p) = 0` with parameters `p` by monodromy: move known solutions along loops in
-the parameter space to find new solutions. `starts` is one solution or a vector of solutions for
-the parameters `p`. Without `starts` and `p` a start pair is computed. Then `parameters(M)`
-returns the parameters.
+Solve a polynomial system `F(x;p)` with specified parameters and initial solutions `sols`
+by monodromy techniques. This makes loops in the parameter space of `F` to find new solutions.
+If the parameters `p` only occur *linearly* in `F` it is eventually possible to compute
+a *start pair* ``(x₀, p₀)`` automatically. In this case `sols` and `p` can be omitted and
+the automatically generated parameters can be obtained with the [`parameters`](@ref) function
+from the [`MonodromyResult`](@ref).
 
-    monodromy_solve(F; dim, options...)
-    monodromy_solve(F; codim, options...)
-    monodromy_solve(F, starts, L::LinearSubspace; options...)
+    monodromy_solve(F, [sols, L]; dim, codim, intrinsic = nothing, options...)
 
-Compute the points of `F = 0` on a linear subspace by moving the subspace. `dim` and `codim` are
-the dimension and codimension of the component. See [`linear_subspace_homotopy`](@ref) for the
-option `intrinsic`.
+Solve the polynomial system `[F(x); L(x)] = 0` where `L` is a [`LinearSubspace`](@ref).
+If `sols` and `L` are not provided it is necessary to provide `dim` or `codim` where `(co)dim`
+is the expected (co)dimension of a component of `V(F)`.
+See also [`linear_subspace_homotopy`](@ref) for the `intrinsic` option.
 
-If the equations are homogeneous in the variables, the solutions are points in projective space,
-and `dim` and `codim` are projective. The result contains representatives on a random affine
-chart. Use `projective = false` for affine coordinates.
+If `F` is a *homogeneous* polynomial system, solutions on a random affine chart of
+projective space are computed, and `dim` and `codim` are projective.
+
+### Example
 
 ```julia-repl
 julia> @var x a b;
@@ -824,32 +825,22 @@ julia> M = monodromy_solve(F; target_solutions_count = 4);
 julia> R = solve(M, [1, -2]); # the solutions for a = 1 and b = -2
 ```
 
-The result behaves like a list of its solutions: `length(M)`, `M[1]` and `for x in M` work.
+## Options
 
-# Options
+The most important options are the following. See [`MonodromyOptions`](@ref) for all options.
 
-- `target_solutions_count`: stop at this number of solutions. `expected` is the same option.
-- `max_loops_no_progress`: stop after this number of rounds without a new solution.
-- `min_solutions = 1`: the number of solutions before a heuristic can stop the search.
-- `timeout = Inf`: the maximal time in seconds.
-- `stop_callback`: a function `(nsolutions, norbits, statistics) -> Bool`.
-- `catch_interrupt = false`: if `true`, Ctrl+C returns the solutions found so far.
-- `show_progress`: `true` or `false`. By default the progress is shown on an interactive terminal.
-- `threading = true`: use all Julia threads. `workers = n` sets a limit.
-- `seed`: an integer for the random choices. By default it is random. `seed(M)` returns it.
-- `group_action`, `group_actions`: functions that map a solution to other solutions. See
-  [`GroupActions`](@ref HomotopyContinuation.HCCore.GroupActions). Then one solution per orbit is tracked. Use `equivalence_classes = false`
-  to get all solutions.
-- `permutations = false`: if `true`, record the permutations of the solutions along the loops. See
-  [`permutations`](@ref).
-- `parameter_sampler`: a function that maps parameters to new random parameters.
-- `trace_test = :auto`: test the completeness on linear subspaces with the trace test. The tolerance
-  is `trace_test_tol = 1e-6`.
-- `certify = :auto`: `:mild`, `:full` or `:none`.
-- `distance`, `unique_points_atol`, `unique_points_rtol`: compare the solutions numerically.
-- `check_starts = true`: refine the given solutions and remove invalid ones.
-
-[`MonodromyOptions`](@ref) describes these and further options in detail.
+* `target_solutions_count`: The computation is stopped if this number of solutions is
+  reached.
+* `max_loops_no_progress`: The maximal number of iterations (i.e. rounds of loops)
+  without any progress.
+* `timeout`: The maximal number of *seconds* the computation is allowed to run.
+* `group_action = nothing`: A function taking one solution and returning other solutions if
+  there is a constructive way to obtain them, e.g. by symmetry. By default, only one solution per orbit is returned. Use
+  `equivalence_classes = false` to get all of them.
+* `permutations = false`: Whether to keep track of the permutations induced by the loops.
+* `show_progress`: Indicate whether a progress bar should be displayed. By default, it is displayed on an interactive terminal.
+* `threading = true`: Enable multithreading of the path tracking.
+* `seed`: The random seed.
 """
 Base.@nospecializeinfer function monodromy_solve(
         @nospecialize(F);
@@ -1092,20 +1083,21 @@ end
 ##########################################################################
 
 """
-    verify_completeness(R::MonodromyResult; trace_tol = 1e-12, workers = R.workers)
-        -> Union{Bool,Nothing}
+    verify_completeness(R::MonodromyResult; trace_tol = 1e-12, workers = R.workers, certified_tracking = false)
 
-Post-hoc completeness verification for a [`MonodromyResult`](@ref):
-- On `LinearSubspace` slices, runs the asymmetric parallel-slice trace test
-  with double-double endpoint polishing.
-- On `Vector` parameter systems, solves the `(n+1) × (n+1)` bilinear trace system
-  `[F(x; p₀ + λ v); (aᵀ x - 1) λ + t] = 0` (Leykin–Rodriguez–Sottile 2018 / `2005.00327` §4),
-  verifying completeness of the bilinear fiber via exact trace linearity in `t`, then tracks
-  back to `t = 0` and compares the `λ = 0` fiber count with `nsolutions(R)`.
+Verify that all solutions were found by [`monodromy_solve`](@ref) using a trace test. Returns `true` if the
+trace is smaller than `trace_tol`, `false` if it is not, and `nothing` if some computation couldn't be carried out.
 
-By default, returns `true` for a numerical pass, `false` for a failed test, or `nothing`
-if inconclusive. A trace pass cannot exclude a missing whole component.
-With `certified_tracking = true`, returns a [`CertifiedTraceResult`](@ref).
+If the monodromy was performed with a [`LinearSubspace`](@ref), the subspace is moved in a parallel family and it is checked whether
+the sum of the solutions is an affine linear function. For a system ``F(x;p)`` with parameters we use the trace test for the system
+``[F(x; p₀ + λv); (aᵀx - 1)λ + t] = 0`` from [^LRS18], see also arXiv:2005.00327. This requires the computation of
+additional solutions using monodromy.
+
+Note that the trace test does not detect if all solutions on an irreducible component are missing.
+
+With `certified_tracking = true` the paths in the trace test are certified and a [`CertifiedTraceResult`](@ref) is returned.
+
+[^LRS18]: Leykin, Anton, Jose Israel Rodriguez, and Frank Sottile. "Trace test." Arnold Mathematical Journal 4.1 (2018): 113-125.
 """
 Base.@nospecializeinfer function verify_completeness(
         R::MonodromyResult;
@@ -1543,12 +1535,37 @@ export find_start_pair, verify_solution_completeness
 """
     find_start_pair(F; options...)
 
-Try to find a pair `(x, p)` such that `F(x, p) = 0`.
-See [`start_pair`](@ref) for the sampling methods and options.
+Try to find a pair `(x, p)` for the system `F` such that `F(x, p) = 0`. Returns `nothing` if no pair was found.
+The same as [`start_pair`](@ref), where the options are explained.
 """
 const find_start_pair = start_pair
 
-"""Run the numerical trace test on a supplied regular parameter fiber."""
+"""
+    verify_solution_completeness(F, solutions, parameters; trace_tol = 1e-12, seed = 0, threading, workers, show_progress = false)
+
+Verify that `solutions` are all solutions of `F` for the given `parameters`.
+This uses the trace test described in [^dCR17] and [^LRS18]. The trace is a numerical value which is 0 if all solutions are found, for this the
+`trace_tol` keyword argument is used. The function returns `nothing` if some computation
+couldn't be carried out. Otherwise returns a boolean. Note that this function requires the
+computation of solutions to another polynomial system using monodromy. This routine can
+return `false` although all solutions are found if this additional solution set is not
+complete.
+
+The given solutions are certified first. If not all of them can be certified `nothing` is returned, and if
+some of them coincide `false` is returned. See also [`verify_completeness`](@ref).
+
+### Example
+```julia
+@var x y a b c;
+f = x^2+y^2-1;
+l = a*x+b*y+c;
+sys = System([f, l]; parameters = [a, b, c]);
+mres = monodromy_solve(sys, [-0.6-0.8im, -1.2+0.4im], [1,2,3]);
+verify_solution_completeness(sys, mres)
+```
+
+[^dCR17]: del Campo, Abraham Martín, and Jose Israel Rodriguez. "Critical points via monodromy and local methods." Journal of Symbolic Computation 79 (2017): 559-574.
+"""
 function verify_solution_completeness(
         F, points, p; trace_tol = 1.0e-12, seed = 0,
         threading = nothing, workers = nothing, show_progress = false,
@@ -1582,7 +1599,7 @@ end
     verify_solution_completeness(F, M::MonodromyResult; options...)
     verify_solution_completeness(M::MonodromyResult; options...)
 
-Run the numerical trace test for the solutions and parameters of `M`.
+Verify that a monodromy computation found all solutions. The solutions and the parameters are taken from `M`.
 """
 verify_solution_completeness(F, M::MonodromyResult; kwargs...) =
     verify_solution_completeness(F, solutions(M), parameters(M); kwargs...)

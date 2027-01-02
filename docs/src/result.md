@@ -34,27 +34,13 @@ real_solutions(R)
 
 ### Result statistics
 
-The display for `statistics(R)` shows the number of paths and nonsingular
-solutions first. It includes singular solutions, multiplicities and
-unresolved endpoints when present. Use the properties of the statistics
-object for all counts, including zeros. For example, `statistics(R).unsure`
-gives the number of uncertain endpoints.
+The numbers in the output of a [`Result`](@ref) are returned by [`statistics`](@ref).
 
 ### Uncertain endpoints
 
-When the solver cannot confirm convergence or distinguish nearby roots,
-it records the positions of the uncertain endpoints in `R.unsure`.
-For a stored [`Result`](@ref), `results(R)`, `solutions(R)` and
-`real_solutions(R)` exclude these endpoints. The same rule applies to
-[`nresults`](@ref), [`nsolutions`](@ref), [`nreal`](@ref), the solution counts
-in [`statistics`](@ref) and the displayed solution total. The full display
-reports uncertainty separately. [`ntracked`](@ref) still counts all paths.
-
-Use `path_results(R)[R.unsure]` to inspect the uncertain records.
-Use [`path_results`](@ref) for every path or `results(R; only_finite = false)`
-to include uncertain records in a selection. A single [`PathResult`](@ref)
-reports the outcome of that path. Its status alone cannot tell you whether
-the solver distinguished its endpoint from the others.
+Sometimes it can't be decided whether a path has converged or whether two endpoints are equal.
+These endpoints are not contained in `results(R)` and `solutions(R)`, and they are not counted by [`nresults`](@ref) and
+[`nsolutions`](@ref). They can be accessed with `path_results(R)[R.unsure]`.
 
 ## Counting
 ```@docs
@@ -74,19 +60,9 @@ nunconfirmed
 
 ## PathResult
 
-For a `PathResult`, [`is_success`](@ref) includes both regular and singular
-finite endpoints. Use [`is_nonsingular`](@ref) to select regular endpoints.
-The v2 properties `r.solution`, `r.path_number`, `r.singular` and `r.return_code`
-are available for reading. At a finite singular endpoint `r.return_code` is
-`:success` and `r.status` gives the more specific value `:singular`.
-
-The display gives the path number when available. It shows up to three
-coordinates. Use `solution(r)`, `start_solution(r)` and `valuation(r)` to
-inspect the full vectors. If tracking fails, `solution(r)` gives the last
-point on the path.
-
-Use [`is_real`](@ref) to test whether a finite path ends at a real solution within
-the given tolerances. Use [`certify`](@ref) for a proof.
+Note that [`is_success`](@ref) returns `true` for both singular and non-singular solutions.
+If the path tracking failed, [`solution`](@ref) returns the last point on the path.
+To check whether a solution is real use [`is_real`](@ref).
 
 ```@docs
 PathResult
@@ -124,9 +100,10 @@ start_solutions
 bitmask
 ```
 
-A `ResultIterator` tracks paths on demand. With a parameterized system you can
-use it as the start of a second solve. The first target then supplies the start
-parameters for the second solve.
+A [`ResultIterator`](@ref) does not store the results but rather computes them on-the-fly when iterated over.
+It may be passed along to [`solve`](@ref) as a set of start solutions. In this case, its target parameters are the new start parameters.
+If a path of the first iterator has failed, the corresponding result in the second one is `:invalid_start`.
+For several target parameters, `iterator_only = true` gives one iterator for each of them.
 
 ```@example
 using HomotopyContinuation #hide
@@ -144,9 +121,8 @@ points = collect(solutions(next_it))
 points #hide
 ```
 
-Use `collect(it)` to track all paths and store the results. Pass a Boolean
-vector `B` as `bitmask = B` to `solve` to select paths by index.
-[`bitmask_filter`](@ref) selects paths by a predicate.
+You may `collect` a [`ResultIterator`](@ref) to obtain the results. Doing so actually tracks the paths.
+To select some of the paths use [`bitmask_filter`](@ref).
 
 ```jldoctest
 julia> using HomotopyContinuation

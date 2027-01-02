@@ -1,7 +1,7 @@
 # Live-verify positive-dimensional decomposition benchmarks using HomotopyContinuation.jl `nid`.
 #
 # Usage:
-#     julia --project=benchmarks/hc benchmarks/decomposition/verify_nid.jl [flags] [category_or_toml ...]
+#     julia --project=benchmarks/reference benchmarks/decomposition/verify_nid.jl [flags] [category_or_toml ...]
 #
 # Flags:
 #     --reduced        Only run fully reduced benchmarks (`structure.is_reduced == true` and `!has_embedded_components`)

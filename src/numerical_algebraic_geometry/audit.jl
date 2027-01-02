@@ -4,9 +4,11 @@ export PathAccounting, PathReplayHandle, EvidenceCard, RepairAction, AuditFindin
 """
     PathAccounting
 
-Strict per-stage path conservation ledger satisfying:
+A data structure for the number of paths of each kind in one stage of a decomposition. We have
 `regular_distinct + proved_excess + higher_dim + deflated + confirmed_infinity + suspicious + failed == total_starts`.
-`status` is `:clean` (0 failed, 0 suspicious), `:needs_resolution` (0 failed, >0 suspicious), or `:loss` (>0 failed).
+
+The `status` is `:clean` if there are no failed and no suspicious paths, `:needs_resolution` if there are suspicious but no failed paths,
+and `:loss` if there are failed paths. See also `path_accounting`.
 """
 struct PathAccounting
     total_starts::Int
@@ -50,8 +52,8 @@ end
 """
     PathReplayHandle
 
-Self-contained metadata for one failed or suspicious path so an agent or repair
-primitive can inspect why it stopped and surgically retrack just that path.
+Contains the data of a failed or suspicious path, for instance the start point `x_start`, the last point `x_stop`, the value `t_stop` where the tracking stopped and the `reason`.
+Such a path can be tracked again with `retrack`.
 """
 struct PathReplayHandle
     stage_id::Int
@@ -74,9 +76,10 @@ end
 """
     EvidenceCard
 
-Per-component verification summary recording equation confirmation level, worst DD
-residual, distinctness proof, merge certification level, trace status, multiplicity,
-and external cross-checks.
+Contains the results of the tests for one irreducible component. This includes how the equations were verified (`equations`),
+the largest residual in double-double arithmetic (`worst_dd_residual`), whether the witness points are certified to be distinct (`distinctness`),
+how the points were shown to lie on the same component (`merges`), the `trace_status`, the `multiplicity` and the `cross_check`s that were passed (`cross_checks`).
+See also `evidence_cards`.
 """
 struct EvidenceCard
     component_index::Int
@@ -95,14 +98,14 @@ struct EvidenceCard
     cross_checks::Vector{Symbol}
 end
 
-"""Recommended surgical repair action produced by `audit(D)`."""
+"""Describes how a problem found by `audit(D)` can be repaired. The field `verb` is the name of the function and `kwargs` are the arguments."""
 struct RepairAction
     verb::Symbol
     description::String
     kwargs::NamedTuple
 end
 
-"""Typed diagnostic finding produced by `audit(D)` with provenance and ranked repair actions."""
+"""A problem found by `audit(D)`. Contains the `kind`, the `severity`, the affected stage and paths, and possible repairs in `actions`."""
 struct AuditFinding
     kind::Symbol
     severity::Symbol
@@ -116,7 +119,7 @@ struct AuditFinding
     actions::Vector{RepairAction}
 end
 
-"""Complete structured audit of a `NumericalIrreducibleDecomposition`."""
+"""The result of `audit`. The fields are `status`, `evidence_level`, `accounting`, `findings`, `cards` and `handles`."""
 struct AuditReport
     status::Symbol
     evidence_level::Symbol
@@ -175,7 +178,7 @@ function _solve_record_buckets(
     return (reg, exc, hdim, defl, cinf, susp, fail)
 end
 
-"""Compute the exact `PathAccounting` conservation ledger for a tracking stage report, or `nothing` for non-tracking stages."""
+"""Returns the `PathAccounting` for the report `r` of a stage, or `nothing` if no paths were tracked in this stage."""
 function path_accounting(r::NamedTuple)
     stage = r.stage
     if stage === :slice && haskey(r, :statuses)
@@ -529,20 +532,20 @@ function _component_evidence_cards(D::NumericalIrreducibleDecomposition)
 end
 
 """
-    evidence_cards(D::NumericalIrreducibleDecomposition) -> Vector{EvidenceCard}
+    evidence_cards(D::NumericalIrreducibleDecomposition)
 
-Return one `EvidenceCard` per component in `components(D)` summarizing its equation,
-distinctness, merge, trace, multiplicity, and cross-check evidence.
+Returns a vector with one `EvidenceCard` for every component in `components(D)`.
 """
 evidence_cards(D::NumericalIrreducibleDecomposition) = _component_evidence_cards(D)
 
 """
-    audit(D::NumericalIrreducibleDecomposition) -> AuditReport
+    audit(D::NumericalIrreducibleDecomposition)
 
-Perform a full structured audit of `D`, checking path conservation (`PathAccounting`)
-across every tracking stage, extracting `PathReplayHandle`s for every failed or
-suspicious path, building per-component `EvidenceCard`s, and emitting typed
-`AuditFinding`s with ranked surgical `RepairAction`s.
+Checks the reports of all stages in the computation of `D`. Returns an `AuditReport`.
+
+For every stage where paths were tracked the paths are counted, see `PathAccounting`. The report contains a `PathReplayHandle` for every failed or
+suspicious path, an `EvidenceCard` for every component, and an `AuditFinding` for every problem together with possible repairs.
+The `status` of the report is `:clean`, `:needs_resolution`, `:loss` or `:contradiction`. No new paths are tracked.
 """
 function audit(D::NumericalIrreducibleDecomposition)
     accounting = Pair{Int, PathAccounting}[]

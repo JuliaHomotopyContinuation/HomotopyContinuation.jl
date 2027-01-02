@@ -34,10 +34,10 @@ Result with 4 solutions
 For more see [our user guides](https://www.juliahomotopycontinuation.org/guides/).
 
 
-## V3
+## Version 3
 
-We are preparing [HomotopyContinuation.jl v3](docs/README_v3.md) on the main branch.
-Run the [Julia or Jupyter demo](examples/README.md) to inspect progress, plot solutions and check certificates.
+The main branch contains [version 3](v3.md) of HomotopyContinuation.jl. Examples can be found in the [demo](examples/README.md).
+Changes that can affect existing scripts are listed in the [release notes](v3.md#breaking-changes).
 
 ## Citing HomotopyContinuation.jl
 

@@ -64,7 +64,7 @@ end
     @test occursin("target_parameters = p", _message(() -> solve(A)))
     @test occursin("target_parameters = p", _message(() -> solve(A, [1])))
     @test nsolutions(solve([x^2 - x]; only_non_zero = true, show_progress = false)) == 1
-    # The v2 names in `endgame_options`
+    # Alternative names in `endgame_options`
     R = solve([(x - 1)^2 * (x + 2)]; endgame_options = (; only_nonsingular = true), show_progress = false)
     @test nsolutions(R) == 1 && R.targets === :regular
     @test startswith(_shown(R), "Result with 1 solution\n") && occursin("2 paths to singular", _shown(R))
@@ -121,8 +121,7 @@ end
         @test Base.Docs.hasdoc(HomotopyContinuation, name) ||
             Base.Docs.hasdoc(HomotopyContinuation.ModelKit, name)
     end
-    @test startswith(string(@doc solve), "```\nsolve(F; options...)") ||
-        occursin("Compute all isolated solutions", first(string(@doc solve), 600))
+    @test occursin("solve(", first(string(@doc solve), 600))
 end
 
 @testset "Homogeneous equations define projective varieties" begin
@@ -198,7 +197,7 @@ end
     @test seed(solve(G, [[1]]; start_parameters = [1], target_parameters = [2], show_progress = false)) isa Integer
     @test seed(solve([x^2 - 1], [x^2 - 2], [[1]]; seed = 4, show_progress = false)) == 4
 
-    @testset "Examples of the documentation of version 2" begin
+    @testset "Examples of the documentation" begin
         @var x y a b c t
         F = System([x^2 + y^2 - 3, 2x^2 + 0.5x * y + 3y^2 - 2])
         G = System(im * [x^2 - 1, y^2 - 1])

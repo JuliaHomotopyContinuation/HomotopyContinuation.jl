@@ -31,12 +31,10 @@ end
 """
     ToricHomotopy <: AbstractHomotopy
 
-Stage-1 polyhedral toric homotopy over all fine mixed cells with:
-- deduplicated unique-monomial power table (`y_j = 0` safe prefix-suffix),
-- exact `Rational{Int128}` per-cell minimum-gap normalized exponents (`min m̂ == 1.0`),
-- minimax Möbius time warper `τ_C(s) = ρ_C s / (1 + (ρ_C - 1) s)`,
-- cross-cell SIMD batching (`cell_of_path[slot.path_idx]`),
-- full `ComplexDF64` and `ComplexQD` precision ladder support.
+The first homotopy of the polyhedral homotopy method. It connects a binomial system for every mixed cell with a generic system that
+has the same support as the system to be solved. For every mixed cell the exponents of the continuation
+parameter are scaled such that the smallest positive exponent is one. Furthermore, the continuation parameter is transformed
+by `s ↦ ρ s / (1 + (ρ - 1) s)`, where `ρ` depends on the mixed cell.
 """
 mutable struct ToricHomotopy <: AbstractHomotopy
     table::_UniqueMonomialTable

@@ -573,12 +573,15 @@ _system_parameters(H::AbstractSubspaceHomotopy) = ComplexF64[]
     ExtrinsicSubspaceHomotopy(F, V::LinearSubspace, W::LinearSubspace;
                               p = nothing, complex_twist = :auto, rng = Random.Xoshiro())
 
-Geodesic linear-subspace homotopy of size `(m + c) × n` in ambient coordinates `x ∈ ℂⁿ`:
+Creates a homotopy ``H(x,t) = [F(x); A(t)x - b(t)]`` from ``V`` to ``W``.
+At ``t=1``, the linear equations define ``V``, and at ``t=0``, they define ``W``.
+The matrix part ``A(t)`` follows a geodesic in the Grassmannian in Stiefel coordinates, while the offset
+``b(t)`` is interpolated linearly. See also [`LinearSubspace`](@ref).
 
-    H(x, c) = [ F(x; p);  A(c) x - b(c) ] = 0,   c: 1 (V) → 0 (W),
-
-where `A(c) = cos(c Θ) P_cos + sin(c Θ) P_sin` follows the Grassmannian geodesic from `W`
-to `V` and `b(c)` linearly interpolates the Stiefel-projected offsets.
+### Options
+* `p = nothing`: The values of the parameters of `F`.
+* `complex_twist = :auto`: If both subspaces are real, the path goes through complex subspaces. Use `:always` to do this for
+  all subspaces and `:none` to disable it.
 """
 mutable struct ExtrinsicSubspaceHomotopy <: AbstractSubspaceHomotopy
     F::ModelKit.InterpretedSystem
@@ -1037,13 +1040,12 @@ end
     IntrinsicSubspaceHomotopy(F, V::LinearSubspace, W::LinearSubspace;
                               p = nothing, complex_twist = :auto, rng = Random.Xoshiro())
 
-Geodesic linear-subspace homotopy of size `m × k` (`k = dim(V)`) directly in intrinsic
-subspace coordinates `v ∈ ℂᵏ`:
+Creates a homotopy ``H(v,t) = F(A(t)v + a(t))`` from ``V`` to ``W``. The variables ``v`` are
+intrinsic coordinates. At ``t=1``, the points ``A(t)v + a(t)`` form the subspace ``V``, and at ``t=0``, they form ``W``.
+The matrix part ``A(t)`` follows a geodesic in the Grassmannian in Stiefel coordinates, while the offset
+``a(t)`` is interpolated linearly. See also [`LinearSubspace`](@ref).
 
-    H(v, c) = F(γ(c) v + u0(c); p) = 0,   c: 1 (V) → 0 (W),
-
-where `γ(c) = Q_cos cos(c Θ) + Q sin(c Θ) ∈ St(k, n)` follows the Grassmannian geodesic
-from `W` (`c = 0`) to `V` (`c = 1`).
+The options are the same as for [`ExtrinsicSubspaceHomotopy`](@ref).
 """
 mutable struct IntrinsicSubspaceHomotopy <: AbstractSubspaceHomotopy
     F::ModelKit.InterpretedSystem
@@ -1233,12 +1235,14 @@ end
                                         p = nothing, complex_twist = :auto,
                                         rng = Random.Xoshiro())
 
-Projective Grassmannian geodesic homotopy of size `(m + 1) × (k + 1)` (`k = dim(V)`)
-embedding affine subspaces into `Gr(k + 1, n + 1)` via `x ↦ [x; 1]`:
+Creates a homotopy ``H(v,t) = F(γ(t)v)`` where ``γ(t)`` is a family of linear subspaces
+such that ``γ(1) = V`` and ``γ(0) = W``.
+Here ``γ(t)`` is the geodesic between ``V`` and ``W`` in the Grassmannian after embedding ``V`` and ``W`` in projective space
+via ``x ↦ [x; 1]``. The homotopy has one more equation, which says that the last coordinate of the embedded point is one.
+This is useful for homogeneous systems, and if the base points of ``V`` and ``W`` are far apart.
+See also [`LinearSubspace`](@ref) and [`geodesic`](@ref) and the references therein.
 
-    H(v̂, c) = [ F(γ̂_{1:n}(c) v̂; p);  γ̂_{n+1}(c) v̂ - 1 ] = 0,   c: 1 (V) → 0 (W).
-
-Optimal for homogeneous/projective systems and large affine offset translations.
+The options are the same as for [`ExtrinsicSubspaceHomotopy`](@ref).
 """
 mutable struct IntrinsicSubspaceProjectiveHomotopy <: AbstractSubspaceHomotopy
     F::ModelKit.InterpretedSystem
@@ -1470,14 +1474,20 @@ target_extrinsic(
     linear_subspace_homotopy(F, V::LinearSubspace, W::LinearSubspace;
                              intrinsic = :auto, projective = :auto,
                              p = nothing, complex_twist = :auto,
-                             rng = Random.Xoshiro()) -> AbstractSubspaceHomotopy
+                             rng = Random.Xoshiro())
 
-Select and construct the optimal Stiefel–Grassmannian geodesic homotopy moving `V → W`:
-- `intrinsic = :auto` selects intrinsic tracking whenever `1 <= dim(V) <= ambient_dim(V) ÷ 2`
-  and `m >= dim(V)`, otherwise [`ExtrinsicSubspaceHomotopy`](@ref).
-- When intrinsic, `projective = :auto` selects [`IntrinsicSubspaceProjectiveHomotopy`](@ref)
-  when `F` is homogeneous or the affine offsets `u0` span multiple decades, otherwise
-  [`IntrinsicSubspaceHomotopy`](@ref).
+Creates a homotopy from ``V`` to ``W``. This is an [`ExtrinsicSubspaceHomotopy`](@ref), an
+[`IntrinsicSubspaceHomotopy`](@ref) or an [`IntrinsicSubspaceProjectiveHomotopy`](@ref).
+
+### Options
+* `intrinsic = :auto`: If `true`, intrinsic coordinates are used. By default, this is the case if `F` has at least
+  `dim(V)` equations and if `1 ≤ dim(V) ≤ n/2`, where `n` is the dimension of the ambient space. For
+  homogeneous systems also dimensions up to `n - 2` are possible.
+* `projective = :auto`: If `true`, intrinsic coordinates in projective space are used. By default, this is the case if
+  `F` is homogeneous, and it can be the case if the base points of ``V`` and ``W`` are far apart. This option has no
+  effect for extrinsic coordinates.
+
+The options `p` and `complex_twist` are the same as for [`ExtrinsicSubspaceHomotopy`](@ref).
 """
 function linear_subspace_homotopy(
         F_in,
@@ -1548,7 +1558,11 @@ function _large_subspace_shift(V, W)
 end
 
 export set_subspaces!
-"""Change the start and target subspaces of a subspace homotopy."""
+"""
+    set_subspaces!(H, start::LinearSubspace, target::LinearSubspace)
+
+Update the homotopy `H` to track from the linear subspace `start` to `target`.
+"""
 function set_subspaces!(H::AbstractSubspaceHomotopy, V::LinearSubspace, W::LinearSubspace; kwargs...)
     retarget_subspaces!(H, V, W; kwargs...)
     return H

@@ -1,12 +1,10 @@
 # Numerical decomposition of 114 systems
 
-The [results](../results/literature.tsv) give one row per system.
-The [algorithm index](../../../docs/algorithm_tests.md) links the methods
-to the papers and executable tests. The inputs have no PDF dependency.
+This directory contains 114 polynomial systems from the literature, for which the irreducible components are known. The [results](../results/literature.tsv) have one row for each system. The [algorithm index](../../../docs/algorithm_tests.md) lists the papers and the tests for the methods we use.
 
-## Reproduce the checks
+## Repeat the computations
 
-Run these commands from the repository root with the project installed.
+Run the following commands from the root of the repository.
 
 ```sh
 julia --project=. test/literature_test.jl
@@ -15,25 +13,13 @@ julia --project=. benchmarks/nag/literature/run.jl --strict --seed=29 macaulay_p
 julia --project=. benchmarks/nag/literature/demo.jl alrashed_ex511_spheres_parabolas u_regeneration ./sphere-run
 ```
 
-The [default tests](../../../test/literature_test.jl) check all 442 rows.
-They run selected decompositions, several methods on three quadrics,
-local branch tests and the independent central curve calculation.
-They also test all seven systems that previously lost multiple witnesses.
-The [survey](run.jl) runs the full comparison. It checks each result
-against the recorded answers. It reports known differences and fails on
-regressions. Use `--strict` to reject partial results, differences and
-skipped systems. Use `--seed=N` to change the random slices.
-Use `--max-paths=N` to change the path limit. A higher limit can
-increase memory use and run time. Run the demo again with the same
-directory to reuse work.
-See the [terminal guide](../../../docs/geometry.md#watch-a-calculation).
+The [tests](../../../test/literature_test.jl) check all 442 rows of the input. They compute some of the decompositions, apply several methods to three quadrics, and test the local branches and the separate computation for the central curve. They also contain the seven systems with singular witness points below.
+
+The script [run.jl](run.jl) computes all decompositions and compares them with the known components. Known differences are reported, and there is an error if a result has become worse. With `--strict` there is also an error for partial results, differences and systems that are omitted. The random slices can be changed by `--seed=N` and the maximal number of paths by `--max-paths=N`. A larger number can need more memory and time. The last command stores its results in a directory. If it is called again with the same directory, the computation is continued. See also [Watch a calculation](../../../docs/geometry.md#watch-a-calculation).
 
 ## Results
 
-The survey used Julia 1.13.3, the independent slice method, seed 17,
-one worker and a limit of 1,024 paths per square start. The limit uses
-a conservative product of degrees. The survey does not try to allocate
-a large start set to find out if it fits.
+We used Julia 1.13.3, independent slices, the seed 17, one thread and at most 1,024 paths for each square system. The number of paths is estimated from the degrees of the equations before the start solutions are computed.
 
 | Outcome | Previous | Current |
 |---|---:|---:|
@@ -43,18 +29,9 @@ a large start set to find out if it fits.
 | Different counts with partial coverage | 7 | 0 |
 | Over the path limit, equation checks only | 6 | 6 |
 
-The 108 calculations include three tests of multiprojective slice counts.
-The other 105 compare component dimensions and degrees. A match does
-not certify completeness, irreducibility, or scheme multiplicity.
+In this table, *previous* is the result of an earlier survey, in which the 33 singular witness points below were missing. Three of the 108 computations count points on slices in products of projective spaces. The other 105 compare the dimensions and the degrees of the components. Equal numbers do not prove that the decomposition is complete or that the components are irreducible, and they say nothing about multiplicities.
 
-In the 37 affected systems, the selected solves had 4,676 paths to
-components of larger dimension. Another 105 paths led to 33 multiple
-witnesses. Four systems required a new square solve for at least one
-slice. The others used the existing path records and additional checks.
-The initial counts below come from a fresh Julia process. A second run
-in an existing process gave different initial path counts on three systems.
-Both runs gave the same component profiles, final path classifications
-in the recovery table and trace results.
+In the 37 systems with a recovery there were 4,676 paths to components of larger dimension and 105 paths to 33 singular witness points. For four systems at least one slice was solved again. For the others, the existing paths and further tests were sufficient. The numbers of paths in the table below are from a new Julia process. When the computation was repeated in the same process, these numbers were different for three systems. The components, the final classification of the paths and the trace tests were the same.
 
 | System | Cause of the retry | Change |
 |---|---|---|
@@ -63,14 +40,11 @@ in the recovery table and trace results.
 | Frame surface in ten variables | The scaled solve returned large uncertified endpoints | Repeat two layers without automatic scaling. Check the finite roots and the endgame results at infinity. |
 | Biprojective example 4.12 | One uncertain endpoint on the (1,1) slice | Repeat that slice without automatic scaling. Use larger slice types to check membership on the other two affected slices. |
 
-The [large-system runs](large.md) cover the six systems above the path
-limit. They use a separate [driver](large.jl) and [results file](../results/large.tsv).
+The [large systems](large.md) are the six systems that need more than 1,024 paths. They have a separate [script](large.jl) and [results](../results/large.tsv).
 
-## Repeat the affected systems with another seed
+## Other seeds
 
-All 37 systems passed the strict comparison at all three seeds. Each run
-recovered the same 33 witnesses by multiplicity and gave the same component
-profiles. Coordinates on different slices can differ.
+The 37 systems were computed for three seeds with `--strict`. In each case the components and the 33 singular witness points with their multiplicities were the same. Note that the coordinates of the points depend on the slice.
 
 | Seed | Matched | Partial | Paths on larger components | Paths to multiple witnesses |
 |---:|---:|---:|---:|---:|
@@ -78,14 +52,9 @@ profiles. Coordinates on different slices can differ.
 | 29 | 37 | 0 | 4,676 | 105 |
 | 43 | 37 | 0 | 4,531 | 105 |
 
-At seeds 29 and 43 the quiver system required a change of scaling and
-a Cauchy endgame on the same slice. At seed 43 five paths failed on
-the first solve of Al-Rashed and Pfister, Example 5.4. The cofactor
-retry avoided 145 paths to a component of larger dimension.
+For the quiver system the scaling and the endgame were changed for the seeds 29 and 43, where the Cauchy endgame was used on the same slice. For the seed 43 there were five failed paths in the first solve of Example 5.4 by Al-Rashed and Pfister. By dividing by common factors, 145 paths to a component of larger dimension were avoided.
 
-Use the system names from the recovery report to repeat the checks.
-A strict run fails on any unresolved stage, incorrect profile, failed
-point or trace check, or skipped system.
+The computations can be repeated as follows.
 
 ```sh
 for seed in 29 43
@@ -96,13 +65,9 @@ do
 done
 ```
 
-## Singular roots and components
+## Singular witness points
 
-The previous survey lost 33 witnesses in seven systems. The following
-table gives the number of distinct witnesses recovered at each multiplicity.
-The [regression tests](../../../test/literature_test.jl) check each
-multiplicity on the original slice. They also check the full component
-profile, the original equations, certification and numerical traces.
+The following table shows the number of singular witness points for each multiplicity. In the [tests](../../../test/literature_test.jl) the multiplicities are checked on the original slice, as well as the components, the original equations, the certificates and the trace tests.
 
 | System and source | Double | Triple | Quadruple |
 |---|---:|---:|---:|
@@ -115,116 +80,46 @@ profile, the original equations, certification and numerical traces.
 | [Zeng, Example 9.2](https://arxiv.org/pdf/2101.09180#page=31) | 0 | 0 | 6 |
 | Total | 13 | 1 | 19 |
 
-For example, the Macaulay pair gives the regular point (−2,2) and the
-triple root (0,0). There are four paths and two geometric points. The
-Dayton system requires Jacobian minors for eight of the twelve multiple
-witnesses. Two minors vanish identically. HomotopyContinuation checks the polynomial
-coefficients before discarding a zero minor.
+For example, the Macaulay pair has the regular point (−2,2) and the triple root (0,0), so that there are four paths but only two points. For eight of the twelve singular points in Dayton's example the minors of the Jacobian matrix are needed. Two of these minors are zero as polynomials. This is checked by computing their coefficients.
 
-## Read the recovery report
+## The table for the recovery
 
-The optional `--recovery` file gives one row for each system with a
-slice retry, a membership check, a regularization or an unresolved slice.
-Compare the [recorded report](../results/recovery.tsv) with the
-[component counts](../results/literature.tsv).
+With the option `--recovery` a second table is written. It has one row for each system for which a slice was solved again, membership was tested, a singular point was deflated, or a slice could not be completed. The [table](../results/recovery.tsv) for the computations above contains the following columns.
 
-* `initial_issues` gives the path counts before the extra checks.
-  `retries` lists the actions taken on complete slices. A rejected
-  attempt leaves the original slice in use.
-* `higher_paths` counts paths to components of larger dimension.
-  `deflated_paths` counts paths to the recovered multiple witnesses.
-  `witnesses_by_multiplicity` counts distinct points. For example,
-  `4=12` means twelve points of multiplicity four.
-* `remaining_issues` gives the path counts after recovery. The selected
-  solve can have a different path count. For example, the lower slice in
-  the spheres and parabolas system uses the common factors to reduce
-  the number of paths. Subtracting the final counts from the initial
-  counts does not give a count of lost paths.
-* `status` includes the numerical partition checks. Read `recovered`
-  as a numerical result with no remaining warning. See the
-  [acceptance checks](../../../docs/geometry.md#recover-singular-witnesses).
+* `initial_issues`: the number of paths of each kind before the recovery. `retries` lists what was repeated. If the new result is not better, the original slice is used.
+* `higher_paths`: the number of paths to components of larger dimension. `deflated_paths` is the number of paths to singular witness points, and `witnesses_by_multiplicity` the number of distinct points. For example, `4=12` means that there are twelve points of multiplicity four.
+* `remaining_issues`: the number of paths after the recovery. The system that is solved in the recovery can have a different number of paths. For instance, for the spheres and parabolas the common factors are used to get fewer paths. Therefore, the difference to `initial_issues` is not the number of lost paths.
+* `status`: this includes the numerical tests of the decomposition. The value `recovered` means that no warnings are left. See [Recover singular witnesses](../../../docs/geometry.md#recover-singular-witnesses).
 
-## How to read a result
+## The table for the results
 
-* `probe_error` is the largest scaled error in a value or a directional
-  derivative. The [reader](systems.jl) accepts only listed names, numbers
-  and arithmetic. It builds a symbolic system and evaluates the input rows
-  separately with 256-bit scalar arithmetic. It compares the Jacobian times
-  a direction with a centered difference at step 2⁻⁶⁵. The three seeds
-  are 17, 29 and 43. The error scale is the larger of 1 and the magnitude
-  of the reference value. The limit is 10⁻⁹. This checks evaluation and
-  differentiation. It cannot detect every transcription error.
-* `expected` and `observed` contain one `dimension,degree` pair per
-  geometric component. Equal pairs can occur more than once. For the three
-  multiprojective systems the triples give two cut counts and a point count.
-  The survey compares only the listed slice types. A Segre degree cannot
-  replace a multidegree.
-* `points` checks the original equations at every retained witness with
-  a scaled residual limit of 10⁻⁸. For ordinary decompositions it also
-  checks the count and distinctness of certified points on each slice.
-  For a multiprojective slice, HomotopyContinuation already checks the points before
-  returning them. A true value does not account for missing witnesses.
-* `trace` checks the numerical verdict for every returned group that
-  requires a trace. The multiprojective tests have no partition and show
-  `missing`. `match` compares only the counts. The `status` column retains
-  unresolved stages even if both checks pass.
-* `nonreduced` and `embedded` mark special inputs. The expected pairs
-  omit embedded components and do not repeat components by multiplicity.
-  The rational curve uses the cleared equation during tracking. Its
-  witnesses must satisfy the original rational equation and avoid y = 1.
-  The torus example rejects zero coordinates. These checks do not implement
-  general ideal saturation.
+* `probe_error` compares two evaluations of the equations and of a directional derivative. The input is read by [systems.jl](systems.jl), which only accepts names of variables, numbers and arithmetic operations. On the one hand the symbolic system is evaluated, on the other hand the rows are evaluated directly with 256 bits. The Jacobian matrix times a vector is compared with a symmetric difference quotient with step 2⁻⁶⁵. The seeds are 17, 29 and 43. The error is divided by the maximum of 1 and the absolute value, and it must be smaller than 10⁻⁹. Not every mistake in copying the equations can be found by this.
+* `expected` and `observed` contain a pair `dimension,degree` for every component. For the three systems in products of projective spaces there are triples, which consist of the numbers of linear equations in each factor and the number of points. Here, only the listed types of slices are compared.
+* `points` shows whether all points satisfy the original equations with a scaled residual smaller than 10⁻⁸. For the ordinary decompositions it is also checked that the certified points are distinct and that their number is correct. For products of projective spaces this is already done when the slice is computed. The value `true` does not exclude that points are missing.
+* `trace` shows whether all groups that need a trace test have passed it. For products of projective spaces the witness sets are not decomposed, and the value is `missing`. `match` only compares the numbers of points. If a stage was not completed, this can be seen from `status`.
+* `nonreduced` and `embedded` mark systems with multiplicities or embedded components. The expected pairs do not contain embedded components, and components are not repeated according to their multiplicity. For the rational curve the denominators are cleared for path tracking, and the witness points must satisfy the original rational equation and y ≠ 1. In the example on the torus points with a zero coordinate are removed. The ideals are not saturated in general.
 
-## Paper selection
+## Selection of the papers
 
-[scan.py](scan.py) searches the full text of the 698 local papers
-(18,036 pages). The [paper table](../results/papers.tsv) records the
-counts for each search expression. The search found 170 papers with a
-decomposition, witness or construction term. A keyword can occur only
-in a reference. A zero count can also result from PDF text extraction.
+The script [scan.py](scan.py) searches the text of 698 papers (18,036 pages). The [table](../results/papers.tsv) shows how often each expression was found. In 170 papers there was an expression for decompositions, witness sets or their construction. Note that an expression can also appear in the references only, and that the text of a PDF file can't always be extracted.
 
 ```sh
 python3 benchmarks/nag/literature/scan.py /path/to/papers > /tmp/hc-papers.tsv
 ```
 
-The optional scan requires Python 3.11 or later, PyMuPDF, `catalog.json`
-and the indexed PDFs. Each input names the paper by arXiv identifier
-and gives the section or example. The [catalog inputs](catalog.toml)
-preserve 84 systems and their reference counts from the local decomposition
-collection. The [additional inputs](additional.toml) supply 30 more.
-The full collection represents 42 indexed papers and two additional
-primary sources. The two four-bar specializations share a formula but
-use different lengths and have different decompositions. Seeds, methods
-and restarts do not increase the count.
+For this script Python 3.11 or later, PyMuPDF, the file `catalog.json` and the PDF files are needed. They are not needed for the computations. For each system we give the arXiv number and the section or example. There are 84 systems in [catalog.toml](catalog.toml), which are taken from the [collection of decompositions](../../decomposition/README.md), and 30 systems in [additional.toml](additional.toml). They come from 42 of the papers and from two further sources. The two four-bar linkages have the same equations but different lengths, and their decompositions are different. Different seeds and methods are not counted separately.
 
-## Selected independent checks
+## Computations by hand
+
+For some of the systems the components can be verified separately.
 
 * [Al-Rashed and Pfister, Example 5.11](https://arxiv.org/pdf/1010.3129#page=12).
-  The three expanded polynomials agree exactly with the factored input.
-  The two common sphere factors give degree 4 in dimension 2.
-  Outside the spheres the curve components are two parabolas and two
-  lines. The isolated point is (1,5,7).
+  The three polynomials were multiplied out and agree with the product of the factors. The two spheres give degree 4 in dimension 2. Outside of the spheres there are two parabolas and two lines, and the isolated point is (1,5,7).
 * [Brake, Hauenstein and Vinzant, equation (7)](https://arxiv.org/pdf/1605.04203#page=19).
-  For t = 4 the seven products xᵢsᵢ are equal. The [independent calculation](central.jl)
-  eliminates the eleven linear rows and uses exact rational row reduction
-  for all 128 choices with common product zero. Homogenizing the remaining
-  forms gives the eleven linear spaces described in the paper. Three lines,
-  one plane and one linear 3-space meet the affine chart. One line,
-  four planes and one linear 3-space lie at infinity. For nonzero product
-  a reciprocal variable excludes all those spaces. Two different generic
-  slices each give ten distinct certified roots. Lift each root and check
-  the original seventeen equations. The direct affine calculation must
-  also separate the three lines from the degree-ten curve.
+  For t = 4 the seven products xᵢsᵢ are equal. In the [separate computation](central.jl) we first eliminate the eleven linear equations. If the common product is zero, there are 128 cases, which are solved by row reduction over the rational numbers. After homogenizing we get the eleven linear spaces from the paper. Three lines, one plane and one linear space of dimension 3 meet the affine chart. One line, four planes and one linear space of dimension 3 are at infinity. If the product is not zero, we add a variable for its inverse. Then, two generic slices give ten distinct certified points each, which are checked in the original seventeen equations. In the direct computation the three lines must be separated from the curve of degree ten.
 * [Edwards and Hauenstein, Table 1](https://arxiv.org/pdf/2412.17952#page=18).
-  All six hypersurfaces are present. The highest degree is 59. In
-  [Example 7 of the tropical curves paper](https://arxiv.org/abs/1605.04203),
-  four concurrent lines and an irreducible sextic have the same local
-  branch counts. The tests check local cycles and global groups separately.
+  All six hypersurfaces are included. The largest degree is 59. In [Example 7 of the paper on tropical curves](https://arxiv.org/abs/1605.04203) four lines through a point and an irreducible curve of degree six have the same numbers of local branches. Therefore, the local and the global decomposition are tested separately.
 * [Hypersurface arrangements, Examples 1 and 13](https://arxiv.org/abs/2409.09622).
-  Products of the listed factors define complex unions for these tests.
-  One union has three quadrics. The other has six planes and one cubic.
-  The tests do not count real regions.
+  We take the product of the factors, which defines the union of the complex hypersurfaces. The first example consists of three quadrics and the second of six planes and one cubic. Real regions are not counted.
 * [Binomial surface, equation (2)](https://arxiv.org/abs/1201.3401).
-  Elimination gives x₀ = x₂⁻³x₃⁻² and x₁ = x₂²x₃. The exponent polygon
-  with vertices (−3,−2), (1,0), (2,1) and (0,1) has normalized area 8.
-  This gives the reference degree.
+  By elimination we get x₀ = x₂⁻³x₃⁻² and x₁ = x₂²x₃. The polygon with vertices (−3,−2), (1,0), (2,1) and (0,1) has normalized area 8, which is the degree.

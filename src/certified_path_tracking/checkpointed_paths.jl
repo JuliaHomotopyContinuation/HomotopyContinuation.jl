@@ -72,28 +72,25 @@ function _retry_certified_paths!(results, prob, boxes, seg, input, workers)
 end
 
 """
-    checkpointed_certify_paths(store, F, starts, waypoints;
-        batch_size=64, restart_from=nothing, revision=1, leg_options=Dict(), retry=true, ...)
+    checkpointed_certify_paths(store, F, starts, waypoints; options...)
 
-Track a nonempty ordered fiber of a square affine system. Save each certified
-batch at each waypoint. Repeating the call rechecks prior results and tracks
-missing work. Set `restart_from=j` to recompute leg `j` and all later legs.
-Leg 1 goes from `waypoints[1]` to `waypoints[2]`. `max_steps` applies per path
-per attempt on each leg. Unless `retry=false`, retry a step or precision
-failure or suspected singularity once with a different predictor and step.
-The same proofs are required after a retry. A failed batch throws `CheckpointRejected` with the failed leg, indices
-and path results in `value`. No subsequent leg starts.
+Track the solutions `starts` of a square system `F` along the line segments between the parameters `waypoints` as in [`certify_paths`](@ref), and store the intermediate results in `store`. If the function is
+called again, the stored results are used and only the remaining paths are tracked. Returns [`CertifiedPaths`](@ref).
 
-Override tracking options on individual legs with e.g.
-`leg_options = Dict(2 => (max_precision = 2048,))`. Earlier legs remain reusable.
-Change `revision` after a change to the tracker or the validation policy.
+The solutions in `starts` must be distinct, and it is certified that the endpoints are distinct on every line segment. If a path cannot be certified, a
+`CheckpointRejected` error is thrown. Its field `value` contains the index of the line segment, the indices of the paths and the path results.
 
-Use `progress` as in [`certify_path`](@ref). The meter restarts for each leg
-and counts saved and reused checkpoints separately.
+Note that the certificates of stored paths are not computed again. Only the endpoints are checked. Use `restart_from = 1` to track all paths again.
 
-Return `(; boxes, history)`. The boxes certify distinct endpoints for the supplied
-starts. This does not establish that the starts exhaust the fiber. Prior path
-certificates are trusted on reuse. For independent tracking repeat from leg 1.
+### Options
+
+* `batch_size = 64`: The number of paths that are stored together.
+* `restart_from = nothing`: If this is an integer `j`, the `j`-th line segment and all following line segments are computed again. The first line segment goes from `waypoints[1]` to `waypoints[2]`.
+* `retry = true`: If a path fails with the return code `:step_limit`, `:precision_exhausted` or `:singular`, it is tracked once more with the other preconditioner and a different initial step size.
+* `leg_options = Dict()`: Different options for some of the line segments. For example, `leg_options = Dict(2 => (max_precision = 2048,))` changes the precision for the second line segment.
+* `revision = 1`: Increase this number to not use the stored results, e.g. if the code has changed.
+* `threading = true`: Enable multithreading of the path tracking. The number of threads can be limited with `workers`.
+* `preconditioner`, `max_steps`, `max_precision`, `min_step`, `initial_step` and `progress`: See [`certify_path`](@ref). Here, `max_steps` is the maximal number of steps for a single line segment.
 """
 function checkpointed_certify_paths(
         store::Checkpoints.Destination, F, starts::AbstractVector{<:AbstractVector}, waypoints::AbstractVector;
@@ -205,8 +202,8 @@ end
 """
     CertifiedPaths
 
-Result of [`checkpointed_certify_paths`](@ref). Fields: `boxes` (certified endpoints,
-one per start) and `history` (one entry per checkpointed batch and segment).
+The result of [`checkpointed_certify_paths`](@ref). The field `boxes` contains a [`CertifiedBox`](@ref) for the endpoint of each path. The field `history` has an entry for every batch of
+paths on every line segment.
 """
 @named_result CertifiedPaths
 

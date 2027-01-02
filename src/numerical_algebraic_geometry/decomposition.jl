@@ -56,13 +56,20 @@ Base.@nospecializeinfer @noinline function _transport_impl(
 end
 
 """
-    move_slice(W, L; seed=0, threading=true, checkpoints=nothing, progress=false)
+    move_slice(W::WitnessSet, L::LinearSubspace; options...)
 
-Track the witnesses to a new slice. Require one distinct regular endpoint
-per start. An incomplete move throws an error and leaves `W` unchanged. If `W` is projective,
-`L` must be a linear subspace without constant terms. Use `progress = true`
-to show one panel for the move. `show_progress = false` also silences the
-internal solve and certification.
+Compute a new [`WitnessSet`](@ref) by moving the linear subspace stored in `W` to `L`. The witness set `W` is not changed.
+If `W` describes a variety in projective space, `L` must be a linear subspace without constant terms.
+
+All paths must end in distinct non-singular points. Otherwise, an error is thrown. See [`witness_set`](@ref) for a version that
+also works if some of the points move to infinity.
+
+### Options
+
+* `show_progress = false`: indicate whether a progress bar should be displayed.
+* `checkpoints`: store intermediate results. See [Checkpoints](@ref).
+* `threading = true`: Enable multi-threading for the computation.
+* `seed = 0`: choose the random seed.
 """
 move_slice(W::WitnessSet, L::LinearSubspace; kwargs...) = _move_slice(W, L, true; kwargs...)
 
@@ -109,10 +116,10 @@ Base.@nospecializeinfer @noinline function _move_slice_impl(
 end
 
 """
-    sample(W; seed = 0, kwargs...)
+    sample(W; seed = 0, options...)
 
-Move a witness set or pseudo-witness set to a fresh random slice and return the new set.
-The keywords are those of [`move_slice`](@ref).
+Compute a new witness set by moving the linear subspace of `W` to a random linear subspace. This also works for pseudo-witness sets.
+The `options` are the same as for [`move_slice`](@ref).
 """
 Base.@nospecializeinfer function sample(@nospecialize(W); seed::Integer = 0, kwargs...)
     rng = Random.Xoshiro(UInt64(seed))
@@ -350,23 +357,18 @@ Base.@nospecializeinfer @noinline function _transport_membership(
 end
 
 """
-    membership(W, x; assume_complete=false, tol=1e-8, ...)
+    membership(W::WitnessSet, x; tol = 1e-8, options...)
 
-Test whether the point `x` lies on the variety of `W`. A point off the equations is a
-`:nonmember`. A match with a witness point gives `:member`. For a projective variety
-every nonzero multiple of `x` gives the same result.
+Test whether the point `x` is contained in the variety described by `W`. Returns `:member`, `:nonmember` or `:inconclusive`.
 
-If the certified witnesses attain a degree bound, the solver can test a slice through
-`x` directly. A certified root within tolerance gives `:member`. An equation that excludes
-the entire tolerance region gives `:nonmember`. Otherwise the solver moves the witness
-slice. A path that ends at `x` gives `:member`. To return `:nonmember` after a move, the
-solver checks that every path arrived at a distinct regular point and none matched.
-For a supplied or partial sample without a trace verdict, it also checks two slice
-directions. `assume_complete = true` skips only this trace check.
+The linear subspace of `W` is moved to a subspace through `x`. If one of the paths ends at `x`, the point is a `:member`. If all paths are
+successful and none of them ends at `x`, it is a `:nonmember`. The moving is skipped, if membership can be decided without it.
 
-The result is `:inconclusive` if the available evidence cannot decide membership.
-The tolerance `tol` is numerical. A close match does not prove exact equality.
-Use `progress` or `show_progress` to report the number of points checked.
+### Options
+
+* `tol = 1e-8`: the tolerance for comparing `x` with the endpoints.
+* `assume_complete = false`: if `true`, it is not checked with a [`trace_test`](@ref) whether witness points are missing in `W`.
+* `show_progress`: indicate whether a progress bar should be displayed.
 """
 function membership(
         W::WitnessSet, x::AbstractVector;
@@ -414,7 +416,7 @@ Base.@nospecializeinfer @noinline function _membership_impl(
         assume_complete::Bool, tolerance::Union{Float64, Tuple{Float64, Float64}}, seed::UInt64,
         workers::Int, @nospecialize(checkpoints), checkpoint_revision::Int, @nospecialize(cache = nothing)
     )
-    # The status API applies a unit scale floor. The Boolean API uses the v2 radius.
+    # The status API applies a unit scale floor. The Boolean API uses max(atol, rtol * norm).
     scale = LinearAlgebra.norm(y, Inf)
     if tolerance isa Float64
         tol = tolerance
@@ -515,16 +517,18 @@ function _passes_trace_test(W::WitnessSet, seed, workers::Int)
 end
 
 """
-    membership(point, W; atol=1e-14, rtol=sqrt(eps()))
-    membership(points, W; atol=1e-14, rtol=sqrt(eps()))
+    membership(x, W::WitnessSet; options...)
+    membership(P, W::WitnessSet; options...)
 
-Return a Boolean or `missing` if the test is inconclusive. Use `membership(W, point)`
-for the explicit status. An incomplete slice cannot establish nonmembership.
-`point in W` returns a Boolean and throws an error if the test is inconclusive.
-By default, the comparison radius is `max(atol, rtol * norm(point, Inf))` on
-the affine chart, as in v2. A zero radius requires exact equality of the computed
-coordinates. To use the status API's tolerance instead, specify a positive finite
-`tol` and omit `atol` and `rtol`.
+Returns a boolean indicating whether the point `x` is contained in the variety described by `W`. For a vector of points `P` this returns a vector.
+If the test is inconclusive, the value is `missing`.
+
+It is also possible to use `x in W`. This throws an error, if the test is inconclusive.
+
+### Options
+
+* `atol = 1e-14` and `rtol = sqrt(eps())`: a point `y` is considered equal to `x` when the distance between `x` and `y` is at most `max(atol, norm(x, Inf) * rtol)`. Alternatively, `tol` uses the tolerance from `membership(W, x)`.
+* `show_progress`: indicate whether a progress bar should be displayed.
 """
 function membership(
         x::AbstractVector{<:Number}, W::WitnessSet;
@@ -595,12 +599,10 @@ function Base.in(x::AbstractVector{<:Number}, W::WitnessSet)
 end
 
 """
-    membership(D::NumericalIrreducibleDecomposition, x; ...)
+    membership(N::NumericalIrreducibleDecomposition, x; options...)
 
-Return `:member` if a component of `D` contains the point `x`, `:nonmember` if no component
-contains it, and `:inconclusive` if a test is not decided. The result is also
-`:inconclusive` if `x` satisfies the equations and no component contains it. Then `D` does
-not contain all components, for example because of `max_codim`.
+Returns `:member`, if one of the components of `N` contains the point `x`, and `:nonmember`, if no component contains it. If this can't be decided, the value is `:inconclusive`.
+This is also the case, if `x` is a solution of the system but not contained in a component of `N`, because then there are components missing in `N`.
 """
 function membership(
         D::NumericalIrreducibleDecomposition, x::AbstractVector{<:Number};
@@ -632,19 +634,21 @@ function _locate(
 end
 
 """
-    membership(point, D::NumericalIrreducibleDecomposition; ...)
-    membership(points, D::NumericalIrreducibleDecomposition; ...)
+    membership(x, N::NumericalIrreducibleDecomposition; options...)
+    membership(P, N::NumericalIrreducibleDecomposition; options...)
 
-Return the components of `D` that contain the point as a vector of witness sets. For a
-vector of points, return one such vector for each point. A warning tells you if a test was
-inconclusive. `point in D` returns a Boolean and throws an error in this case.
+Returns a vector with the components of `N` that contain the point `x`. For a vector of points `P` this returns one such vector for every point.
+Prints a warning, if a test was inconclusive.
 
+It is also possible to use `x in N`. This throws an error, if the test is inconclusive.
+
+### Example
 ```julia
 @var x y
-D = nid([x * y]; projective = false)
-membership([0, 0], D) # both lines
-membership([0, 3], D) # the line x = 0
-[1, 1] in D           # false
+N = nid([x * y]; projective = false)
+membership([0, 0], N) # both lines
+membership([0, 3], N) # the line x = 0
+[1, 1] in N           # false
 ```
 """
 function membership(
@@ -959,14 +963,49 @@ Base.@nospecializeinfer @noinline function _split_witness_impl(
 end
 
 """
-    decompose(W; recover = true, conjugation = true, ...)
+    decompose(W::WitnessSet; options...)
+    decompose(Ws::AbstractVector{WitnessSet}; options...)
+    decompose(N::NumericalIrreducibleDecomposition; options...)
 
-Split a witness set by monodromy. A failed numerical trace on the whole
-sample triggers a search for missing points. The returned decomposition
-stores the accepted sample. The input stays unchanged. Set `recover = false`
-to keep the original labels. Certified tracking never adds numerical points.
-Set `conjugation = false` to use ordinary loops and two trace translations
-for all numerical partitions. See [`monodromy_decompose!`](@ref HomotopyContinuation.Monodromy.monodromy_decompose!).
+This function decomposes a [`WitnessSet`](@ref) or a vector of [`WitnessSet`](@ref) into irreducible components. It is also possible to
+decompose the output of [`regenerate`](@ref) and [`witness_superset`](@ref).
+
+For a vector this returns a vector of witness sets. Otherwise, a [`NumericalIrreducibleDecomposition`](@ref) is returned.
+
+The decomposition is computed by monodromy and the [`trace_test`](@ref). If the trace test shows that there are points missing in the witness set,
+monodromy is also used to search for them. The input is not changed. See also [`monodromy_decompose!`](@ref HomotopyContinuation.Monodromy.monodromy_decompose!).
+
+### Options
+
+* `show_progress`: indicate whether a progress bar should be displayed.
+* `max_loops_no_progress`: the maximal number of monodromy loops without progress.
+* `trace_tol = 1e-6`: the tolerance for the [`trace_test`](@ref).
+* `recover = true`: if `false`, missing points are not searched for.
+* `retry = true`: if `true`, the decomposition is repeated with new loops, when the trace test fails. For `false` the default of `recover` is also `false`.
+* `conjugation = true`: if `true`, complex conjugation is used in the decomposition of real systems.
+* `certified_tracking = false`: if `true`, certified path tracking is used. In this case, missing points are not searched for.
+* `checkpoints`: store intermediate results. See [Checkpoints](@ref).
+* `threading = true`: Enable multi-threading for the computation. The number of available threads is controlled by the environment variable `JULIA_NUM_THREADS`. You can run `Julia` with `n` threads using the command `julia -t n`; e.g., `julia -t 8` for `n=8`.
+* `seed`: choose the random seed. For a `NumericalIrreducibleDecomposition` the seed of `N` is used.
+
+### Example
+The following example decomposes the witness set for a union of two circles.
+
+```julia-repl
+julia> @var x y
+julia> f = (x^2 + y^2 - 1) * ((x-1)^2 + (y-1)^2 - 1)
+julia> W = regeneration([f])
+julia> dec = decompose(W)
+julia> degree.(dec)
+2-element Vector{Int64}:
+ 2
+ 2
+```
+
+The decomposition can be stored in a [`NumericalIrreducibleDecomposition`](@ref) data structure.
+```julia-repl
+julia> N = NumericalIrreducibleDecomposition(dec)
+```
 """
 Base.@nospecializeinfer function decompose(
         D::NumericalIrreducibleDecomposition;
@@ -1031,8 +1070,11 @@ Base.@nospecializeinfer @noinline function _decompose_impl(
 end
 
 """
-Split one witness set and return a decomposition with the path reports.
-For a vector of witness sets, return the component witnesses in input order.
+    decompose(W::WitnessSet; options...)
+    decompose(Ws::AbstractVector{WitnessSet}; options...)
+
+Decompose a witness set into irreducible components. For a vector of witness sets, a vector with the witness sets of all components is returned. The
+components are in the same order as the witness sets in `Ws`.
 """
 Base.@nospecializeinfer function decompose(
         sets::Union{WitnessSet, AbstractVector{WitnessSet}};
@@ -1106,15 +1148,44 @@ _default_nid_method(; dimensions = nothing, start_system = :total_degree, endgam
     :u_regeneration : :slices
 
 """
-    numerical_irreducible_decomposition(F; method=:u_regeneration, seed=nothing, certify_overdetermined=false, ...)
-    nid(F; ...)
+    numerical_irreducible_decomposition(F; options...)
+    nid(F; options...)
 
-Compute a numerical decomposition of the reduced zero set. Each call draws a new seed.
-Use `seed = seed(D)` to repeat the computation of `D`. With checkpoints the default seed is zero.
+Computes the numerical irreducible decomposition of the variety defined by ``F=0``. Returns a [`NumericalIrreducibleDecomposition`](@ref).
 
-If all equations are homogeneous, the variety lies in projective space, and all dimensions are
-projective. Then the solutions are representatives on a random affine chart. Use
-`projective = false` to decompose the affine cone.
+If `F` is a *homogeneous* polynomial system, the variety is a subvariety of projective space and all dimensions are projective.
+
+### Options
+
+* `method`: The method for computing witness supersets. Possible values are
+  - `:u_regeneration` (default): intersect with one equation after the other by u-regeneration. See [`regeneration`](@ref) and [arXiv:2608.01966](https://arxiv.org/abs/2608.01966).
+  - `:regeneration`: the same, but with products of linear forms.
+  - `:slices`: intersect with a random linear subspace for every dimension and call [`solve`](@ref). This is the default, if one of the options `dimensions`, `start_system` or `endgame_options` is used.
+* `show_progress`: indicate whether a progress bar should be displayed. By default, it is displayed on an interactive terminal. See also [progress controls](@ref progress-controls).
+* `sorted`: if `true` (default), the polynomials in `F` will be sorted by degree in increasing order. If `false`, the polynomials in `F` will not be sorted. The third option is `:randomized`, which replaces the polynomials by random linear combinations. Alternatively, `order` is a permutation of the polynomials.
+* `max_codim`: the maximal codimension until which witness supersets should be computed.
+* `max_trials_u_homotopy = 5`: maximal number of random subspaces tried until an intermediate u-regeneration intersection step succeeds.
+* `max_loops_no_progress`: the maximal number of monodromy loops without progress. This can also be given by `monodromy_options = (; max_loops_no_progress = 10)`.
+* `trace_tol = 1e-6`: the tolerance for the [`trace_test`](@ref).
+* `conjugation = true`: if `true`, complex conjugation is used in the decomposition of real systems.
+* `projective = :auto`: if `false`, the affine cone is decomposed when `F` is homogeneous.
+* `certified_tracking = false`: if `true`, certified path tracking is used. See [`certify_path`](@ref HomotopyContinuation.CertifiedPathTracking.certify_path).
+* `certify_overdetermined = false`: if `true`, it is required that all equations are certified when there are more equations than variables. Otherwise, only a square subsystem is certified.
+* `warning = true`: if `true`, prints a warning when an intermediate u-regeneration intersection step fails after all trials.
+* `checkpoints`: store intermediate results. See [Checkpoints](@ref).
+* `threading = true`: Enable multi-threading for the computation. The number of available threads is controlled by the environment variable `JULIA_NUM_THREADS`. You can run `Julia` with `n` threads using the command `julia -t n`; e.g., `julia -t 8` for `n=8`.
+* `seed`: choose the random seed. It is returned by `seed(N)`.
+
+### Multiplicities
+
+Regeneration only finds components without multiplicities. If it can't be excluded that components are missing for this reason, the
+result is marked as partial. In this case, `method = :slices` can be used. If only the intermediate steps have multiplicities, `sorted = :randomized` is sufficient.
+
+### Rational functions
+
+If `F` is a system of rational functions, the numerators are used. Witnesses for which a denominator could be zero are removed.
+
+### Example
 
 ```julia-repl
 julia> @var x y z;
@@ -1127,44 +1198,6 @@ julia> degrees(nid([x^2 + y^2 - z^2]; projective = false))
 Dict{Int64, Vector{Int64}} with 1 entry:
   2 => [2]
 ```
-
-Inspect
-`reports` for unresolved paths and `trace_status` on each returned group.
-The default `method=:u_regeneration` intersects with one equation after the other, see
-[arXiv:2608.01966](https://arxiv.org/abs/2608.01966). `:regeneration` does the same with
-products of linear forms. `:slices` solves each dimension independently. It is the default
-if one of its options `dimensions`, `start_system` or `endgame_options` is used.
-
-Regeneration does not find components with multiplicities. If it discards singular endpoints
-that it cannot explain, the result is marked as partial. Then use `method=:slices`, or
-`sorted=:randomized` if the components are reduced but an intermediate step is not.
-
-`sorted=true` sorts the equations by increasing degree. `sorted=false` keeps their order and
-`sorted=:randomized` replaces them by a random triangular system, see [`regenerate`](@ref).
-`order` accepts a permutation of the equations instead.
-Regeneration uses at most `max_trials_u_homotopy` (default 5) random slices for each
-intersection. `warning=false` hides the warning if some paths fail in the last attempt.
-
-The partition step can reuse complex conjugates for real systems.
-Pass `conjugation = false` to disable reuse. See [`monodromy_decompose!`](@ref HomotopyContinuation.Monodromy.monodromy_decompose!).
-
-HomotopyContinuation certifies the square subproblems and checks all residuals. Set
-`certify_overdetermined = true` to require a common-zero proof when a slice
-has more equations than variables. Without this proof, `certification(W)`
-is `nothing` and `W.square` records the square system and its certificates.
-Rational input and `certified_tracking = true` require the full proof.
-
-For rational equations, HomotopyContinuation computes witnesses for the polynomial
-numerators. It keeps a witness only if interval evaluation of the original
-equations is finite on its root box. Inspect the `:domain` reports for
-excluded or unresolved points. Degrees refer to the polynomial closure.
-
-`progress=:auto` displays stages on an interactive stderr. Pass `false` for
-silence, an IO for a log, `TerminalProgress` for a custom panel, or a
-one-argument function for events. Set `max_loops_no_progress` to fix the
-stagnation limit for both partition attempts (default 15, up to 30 on retry). It can also be
-given as `monodromy_options = (; max_loops_no_progress = 10)`. There is only one progress display,
-so `show_monodromy_progress` has no effect.
 """
 Base.@nospecializeinfer function numerical_irreducible_decomposition(
         F;
@@ -1290,5 +1323,5 @@ Base.@nospecializeinfer @noinline function _nid_impl(
     return D_dec
 end
 
-"""Alias for `numerical_irreducible_decomposition`."""
+"""Calls [`numerical_irreducible_decomposition`](@ref)."""
 const nid = numerical_irreducible_decomposition

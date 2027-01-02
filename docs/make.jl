@@ -13,17 +13,6 @@ for mod in (HomotopyContinuation, HomotopyContinuation.ModelKit)
     @info "Verified $(length(bindings)) exported bindings in $mod"
 end
 
-# The migration guide is also read directly on GitHub. Run its Julia blocks in order.
-module MigrationExamples
-    path = joinpath(@__DIR__, "hc-migration.md")
-    examples = collect(eachmatch(r"(?ms)^```julia\n(.*?)^```", read(path, String)))
-    isempty(examples) && error("No migration examples found")
-    for (i, block) in enumerate(examples)
-        Base.include_string(@__MODULE__, block.captures[1], "$path (example $i)")
-    end
-    @info "Verified $(length(examples)) migration examples"
-end
-
 makedocs(
     sitename = "HomotopyContinuation.jl",
     pages = [
@@ -51,6 +40,7 @@ makedocs(
             "Checkpoints" => "checkpoints.md",
         ],
         "Miscellaneous" => "misc.md",
+        "Package structure" => "structure.md",
     ],
     format = Documenter.HTML(
         prettyurls = get(ENV, "CI", nothing) == "true",

@@ -33,6 +33,16 @@ using Test, HomotopyContinuation, LinearAlgebra, Random
             @test tm.status === :inconclusive && ismissing(tm.in_trop)
         end
 
+        # The option max_tau is the last value of log(t).
+        grid = HomotopyContinuation.NumericalAlgebraicGeometry._polytope_tau_grid
+        @test grid(29.0) == [0.7, 1.6, 2.8, 4.2, 6.0, 8.2, 10.8, 13.8, 17.2, 21.0, 25.0, 29.0]
+        for τ in (1.0, 10.0, 26.0, 40.0)
+            g = grid(τ)
+            @test last(g) == τ && issorted(g) && maximum(diff([0.0; g])) <= 6.0
+        end
+        @test query_newton_polytope(O_cyl, [2.0, 0.3]; max_tau = 40.0).vertex == [2, 0]
+        @test_throws ArgumentError query_newton_polytope(O_cyl, [2.0, 0.3]; max_tau = 0.0)
+
         NP_cyl = newton_polytope(O_cyl; seed = 4)
         @test NP_cyl.affine_dim == 2 && NP_cyl.all_facets_confirmed
         @test Set(NP_cyl.vertices) == Set([[0, 0], [2, 0], [0, 2]])

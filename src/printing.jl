@@ -1,7 +1,7 @@
 module Printing
 
-# Shared text layout for results and progress displays. The layout follows
-# HomotopyContinuation v2: an underlined header, `•` bullets, `name → value`
+# Shared text layout for results and progress displays. The layout consists
+# of an underlined header, `•` bullets, `name → value`
 # field lists, rounded box tables and right-aligned `label: value` blocks.
 # No `export`s: Documenter walks submodules.
 
@@ -67,10 +67,8 @@ end
 """
     _box_table(io, headers, rows; align = :center, highlight = nothing)
 
-Print a table with rounded corners in the layout of v2's PrettyTables output.
-`rows` is a vector of row vectors. `align` is one symbol or one symbol per
-column. `highlight(i, j)` can return a color symbol for the cell in row `i`,
-column `j`; colors are used only if `io` supports them.
+Print a table with rounded corners. Here, `rows` is a vector of row vectors, and `align` is either one symbol or one symbol per
+column. The function `highlight(i, j)` can return a color for the cell in row `i` and column `j`. Colors are only used if `io` supports them.
 """
 @noinline function _box_table(
         @nospecialize(io::IO), headers::AbstractVector, rows::AbstractVector;
@@ -107,7 +105,7 @@ column `j`; colors are used only if `io` supports them.
     return print(io, "╰", join((repeat("─", w + 2) for w in widths), "┴"), "╯")
 end
 
-# Right-aligned `label: value` lines, as in v2's progress meters.
+# Right-aligned `label: value` lines, as in the progress meters.
 function _label_value_lines(pairs; indent::Int = 2)
     isempty(pairs) && return String[]
     width = maximum(p -> textwidth(string(first(p))), pairs)
@@ -154,8 +152,8 @@ Base.hash(r::NamedResult, h::UInt) = hash(_data(r), hash(typeof(r).name, h))
 """
     @named_result Name
 
-Define `struct Name{T<:NamedTuple} <: NamedResult` with one field `data`.
-`Name(nt)` wraps a NamedTuple, `Name(nothing)` returns `nothing`.
+Define the type `struct Name{T<:NamedTuple} <: NamedResult` with one field `data`.
+Then, `Name(nt)` wraps the named tuple `nt`, and `Name(nothing)` returns `nothing`.
 """
 macro named_result(name)
     return quote

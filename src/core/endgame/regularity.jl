@@ -77,63 +77,48 @@ const CONFIRM_DISTANCE = 0.1
 const REWIND_RATIO = 10
 
 """
-    EndgameOptions(; kwargs...)
+    EndgameOptions(; options...)
+    EndgameOptions(targets, profile = :default; options...)
 
-- `boundary = 0.1`: remaining time `r_e = 1 - t` where the endgame starts
-- `boundary_forcing = true`: in `solve`, allow strongly contracting Float64 Newton
-  corrections to stop at a relative error target inside the first pass and the
-  direct finish. Boundary points, endpoints and endgame samples keep their full
-  accuracy requirements.
-- `method = :auto`: `:power_series`, `:cauchy` or `:auto` (power series, then Cauchy if
-  it gives up)
-- `sample_ratio = 0.25`: geometric ratio of the sample radii
-- `n_samples = 3`: samples (value and derivative) in the Hermite fit of the power series
-- `max_winding = nothing`: try 16; Cauchy may follow a near-circular sheet orbit for up
-  to 32 turns. An integer sets a strict limit for both the power series and Cauchy.
-- `tol = 1e-12`: two successive estimates (relative, projective) that agree this well win
-- `min_radius = 1e-14`: smallest sample radius
-- `finish_budget = 150`: steps of the plain tracking attempt from the boundary
-- `infinity_threshold = 1e10`: an endpoint with |xᵢ/sᵢ| beyond this (projective
-  |ẑ₀| below its inverse) is at infinity
-- `cauchy_points = 8`: chords per Cauchy loop
-- `sing_cond = 1e15`: condition number (rows and columns equilibrated) above which an
-  endpoint counts as regular only if it certifies (Krawczyk; systems `certify` accepts)
-- `cluster_rtol = 1e-4`: singular endpoints within this relative distance are one point
-  (used by `solve`)
-- `confirm = :all` allows a second chart search and tracking from the boundary
-  for doubtful infinity estimates. A large finite root can look like a pole.
-  The fast profile for isolated roots uses `confirm = :finite`. It keeps the
-  direct finish and the initial projective check. If samples indicate infinity,
-  it skips the additional tracking attempt.
-  Both modes check failed paths and doubtful singular clusters. Use `:none`
-  to disable confirmation.
-- `confirm_budget = 2000`: step budget of the confirmation
-- `rational_recovery_budget = 0`: work units for each additional tracking attempt
-  after a possible rational pole in `solve`. The thorough profile uses 2048. Zero
-  disables recovery. This check applies to square, interpreted parameter homotopies
-  with variable denominators, confirmation and certification enabled. It retries
-  a suspected pole or a step-size failure from the boundary. The target must certify
-  with nonzero denominators, be distinct from all certified regular endpoints and
-  pass a reverse check to the same certified boundary root. The reverse check does
-  not certify the intervening path.
-- `segment_budget = 300`: step budget of one endgame segment (sample interval or chord)
-- `max_qd_retries = 0`, `max_qd_detours = 0`, `allow_cauchy_qd = false`:
-  the default and fast profiles use no quad-double recovery in the endgame.
-  The thorough profile permits two direct quad-double retries, six complex
-  detours and quad-double retries of Cauchy segments. These settings apply
-  only to recovery. They do not change tracking up to the boundary.
-- `max_dd_steps = 600`, `max_qd_steps = 100`, `max_cost_units = 25_000`:
-  per-attempt precision and work limits for finish, sampling and confirmation.
-  The main tracker has separate limits. The cumulative Cauchy search uses
-  `max_total_cost`.
-- `max_precision = :double_double`: highest precision the direct finish, samples
-  and ordinary confirmation can select. The tracker can impose a lower limit.
-  If a path already needs quad-double precision at the boundary, the endgame
-  keeps that precision. Explicit quad-double recovery uses separate trackers.
-- `polish_cond = 1e5`: `polish_cond` of the endgame's trackers (see
-  [`TrackerOptions`](@ref); `Inf` turns the polish off): their accepted points are
-  converged to the arithmetic's floor once the path is ill-conditioned; below r ≈ 1e-6
-  the steps otherwise shrink like 1/cond (RC, #574's diverging paths)
+Options controlling the behaviour of an [`EndgameTracker`](@ref). Here, `targets` is `:regular`, `:isolated` or `:all`, and the `profile` is `:fast`, `:default` or `:thorough`. They are the same as in [`solve`](@ref)
+and determine the default values. The values below are those without a profile.
+
+## Options
+
+* `boundary = 0.1`: The point `t` in time where the endgame starts.
+* `method = :auto`: The method for singular endpoints. Possible values are `:power_series`, `:cauchy` and `:auto`. For `:auto` the power series method is used first, and Cauchy's endgame is used if this is not successful.
+* `max_winding = nothing`: The maximal winding number which is attempted. By default, this is 64 for the power series method (see `max_winding_search`) and 32 for Cauchy's endgame, where winding numbers larger than 16 are only
+  attempted if the path looks promising.
+* `tol = 1e-12`: The endgame is finished if two successive estimates of the endpoint agree up to this relative tolerance.
+* `infinity_threshold = 1e10`: An endpoint is considered to be at infinity if a coordinate is larger than this relative to its scale.
+* `sing_cond = 1e15`: If the condition number of the Jacobian is larger than this, a solution is only considered non-singular if it can be certified. If certificates are available, this is already the case for
+  condition numbers larger than `1e12`.
+* `cluster_rtol = 1e-4`: Singular endpoints with a relative distance smaller than this are considered as the same solution. This is used by [`solve`](@ref).
+* `confirm = :all`: Whether doubtful results are checked by tracking the path to ``t=0``. For `:finite` paths that seem to diverge are not checked, and for `:none` there is no check. The
+  profile `:fast` uses `:finite` for `targets = :isolated`. Note that a solution with very large coordinates can look like a diverging path.
+
+### Parameters
+These parameters control the behaviour during the endgame.
+
+* `sample_ratio = 0.25`: The ratio of two successive values of `t` at which the path is sampled.
+* `n_samples = 3`: The number of samples for the power series method.
+* `cauchy_points = 8`: The number of line segments of a loop in Cauchy's endgame.
+* `min_radius = 1e-14`: The smallest value of `t` at which the path is sampled.
+* `boundary_forcing = true`: Whether [`solve`](@ref) can use a larger tolerance for Newton's method between the endpoints of a path. The endpoints and the samples are always computed with full accuracy.
+* `polish_cond = 1e5`: If the condition number is larger than this, there are additional Newton steps during the endgame. See [`TrackerOptions`](@ref). Use `Inf` to disable this.
+
+### Limits
+
+* `finish_budget = 150`: The maximal number of steps for tracking the path directly to ``t=0``. This is attempted first.
+* `segment_budget = 300`: The maximal number of steps between two samples.
+* `confirm_budget = 2000`: The maximal number of steps for checking a result, see `confirm`.
+* `max_dd_steps = 600`, `max_qd_steps = 100` and `max_cost_units = 25_000`: The limits for a single attempt as in [`TrackerOptions`](@ref). They do not apply before the endgame starts.
+* `max_total_cost = 20_000`: The limit for the total work in the endgame of a path, in the same units as `max_cost_units`.
+* `max_precision = :double_double`: The highest precision in the endgame. If a path already needs quad-double arithmetic when the endgame starts, this is still used.
+* `max_qd_retries = 0`, `max_qd_detours = 0` and `allow_cauchy_qd = false`: Whether a failed endgame is repeated in quad-double arithmetic. These are the number of
+  attempts on the same path, the number of attempts on a different path in the complex plane, and whether quad-double arithmetic is used in Cauchy's endgame. The profile `:thorough` uses the values `2`, `6` and `true`.
+* `rational_recovery_budget = 0`: The limit for the work of an additional attempt for paths which seem to end in a pole of a rational system. The profile `:thorough` uses `2048`.
+  This is only used by [`solve`](@ref) for square parameter homotopies with variables in the denominators. A solution that is found in this way is only accepted if it is certified and distinct from all other solutions.
 """
 Base.@kwdef struct EndgameOptions
     boundary::Float64 = 0.1
@@ -243,19 +228,20 @@ Base.show(io::IO, ::MIME"text/plain", o::EndgameOptions) =
 """
     EndgameResult
 
-`kind` is `:regular`, `:singular`, `:at_infinity` or `:failed`; `x` the endpoint (for
-`:at_infinity` and `:failed` the last point tracked), `winding` the winding number (1 for a
-regular endpoint), `accuracy` the agreement of the last two estimates (or the last Newton
-update for a regular endpoint), `cond` the column-scaled condition number at `x` (NaN if
-not computed), `radius` the remaining time of the last sample (0 if tracked to the end),
-`steps` all tracker steps of the endgame (accepted + rejected). `confirmation` is how the
-confirmation by tracking ended (the tracker status, e.g. `:max_steps` when it ran out of
-`confirm_budget` while still moving; `:none` if there was none): a verdict whose
-confirmation ran out of budget is unresolved. `:unconfirmed_infinity` means that
-the samples indicated infinity and the solver skipped further confirmation.
-`:rational_recovered` identifies a certified regular root recovered by `solve`.
-Its reverse check covers the last segment. The record's `reverse` field still refers
-to the segment from the boundary back to the start.
+The result of the [`endgame`](@ref) for a single path.
+
+## Fields
+
+* `kind`: One of `:regular`, `:singular`, `:at_infinity` and `:failed`.
+* `x`: The endpoint. If `kind` is `:at_infinity` or `:failed`, this is the last point that was computed.
+* `winding`: The winding number. It is 1 for regular endpoints.
+* `accuracy`: The difference of the last two estimates of the endpoint. For a regular endpoint this is the size of the last Newton update.
+* `cond`: The condition number of the Jacobian at `x`, or `NaN` if it was not computed.
+* `radius`: The last value of `t` at which the path was sampled. It is 0 if the path was tracked to the end.
+* `steps`: The number of accepted and rejected steps in the endgame.
+* `confirmation`: The result of checking the endpoint by tracking the path to ``t=0``, or `:none` if this was not done. Usually, this is the status of the [`TrackerResult`](@ref). For `:max_steps`
+  the number of steps was not sufficient, so that the result is not confirmed. For `:certified_infinity` it is proven that the path diverges. For `:unconfirmed_infinity` the path seems to diverge, but this was not checked. For `:rational_recovered` the
+  solution was found by an additional attempt, see the option `rational_recovery_budget` of [`EndgameOptions`](@ref).
 """
 struct EndgameResult
     kind::Symbol
@@ -276,8 +262,7 @@ EndgameResult(kind, x, winding, accuracy, cond, radius, steps, confirmation) =
 """
     Endgame(H::AbstractHomotopy, starts; options = TrackerOptions(), endgame = EndgameOptions())
 
-Endgame state for the homotopy `H` (trackers for the endgame segments and the finish
-attempt, the projective patch). `starts` sets the problem scale (see [`set_scale!`](@ref)).
+Contains the necessary data structures for the [`endgame`](@ref) of the homotopy `H`. The start solutions `starts` are only used for the scale of the coordinates, see [`set_scale!`](@ref).
 """
 mutable struct Endgame{H <: AbstractHomotopy, T <: Tracker, Sym}
     homotopy::H

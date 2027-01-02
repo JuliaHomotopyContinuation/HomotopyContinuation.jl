@@ -1,44 +1,30 @@
 # HomotopyContinuation in WebAssembly
 
-The browser build solves square polynomial systems and samples affine
-complete intersections with full adaptive Float64 / double-double / quad-double
-tracking and `CDisk` / `DDDisk` Krawczyk certification. It prepares the
-interpreter from the input equations, tracks paths, runs the numerical endgame
-and checks regular roots. A web page can load the module without a server or
-a Julia installation.
+This directory contains a version of HomotopyContinuation.jl that can be used in a web page. Neither a server nor an installation of Julia is needed. It solves square systems of polynomial equations and computes points on affine complete intersections. Paths are tracked in double, double-double and quad-double precision, and there is an endgame for singular solutions. Regular solutions are certified by Krawczyk's method in double and double-double precision.
 
-The [API guide](PACKAGE.md) covers monodromy, total degree, reusable parameter
-families, affine sections, deflation, witness sets, adaptive precision and the
-direct Wasm interface.
+The [description of the library](PACKAGE.md) contains examples for monodromy, total degree homotopies, systems with parameters, affine linear slices, deflation, witness sets and the direct interface to the WebAssembly module.
 
 ## Build
 
-Run the following commands in this directory. The tested toolchain uses Julia
-1.13.3 and Node.js 24. The build also needs Make, curl, sha256sum/shasum, tar and zip.
-The first build downloads the compiler and Julia dependencies.
+The module was tested with Julia 1.13.3 and Node.js 24. In addition, Make, curl, sha256sum/shasum, tar and zip are needed. To build it run the following command in this directory. In the first run the compiler and the dependencies for Julia are downloaded.
 
 ```sh
 make
 ```
 
-Set `JULIA` to select a Julia executable.
-Open the generated `build/wasm/index.html` in a browser with WasmGC support.
+Another Julia executable can be chosen with the variable `JULIA`. The result consists of the following files.
 
 | Offline page | Library archive |
 | --- | --- |
 | `build/wasm/index.html` | `build/homotopy-continuation-wasm.zip` |
 
-The page embeds the module and adapter. For a separate application, use
-`systems.wasm` with the optional `solver.mjs` adapter from the archive.
-The build reports the size of each file before and after gzip compression.
+The page `index.html` contains the module and can be opened without an internet connection. The browser must support WasmGC. For your own application use `systems.wasm` from the archive. The file `solver.mjs` is an optional interface for JavaScript. During the build the size of each file is printed, with and without gzip compression.
 
-## Test
+## Tests
 
-After the build, run `make check`. It runs the Julia tests, the Node tests,
-the direct Wasmtime tests, and the native / LAPACK-free Julia profile tests.
-The Wasmtime tests use `uv` to install the pinned version of Wasmtime specified
-in `test/gc-standalone.py`. Use `make test` to rebuild first.
-For the browser tests, install the test dependencies and select the engines.
+After the module has been built, the tests can be run by `make check`. There are tests in Julia, in Node.js and in Wasmtime, and tests for the native version of the package with and without LAPACK. For Wasmtime, the version given in `test/gc-standalone.py` is installed by `uv`. With `make test` the module is built again before the tests.
+
+The tests in browsers need the following packages.
 
 ```sh
 npm ci
@@ -46,14 +32,9 @@ npx playwright install chromium firefox webkit
 make test-node BROWSERS="chromium firefox webkit"
 ```
 
-The tests cover regular and singular endpoints, invalid inputs, parameter
-batches, affine sections and instance reuse. The runtime tests include
-five variables, 32 start points, powers above three, Jacobian minors,
-witness sets and trace tests. The route tests check entry into all thirteen
-endgame stages, and the precision tests compare extended-precision limbs
-against high-precision reference values.
+The tests contain regular and singular endpoints, invalid inputs, several target parameters, affine linear slices, and using one instance several times. There are examples with five variables, with 32 start solutions, with exponents larger than three, and examples for minors of the Jacobian matrix, witness sets and trace tests. It is also tested that all thirteen steps of the endgame are reached, and the numbers in extended precision are compared with reference values in high precision.
 
-Run the standard Julia suite from the repository root in a fresh process.
+The usual tests for the Julia package are run from the root of the repository in a new process.
 
 ```sh
 julia --project=. -e 'using Pkg; Pkg.test()'
@@ -61,39 +42,14 @@ julia --project=. -e 'using Pkg; Pkg.test()'
 
 ## Implementation
 
-- `Project.toml` sets the HomotopyContinuation build preference `wasm_profile = "wasm"`.
-  It enables all core engine features except Arb (`Arblib`) and LAPACK:
-  adaptive DD/QD tracking, `CDisk`/`DDDisk` Krawczyk certification, positive-dimensional
-  branch checks, Schur/sparse LU, projective charts (non-Arb), `AnonymousHomotopy`,
-  and valuations. Native Julia keeps its usual compiled evaluators, LAPACK, Arb
-  certification, SIMD kernels, and precompile workload. The separate `lapackfree/`
-  project tests pure-Julia factorizations with the native profile.
-- `setup.sh` pins the source revisions and archive hashes of
-  [WasmCodegen](https://github.com/JuliaWASM/WasmCodegen.jl) and
-  [WasmBuilder](https://github.com/gbaraldi/WasmBuilder.jl).
-- `src/equations.jl` parses an expression tree and expands it into terms
-  for coefficient homotopies. Literal constants use Float64; complex
-  coefficients use two Float64 values.
-- For new polynomial supports, `src/sparse.jl` builds only the evaluation
-  instructions. ModelKit uses forward differentiation of those instructions
-  for tracking and interval checks. The dense cubic ABI keeps the optimized
-  ModelKit tapes that Julia builds on the host.
-- Both paths use HomotopyContinuation's `InterpretedSystem`, `Tracker` and `Endgame`.
-  WasmCodegen compiles the functions reachable from the exported entry
-  points. The build fails on unsupported operations or host imports.
-- `src/solve.jl` schedules a serial total-degree or monodromy solve.
-  `src/prepared.jl` stores the start system and tracks batches of targets.
-- `src/deflation.jl` adds Jacobian minors and checks the numerical rank of
-  the augmented system. `src/witness.jl` selects a complex slice, tracks two
-  parallel translations and calls HomotopyContinuation's relative trace error calculation.
-- `src/boxes.jl` uses ModelKit `CDisk` and `DDDisk` complex balls for Krawczyk
-  certification. A certificate applies to the expanded Float64 polynomial. It
-  does not certify the path or the multiplicity of a singular root.
-- `src/interface.jl` defines the ABI. `build.mjs` uses the Julia field
-  names to generate the adapter and the offline page. Each solver object
-  owns one Wasm instance. Use a web worker for long batches.
+- In `Project.toml` the preference `wasm_profile = "wasm"` is set for HomotopyContinuation. This version does not use Arb (`Arblib`) and LAPACK. It contains path tracking in double-double and quad-double precision, certification with `CDisk` and `DDDisk`, the tests for positive-dimensional components, the Schur complement and sparse LU factorizations, projective charts, `AnonymousHomotopy`, and valuations. The native version of the package is not changed by this. In the separate project `lapackfree/` the factorizations written in Julia are tested with the native version.
+- `setup.sh` contains the versions and the hashes of [WasmCodegen](https://github.com/JuliaWASM/WasmCodegen.jl) and [WasmBuilder](https://github.com/gbaraldi/WasmBuilder.jl).
+- `src/equations.jl` reads the equations and expands them into terms for coefficient homotopies. Coefficients are stored in double precision. Complex coefficients consist of two numbers of type `Float64`.
+- `src/sparse.jl` generates the instructions for evaluating a new system. Derivatives for path tracking and for interval arithmetic are computed by forward differentiation of these instructions. For dense systems of degree at most three, the instructions are generated by Julia when the module is built.
+- In both cases `InterpretedSystem`, `Tracker` and `Endgame` from HomotopyContinuation are used. All functions that can be reached from the exported functions are compiled by WasmCodegen. The build stops with an error, if a function is not supported or if it needs a function from the host.
+- `src/solve.jl` solves a system by a total degree homotopy or by monodromy, one path after the other. `src/prepared.jl` stores the start system and tracks the solutions to several targets.
+- `src/deflation.jl` adds minors of the Jacobian matrix to the system and computes the numerical rank. `src/witness.jl` chooses a complex linear slice, moves it in parallel to two other slices and computes the relative error of the trace.
+- `src/boxes.jl` certifies solutions with the complex balls `CDisk` and `DDDisk` from ModelKit. A certificate is for the expanded polynomial with coefficients of type `Float64`. It does not prove anything about the path or the multiplicity of a singular solution.
+- `src/interface.jl` defines the functions of the module. In `build.mjs` the interface for JavaScript and the offline page are generated from the names of the fields in Julia. Every solver object has its own instance of the module. For long computations a web worker should be used.
 
-The browser module has no Arb fallback, general numerical irreducible
-decomposition or internal parallel scheduler. A result can be partial. Check
-both `certified` and `reachedBound` before using a result as a complete set of
-regular roots.
+In the browser, there is no certification in arbitrary precision, no numerical irreducible decomposition and no parallel computation. The result can be incomplete. Only if both `certified` and `reachedBound` are true, all regular solutions were found.

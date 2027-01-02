@@ -102,13 +102,13 @@ const HARNESS_SYSTEMS = [
     "tier_b/katsura10.toml",
     "hcjl/cyclooctane.toml",
     "tier_a/steiner_conics.toml",
-    # from v2 issues (random → random here; → instance in benchmarks/hc/reference.jl)
+    # from GitHub issues (random → random here; → instance in benchmarks/reference/reference.jl)
     "tier_b/zero_solution_constant_path_issue647.toml",
     "tier_a/biquadratic_factorization_issue649.toml",
     "tier_c/bicritical_cycle_issue502.toml",
     "tier_c/rc_circuit_badly_scaled_issue414.toml",
     "tier_c/jacobian_3torsion_genus3_issue574.toml",
-    # hard: full solution sets from benchmarks/hc/solution_sets.jl
+    # hard: full solution sets from benchmarks/reference/solution_sets.jl
     "hcjl/tritangents.toml",
     "hcjl/fano_quintic_lines.toml",
     "tier_a/alt_nine_point_four_bar.toml",

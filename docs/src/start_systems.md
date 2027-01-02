@@ -13,9 +13,7 @@ multihomogeneous_bezout_number
 HomotopyContinuation.find_optimal_partition
 ```
 
-Use [`bezout_number`](@ref) for the total-degree bound. Use
-[`paths_to_track`](@ref) with the same options as [`solve`](@ref) to
-count the paths for a particular start system.
+The number of paths for a total degree start system is returned by [`bezout_number`](@ref).
 
 ```@example
 using HomotopyContinuation #hide
@@ -34,7 +32,7 @@ PolyhedralStartSolutionsIterator
 mixed_volume
 ```
 
-Set `only_non_zero = true` to exclude solutions with zero coordinates.
+With `only_non_zero = true` only solutions without zero coordinates are computed.
 
 ```@example
 using HomotopyContinuation #hide
@@ -50,10 +48,8 @@ m = count(is_success, track.(tracker, starts))
 
 ## Overdetermined
 
-A solution of a square subsystem can fail one of the original equations.
-Use [`OverdeterminedTracker`](@ref) to check each endpoint. If the original
-system has parameters, set their target values with [`fix_parameters`](@ref)
-before you construct the randomized system.
+For overdetermined systems a square system is solved. The [`OverdeterminedTracker`](@ref) checks whether the computed
+solutions are also solutions of the original system. If not, they are called excess solutions.
 
 ```@example
 using HomotopyContinuation #hide
@@ -68,8 +64,7 @@ negative = track(T, [-2.0])
 solution(positive), is_excess_solution(negative)
 ```
 
-The square subsystem uses the first equation. Both paths reach roots of
-that equation. Only the positive root satisfies `x - 1 = 0`.
+Here, ``x=-1`` is an excess solution, because it does not satisfy ``x-1=0``.
 
 ```@docs
 OverdeterminedTracker

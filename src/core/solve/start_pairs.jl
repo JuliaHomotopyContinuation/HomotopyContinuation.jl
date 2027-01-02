@@ -44,7 +44,7 @@ end
 """
     start_parameters!(S::Solver, p)
 
-Set the start parameters of `S` to `p`.
+Set the start parameters of the solver `S` to `p`.
 """
 function start_parameters!(S::Solver, p)
     isnothing(S.ab_initio) || throw(ArgumentError("expected a parameter solver"))
@@ -54,7 +54,7 @@ end
 """
     target_parameters!(S::Solver, q)
 
-Set the target parameters of `S` to `q`.
+Set the target parameters of the solver `S` to `q`.
 """
 function target_parameters!(S::Solver, q)
     isnothing(S.ab_initio) || throw(ArgumentError("expected a parameter solver"))
@@ -63,16 +63,25 @@ function target_parameters!(S::Solver, q)
 end
 
 """
-    solver_startsolutions(F; start_system=:auto, generic_parameters=nothing, ...)
-    solver_startsolutions(F, starts; start_parameters, target_parameters, ...)
-    solver_startsolutions(G, F, starts; gamma = 1, ...)
-    solver_startsolutions(H, starts; ...)
+    solver_startsolutions(F; options...)
+    solver_startsolutions(F, starts; start_parameters, target_parameters, options...)
+    solver_startsolutions(G, F, starts; gamma = 1, options...)
+    solver_startsolutions(H, starts; options...)
 
-Return a reusable solver and its starts. Use `track.(solver, starts)` for
-individual paths. Keep each indexed start with its solver. For parameter
-tracking, supply the initial fiber in `generic_parameters`.
-Set `seed` here to repeat the construction. Both `solve(solver)` and
-`solve(solver, starts)` report this seed when it is known.
+Takes the same input as [`solve`](@ref) but instead of directly solving the problem
+returns a [`Solver`](@ref) struct and the start solutions.
+
+If `F` has parameters, it is also possible to give `generic_parameters`. Then, the system is first solved for these parameters, and the solutions are
+the start solutions. If `starts` is given, `generic_parameters` are the parameters of these solutions.
+
+## Example
+
+Calling `solve(args...; kwargs...)` is equivalent to
+```julia
+solver, starts = solver_startsolutions(args...; kwargs...)
+solve(solver, starts)
+```
+Single paths can be tracked with `track.(solver, starts)`.
 """
 function solver_startsolutions end
 
@@ -149,7 +158,7 @@ export slice, fixed
 """
     fixed(F::System)
 
-Prepare `F` for a fast numerical evaluation. The same as [`InterpretedSystem`](@ref)`(F)`.
+Constructs an [`InterpretedSystem`](@ref) from `F`. This is used for the numerical evaluation of `F`.
 """
 function fixed(F::System; compile = nothing)
     isnothing(compile) || _legacy_compile(compile, :fixed)
@@ -163,7 +172,7 @@ end
 """
     slice(F, L::LinearSubspace)
 
-The system `F` restricted to the linear subspace `L`. The same as `F ∩ L`, but `F` and `L` are kept
+Construct the intersection of the system `F` with the linear subspace `L`. This is the same as `F ∩ L`, but here `F` and `L` are stored
 separately.
 """
 slice(F, L::LinearSubspace) = Slice(F, L)
@@ -223,7 +232,7 @@ _slice_system(F) = _unwrap_modelkit_system(F)
     intersect(F::System, L::LinearSubspace)
     F ∩ L
 
-Return the system with the equations of `F` and the linear equations of `L`.
+Returns the system which consists of the equations of `F` and the linear equations of `L`.
 """
 Base.intersect(F::Union{System, InterpretedSystem}, L::LinearSubspace) = _sliced_system(_slice_system(F), L)
 Base.intersect(L::LinearSubspace, F::Union{System, InterpretedSystem}) = F ∩ L

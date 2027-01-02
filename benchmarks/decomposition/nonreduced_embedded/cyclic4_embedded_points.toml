@@ -59,4 +59,4 @@ method = "HomotopyContinuation.jl 2.22.4 nid (sorted = :randomized)"
 hcjl_nid_matches = true
 hcjl_nid_time_s = 6.81
 hcjl_nid_sorted = "randomized"
-notes = "v2 nid returns EMPTY [] with BOTH default sorted=true and sorted=false because V(f1,f2) has multiplicity 2; recovers [1 => [2, 2]] with sorted=:randomized. Ignores the 8 embedded singular points."
+notes = "V(f1,f2) has multiplicity 2, so that no component is found if f1 and f2 are used first. With randomized equations the components [1 => [2, 2]] are found. The 8 embedded singular points are not part of this decomposition."

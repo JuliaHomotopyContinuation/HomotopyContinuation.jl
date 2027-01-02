@@ -1,14 +1,19 @@
 export deflate_lvz
 
 """
-    deflate_lvz(F, L, point; max_depth=4, rtol=1e-9, seed=0, threading=true)
+    deflate_lvz(F, L, point; options...)
 
-Slice-constrained Leykin-Verschelde-Zhao (LVZ) lifted deflation (adapted from
-Bertini's `deflation.c` / `membership_junk.c`). Augments `F(x) = 0` with auxiliary
-nullvector variables `ξ` constrained strictly to `ker(L.A)` rather than expanding
-`binomial(m, k) * binomial(n, k)` symbolic Jacobian minors. Because parallel slice
-translates `L.A * x = L.b + v` preserve `ker(L.A)`, the deflated system works
-directly in parallel-slice transport, monodromy, and trace tests at high codimension.
+Deflates the singular solution `point` of `F` on the linear subspace `L` with the method of Leykin, Verschelde and Zhao. For this, new variables for a vector in the kernel of the Jacobian matrix
+are added. Returns an [`LVZDeflation`](@ref).
+
+Here, only kernel vectors that are parallel to `L` are considered. Therefore, the deflated system can also be used for linear subspaces parallel to `L`, for instance in a trace test.
+
+### Options
+
+* `max_depth = 4`: the maximal number of deflation steps.
+* `rtol = 1e-9`: the relative tolerance for the numerical rank.
+* `seed = 0`: the random seed.
+* `threading = true`: enable multi-threading.
 """
 function deflate_lvz(
         F, L::LinearSubspace, point::AbstractVector;
@@ -188,9 +193,9 @@ end
 """
     LVZDeflation
 
-Result of [`deflate_lvz`](@ref). Fields: `system` and `slice` (the deflated system and
-slice), `point` (the deflated point), `ambient_point`, `cert` (certificate of the
-regular point, or `nothing`), `square`, `depth`, `ambient_dim`, `lifted_dim`, `ranks`,
+The result of [`deflate_lvz`](@ref). The fields are `system` and `slice` (the deflated system and the
+linear subspace), `point` (the solution of the deflated system), `ambient_point` (its original coordinates), `cert` (the certificate of the
+point, or `nothing`), `square`, `depth`, `ambient_dim`, `lifted_dim`, `ranks`,
 `regular` and `parallel_invariant`.
 """
 @named_result LVZDeflation

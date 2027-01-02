@@ -686,19 +686,19 @@ end
 
 """
     start_pair(F; prior_parameters = nothing, rng = Random.Xoshiro(), max_tries = 100)
-        -> Union{Tuple{Vector{ComplexF64},Vector{ComplexF64}},Nothing}
 
-Find a regular generic start pair `(x₀, p₀)` satisfying `F(x₀; p₀) = 0` for a square
-parameterized system (`nparameters(F) > 0`) using a 3-tier strategy:
+Try to find a pair `(x₀, p₀)` for the system `F` such that `F(x₀; p₀) = 0` and `x₀` is a regular solution. Returns `nothing` if no
+pair was found. The system must have at least as many equations as variables.
 
-1. **Tier 1 (linear in `p`)**: solves any parameter-free equations `F_{I₀}(x₀) = 0` first,
-   then projects a dense scale-matched complex prior `p_rand` onto the affine solution
-   subspace `p₀ = p_rand - A(x₀)⁺ F(x₀; p_rand)` (keeping all `k` parameters generically
-   nonzero) and polishes `x₀` in double-double precision.
-2. **Tier 2 (nonlinear in `p` or `k < m_p`)**: damped underdetermined QR-Newton jointly on
-   `(x, p) ∈ ℂ^(n+k)` using exact analytic `[J_x F  J_p F]` from `ModelKit` (zero finite
-   differences).
-3. **Tier 3 (fallback)**: tracks 1 path of the offset homotopy `F(x; p₀) - c F(x_init; p₀) = 0`.
+If the parameters only occur linearly in `F`, the equations without parameters are solved first. This gives `x₀`, and then `p₀` is obtained by solving a linear system.
+Otherwise, a random pair is sampled and Newton's method in variable *and* parameter space is performed. If this is not successful, a random pair `(x₁, p₀)` is
+sampled and a path of the homotopy `F(x; p₀) - t * F(x₁; p₀)` is tracked from ``t=1`` to ``t=0``.
+
+### Options
+
+* `prior_parameters`: Parameters whose absolute values are used as the scale for the random parameters.
+* `rng`: The random number generator.
+* `max_tries = 100`: The maximal number of attempts for each of the methods.
 """
 function start_pair(
         F::ModelKit.System;

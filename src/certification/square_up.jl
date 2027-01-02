@@ -3,15 +3,12 @@ export square_up, excess_solution_check, is_excess_solution
 """
     SquaredSystem
 
-An overdetermined system `original` (`m × n`, `m ≥ n`) squared up to `squared = A * original`
-via [`square_up`](@ref).
+A square system `squared = A * original`, where `original` is an overdetermined system and `A` is a matrix. It is constructed with [`square_up`](@ref).
 
-When tracked through [`ParameterHomotopy`](@ref HomotopyContinuation.HCCore.ParameterHomotopy) and [`solve`](@ref HomotopyContinuation.HCCore.solve) / [`Solver`](@ref HomotopyContinuation.HCCore.Solver),
-endpoints are tracked on `squared`, then filtered against `original` via
-[`excess_solution_check`](@ref): spurious roots of `A * F = 0` that do not satisfy `F = 0`
-are tagged `status === :excess_solution` (counted by [`nexcess_solutions`](@ref HomotopyContinuation.HCCore.nexcess_solutions) and
-excluded from [`solutions`](@ref)). Use `certify = :full` to require a proof
-that a regular endpoint satisfies all original equations.
+A `SquaredSystem` can be used in a [`ParameterHomotopy`](@ref HomotopyContinuation.HCCore.ParameterHomotopy), in [`solve`](@ref HomotopyContinuation.HCCore.solve) and in a [`Solver`](@ref HomotopyContinuation.HCCore.Solver).
+In this case, the paths are tracked for `squared`. Afterwards, [`excess_solution_check`](@ref) is used to find the solutions of `squared` which
+are not solutions of `original`. They have the status `:excess_solution` and are not returned by [`solutions`](@ref). See also [`nexcess_solutions`](@ref HomotopyContinuation.HCCore.nexcess_solutions).
+Use `certify = :full` to also certify that the non-singular solutions satisfy all equations of `original`.
 """
 struct SquaredSystem
     squared::ModelKit.InterpretedSystem
@@ -125,18 +122,19 @@ function _dense_squaring_matrix(sys::ModelKit.System, seed_u64::UInt64)
 end
 
 """
-    square_up(F; mode::Symbol = :matroid, seed = nothing, fixed = 0) -> SquaredSystem
+    square_up(F; mode = :matroid, seed = nothing, fixed = 0)
 
-Square up an overdetermined system `F` (`m ≥ n`) into a square `n × n` (or rank `r × n`)
-[`SquaredSystem`](@ref) `A * F` preserving `F.defs` without DAG expansion.
+Construct a [`SquaredSystem`](@ref) from an overdetermined system `F`. Its equations are linear combinations of the equations of `F`.
 
-- `mode = :matroid` (default): circuit-localized sparse squaring via
-  `ModelKit.matroid_circuit_squaring`, keeping block-local redundant constraints confined to
-  their own variable blocks.
-- `mode = :dense`: equilibrated `[I_n R] P F` dense random squaring.
-- `mode = :degree` keeps the highest-degree equations. It adds random
-  multiples of the remaining equations to them. Set `fixed` to retain
-  that many final equations without change, for example chart equations.
+### Options
+
+* `mode = :matroid`: How to choose the linear combinations.
+    - `:matroid`: Every redundant equation is only added to those equations on which it depends according to the Jacobian matrix. In this way, equations which only
+      involve some of the variables are not mixed with the other equations.
+    - `:dense`: Random multiples of the redundant equations are added to all other equations.
+    - `:degree`: The equations of highest degree are kept, and random multiples of the remaining equations are added to them.
+* `fixed = 0`: The number of equations at the end of `F` that are not changed. This is only possible for `mode = :degree`.
+* `seed`: The random seed.
 """
 function square_up(
         F::Union{ModelKit.System, ModelKit.InterpretedSystem};
@@ -200,19 +198,13 @@ function _squared_system(sys, F_orig, A, mode, basis)
 end
 
 """
-    excess_solution_check(F_orig, x, p = nothing; cert = nothing, tol = 1e-6) -> Symbol
+    excess_solution_check(F, x, p = nothing; cert = nothing, tol = 1e-6)
 
-Test whether a solution `x` (typically of a squared-up system `A * F_orig = 0`) is a genuine
-solution of the original overdetermined system `F_orig(x; p) = 0` or an excess solution.
+Checks whether `x` is a solution of the overdetermined system `F` for the parameters `p`. Here, `x` is usually a solution of a [`SquaredSystem`](@ref) of `F`.
+Returns `:excess` if `x` is not a solution of `F`, `:true_solution` if it is certified that `x` is a solution, and `:undecided` otherwise. If `F` is square, `:true_solution` is returned.
 
-Returns `:excess`, `:true_solution`, or `:undecided`:
-- When a certified [`SolutionCertificate`](@ref) `cert` (enclosing `x` on the squared-up system) is
-  provided, evaluates the exact rationalized `F_orig` on `cert.enclosure` /
-  `cert.arb_enclosure` in `DDDisk` and `Arb`: any row with `0 ∉ F_orig,i(K; p)` rigorously
-  proves `:excess`. Overlap alone is `:undecided`.
-- Otherwise (singular or uncertified endpoints), checks the row-scale-normalized double-double
-  residual `max_i |F_orig,i(x; p)| / row_scale_i` against `tol`. A small residual
-  can give `:true_solution` only after a common root proof.
+If `cert` is a successful [`SolutionCertificate`](@ref) of `x` for the square system, `F` is evaluated on its enclosure using interval arithmetic. In this case, `:excess` is proven, and the
+result is never `:true_solution`. Otherwise, `:excess` is returned if the relative residual of `x` is larger than `tol`.
 """
 function excess_solution_check(F_orig::ModelKit.System, x::AbstractVector, p = nothing; kw...)
     return excess_solution_check(ModelKit.InterpretedSystem(F_orig), x, p; kw...)
@@ -309,9 +301,9 @@ function _excess_solution_check(
 end
 
 """
-    is_excess_solution(F_orig, x, p = nothing; kwargs...) -> Bool
+    is_excess_solution(F, x, p = nothing; options...)
 
-Convenience predicate returning `excess_solution_check(F_orig, x, p; kwargs...) === :excess`.
+Returns `true` if [`excess_solution_check`](@ref) returns `:excess`.
 """
 is_excess_solution(F_orig, x::AbstractVector, p = nothing; kw...) =
     excess_solution_check(F_orig, x, p; kw...) === :excess

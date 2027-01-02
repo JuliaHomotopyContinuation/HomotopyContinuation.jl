@@ -5,44 +5,38 @@ export solve, Result, PathResult, SingularCluster, DetourOptions,
 """
     PathResult
 
-The outcome for one start solution of [`solve`](@ref).
+A `PathResult` is the result of tracking of a path with [`track`](@ref) using an [`AbstractPathTracker`](@ref) (
+e.g. [`EndgameTracker`](@ref)).
 
-- `start`: index into the start solutions
-- `start_solution`: a copy of the input coordinates when available
-- `valuation`: coordinate orders estimated by the power series endgame, if available
-- `status`: `:success`, the status of the last failed attempt, or `:interrupted` for an unfinished path
-- `x`: the chosen endpoint (meaningful on success)
-- `stage`: the tracking stage that produced `x` (0 = first pass, k = `retrack[k]`)
-- `attempts`: the `TrackerResult` of every attempt, in stage order
-- `reverse` records the check from the endgame boundary, or from the target if
-  the endgame is off. The value is `:none` if the check was off, `:ok` if it
-  returned to the start solution, `:mismatch` if it returned to
-  a different point (evidence of a jump), `:failed` if the reverse track did not finish
-  (no evidence either way)
+## Fields
 
-With an endgame (`solve(...; endgame)`) the attempts end at the endgame boundary and:
+General solution information:
+* `status`: This is `:success`, `:singular`, `:at_infinity`, `:interrupted` or the reason for the failure.
+* `kind`: This is `:regular`, `:singular`, `:at_infinity` or `:failed` (`:none` if no endgame was used).
+* `return_code`: The same as `status`, but it is `:success` for both singular and non-singular solutions.
+* `x` (or `solution`): The solution vector. If the path failed, this is the last point on the path.
+* `residual`: The infinity norm of the target system at the solution (`NaN` if unknown).
+* `cond`: This is the condition number of the Jacobian at the
+  solution (`NaN` if unknown). A high condition number indicates a singular solution or a
+  solution on a positive dimensional component.
+* `winding`: The computed winding number (0 if unknown). This is a lower bound
+  on the multiplicity of the solution.
+* `multiplicity`: The number of paths that end at the same singular solution. It is 1 for a non-singular solution, and 0 if the path
+  was not successful.
+* `start`: The number of the path.
+* `start_solution`: The start solution of the path (`nothing` if unknown).
 
-- `kind`: `:regular`, `:singular`, `:at_infinity` or `:failed` (`:none` without endgame)
-- `status`: `:success` for a regular endpoint, `:singular`, `:at_infinity`, or the failure
-  (of the track to the boundary, or `:endgame_failed`)
-- `x`: the endpoint (regular or singular; the last point tracked otherwise)
-- `winding`: the winding number of the path at its endpoint (0 if unknown)
-- `cluster`: index into `Result.clusters` for a singular endpoint (0 otherwise)
-- `endgame`: the [`EndgameResult`](@ref) (`nothing` if the endgame did not run)
+Performance information:
+* `attempts`: A path can be tracked several times. This contains the `TrackerResult`s of all attempts.
+* `stage`: The attempt that gave the solution (0 for the first one).
+* `reverse`: Whether the path returned to the start solution, when it was tracked back. This is `:ok`, `:mismatch`, `:failed`, or `:none` if this was
+  not checked. If it is `:mismatch`, the path has returned to a different point.
+* `endgame`: The [`EndgameResult`](@ref) (`nothing` if no endgame was used).
 
-`residual` is the infinity norm of the target equations at `x` for a finite endpoint
-(`NaN` if it was not evaluated). `multiplicity` is the number of paths that end at the
-same singular point (the size of its cluster), 1 for a regular endpoint and 0 otherwise.
-`cond` is the condition number of the Jacobian of the target system at `x` (`NaN` if it is
-not known).
-
-The v2 result properties are available for reading. For example, `r.solution`
-is `r.x`, and `r.return_code` is `:success` for both regular and singular
-solutions. Use `r.status` for the detailed v3 status.
-
-Use the functions [`solution`](@ref), [`accuracy`](@ref), [`residual`](@ref), [`cond`](@ref),
-[`multiplicity`](@ref), [`winding_number`](@ref), [`steps`](@ref) and [`path_number`](@ref)
-to read these values.
+Additional path and solution information:
+* `valuation`: An approximation of the valuation of the
+  Puiseux series expansion of ``x(t)``.
+* `cluster`: The index of the [`SingularCluster`](@ref) in the [`Result`](@ref) (0 if the solution is not singular).
 """
 mutable struct PathResult
     start::Int
@@ -90,12 +84,18 @@ PathResult(start, status, x, stage, attempts, reverse, kind, winding, cluster, e
 """
     SingularCluster
 
-Singular endpoints that are the same point: `members` (record indices), `point` (their
-mean), `multiplicity` (the number of paths, `length(members)`), `windings` (winding number
-per member) and `consistent`: the paths form complete cycles, i.e. for every winding number
-`m` the number of members with winding `m` is divisible by `m` (a cycle of `m` paths
-around a singular point has winding number `m`; an incomplete cycle means a path was lost,
-jumped, or got a wrong winding number).
+A group of paths which end at the same singular solution.
+
+## Fields
+
+* `members`: The indices of the paths.
+* `point`: The solution. This is the mean of the endpoints of the paths.
+* `multiplicity`: The number of paths.
+* `windings`: The winding numbers of the paths.
+* `consistent`: Whether the winding numbers are consistent. This means that for every ``m`` the number of paths with winding number ``m`` is divisible by ``m``. If this is not
+  the case, a path is missing or a winding number is wrong.
+* `dim`: The dimension of the solution set at the solution (`nothing` if unknown).
+* `isolated`: Whether the solution is isolated (`nothing` if unknown).
 """
 struct SingularCluster
     members::Vector{Int}
@@ -121,11 +121,10 @@ function SingularCluster(
     return SingularCluster(members, point, multiplicity, windings, consistent, d, isolated)
 end
 """
-    is_success(r)
+    is_success(r::PathResult)
 
-Returns `true` if the computation `r` was successful. For a path result of [`solve`](@ref) this
-includes both regular and singular finite solutions. Use [`is_nonsingular`](@ref)
-to require a regular solution.
+Checks whether the path is successful. This is the case for both singular and non-singular solutions. Use [`is_nonsingular`](@ref)
+to check whether the solution is non-singular.
 """
 is_success(r::PathResult) = is_finite(r)
 
@@ -284,28 +283,25 @@ end
 """
     Result
 
-`records[i]` is the [`PathResult`](@ref) of start `i`. `conflicts` lists the clusters of
-records whose endpoints still coincide after the last stage, `expected` the expected
-number of distinct solutions (`nothing` if unknown). Counts and timings per stage are in
-`retracked[k]` (records tracked again at stage k) and `seconds` (wall time of `:first`,
-`:retrack`, `:verify` and `:certify`). `unsure` lists the records the duplicate
-detector could not decide after the last stage (unconverged endpoints, or pairs it could not
-separate; unconverged endpoints without a close neighbour are reported, not retracked:
-another track ends at the same point); `certification` is the [`CertificationResult`](@ref) of the endpoints of the
-successful records (in record order) if `certify` was requested, else `nothing`.
+The result of [`solve`](@ref). This is a wrapper around the results of each single path
+([`PathResult`](@ref)) and it contains some additional information like a random seed to
+replicate the result.
 
-`start_system` gives the method that generated the starts, or `:none` if
-unknown. [`seed`](@ref) returns the recorded seed. If `seed_from_solver` is
-true, the seed belongs to the construction of the reusable solver.
+## Fields
 
-With an endgame, `endgame` holds its options, `clusters` the [`SingularCluster`](@ref)s,
-`conflicts`/`unsure` refer to the regular endpoints, and [`nregular`](@ref),
-`nsingular(R; counting_multiplicities = true)`, [`nat_infinity`](@ref), [`nfailed`](@ref) count the paths by kind.
-
-`normalized` is how `solve` normalized the parameter path (`:none`, `:two_stage` or
-`:geometric`, see `normalize`). After `:two_stage`, `retracked[k]` counts the retracks of
-stage k in both stages and `seconds[:normalize]` is the wall time of the first stage; the
-other timings are those of the second.
+* `records`: The [`PathResult`](@ref)s in the order of the start solutions.
+* `expected`: The expected number of solutions (`nothing` if unknown).
+* `conflicts`: Groups of paths which have the same endpoint.
+* `unsure`: The paths for which it could not be decided whether they converged or whether they have the same endpoint as another path.
+* `certification`: The [`CertificationResult`](@ref) for the solutions (`nothing` if they were not certified).
+* `clusters`: The [`SingularCluster`](@ref)s. These are groups of paths which end at the same singular solution.
+* `endgame`: The options of the endgame.
+* `start_system`: The start system that was used (`:none` if unknown).
+* `seed_from_solver`: Whether the seed was used for constructing a [`Solver`](@ref) instead of for the call of `solve`.
+* `normalized`: How the path in parameter space was normalized (`:none`, `:two_stage` or `:geometric`).
+* `retracked`: The number of paths that were tracked again in every stage.
+* `seconds`: The computation time for the stages `:first`, `:retrack`, `:verify` and `:certify`. For `normalized = :two_stage` there is
+  also the time `:normalize` for the first stage.
 """
 struct Result
     records::Vector{PathResult}
@@ -401,47 +397,51 @@ Result(
 )
 
 """
-    nregular(R)
+    nregular(result)
 
-The number of paths that end at a nonsingular solution.
+The number of paths which end at a non-singular solution. The same as [`nnonsingular`](@ref).
 """
 nregular(R::Result) = nnonsingular(R)
 """
-    nsingular(R; counting_multiplicities = false, options...)
+    nsingular(
+        result;
+        counting_multiplicities = false,
+        kwargs...,
+    )
 
-The number of distinct singular solutions. Set `counting_multiplicities = true` to count
-all paths to these solutions.
+The number of singular solutions.
+If `counting_multiplicities = true` the number of singular solutions times their
+multiplicities is returned.
 """
 function nsingular(R::Result; counting_multiplicities::Bool = false, kwargs...)
     counting_multiplicities && isempty(kwargs) && return count(is_singular, R.records)
     return nresults(R; only_singular = true, multiple_results = counting_multiplicities, kwargs...)
 end
 """
-    nat_infinity(R)
+    nat_infinity(result)
 
-The number of paths that go to infinity.
+The number of paths going to infinity.
 """
 nat_infinity(R::Result) = count(r -> r.kind === :at_infinity, R.records)
 """
-    nexcess_solutions(R)
+    nexcess_solutions(result)
 
-For an overdetermined system, the number of paths that end at a solution of the square subsystem which
-is not a solution of all equations.
+The number of excess solutions. For an overdetermined system, these are solutions of the square system used for the computation which
+are not solutions of the original system. See also [`excess_solution_check`](@ref).
 """
 nexcess_solutions(R::Result) = count(r -> r.status === :excess_solution, R.records)
 """
-    nfailed(R)
+    nfailed(result)
 
-The number of paths where the tracking failed.
+The number of failed paths.
 """
 nfailed(R::Result) = count(is_failed, R.records)
 
 """
     nunconfirmed(R::Result)
 
-Count nonregular paths where confirmation reached its step limit or the solver
-skipped confirmation of an infinity estimate. These paths can still lead to
-finite regular roots.
+The number of paths which do not end at a non-singular solution and for which the result of the endgame could not be confirmed. These paths can still lead to a finite
+non-singular solution.
 """
 nunconfirmed(R::Result) = count(
     r -> r.kind !== :regular && r.endgame !== nothing &&
@@ -449,9 +449,12 @@ nunconfirmed(R::Result) = count(
 )
 
 """
-    solutions(R::Result)
+    solutions(result; only_nonsingular = true, conditions...)
 
-The decided regular endpoints, one per conflict cluster. Use `path_results(R)[R.unsure]` to inspect uncertain paths.
+Returns all solutions for which the given conditions apply, see [`results`](@ref) for the
+possible conditions.
+
+Endpoints for which it is uncertain whether the path converged are not returned. They can be accessed with `path_results(R)[R.unsure]`.
 """
 function solutions(R::Result; only_singular = false, only_nonsingular = !only_singular, kwargs...)
     return results(solution, R; only_singular, only_nonsingular, kwargs...)
@@ -460,16 +463,16 @@ end
 """
     is_complete(R::Result)
 
-Whether the distinct solutions number `expected`: with a complete start set, a set of
-`expected` distinct endpoints is the whole solution set (each path has one endpoint and
-distinct endpoints come from distinct paths). Says nothing about which start each
-solution came from; see the `verify` option of [`solve`](@ref).
+Checks whether the computation is complete. This means that
+* the computation was not stopped early and all start solutions were valid,
+* no path failed (this is not required for `targets = :regular`),
+* there are no uncertain endpoints, and no two paths have the same non-singular endpoint,
+* the winding numbers of the isolated singular solutions are consistent, see [`SingularCluster`](@ref) (this is not required for `targets = :regular`),
+* the number of non-singular solutions is equal to `expected`, if this number is given.
 
-With an endgame: every path is decided (regular, singular or at infinity), the regular
-endpoints are distinct, every singular cluster is consistent (complete cycles), and the
-distinct regular solutions number `expected` if it is given. Regular endpoints are
-certified separately (`certification`); nothing certifies the other verdicts, and
-[`nunconfirmed`](@ref) counts skipped infinity checks and confirmations that hit the step limit.
+If no endgame was used, then `expected` must be given, and failed paths are only noticed through the number of solutions.
+
+Note that this is not a proof that all solutions were found. See also [`nunconfirmed`](@ref) and [`certification`](@ref).
 """
 function is_complete(R::Result)
     (R.stopped || any(is_invalid_startvalue, R.records)) && return false
@@ -529,7 +532,7 @@ function _show_record(io::IO, r::PathResult)
         Printing.fieldname(io, :winding_number, r.winding)
     end
     _print_tracking_precision(io, r)
-    # Information that v2 did not have.
+    # Further information.
     r.reverse in (:mismatch, :failed) && Printing.warnln(io, " • reverse_check → :$(r.reverse)")
     length(r.attempts) > 1 && Printing.fieldname(io, :attempts, length(r.attempts))
     if E !== nothing && r.kind === :singular && E.confirmation !== :none
@@ -550,7 +553,7 @@ function _show_record(io::IO, r::PathResult)
     )
 end
 
-# Distinct solutions as in v2: one per conflict group and one per singular cluster.
+# Distinct solutions: one per conflict group and one per singular cluster.
 function _result_counts(R::Result)
     nonsingular = nresults(R; only_nonsingular = true)
     # Without clusters it is not known which paths end at the same singular point.
@@ -599,7 +602,7 @@ function _show_result(io::IO, R::Result)
     nex = nexcess_solutions(R)
     nex > 0 && println(io, "• $nex excess $(Printing.plural("solution", nex))")
     _show_solve_settings(io, R)
-    # Information that v2 did not have. Print it only when it is relevant.
+    # Print further information only when it is relevant.
     C = R.certification
     C === nothing || isempty(certificates(C)) || println(
         io, "• $(ncertified(C)) $(Printing.plural("solution", ncertified(C))) ",
@@ -854,10 +857,13 @@ end
     DetourOptions(; mode = :local, max_radii = 2, max_chords = 4)
     DetourOptions(profile; options...)
 
-Control retries for paths that stall. Pass the options to `solve` with
-the `detours` keyword. Use `:local` to try detours in the complex parameter
-plane or `:none` to disable them. The profiles `:fast`, `:default` and
-`:thorough` set limits on the radii and chords to try.
+Options for paths which can't be continued. They are passed to [`solve`](@ref) as `detours`. Here, `profile` is `:fast`, `:default` or `:thorough`.
+
+### Options
+
+* `mode = :local`: With `:local` the tracker tries to get around the obstacle by using other complex parameters. Use `:none` to disable this.
+* `max_radii = 2`: The maximal number of radii to try. This is 1 for `:fast` and 4 for `:thorough`.
+* `max_chords = 4`: The maximal number of chords to try. This is 2 for `:fast` and 8 for `:thorough`.
 """
 Base.@kwdef struct DetourOptions
     mode::Symbol = :local

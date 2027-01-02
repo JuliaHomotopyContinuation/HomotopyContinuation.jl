@@ -181,14 +181,11 @@ else # !WASM_BUILD
     @doc """
         OpaqueSystem(F)
 
-    Type-erased wrapper around any numerical system implementing `ModelKit.evaluate!`,
-    `ModelKit.evaluate_and_jacobian!`, and `ModelKit.taylor!` using native `@cfunction`
-    vtables across `ComplexF64`, `ComplexDF64`, `ComplexQD`, and `ComplexVec{2,4,8}`.
-
-    Runtime composition wrappers (`ScaledSystem`, `FixedParamSystem`, `PatchedSystem`,
-    `ComposedSystem`, `LinearBlendHomotopy`, `ParameterHomotopy{OpaqueSystem}`) hold
-    `OpaqueSystem` fields so arbitrary nesting combinations compile once total (~0 ms
-    recompilation) with 0 B callback overhead.
+    A data structure which hides the type of a system `F`. The system needs to implement `ModelKit.evaluate!`,
+    `ModelKit.evaluate_and_jacobian!` and `ModelKit.taylor!`. The functions are called by pointers. Therefore, all
+    functions which work with an `OpaqueSystem` are compiled only once and not for every type of system. For this reason,
+    `ScaledSystem`, `FixedParamSystem`, `PatchedSystem`, `ComposedSystem` and `LinearBlendHomotopy` store their
+    systems as an `OpaqueSystem`.
     """
     mutable struct OpaqueSystem <: ModelKit.AbstractSystem
         const inner::Any

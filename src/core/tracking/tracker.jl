@@ -5,8 +5,12 @@
 """
     Tracker(H; options = TrackerOptions())
 
-A tracker for the paths of the homotopy `H`. Use [`track`](@ref) to follow a path. See also
-[`TrackerOptions`](@ref) and [`path_info`](@ref).
+Construct a tracker for the given homotopy `H`. The algorithm computes along the path ``x(t)``
+the local derivatives up to order 3.
+For `options` see also [`TrackerOptions`](@ref).
+The algorithm uses a weighted infinity norm to measure distances.
+
+Use [`track`](@ref) to track a path. See also [`path_info`](@ref).
 """
 mutable struct Tracker{H <: AbstractHomotopy, Seg, L, Tag}
     const homotopy::H
@@ -179,8 +183,8 @@ end
 """
     set_scale!(T::Tracker, starts)
 
-Set the problem scale `sᵢ = median |xᵢ|` over the start solutions `starts`, used by
-`floor = :start_set`.
+Set the scale of the coordinates. The scale of a coordinate is the median of its absolute values over the start solutions `starts`. If this is zero up to rounding errors
+compared to the other coordinates, then the largest scale of the other coordinates is used. See the option `floor` of [`TrackerOptions`](@ref).
 """
 function set_scale!(T::Tracker, @nospecialize(starts))
     _start_scale!(T.s, T.homotopy, starts)

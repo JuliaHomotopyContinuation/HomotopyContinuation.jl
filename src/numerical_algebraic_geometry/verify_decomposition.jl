@@ -4,8 +4,8 @@ export CrossCheckResult, RepairStep, RepairReport, VerificationReport,
 """
     CrossCheckResult
 
-Outcome of one independent verification cross-check (`:overdetermined_dd`,
-`:degree_slice`, `:component_groups`, `:fresh_slice_count`, or `:alternate_method`).
+The result of one of the tests in `cross_check`. The fields are `kind` (the name of the test), `dimension`, `passed`, `severity` (`:ok`, `:skipped`, `:inconclusive`
+or `:contradiction`), `summary`, `details` and `extra_paths` (the number of tracked paths).
 """
 struct CrossCheckResult
     kind::Symbol
@@ -26,7 +26,7 @@ function Base.show(io::IO, r::CrossCheckResult)
     )
 end
 
-"""One surgical repair action attempted by `repair_decomposition`."""
+"""One step of `repair_decomposition`. The field `verb` is the name of the function that was called and `improved` indicates whether this was successful."""
 struct RepairStep
     round::Int
     finding_kind::Symbol
@@ -37,7 +37,7 @@ struct RepairStep
     summary::String
 end
 
-"""Structured result of `repair_decomposition`."""
+"""The result of `repair_decomposition`. It contains the new `decomposition`, its `audit`, the `steps`, and the status before and after the repair."""
 struct RepairReport
     initial_status::Symbol
     final_status::Symbol
@@ -55,7 +55,7 @@ function Base.show(io::IO, r::RepairReport)
     )
 end
 
-"""End-to-end verification and repair report produced by `verify_decomposition`."""
+"""The result of `verify_decomposition`. The `status` is `:verified`, `:repaired_and_verified`, `:needs_resolution` or `:contradiction`."""
 struct VerificationReport
     status::Symbol # :verified, :repaired_and_verified, :needs_resolution, :contradiction
     evidence_level::Symbol
@@ -561,19 +561,27 @@ function _cross_check_alternate_method(
 end
 
 """
-    cross_check(D; checks=(:overdetermined_dd, :degree_slice), seed=nothing, threading=true,
-                trace_tol=1e-6, nloops=15, max_slice_paths=512, max_alt_paths=typemax(Int),
-                alt_method=nothing, checkpoints=nothing, checkpoint_revision=1)
+    cross_check(D; options...)
 
-Run one or more independent verification cross-checks on `D` without mutating `D`:
-- `:overdetermined_dd`: fresh second random squaring + DD QR confirmation on overdetermined witness sets
-- `:degree_slice`: transport to a fresh random slice `L₂`, DD residual check, and independent per-component trace test on `L₂`
-- `:component_groups`: Arblib-certified monodromy loop verification (replaying recorded spanning-tree merge loops)
-- `:fresh_slice_count`: budget-bounded independent total-degree slice spot-check detecting missed components
-- `:alternate_method`: full independent second discovery method + `compare_decompositions`
+Performs further tests for the numerical irreducible decomposition `D`. The decomposition is not changed. Returns a `DecompositionUpdate` with the fields `decomposition`, `passed`, `results` and `extra_paths`.
+Here, `results` is a vector of `CrossCheckResult`s. The results are also added to the reports of the new decomposition, so that they are used by `audit`.
 
-Appends `:cross_check` reports to the returned non-destructive `decomposition` so `audit` and
-`evidence_cards` reflect the new evidence. Returns `(; decomposition, passed, results, extra_paths)`.
+### Options
+
+* `checks = (:overdetermined_dd, :degree_slice)`: the tests. Possible values are
+  - `:overdetermined_dd`: confirm the witness points of overdetermined systems in double-double arithmetic.
+  - `:degree_slice`: move the witness points to a new random linear subspace and repeat the trace test for every component.
+  - `:component_groups`: certify monodromy loops with `certify_component_groups`.
+  - `:fresh_slice_count`: intersect with a new random linear subspace, solve the system with a total degree homotopy and check whether all solutions are contained in `D`.
+  - `:alternate_method`: compute the decomposition with another method and call `compare_decompositions`.
+* `trace_tol = 1e-6`: the tolerance for the trace test.
+* `nloops = 15`: the number of loops for `:component_groups`.
+* `max_slice_paths = 512`: the test `:fresh_slice_count` is skipped, if more paths are needed.
+* `max_alt_paths = typemax(Int)`: the test `:alternate_method` is skipped, if more paths are needed.
+* `alt_method = nothing`: the method for `:alternate_method`. By default, it is chosen automatically.
+* `seed = nothing`: the random seed. By default, it is derived from the seed of `D`.
+* `threading = true`: enable multi-threading.
+* `checkpoints = nothing` and `checkpoint_revision = 1`: store intermediate results.
 """
 Base.@nospecializeinfer function cross_check(
         D::NumericalIrreducibleDecomposition;
@@ -857,13 +865,21 @@ _finding_priority(f::AuditFinding) =
     f.severity === :unexplained ? 3 : 4
 
 """
-    repair_decomposition(D; max_rounds=3, upgrade_weak=false, cross_checks=CrossCheckResult[],
-                         seed=nothing, threading=true, checkpoints=nothing, checkpoint_revision=1,
-                         trace_tol=1e-6) -> RepairReport
+    repair_decomposition(D; options...)
 
-Automatically drive Phase 3 surgical repair primitives (`retrack`, `resolve_singular`,
-`refine_partition`, `retry_stage`) and optional cross-check reconciliation in a bounded
-non-destructive loop until `audit(D)` is `:clean` or progress stagnates.
+Tries to repair the problems found by `audit`. For this, `retrack`, `resolve_singular`,
+`refine_partition` and `retry_stage` are called until the status is `:clean`, there is no further improvement, or the maximal number of rounds is reached.
+The decomposition `D` is not changed. Returns a `RepairReport`.
+
+### Options
+
+* `max_rounds = 3`: the maximal number of rounds.
+* `upgrade_weak = false`: if `true`, components for which fewer tests were performed are also considered.
+* `cross_checks = CrossCheckResult[]`: results of `cross_check`. If a test has failed, the corresponding components are also repaired.
+* `trace_tol = 1e-6`: the tolerance for the trace test.
+* `seed = nothing`: the random seed. By default, it is derived from the seed of `D`.
+* `threading = true`: enable multi-threading.
+* `checkpoints = nothing` and `checkpoint_revision = 1`: store intermediate results.
 """
 Base.@nospecializeinfer function repair_decomposition(
         D::NumericalIrreducibleDecomposition;
@@ -1162,16 +1178,22 @@ function _profile_settings(level::Symbol)
 end
 
 """
-    verify_decomposition(D; level=:thorough, max_rounds=nothing, max_slice_paths=512,
-                         max_alt_paths=typemax(Int), nloops=15, trace_tol=1e-6,
-                         seed=nothing, threading=true, checkpoints=nothing, checkpoint_revision=1,
-                         alt_method=nothing) -> VerificationReport
+    verify_decomposition(D; options...)
 
-Spend bounded extra tracking budget to audit, surgically repair, and independently
-cross-check `D` according to a verification profile:
-- `:standard`: automatic repair of losses/unexplained paths + `:overdetermined_dd` & `:degree_slice` checks
-- `:thorough`: repair + weak-evidence upgrades + `:overdetermined_dd`, `:degree_slice`, `:component_groups`, and budget-bounded `:fresh_slice_count`
-- `:paranoid`: full repair + `:overdetermined_dd`, `:degree_slice`, `:component_groups`, and full independent `:alternate_method` (`compare_decompositions`) with automatic reconciliation if discrepancies are found.
+Checks the numerical irreducible decomposition `D` with `audit`, repairs it with `repair_decomposition` if necessary, and performs further tests with `cross_check`.
+If one of the tests fails, it is tried to repair the decomposition again. Returns a `VerificationReport`.
+
+### Options
+
+* `level = :thorough`: determines which tests are performed. Possible values are
+  - `:standard`: the tests `:overdetermined_dd` and `:degree_slice`.
+  - `:thorough`: also the tests `:component_groups` and `:fresh_slice_count`. Moreover, `upgrade_weak = true` is used in the repair.
+  - `:paranoid`: as `:thorough`, but with the test `:alternate_method` instead of `:fresh_slice_count`. This computes a second decomposition.
+* `max_rounds = nothing`: the maximal number of rounds in the repair. By default, this is 2, 3 or 4, depending on the level.
+* `max_slice_paths = 512`, `max_alt_paths = typemax(Int)`, `alt_method = nothing`, `nloops = 15` and `trace_tol = 1e-6`: see `cross_check`.
+* `seed = nothing`: the random seed. By default, it is derived from the seed of `D`.
+* `threading = true`: enable multi-threading.
+* `checkpoints = nothing` and `checkpoint_revision = 1`: store intermediate results.
 """
 Base.@nospecializeinfer function verify_decomposition(
         D::NumericalIrreducibleDecomposition;

@@ -55,11 +55,11 @@ citation = "Two-body coupled orientation distance problem on SO(3) x SO(3)."
 
 [solutions]
 generic_nonsingular = 224
-count_source = "224 generic nonsingular roots on SO(3) x SO(3) under 6 quadratic distance constraints, verified by Wndr.jl overdetermined monodromy + Krawczyk certification."
+count_source = "224 generic nonsingular roots on SO(3) x SO(3) under 6 quadratic distance constraints, verified by HomotopyContinuation.jl overdetermined monodromy + Krawczyk certification."
 
 [parametrization]
 kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Wndr.jl overdetermined monodromy_solve + Krawczyk certification: 224/224 certified roots."
+method = "HomotopyContinuation.jl overdetermined monodromy_solve + Krawczyk certification: 224/224 certified roots."

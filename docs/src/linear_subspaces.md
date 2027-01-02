@@ -28,7 +28,7 @@ ExtrinsicDescription
 IntrinsicDescription
 ```
 
-The same point can be given in intrinsic or extrinsic coordinates.
+Example: changing between intrinsic and extrinsic coordinates.
 
 ```@example
 using HomotopyContinuation #hide

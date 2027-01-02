@@ -11,9 +11,8 @@
     InterpretedHomotopyWrapper(H::ModelKit.InterpretedHomotopy; parameters = nothing)
     InterpretedHomotopyWrapper(H::ModelKit.Homotopy; parameters = nothing)
 
-First-class [`AbstractHomotopy`](@ref) wrapper around a symbolic `ModelKit.Homotopy`
-or compiled `ModelKit.InterpretedHomotopy`. Evaluates directly on `H`'s compiled tapes
-across `ComplexF64`, `ComplexDF64`, `ComplexQD`, and `ComplexVec{2,4,8}`.
+A data structure which makes a homotopy `H` from ModelKit available for the path tracker. If `H` has parameters,
+their values must be given by `parameters`.
 """
 struct InterpretedHomotopyWrapper <: AbstractHomotopy
     H::ModelKit.InterpretedHomotopy

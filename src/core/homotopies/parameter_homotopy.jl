@@ -3,18 +3,20 @@ export ParameterHomotopy, parameter_homotopy
 """
     ParameterHomotopy(F, p, q; path = :linear, bend = 0.0)
 
-`H(x, t) = F(x; c(1 - t))` for `t ∈ [0, 1]`, with `F` an `InterpretedSystem`
-and `c(1) = p`, `c(0) = q`.
+Construct the parameter homotopy ``H(x,t) = F(x; c(t))`` where ``c(t)`` is a path with ``c(1) = p`` and ``c(0) = q``.
+By default, this is ``H(x,t) = F(x; t p + (1 - t) q)``. Here, `p` are the start parameters and
+`q` are the target parameters.
 
-- `path = :linear`: `c(r) = q + r (p - q)`, the straight line from `p` to `q`.
-- `path = :arc` uses `pᵢ + (t + im*bend*wᵢ*t*(1-t))*(qᵢ-pᵢ)` with deterministic positive
-  weights `w₁ = 1` and distinct `wᵢ ∈ [0.65, 1.35]` for `i ≥ 2`, so multi-parameter arcs
-  bend out of the 1D complex line `span(p, q)`. Reverse the sign of `bend` when you
-  exchange the endpoints.
-- `path = :geometric`: `cᵢ(r) = qᵢ exp(r log(pᵢ/qᵢ))` for every parameter with `pᵢ` and
-  `qᵢ` nonzero (straight line otherwise). Each parameter covers its range of magnitudes at
-  a constant rate, so parameters that change by many orders of magnitude reach the size
-  of their targets together instead of one at a time near `r ≈ |qᵢ| / |pᵢ - qᵢ|`.
+### Options
+* `path = :linear`: The path between the parameters.
+  - `:linear`: the line segment ``c(t) = q + t (p - q)``.
+  - `:arc`: the curve ``c_j(t) = q_j + (t - i β w_j t (1 - t)) (p_j - q_j)``, where ``i`` is the imaginary unit, ``β`` is `bend` and
+    the ``w_j`` are fixed weights between ``0.65`` and ``1.35`` with ``w_1 = 1``. Because of the different weights, the curve is
+    not contained in the complex line through `p` and `q`. Note that for the reversed path from `q` to `p` the sign of `bend` must
+    be changed.
+  - `:geometric`: the curve ``c_j(t) = q_j (p_j / q_j)^t`` for all parameters where ``p_j`` and ``q_j`` are not zero, and a line
+    segment for the others. This is useful if the parameters change by several orders of magnitude.
+* `bend = 0.0`: The curvature of the path. This is only possible for `path = :arc`.
 """
 struct ParameterHomotopy{S} <: AbstractHomotopy
     F::S
@@ -872,7 +874,7 @@ end
 """
     parameter_homotopy(F::System; start_parameters, target_parameters)
 
-The [`ParameterHomotopy`](@ref) from `start_parameters` to `target_parameters`.
+Construct a [`ParameterHomotopy`](@ref) from `start_parameters` to `target_parameters`.
 """
 parameter_homotopy(F; start_parameters::AbstractVector, target_parameters::AbstractVector) =
     ParameterHomotopy(F, start_parameters, target_parameters)
