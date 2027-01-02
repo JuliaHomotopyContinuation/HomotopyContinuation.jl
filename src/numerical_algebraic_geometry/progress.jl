@@ -3,7 +3,7 @@
 _trace_verdict(e) = e.tested ? (e.passed ? "trace test passed" : "trace test unresolved") :
     "no trace test needed"
 
-# Numerical decomposition: v2's blocks "Computing witness sets..." and
+# Numerical decomposition: the blocks "Computing witness sets..." and
 # "Decomposing N witness sets".
 function _update_geometry_panel!(p, e)
     k = e.kind
@@ -96,7 +96,7 @@ function _update_geometry_panel!(p, e)
     return ""
 end
 
-# v2's "Intersecting..." block, and the membership test of several points.
+# The "Intersecting..." block, and the membership test of several points.
 function _update_intersect_panel!(p, e)
     k = e.kind
     if k === :batch && e.stage === :membership
@@ -128,7 +128,7 @@ function _intersect_lines!(add, p, e)
     title = p.mode === :intersect ? "Intersecting..." : "Membership test"
     add(
         (p.finished ? "✓ " : string(Progress.spinner(e.elapsed), " ")) * title * "    " *
-            "Time: " * Progress.v2_time(e.elapsed), p.finished ? "32" : "1"
+            "Time: " * Progress.time_string(e.elapsed), p.finished ? "32" : "1"
     )
     vals = Pair{String, String}["Status" => p.finished ? "done" : ""]
     if !p.finished
@@ -149,7 +149,7 @@ function _geometry_lines!(add, p, e)
     witnesses_done = p.decomposing || p.finished
     spin = string(Progress.spinner(e.elapsed), " ")
     head = (witnesses_done ? "✓ " : spin) * "Computing witness sets...    " *
-        Progress.v2_timing(
+        Progress.timing_string(
         e, witnesses_done ? p.witness_time : e.elapsed;
         finished = witnesses_done, phase = p.decomposing
     )
@@ -174,7 +174,7 @@ function _geometry_lines!(add, p, e)
     if p.decomposing
         t = e.elapsed - p.witness_time
         head = (p.finished ? "✓ " : spin) * "Decomposing $(p.nsets) witness " *
-            Printing.plural("set", p.nsets) * "    Phase time: " * Progress.v2_time(t)
+            Printing.plural("set", p.nsets) * "    Phase time: " * Progress.time_string(t)
         add(head, p.finished ? "32" : "1")
         left = p.points_left > 0 && !p.finished ? " ($(p.points_left) points left to classify)" : ""
         vals = Pair{String, String}[

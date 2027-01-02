@@ -8,8 +8,8 @@
 """
     TotalDegree()
 
-Typed total-degree start-system algorithm (`start_system = :total_degree`).
-Pass to [`solve`](@ref), [`result_iterator`](@ref), [`solve_many`](@ref), or
+Indicates the use of a total degree start system. This is the same as `start_system = :total_degree`.
+It can be given as the second argument to [`solve`](@ref), [`result_iterator`](@ref), [`solve_many`](@ref) and
 [`paths_to_track`](@ref).
 """
 struct TotalDegree <: AbstractStartSystem end
@@ -17,8 +17,8 @@ struct TotalDegree <: AbstractStartSystem end
 """
     MultiHomogeneous()
 
-Typed multi-homogeneous start-system algorithm (`start_system = :multihomogeneous`).
-Pass to [`solve`](@ref), [`result_iterator`](@ref), [`solve_many`](@ref), or
+Indicates the use of a multi-homogeneous start system. This is the same as `start_system = :multihomogeneous`.
+It can be given as the second argument to [`solve`](@ref), [`result_iterator`](@ref), [`solve_many`](@ref) and
 [`paths_to_track`](@ref).
 """
 struct MultiHomogeneous <: AbstractStartSystem end
@@ -26,8 +26,8 @@ struct MultiHomogeneous <: AbstractStartSystem end
 """
     AutoStartSystem()
 
-Typed automatic start-system selector (`start_system = :auto`).
-Pass to [`solve`](@ref), [`result_iterator`](@ref), [`solve_many`](@ref), or
+Indicates that the start system is chosen automatically. This is the same as `start_system = :auto`.
+It can be given as the second argument to [`solve`](@ref), [`result_iterator`](@ref), [`solve_many`](@ref) and
 [`paths_to_track`](@ref).
 """
 struct AutoStartSystem <: AbstractStartSystem end
@@ -54,9 +54,9 @@ const _START_SYSTEMS = Dict{Symbol, AbstractStartSystem}()
 """
     register_start_system!(name::Symbol, alg::AbstractStartSystem)
 
-Register a start-system algorithm under `name` (used by `solve(F; start_system = name)`
-and `paths_to_track(F; start_system = name)`). Re-registering `:auto` upgrades the default
-automatic strategy without method overwrites.
+Register a start system under the given `name`. Afterwards it can be used with `solve(F; start_system = name)`
+and `paths_to_track(F; start_system = name)`. If a start system with this name exists, it is replaced. In particular,
+the default can be changed with the name `:auto`.
 """
 function register_start_system!(name::Symbol, alg::AbstractStartSystem)
     _START_SYSTEMS[name] = alg

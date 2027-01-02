@@ -22,10 +22,9 @@ const SQRT2_UP = 1.4142135623730951 # Float64(√2) rounds up: 1.414213562373095
 @inline l1(z::ComplexF64) = abs(real(z)) + abs(imag(z))
 
 """
-    abs_up(z::ComplexF64) -> Float64
+    abs_up(z::ComplexF64)
 
-Sound upper bound on `|z|` in round-to-nearest Float64 arithmetic, overflow- and
-underflow-safe across the full IEEE 754 exponent range.
+Returns an upper bound for `|z|` which takes rounding errors, overflow and underflow into account.
 """
 @inline function abs_up(z::ComplexF64)
     re = abs(real(z))
@@ -42,10 +41,10 @@ underflow-safe across the full IEEE 754 exponent range.
 end
 
 """
-    abs_down(z::ComplexF64) -> Float64
+    abs_down(z::ComplexF64)
 
-Sound lower bound on `|z|` in round-to-nearest Float64 arithmetic, nonnegative for all
-finite `z` (and `NaN` for `NaN`).
+Returns a nonnegative lower bound for `|z|` which takes rounding errors, overflow and underflow into account.
+If `z` is `NaN`, the result is `NaN`.
 """
 @inline function abs_down(z::ComplexF64)
     re = abs(real(z))
@@ -64,10 +63,10 @@ finite `z` (and `NaN` for `NaN`).
 end
 
 """
-    down(r::Float64) -> Float64
+    down(r::Float64)
 
-Sound downward rounding of a nonnegative `Float64` quantity computed with up to 4
-round-to-nearest operations (returns `0.0` if non-positive or underflowing).
+Returns a lower bound for a nonnegative number, if `r` is the result of its computation with at most four rounded
+operations. Returns `0.0` if `r` is not positive or too small.
 """
 @inline function down(r::Float64)
     (r > 0.0 && isfinite(r)) || return r > 0.0 ? r : 0.0

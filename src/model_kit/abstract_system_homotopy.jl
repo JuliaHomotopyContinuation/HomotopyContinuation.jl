@@ -15,28 +15,28 @@ Base.length(F::AbstractSystem) = size(F, 1)
 """
     parameters(F::AbstractSystem)
 
-Returns the [`Variable`](@ref)s used in the system.
+Returns the parameters of the given system `F`.
 """
 parameters(F::AbstractSystem) = Variable[]
 
 """
     variable_groups(F::AbstractSystem)
 
-Returns the variable groups of the system.
+Returns the variable groups of the given system `F`.
 """
 variable_groups(::AbstractSystem) = nothing
 
 """
     nvariables(F::AbstractSystem)
 
-Returns the number of variables of a given system `F`.
+Returns the number of variables of the given system `F`.
 """
 nvariables(F::AbstractSystem) = size(F, 2)
 
 """
     nparameters(F::AbstractSystem)
 
-Returns the number of parameters of a given system `F`.
+Returns the number of parameters of the given system `F`.
 """
 nparameters(F::AbstractSystem) = length(parameters(F))
 
@@ -55,7 +55,7 @@ end
 """
     evaluate(F::AbstractSystem, x, p = nothing)
 
-Evaluate the given system.
+Evaluates the system `F` at `(x, p)`.
 """
 function evaluate(F::AbstractSystem, x, p = nothing)
     u = Vector{Any}(undef, size(F, 1))
@@ -71,7 +71,7 @@ end
 """
     jacobian(F::AbstractSystem, x, p = nothing)
 
-Compute the Jacobian of the given system.
+Evaluates the Jacobian of the system `F` at `(x, p)`.
 """
 function jacobian(F::AbstractSystem, x, p = nothing)
     u = Vector{Any}(undef, size(F, 1))
@@ -83,7 +83,7 @@ end
 """
     is_real(F::AbstractSystem)
 
-Checks, if `F(ℝⁿ) ⊂ ℝᵐ`, where `(m,n) = size(F)`. 
+Checks whether `F(ℝⁿ) ⊂ ℝᵐ`, where `(m,n) = size(F)`.
 This is an algorithm that works with probability one:
 It randomly samples `x ∈ ℝⁿ` and checks if `F(x) ∈ ℝᵐ`.
 """

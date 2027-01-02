@@ -14,55 +14,55 @@ Base.lastindex(R::Result) = lastindex(R.records)
 """
     path_results(R)
 
-The results of all paths of `R`, including failed paths and paths to infinity. Use
-[`results`](@ref) to get one result for each solution.
+Returns the [`PathResult`](@ref)s of all paths, including failed paths and paths going to infinity.
+To get only one result for each solution use [`results`](@ref).
 """
 path_results(R::Result) = R.records
 path_results(R::_PathVector) = R
 path_results(it::ResultIterator) = it
 """
-    path_number(r)
+    path_number(r::PathResult)
 
-The number of the path, that is the index of its start solution.
+Get the number of the path. This is the index of its start solution.
 """
 path_number(r::PathResult) = r.start
 """
     ntracked(R)
 
-The number of tracked paths.
+Returns the total number of paths tracked.
 """
 ntracked(R::_PathResults) = length(R)
 
 """
-    is_nonsingular(r)
+    is_nonsingular(r::PathResult)
 
-Returns `true` if the path `r` ends at a nonsingular solution.
+Checks whether the path ends at a non-singular solution.
 """
 is_nonsingular(r::PathResult) = r.status === :success
 """
-    is_singular(r)
+    is_singular(r::PathResult)
 
-Returns `true` if the path `r` ends at a singular solution.
+Checks whether the path ends at a singular solution.
 """
 is_singular(r::PathResult) = r.kind === :singular
 """
-    is_at_infinity(r)
+    is_at_infinity(r::PathResult)
 
-Returns `true` if the path `r` goes to infinity.
+Checks whether the path goes to infinity.
 """
 is_at_infinity(r::PathResult) = r.kind === :at_infinity
 is_excess_solution(r::PathResult) = r.status === :excess_solution
 """
-    is_finite(r)
+    is_finite(r::PathResult)
 
-Returns `true` if the path `r` ends at a finite solution, singular or not.
+Checks whether the path ends at a finite solution, singular or not.
 """
 is_finite(r::PathResult) = is_nonsingular(r) || is_singular(r)
 Base.isfinite(r::PathResult) = is_finite(r)
 """
-    is_failed(r)
+    is_failed(r::PathResult)
 
-Returns `true` if the tracking of the path `r` failed.
+Checks whether the path failed.
 """
 is_failed(r::PathResult) = !(is_finite(r) || is_at_infinity(r) || is_excess_solution(r))
 
@@ -197,56 +197,79 @@ function _selected_paths(
 end
 
 """
-    results([f,] R; only_real=false, only_nonsingular=false, only_singular=false,
-            only_finite=true, multiple_results=false, real_atol=1e-6, real_rtol=0.0)
+    results(
+        result;
+        only_real = false,
+        real_atol = 1e-6,
+        real_rtol = 0.0,
+        only_nonsingular = false,
+        only_singular = false,
+        only_finite = true,
+        multiple_results = false,
+    )
+    results(f, result; options...)
 
-Select paths and optionally apply `f`. By default a stored result supplies one
-record per decided finite endpoint. Uncertain endpoints remain excluded with
-`multiple_results = true`. Use `only_finite = false` without a solution filter
-to include uncertain and failed records. Use `path_results(R)` for every path. An iterator
-applies filters lazily and keeps no history to identify repeated roots.
-A vector of path results has no cluster information and retains repeated roots.
+Return all [`PathResult`](@ref)s which satisfy the given conditions and apply,
+if provided, the function `f`.
+
+By default, only one result is returned for every solution. With `multiple_results = true` all of them are returned. Results for which it
+is uncertain whether the path converged are only included if `only_finite = false`. See also [`path_results`](@ref).
 """
 results(R::_PathResults; kwargs...) = results(identity, R; kwargs...)
 results(f, R::Union{Result, _PathVector}; kwargs...) = [f(r) for r in _selected_paths(R, f === solution; kwargs...)]
 results(f, it::ResultIterator; kwargs...) = (f(r) for r in _selected_paths(it, f === solution; kwargs...))
 """
-    nresults(R; only_real = false, only_nonsingular = false, only_singular = false, options...)
+    nresults(
+        result;
+        only_real = false,
+        real_atol = 1e-6,
+        real_rtol = 0.0,
+        only_nonsingular = false,
+        only_singular = false,
+        only_finite = true,
+        multiple_results = false,
+    )
 
-The number of [`results`](@ref) for the same options.
+Count the number of results which satisfy the corresponding conditions. See also
+[`results`](@ref).
 """
 nresults(R::_PathResults; kwargs...) = count(_ -> true, _selected_paths(R; kwargs...))
 """
-    nsolutions(R; only_nonsingular = true, options...)
+    nsolutions(result; only_nonsingular = true, options...)
 
-The number of [`solutions`](@ref) for the same options.
+The number of solutions. See [`results`](@ref) for the possible options.
 """
 nsolutions(R::_PathResults; only_singular = false, only_nonsingular = !only_singular, kwargs...) =
     count(_ -> true, _selected_paths(R, true; only_singular, only_nonsingular, kwargs...))
 solutions(it::Union{ResultIterator, _PathVector}; only_singular = false, only_nonsingular = !only_singular, kwargs...) =
     results(solution, it; only_singular, only_nonsingular, kwargs...)
 """
-    nonsingular(R; options...)
+    nonsingular(result; conditions...)
 
-The results with a nonsingular solution. The options are those of [`results`](@ref).
+Return all [`PathResult`](@ref)s for which the solution is non-singular.
+This is just a shorthand for `results(R; only_nonsingular = true, conditions...)`.
+For the possible `conditions` see [`results`](@ref).
 """
 nonsingular(R::_PathResults; kwargs...) = results(R; only_nonsingular = true, kwargs...)
 """
-    singular(R; options...)
+    singular(result; multiple_results = false, kwargs...)
 
-The results with a singular solution. The options are those of [`results`](@ref).
+Return all [`PathResult`](@ref)s for which the solution is singular.
+If `multiple_results = false` only one point from each cluster of multiple solutions is
+returned. If `multiple_results = true` all singular solutions are returned.
+For the possible `kwargs` see [`results`](@ref).
 """
 singular(R::_PathResults; kwargs...) = results(R; only_singular = true, kwargs...)
 """
-    failed(R)
+    failed(result)
 
-The results of the paths where the tracking failed.
+Get all results where the path tracking failed.
 """
 failed(R::Result) = filter(is_failed, R.records)
 """
-    at_infinity(R)
+    at_infinity(result)
 
-The results of the paths that go to infinity.
+Get all results where the solution is at infinity.
 """
 at_infinity(R::Result) = filter(is_at_infinity, R.records)
 failed(it::ResultIterator) = Iterators.filter(is_failed, it)
@@ -254,15 +277,15 @@ at_infinity(it::ResultIterator) = Iterators.filter(is_at_infinity, it)
 failed(rs::_PathVector) = filter(is_failed, rs)
 at_infinity(rs::_PathVector) = filter(is_at_infinity, rs)
 """
-    nfinite(R)
+    nfinite(result)
 
-The number of paths that end at a finite solution.
+The number of paths which end at a finite solution.
 """
 nfinite(R::_PathResults) = nresults(R; multiple_results = true)
 """
-    nnonsingular(R)
+    nnonsingular(result)
 
-The number of paths that end at a nonsingular solution.
+The number of paths which end at a non-singular solution. See also [`is_nonsingular`](@ref).
 """
 nnonsingular(R::_PathResults) = nresults(R; only_nonsingular = true, multiple_results = true)
 nregular(it::Union{ResultIterator, _PathVector}) = nnonsingular(it)
@@ -272,8 +295,23 @@ nfailed(it::Union{ResultIterator, _PathVector}) = count(is_failed, it)
 nat_infinity(it::Union{ResultIterator, _PathVector}) = count(is_at_infinity, it)
 nexcess_solutions(it::Union{ResultIterator, _PathVector}) = count(is_excess_solution, it)
 
-"""Select numerically real solutions, including singular solutions as in v2.
-Use `only_nonsingular = true` to select regular roots. Use certificates for a proof of reality."""
+"""
+    real_solutions(result; atol = 1e-6, rtol = 0.0, conditions...)
+
+Return all real solutions for which the given conditions apply.
+For the possible `conditions` see [`results`](@ref).
+Note that `only_real` is always `true`, `real_atol` is now `atol` and `real_rtol` is now `rtol`.
+
+By default, singular solutions are included. Use `only_nonsingular = true` to get only the non-singular ones. Note that it is only checked numerically whether a solution is real.
+For a proof, use [`certify`](@ref).
+
+## Example
+```julia
+@var x y
+F = System([(x - 2) * y, y + x + 3])
+real_solutions(solve(F))
+```
+"""
 function real_solutions(
         R::_PathResults; atol::Real = 1.0e-6, tol::Real = atol, rtol::Real = 0.0,
         only_singular = false, only_nonsingular = false, kwargs...
@@ -285,9 +323,9 @@ function real_solutions(
 end
 
 """
-    nreal(R; atol = 1e-6, rtol = 0.0, options...)
+    nreal(result; atol = 1e-6, rtol = 0.0, kwargs...)
 
-The number of [`real_solutions`](@ref) for the same options.
+The number of real solutions. See also [`real_solutions`](@ref) and [`is_real`](@ref).
 """
 nreal(
     R::_PathResults; atol = 1.0e-6, tol = atol, rtol = 0.0, real_atol = tol, real_rtol = rtol,
@@ -330,21 +368,32 @@ end
 export seed, trace
 
 """
-    seed(R)
+    seed(R::Result)
+
+Returns the seed to replicate the result, or `nothing` if it is not known.
+
     seed(S::Solver)
 
-The seed for a solve or for the construction of a reusable solver. Returns
-`nothing` if no seed was recorded. To repeat a direct solve, pass the seed
-to `solve`. For `solve(S)` and `solve(S, starts)`, pass the seed to the
-constructor of `S` instead. Reusing the solver does not draw a new seed.
+Returns the seed that was used to construct the [`Solver`](@ref) `S`. If a result was computed with `solve(S)` or `solve(S, starts)`, then this is also the seed of the
+result. To replicate such a result, the seed has to be passed to the constructor of `S`.
 """
 seed(R::Union{Result, ResultIterator}) = R.seed
 seed(S::Solver) = S.construction_seed
 """
     trace(R)
 
-The sum of all finite solutions of `R`. For a [`MonodromyResult`](@ref HomotopyContinuation.Monodromy.MonodromyResult) this is the error of the
+This function computes the coordinate-wise sum, or trace, of the finite solutions in a [`Result`](@ref) or a [`ResultIterator`](@ref). For a `ResultIterator` the
+solutions are summed up one at a time.
+
+For a [`MonodromyResult`](@ref HomotopyContinuation.Monodromy.MonodromyResult) this is the error of the
 trace test, see [`trace_error`](@ref HomotopyContinuation.Monodromy.trace_error).
+
+```julia
+@var x y
+F = System([x^3 + y^3 - 1, x + y - 1])
+res = solve(F; iterator_only = true)
+tr = trace(res) # approximately [1, 1]
+```
 """
 trace(rs::_PathVector) = sum(solution, Iterators.filter(is_finite, rs))
 function trace(it::ResultIterator)

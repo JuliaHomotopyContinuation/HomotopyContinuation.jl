@@ -1,17 +1,10 @@
 # HomotopyContinuation for browsers with WasmGC
 
-Open `index.html` in a browser. This file contains the application and one
-WebAssembly module. It works offline. Enter one equation per variable.
-Use single lower-case letters except `i` and `e`, or indexed names such
-as `x1`, `x2` and `x10`. The default order is x, y, z, then the remaining
-letters alphabetically, then indexed names in numerical order. Select
-**Witness set** for a positive-dimensional complete intersection.
-Then select **Solve system**.
+The file `index.html` can be opened in a browser without an internet connection. It solves systems of polynomial equations with as many equations as variables. Variables are single lower-case letters except `i` and `e`, or names with an index such as `x1`, `x2` and `x10`. By default, the variables are ordered as x, y, z, followed by the other letters in alphabetical order and then by the names with an index. To solve the system select "Solve system". For a complete intersection of positive dimension select "Witness set" before.
 
 ## Use the library
 
-The entire solver is in `systems.wasm`. The optional JavaScript adapter
-copies text and returns objects. Use the same solver for successive calls.
+The solver is contained in the file `systems.wasm`. The file `solver.mjs` is an optional interface for JavaScript. The same solver can be used for several systems.
 
 ```js
 import { createHomotopySolver } from './solver.mjs'
@@ -27,7 +20,7 @@ try {
 }
 ```
 
-The solver accepts three optional settings per call.
+There are three options for each call.
 
 | Option | Default | Other values |
 | --- | --- | --- |
@@ -35,64 +28,33 @@ The solver accepts three optional settings per call.
 | `endgame` | `'auto'` | `'power_series'`, `'cauchy'` |
 | `seed` | `17` | Any unsigned 32-bit integer |
 
-For a total-degree solve, use
-`await solve('x^3=0', { mode: 'total', endgame: 'cauchy', seed: 42 })`
-before you call `solve.close()`.
+For example, a total degree homotopy is used by `await solve('x^3=0', { mode: 'total', endgame: 'cauchy', seed: 42 })`. This must be called before `solve.close()`. Another default for the endgame can be set by `createHomotopySolver(bytes, {endgame: 'cauchy'})`. An option in a single call is only used for this call.
 
-The parser reads Float64 literals. A complex coefficient
-or coordinate uses two Float64 values for the real and imaginary parts.
-Adaptive tracking can increase working precision after input. The interval
-check applies to the expanded polynomial with its stored coefficients.
-A full result requires disjoint certified boxes and the product-of-degrees
-number of solutions. A failed check gives no proof of absence.
-Singular roots, paths to infinity and tracking failures can give a partial result.
-The graph connects segment endpoints. It omits the intermediate steps.
+### The result
 
-The final segment of each path uses HomotopyContinuation's numerical `track_endgame` driver.
-You can set a different default with `createHomotopySolver(bytes, {endgame: 'cauchy'})`.
-An option on a solve call applies only to that call.
-The `endgame` field of each finite solution gives `kind`, `winding` and
-`accuracy`. A winding number describes the tracked path. It does not prove
-the multiplicity of a root. The accuracy estimate is separate from the
-interval proof. For example, `x^3=0` gives one unverified singular solution
-with winding number 3 in the total-degree test.
+The numbers in the input are read in double precision (`Float64`). Complex coefficients and coordinates consist of two such numbers for the real and the imaginary part. During path tracking the precision can be increased. Certificates are for the expanded polynomials with the stored coefficients.
 
-Read `root.endgame.routes` for the stages that ran on the last segment.
-For example, `series_to_cauchy` means that automatic mode switched samplers.
-The list shows each stage once in a fixed order. It does not show the
-execution order or prove that a retry succeeded. A regular finish can
-skip both samplers even when a method was selected.
+If `certified` and `reachedBound` are both true, there are certificates with disjoint boxes and the number of solutions is the product of the degrees. If a solution can't be certified, this does not prove that there is no solution. The result can be incomplete if there are singular solutions, solutions at infinity or failed paths. The plot in the page only shows the endpoints of the segments of each path, and not the steps in between.
 
-Each instance runs on one thread. Use one instance per worker for
-independent solves. The module reads at most 65,536 characters, with at
-most 32 levels of parentheses. Use ASCII or the Unicode minus sign.
-The solver rejects unsupported options. The build sets the precision.
-Use `solve.certify(text, point)` for a separate Float64 interval check.
-It returns a box or `null`. The module has no Arb fallback.
+For the last segment of each path the function `track_endgame` is used. For each finite solution the field `endgame` contains `kind`, `winding` and `accuracy`. The winding number belongs to the path and does not prove the multiplicity of the solution. The accuracy is an estimate and not part of the certificate. For example, a total degree homotopy for `x^3=0` gives one singular solution with winding number 3, which is not certified.
 
-The monodromy solver starts with one path. If the seed is singular, it
-keeps that result and checks other starts for a regular seed. Each loop
-uses only regular starts. The solver stops after 24 loops or at the
-degree bound. Total degree tries up to three sets of phases. These limits
-can give partial results. The module does not run chart recovery or the
-native parallel solver.
+The list `root.endgame.routes` contains the steps of the endgame that were used. For example, `series_to_cauchy` means that the endgame has changed from power series to Cauchy's method. Every step is listed once in a fixed order. From this list one can neither see the order in which the steps were used, nor whether a repetition was successful. For regular solutions it can happen that neither power series nor Cauchy's method is used, even if one of them was selected.
+
+With `solve.certify(text, point)` a single point can be certified. The result is a box or `null`.
+
+### How the system is solved
+
+For monodromy, the computation starts with one path. If its endpoint is singular, this solution is kept, and other start solutions are tried until a regular solution is found. Only regular solutions are used for the loops. The computation is stopped if the product of the degrees is reached, after 24 loops, or after six loops in a row without a new solution. For total degree homotopies up to three choices of random phases are tried. Because of these limits the result can be incomplete.
+
+Every instance of the module uses one thread. To solve several systems at the same time use one instance in each worker. Arbitrary precision, the repetition of paths in other affine charts and the parallel solver of the Julia package are not available. The precisions that can be used are fixed when the module is built. Unknown options give an error.
 
 ### Resource limits
 
-The text interface accepts higher degrees and more than three variables.
-Exponents must be nonnegative integers. Degrees and enumerated path counts
-must fit signed 32-bit integers. The default limit on the product of the
-equation degrees is 10,000. Set `createHomotopySolver(bytes, {maxPaths: 20000})`
-to change it. This limit applies to start enumeration and explicit start
-counts. Known starts can trace a subset even if the product is larger.
-The bound is `null` if it does not fit the index type.
+The input can have at most 65,536 characters and 32 levels of parentheses. It must consist of ASCII characters, except for the Unicode minus sign. Exponents must be nonnegative integers. The degrees and the numbers of paths must be signed 32-bit integers.
 
-The parser expands products before it creates the interpreter. It rejects
-expansions that exceed the comparison budget or the workspace budget.
-The current budgets allow eight million term comparisons per input,
-100,000 entries per square Jacobian and two million exponent entries
-in the estimated support. A large input can exhaust browser memory
-before a solve finishes. The path count can grow exponentially.
+The product of the degrees can be at most 10,000. This can be changed by `createHomotopySolver(bytes, {maxPaths: 20000})`. The limit is for computing start solutions and for the number of start solutions given by the user. If start solutions are given, a part of the solutions can be tracked also if the product of the degrees is larger. If the product is too large for a 32-bit integer, `bound` is `null`.
+
+The equations are expanded before the system is solved. At most eight million comparisons of terms are allowed for each input. The Jacobian matrix can have at most 100,000 entries, and the estimated support can have at most two million exponents. For large systems the memory of the browser may not be sufficient. Note that the number of paths can grow exponentially.
 
 ### Numerical deflation
 
@@ -101,14 +63,9 @@ const d = api.deflate('(x-1)^2=0; y=x', [[1, 0], [1, 0]], { maxDepth: 4 })
 console.log(d.ranks, d.regularized) // [1, 2], true
 ```
 
-Supply one complex pair per variable. The solver checks the residual,
-adds Jacobian minors and measures the numerical rank at each stage.
-The default depth is four. Each stage allows up to 10,000 minors.
-The solver uses a least-squares correction when it reaches full rank.
-A rank sequence that stops below full rank is inconclusive. The numerical
-check does not prove isolation, multiplicity or a singular root.
-`certified` is always false for this operation. The page tries this check
-automatically on singular endpoints.
+Here, `api` is a solver from `createHomotopySolver`. The point has one pair of numbers for each variable. First, the residual is checked. Then, in every step minors of the Jacobian matrix are added to the system and the numerical rank is computed. By default there are at most four steps, and each step can have at most 10,000 minors. If the matrix has full rank, the point is corrected by solving a least squares problem.
+
+If the full rank is not reached, the result is inconclusive. This is a numerical computation. It does not prove that the solution is isolated or singular, and it does not prove its multiplicity. Therefore, `certified` is always false. In the page, singular endpoints are deflated automatically.
 
 ### Affine witness sets
 
@@ -123,26 +80,17 @@ try {
 }
 ```
 
-For m equations in n variables with m < n, the solver assumes a complete
-intersection of dimension n − m. It appends n − m generic complex linear
-equations and runs total degree. `roots` contains the numerical endpoints.
-`points` contains regular starts for subsequent slice moves. `degree` is
-the count only if the regular points reach the degree bound and have
-disjoint certificates. Otherwise it is `null`. Certificates apply to the
-sliced system. The solver does not prove the dimension or genericity.
+For m equations in n variables with m < n it is assumed that the variety is a complete intersection of dimension n − m. Then, n − m random complex linear equations are added, and the system is solved by a total degree homotopy.
 
-The trace test moves the points to two parallel slices. A small trace error
-is numerical evidence. It does not prove completeness. A missing trace
-gives `null`. Use `circle.deflate(point)` for a numerical rank check on the
-original slice. A singular point cannot start a regular slice move.
-The interface does not split components, run a cascade across dimensions,
-or compute projective witness sets.
+The endpoints are in `roots`, and the regular ones are in `points`. The latter can be moved to other linear slices. If all endpoints are regular and have disjoint certificates, and if their number is the product of the degrees or the trace error is smaller than 10⁻⁶, this number is returned as `degree`. Otherwise, `degree` is `null`. The certificates are for the system together with the linear equations. It is not proved that the dimension is correct or that the slice is generic.
 
-## Prepare one system for many targets
+For the trace test the points are moved to two parallel slices. A small error indicates that no points are missing, but this is not a proof. If the test was not possible, `traceError` is `null`. With `circle.deflate(point)` a point on the original slice can be deflated. Singular points can't be moved to another slice.
 
-Call `prepare` once. It returns an opaque solver object. Each object has
-its own Wasm instance. The objects share compiled code. You can close
-one object and continue to use another.
+It is not possible to decompose a witness set, to compute witness sets for all dimensions, or to use projective varieties.
+
+## Systems with parameters
+
+If the same system must be solved for many parameters, use `prepare`. It returns an object with its own instance of the module. The compiled code is shared by all objects. Every object can be closed independently of the others.
 
 ```js
 const api = createHomotopySolver(bytes)
@@ -158,37 +106,19 @@ try {
 }
 ```
 
-- `setStart(values)` uses total degree once. It requires a full set of
-  regular start solutions. The return value is the number of start points.
-- `setStart(values, points)` uses known solutions. Each point lists its
-  coordinates in variable order. For example, `cubic.setStart({p: 1}, [[1]])`
-  selects only the branch that starts at 1. The checks for supplied
-  points are numerical. A rejected update preserves the previous start.
-- `solve(target)` tracks all saved starts to one target.
-- `solveMany(targets)` runs one serial batch inside Wasm. Each target uses
-  the same start system. The return array follows the input order.
-  The calls are synchronous. Use a worker to keep a page responsive.
-- `close()` releases the reference to the instance. Results already
-  returned to the caller remain available.
+- `setStart(values)` computes the start solutions by a total degree homotopy and returns their number. All start solutions must be regular, and none can be missing.
+- `setStart(values, points)` uses the given start solutions. Each point is a list of coordinates in the order of the variables. For example, `cubic.setStart({p: 1}, [[1]])` only tracks the solution that starts at 1. The points are checked numerically. If they are not accepted, the previous start solutions are kept.
+- `solve(target)` tracks the start solutions to one target.
+- `solveMany(targets)` tracks the start solutions to several targets, one after the other. The results have the same order as the targets. Note that a page does not respond during this computation, unless a worker is used.
+- `close()` releases the instance. Results that were already returned can still be used.
 
-Use real numbers or `[real, imaginary]` pairs. Each parameter name is
-one lower-case letter except e, i, x, y and z. Parameters must enter the
-coefficients affinely. For example, `x^3+a*x=b` works with parameters
-`['a','b']`. The solver rejects parameter products, powers above one and
-division by a parameter. Use `endgame` and `seed` in the preparation options.
+Values are real numbers or pairs `[real, imaginary]`. The name of a parameter is one lower-case letter except e, i, x, y and z. The coefficients must be affine linear in the parameters. For example, `x^3+a*x=b` with the parameters `['a','b']` is possible. Products and powers of parameters, and division by a parameter give an error. The options `endgame` and `seed` are passed to `prepare`.
 
-Each successful target has a `paths` array with one record per start.
-`paths[j].root` is an index into `roots`. Several paths can reach one
-root. A failed path has an `error` code. Codes −1, −2, −3 and −5 indicate
-a tracking failure, an unresolved endpoint, infinity and a failed residual
-check. The certificate flag applies only to the returned roots. Check
-`reachedBound` separately. A batch with selected starts can be incomplete.
+For every target the array `paths` has one entry for each start solution. Here, `paths[j].root` is the index of the endpoint in `roots`. Several paths can have the same endpoint. For failed paths there is a field `error` with one of the following numbers: −1 (path tracking failed), −2 (the endpoint could not be decided), −3 (the path diverges) and −5 (the residual is too large). The field `certified` only refers to the endpoints in `roots`, and `reachedBound` must be checked separately. If only some of the start solutions are given, the result is not complete.
 
 ## Intersect with affine linear subspaces
 
-List the ambient variables in the desired coordinate order. Omit the list to use the variables
-in the equations. Supply one row of A and one value
-of b for each missing equation. The solver adds the equations A x = b.
+If there are fewer equations than variables, the variety can be intersected with affine linear subspaces. They are given by a matrix A and a vector b with one row for each missing equation. Then, the equations A x = b are added to the system. The order of the coordinates is given by `variables`. By default, the variables that appear in the equations are used.
 
 ```js
 const api = createHomotopySolver(bytes)
@@ -206,118 +136,43 @@ try {
 }
 ```
 
-For two lines in a plane, use empty equation text and supply both rows
-of A and b. For a sphere in three variables, supply two plane equations
-to intersect the sphere with a line. You can combine parameters and
-slices. In that case, reserve `b` for the slice offsets.
+To intersect two lines in the plane, leave the equations empty and give both rows of A and b. To intersect a sphere in three variables with a line, give the equations of two planes. Parameters and linear subspaces can be used together. In this case, no parameter can have the name `b`.
 
-The solver interpolates the coefficients of the affine equations on
-straight segments. This interface handles isolated intersections. It
-does not compute a basis for a positive-dimensional intersection or
-use the native Grassmannian path. A path can encounter a singularity
-between two regular slices. Check each result. A malformed target
-causes an input error. A rank-deficient target has `code: -29` and
-`error` in its result. The solver continues with later targets.
+The coefficients of the linear equations are moved along straight segments, and not along geodesics in the Grassmannian as in the Julia package. Only isolated intersection points are computed. Even if two slices are regular, there can be a singular point on the path between them. Therefore, each result should be checked. If the target does not have the correct format, an error is thrown. If the matrix A does not have full rank, the result for this target has `code: -29` and a field `error`. The other targets are still computed.
 
 ## Direct WebAssembly interface
 
-Instantiate `systems.wasm` with no imports in a runtime with WasmGC.
-Each instance owns the input buffer and the latest result. Use zero-based
-indices. Pass all integers as i32 and all coordinates as f64.
+The module `systems.wasm` can be used without JavaScript in any runtime that supports WasmGC. It has no imports. Every instance stores the input and the last result. All indices start at zero. Integers have type i32 and coordinates have type f64.
 
-1. Copy the text with `put_char(index, code)` for each character.
-2. Call `wasm_solve(length, mode, endgame, seed)` once. The result is the
-   number of roots. Negative values indicate errors. Mode 0 selects
-   monodromy and 1 selects total degree. Endgame 0 selects automatic mode,
-   1 selects power series and 2 selects Cauchy. Seed 17 is the default
-   in the JavaScript adapter.
-3. Read `info(k)`. Indices 0 through 10 give the dimension, bound, root
-   count, certificate flag, leg count, step count, failed legs, loops,
-   unresolved endpoints, endpoints at infinity and input error row.
-   The last two endpoint counts are included in failed legs.
-4. Read `root_field(i,k)`. Indices 0 through 9 give the source index,
-   loop number, kind (1 regular or 2 singular), winding, accuracy, route
-   mask, precision component count, residual, relative residual and
-   number of path points. The source index is −1 for a monodromy seed.
-5. Read `path_coordinate(i,k,j)` for point k of root i. Even j gives
-   the real part. Odd j gives the imaginary part. Use the last path
-   point for the solution. `box_field(i,-2)` returns the certificate
-   radius. Zero means that the solver could not certify this point.
+1. Copy the text with `put_char(index, code)`, one character after the other.
+2. Call `wasm_solve(length, mode, endgame, seed)`. It returns the number of roots, or a negative number if there is an error. The mode is 0 for monodromy and 1 for total degree. The endgame is 0 for automatic, 1 for power series and 2 for Cauchy's method. The default seed in the JavaScript interface is 17.
+3. Read `info(k)`. For k = 0, …, 10 these are the dimension, the product of the degrees, the number of roots, 1 if the roots are certified, the number of legs, the number of steps, the number of failed legs, the number of loops, the number of undecided endpoints, the number of endpoints at infinity, and the number of the equation with an error. The undecided endpoints and the endpoints at infinity are also counted as failed legs.
+4. Read `root_field(i,k)` for the root i. For k = 0, …, 9 these are the index of the start solution, the number of the loop, the kind (1 for regular, 2 for singular), the winding number, the accuracy, the bit mask for the steps of the endgame, the number of components in extended precision, the residual, the relative residual, and the number of points on the path. The index is −1 for the first solution in monodromy.
+5. Read `path_coordinate(i,k,j)` for the point k on the path of root i. Here, even j are for the real parts and odd j for the imaginary parts. The last point is the solution. The radius of the certificate is `box_field(i,-2)`. It is zero if the root could not be certified.
 
-Use `wasm_solve(length, 0, 0, 17)` for the default settings. The previous
-name `solve_text` still calls the same function.
+The default settings are `wasm_solve(length, 0, 0, 17)`. The previous name `solve_text` still calls the same function.
 
-Use `set_path_budget(count)` to change the start budget. To check a point of
-any supported dimension, call `clear_values()`, append its coordinates with
-`put_value(re, im)` and call `verify_staged(length)` or
-`wasm_deflate(length, max_depth)`. Read the rank sequence with
-`deflation_rank(i)`, the residual with `deflation_value(-1)` and the complex
-coordinates with `deflation_value(2*i)` and `deflation_value(2*i+1)`.
+The maximal product of the degrees is changed by `set_path_budget(count)`. To certify or deflate a point call `clear_values()`, add its coordinates with `put_value(re, im)`, and then call `verify_staged(length)` or `wasm_deflate(length, max_depth)`. After the deflation, the ranks are `deflation_rank(i)`, the residual is `deflation_value(-1)`, and the coordinates are `deflation_value(2*i)` and `deflation_value(2*i+1)`.
 
-The legacy dense ABI retains its cubic layout. For dense coefficients, call `begin_segment(n)` to clear the arrays.
-It returns the total number of slots. Use `coefficient(slot,0,0,re,im)`
-for each nonzero target coefficient. Each equation uses 4, 10 or 20
-slots for n = 1, 2 or 3. Sort terms by increasing a + 4b + 16c for
-xᵃyᵇzᶜ. Omit terms above total degree three and absent variables.
-Call `solve_system(mode,method,seed)` and read the same result fields.
+There is also an older interface for dense systems of degree at most three in at most three variables. Here, `begin_segment(n)` clears the arrays and returns the total number of coefficients. Every nonzero coefficient of the target system is given by `coefficient(slot,0,0,re,im)`. For n = 1, 2 and 3 each equation has 4, 10 and 20 coefficients. The terms xᵃyᵇzᶜ are sorted by a + 4b + 16c in increasing order. Terms of degree larger than three and variables that do not exist are left out. Then, call `solve_system(mode,method,seed)` and read the result as above.
 
 ### Prepared batches without JavaScript
 
-Use a private Wasm instance per prepared solver.
+Every prepared system needs its own instance of the module.
 
-1. Copy the text. Call `wasm_prepare(length, parameters, ambient)`.
-   The parameter mask starts at bit 0 for a. The ambient mask uses
-   x = 1, y = 2 and z = 4. Use zero to infer variables from the text.
-   To set a larger ambient space, call `declare_variable(0)`, then
-   `declare_variable(id)` per variable and pass −1 for the ambient mask.
-   Variable IDs are 1 to 3 for x, y, z, ASCII code minus 93 for the other
-   letters and 26 + k for xk.
-   The return value is the number of complex values per target.
-   Read `prepared_dimension()` for the number of variables. A failed
-   preparation clears the previous family and its start points.
-2. Call `clear_values()`. Append each complex value with `put_value(re,im)`.
-   Use parameters in alphabetical order, then each row of A followed
-   by its offset. Append any supplied start points in variable order.
-   Call `wasm_set_start(point_count, endgame, seed)`. Use zero points
-   to compute the start solutions.
-3. Call `clear_values()`. Append all targets in the same format, without
-   the start points. Call `wasm_solve_many(endgame)` once.
-4. Call `select_target(i)` to load result i. Read the usual result fields
-   and `path_outcome(i,j)` for the root index or negative status of path j.
-   Repeat steps 3 and 4 for each new batch.
+1. Copy the text and call `wasm_prepare(length, parameters, ambient)`. The bit mask for the parameters starts with bit 0 for a. The mask for the variables is the sum of x = 1, y = 2 and z = 4. If it is zero, the variables are taken from the text. For other variables call `declare_variable(0)`, then `declare_variable(id)` for every variable, and use −1 as the mask. The id is 1, 2, 3 for x, y, z. For the other letters it is the ASCII code minus 93, and for xk it is 26 + k. The function returns the number of complex values for each target. The number of variables is `prepared_dimension()`. If there is an error, the previous system and its start solutions are deleted.
+2. Call `clear_values()` and add the values for the start system with `put_value(re,im)`. First, these are the parameters in alphabetical order, and then the rows of A, each followed by its entry of b. If start solutions are given, their coordinates follow in the order of the variables. Then, call `wasm_set_start(point_count, endgame, seed)`. If `point_count` is zero, the start solutions are computed.
+3. Call `clear_values()`, add the values for all targets in the same way but without start solutions, and call `wasm_solve_many(endgame)`.
+4. Call `select_target(i)` to get the i-th result. It can be read as above. In addition, `path_outcome(i,j)` is the index of the root for path j, or a negative number if the path failed. For more targets repeat steps 3 and 4.
 
-To construct witnesses, prepare a system without parameters and with
-fewer equations than variables. Call `wasm_witness(endgame, seed)`.
-Read the usual result fields and `witness_trace()`. Read `slice_value(i)`
-in row order, with the offset after each row and alternating real and
-imaginary parts. The regular witnesses serve as the saved start points
-for subsequent calls to `wasm_solve_many`.
+For a witness set prepare a system without parameters that has fewer equations than variables, and call `wasm_witness(endgame, seed)`. The result can be read as above, and the trace error is `witness_trace()`. The linear equations are `slice_value(i)`, row by row, where each row is followed by its entry of b, and real and imaginary parts alternate. The regular witness points are the start solutions for the next calls of `wasm_solve_many`.
 
 ## Adaptive tracking
 
-HomotopyContinuation changes working precision during each path. The tracker starts with
-Float64 and can use a double-double residual, then switch to double-double
-or quad-double arithmetic for full steps. The numerical endgame uses the
-same precision ladder. MultiFloats supplies the extended arithmetic.
+The precision is changed during path tracking. At the beginning `Float64` is used. If this is not sufficient, first only the residual is computed in double-double precision, and then the whole step in double-double or quad-double precision. The endgame uses the same precisions. The arithmetic is from the package MultiFloats.
 
-Input coefficients, the points between monodromy segments and the
-displayed coordinates use Float64. The Krawczyk check uses Float64
-complex balls (`CDisk`) with a double-double disk (`DDDisk`) fallback for
-ill-conditioned roots. A small numerical residual alone gives no certificate.
-This build does not use Arb or arbitrary precision in the browser.
+The coefficients in the input, the points between two segments in monodromy and the displayed coordinates have type `Float64`. For certification, complex balls in double precision (`CDisk`) are used first. If a solution is ill-conditioned, double-double precision (`DDDisk`) is used. A small residual is not sufficient for a certificate. Arb and arbitrary precision are not available in the browser.
 
-Each solution has an `endgame.components` array. The entry for each variable
-has two arrays. The first gives the parts of the real value. The second
-gives the parts of the imaginary value. Each array has one, two or four
-Float64 values, with the largest part first. Use extended precision to add
-these parts. Use `root.point` for the rounded coordinates.
+For every solution the array `endgame.components` has one entry for each variable. Each entry consists of two arrays, one for the real part and one for the imaginary part. They contain one, two or four numbers of type `Float64`, where the largest is the first. Their sum is the coordinate in extended precision. The sum must be computed in extended precision. The rounded coordinates are in `root.point`.
 
-The raw Wasm interface gives more information after a successful call.
-Use `endpoint_limbs()` to get the number of Float64 components per real or
-imaginary part. Use `coordinate_limb(i,j)` to read component `j` of coordinate
-`i`. Both indices start at zero. The coordinate order is real, imaginary,
-then the next variable. Read all components before the next segment.
-A result can have one component even if the tracker used more precision
-earlier. After `follow`, `follow_dd_steps()` and `follow_qd_steps()` give
-the counts of full steps attempted at each precision. These counts exclude
-the endgame.
+More information is available in the direct interface after a successful call. The function `endpoint_limbs()` returns the number of components for each real or imaginary part, and `coordinate_limb(i,j)` is the component `j` of the coordinate `i`. Here, the real and the imaginary part of each variable are counted as two coordinates. The components must be read before the next segment is computed. It is possible that there is only one component although a higher precision was used earlier on the path. After `follow`, the functions `follow_dd_steps()` and `follow_qd_steps()` return the numbers of steps that were tried in double-double and in quad-double precision. They do not include the endgame.

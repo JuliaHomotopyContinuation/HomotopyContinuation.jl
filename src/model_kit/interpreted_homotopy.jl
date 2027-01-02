@@ -3,7 +3,8 @@ export InterpretedHomotopy
 """
     InterpretedHomotopy(H::Homotopy)
 
-The homotopy `H` prepared for a fast numerical evaluation.
+An `AbstractHomotopy` which automatically generates a program for the
+fast evaluation of `H` and its Jacobian.
 """
 mutable struct InterpretedHomotopy <: AbstractHomotopy
     homotopy::Homotopy

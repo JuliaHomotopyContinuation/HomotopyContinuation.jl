@@ -37,6 +37,16 @@ axis = Axis(figure[1, 1])
 plot!(axis, S; colors = :red, linewidth = 4)
 ```
 
+## Appearance
+
+The pictures are drawn with the same colors in a HTML file and in a figure. A HTML file follows the light or dark theme of
+the system, and a figure is light. With the option `theme = :light` or `theme = :dark` both use the given theme. Further
+options change the colors, the width of curves, the size of points and the axes.
+
+```@example visualization
+visualize(x^2 + y^2 - 1; theme = :dark, linewidth = 4, axes = false)
+```
+
 ## What can be drawn
 
 The following table lists the objects that can be passed to [`visualize`](@ref).
@@ -48,11 +58,11 @@ The following table lists the objects that can be passed to [`visualize`](@ref).
 | `PseudoWitnessSet`, `ProjectedDecomposition` | images under linear and polynomial maps |
 | `Implicitization`, `ImplicitEquationsResult` | the variety of the equations |
 | `Result`, `MonodromyResult`, `CertificationResult`, a vector of points | the real points |
-| the result of `ed_critical_points` | the critical points and the normals |
-| the result of `real_points_per_component` | the sample points |
+| the result of [`ed_critical_points`](@ref) | the critical points and the normals |
+| the result of [`real_points_per_component`](@ref) | the sample points |
 | `LinearSubspace` | a point, a line or a plane |
 | [`LocalAlgebra`](@ref) | the monomial staircase |
-| the result of `local_branches` | the local branches over a circle around the point |
+| the result of [`local_branches`](@ref) | the local branches over a circle around the point |
 | `NewtonPolytopeResult`, or the option `newton = true` | Newton polytopes |
 | the option `mixed_cells = true` | the mixed cells in the Minkowski sum |
 

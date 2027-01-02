@@ -469,12 +469,11 @@ function _deflate_univariate!(
 end
 
 """
-    deflate_singular!(cache::DeflationCache, x₀; max_stages = 3, max_vars = 48) -> DeflationResult
+    deflate_singular!(cache::DeflationCache, x₀; max_stages = 3, max_vars = 48)
 
-Attempt iterated LVZ deflation from an approximate singular zero `x₀` of `F₀(x; q) = 0`.
-Returns `DeflationResult` with `converged = true` and machine-precision `x` whenever the
-endpoint converges (either to an isolated zero with `isolated = true` or to a polished
-semiregular / embedded point on a positive-dimensional component with `isolated = false`).
+Compute a singular zero of a system with high accuracy by using the deflation method of Leykin, Verschelde and Zhao. Here, `x₀` is an approximation of the zero.
+
+Returns a `DeflationResult`. If `converged` is `true`, then `x` is the computed zero. The field `isolated` is `true` if this is an isolated zero, and `false` if it lies on a positive-dimensional component.
 """
 function deflate_singular!(
         cache::DeflationCache, x₀::AbstractVector;

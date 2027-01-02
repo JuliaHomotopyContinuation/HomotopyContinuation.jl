@@ -33,11 +33,17 @@ Result with 4 solutions
 
 For more see [our user guides](https://www.juliahomotopycontinuation.org/guides/).
 
+The real points of curves and surfaces can be drawn into a HTML file, see [visualization](docs/src/visualization.md):
 
-## V3
+```julia
+save_html("circle.html", visualize(x^2 + y^2 - 1))
+```
 
-We are preparing [HomotopyContinuation.jl v3](docs/README_v3.md) on the main branch.
-Run the [Julia or Jupyter demo](examples/README.md) to inspect progress, plot solutions and check certificates.
+
+## Version 3
+
+The main branch contains [version 3](v3.md) of HomotopyContinuation.jl. Examples can be found in the [demo](examples/README.md).
+Changes that can affect existing scripts are listed in the [release notes](v3.md#breaking-changes).
 
 ## Citing HomotopyContinuation.jl
 

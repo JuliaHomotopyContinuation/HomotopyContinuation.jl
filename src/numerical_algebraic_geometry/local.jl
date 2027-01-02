@@ -233,36 +233,43 @@ local_algebra(W::WitnessSet, i::Int = 1; kwargs...) =
 """
     LocalAlgebra
 
-Result of [`local_algebra`](@ref). Fields: `dimensions` (dimension of the dual space up
-to each order), `hilbert` (numerical local Hilbert function), `indices` (exponents of
-the jet monomials), `dual` (kernel of the Macaulay matrix in the divided-power basis
-`∂ᵃ/a!`, one column per functional), `multiplicity`, `isolated`, `sv_gap`, `status`,
-`point` and `variables`.
+The result of [`local_algebra`](@ref). It contains the following fields:
+
+* `multiplicity`: the multiplicity of the point, or `nothing` if it could not be determined.
+* `isolated`: whether the point is isolated, or `nothing` if this is not known.
+* `status`: one of `:numerically_stable`, `:truncated` or `:non_isolated_early`.
+* `dimensions`: the dimension of the dual space up to each order.
+* `hilbert`: the local Hilbert function.
+* `dual`: a basis of the dual space. The columns are the coefficients with respect to the differential operators `∂ᵃ/a!`.
+* `indices`: the exponents `a`.
+* `sv_gap`: the gap between the singular values that determines the rank.
+* `point` and `variables`.
 """
 @named_result LocalAlgebra
 export LocalAlgebra
 
 """
-    local_algebra(F, point; max_order=6, rtol=1e-10, max_entries=10^7,
-                  mult_bound=nothing, precision=:f64, second_point=nothing, ratio_tol=0.99)
-    local_algebra(W::WitnessSet, i=1; ...)
+    local_algebra(F, point; options...)
+    local_algebra(W::WitnessSet, i = 1; options...)
 
-Estimate the local Hilbert function from truncated Macaulay matrices.
-The kernel gives the corresponding differential functionals in the
-divided-power basis. A stable numerical dimension estimates the isolated
-multiplicity. Return `nothing` if the dimension has not stabilized.
-Pass `mult_bound` to enable Bertini-style early-cutout non-isolation detection
-(returns `isolated = false, status = :non_isolated_early` as soon as the
-cumulative Hilbert dimension exceeds `mult_bound` or `mult_bound < 1 + corank`).
-Pass `precision = :dd` for `ComplexDF64` Taylor shifts and rank-revealing QR,
-and optionally `second_point` for a two-approximation singular-value ratio test.
+Computes the local Hilbert function of `F` at `point` from the kernels of Macaulay matrices. If the dimension of the kernel does not increase from one order
+to the next, the point is isolated and the dimension is its multiplicity. If this does not happen up to order `max_order`,
+the multiplicity is `nothing`. Note that the ranks are computed numerically. Returns a [`LocalAlgebra`](@ref).
 
-For a witness set `W`, the original equations are cut with the slice and the local algebra
-is computed at the `i`-th witness point. If `W` is irreducible, the multiplicity is the same
-at every point, and `local_algebra(W)` describes the component. If `W` is not decomposed,
-it only describes the component that contains the point.
+For a witness set `W` the system is intersected with the linear subspace of `W`, and the `i`-th witness point is used. If `W` is irreducible, the multiplicity is the same
+at every witness point, and `local_algebra(W)` gives the multiplicity of the component. Otherwise, it is the multiplicity of the component that contains the point.
 
-# Example
+### Options
+
+* `max_order = 6`: the maximal order of the Macaulay matrices.
+* `rtol = 1e-10`: the relative tolerance for the numerical rank.
+* `max_entries = 10^7`: the maximal number of entries of a Macaulay matrix.
+* `mult_bound = nothing`: an upper bound for the multiplicity of an isolated point. If the dimension exceeds this bound, the computation stops with `isolated = false` and `status = :non_isolated_early`.
+* `precision = :f64`: if `:dd`, double-double arithmetic is used.
+* `second_point = nothing`: a second approximation of the same point. The singular values at both points are compared to determine the rank.
+* `ratio_tol = 0.99`: the tolerance for this comparison.
+
+### Example
 ```julia
 @var x y
 W = witness_set(System([(y - x^2)^2], [x, y]); dim = 1)
@@ -387,12 +394,19 @@ end
 export local_branches
 
 """
-    local_branches(F, point; radius, neighborhood, steps=16, seed=0, ...)
+    local_branches(F, point; radius, neighborhood, options...)
 
-Track a local generic linear projection around a circle for an affine curve.
-The neighborhood selects the local fiber. The output cycles estimate local
-branches. Check stability with smaller radii. A sampled neighborhood alone
-cannot certify that the circle encloses only one critical value.
+Computes the local branches of an affine curve at `point`. For this, we consider a random linear projection of the curve to a line. The points of a fiber close to `point` are tracked
+along a circle around the image of `point`. Each cycle of the resulting permutation corresponds to a local branch. The curve must be a complete intersection. Returns a [`LocalBranches`](@ref).
+
+The radius should be so small that the circle does not enclose further critical values. This is not checked, so the result should be compared with the result for a smaller radius.
+
+### Options
+
+* `radius`: the radius of the circle.
+* `neighborhood`: only points of the fiber whose distance to `point` is smaller than this value are used.
+* `steps = 16`: the number of line segments which approximate the circle.
+* `seed = 0`: the random seed.
 """
 function local_branches(
         F, point::AbstractVector; radius::Real, neighborhood::Real,

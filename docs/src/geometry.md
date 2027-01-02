@@ -1,21 +1,14 @@
 # Geometry
 
-Start with [Positive Dimensional Solution Sets](@ref) to compute witness sets.
+This page describes further functions for [Positive Dimensional Solution Sets](@ref). For an introduction to numerical irreducible decomposition see the article
+
+Breiding, P. "Numerical Irreducible Decomposition in Julia." arXiv:2608.01966
+
+Local algebras, local branches and critical points can also be drawn, see [Visualization](@ref).
 
 ## Regeneration and decomposition
 
-Read Sections 3–5 of [Breiding, Numerical Irreducible Decomposition in Julia](https://arxiv.org/pdf/2608.01966)
-before changing the regeneration algorithm. Section 5 of the
-review notebook in `examples/review.ipynb`
-compares the two stages with a single call to `nid`. A trace test gives
-numerical evidence about a group of points. It does not certify completeness.
-Check `diagnose(D)` for unresolved paths even when the degrees agree.
-The regression tests in `test/nid_examples.jl` use the calls in the paper
-with their original options. To run them from the repository root, use
-
-```sh
-julia --project=. test/nid_examples.jl
-```
+The function [`nid`](@ref) first computes witness supersets and then decomposes them. The following functions can be used to do this in two steps.
 
 ```@docs
 regenerate
@@ -28,6 +21,8 @@ monodromy_decompose!
 
 ## Components and intersections
 
+The monodromy group of a component can be certified. The intersection of two witness sets can also be computed by intersecting their product with the diagonal.
+
 ```@docs
 component_groups
 certify_component_group
@@ -36,6 +31,8 @@ diagonal_intersection
 ```
 
 ## Projective varieties
+
+The following functions are for varieties in a product of projective spaces.
 
 ```@docs
 projective_nid
@@ -50,6 +47,8 @@ multiprojective_trace_test
 ```
 
 ## Singular points and local geometry
+
+To obtain information about a single point of a variety the following functions are provided.
 
 ```@docs
 tangent_space
@@ -66,6 +65,8 @@ LVZDeflation
 
 ## Distance and real points
 
+Real points on a variety can be computed by minimizing the Euclidean distance to a point.
+
 ```@docs
 ed_critical_points
 EDCriticalPoints
@@ -74,6 +75,8 @@ RealPointsPerComponent
 ```
 
 ## Check a decomposition
+
+To check whether the computation of a numerical irreducible decomposition was successful use [`diagnose`](@ref). Further tests are provided by [`verify_decomposition`](@ref). Note that these tests are numerical and do not prove that the decomposition is complete.
 
 ```@docs
 diagnose
@@ -94,6 +97,8 @@ DecompositionComparison
 ```
 
 ## Repair a decomposition
+
+If some of the paths have failed, it is possible to only repeat this part of the computation.
 
 ```@docs
 retrack

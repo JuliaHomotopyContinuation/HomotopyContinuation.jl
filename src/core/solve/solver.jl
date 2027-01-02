@@ -100,22 +100,15 @@ function bootstrap_generic_fiber end
 function filter_torus_boundary! end
 
 """
-    Solver(H::ParameterHomotopy; targets = :isolated, profile = :default, ...)
-    Solver(F; start_parameters = nothing, target_parameters = nothing, path = :linear, ...)
+    Solver(F; start_parameters = nothing, target_parameters = nothing, path = :linear, options...)
+    Solver(H::ParameterHomotopy; options...)
 
-Pre-allocated reusable homotopy solver splitting system preprocessing, symbolic tearing,
-LU structure analysis, `SystemGeometry`, and worker workspace/tracker/endgame/certification
-buffer allocation out of [`solve`](@ref).
+A struct containing all pre-allocated data structures to call [`solve`](@ref). This is useful, if the same system is solved for many parameters.
+In this case, call `solve(S, starts; start_parameters, target_parameters)` for the solver `S`. The options are those of `solve`.
+The most convenient way to construct a `Solver` together with start solutions is via [`solver_startsolutions`](@ref).
 
-Call `solve(S, starts; start_parameters = ..., target_parameters = ...)` repeatedly across
-different parameter pairs and start sets without redoing preprocessing or reallocating
-solver workspaces.
-
-Set `seed` when you construct the solver. Each call to `solve(S)` or
-`solve(S, starts)` reuses this setting. The result labels it as
-`construction_seed`. Use [`seed`](@ref) on the solver or the result to read it.
-If the solver generates its starts, the result records the start system it
-selected, including when you use `:auto`.
+Note that the random seed is an option for the construction of the solver, and not for `solve(S)` and `solve(S, starts)`. It is returned by [`seed`](@ref) and
+shown in the result as `construction_seed`.
 """
 mutable struct Solver{H <: AbstractHomotopy, R, Tag}
     base_H::H

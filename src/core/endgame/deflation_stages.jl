@@ -16,12 +16,15 @@ export DeflationOptions
     DeflationOptions(; options...)
     DeflationOptions(targets, profile = :default; options...)
 
-Control deflation at singular endpoints with `solve(F; deflation = options)`.
-The target `:regular` disables deflation. Both `:isolated` and `:all` enable
-deflation. Use `:all` to retain points on positive-dimensional components.
-The profiles `:fast`, `:default` and `:thorough` set limits for the number of
-stages (`max_stages`) and variables (`max_vars`). Keyword arguments override
-the profile.
+Options for the deflation of singular solutions. They are used by `solve(F; deflation = options)`.
+
+If `targets` is `:regular`, there is no deflation. For `:isolated` and `:all` singular solutions are deflated, and for `:all`
+also solutions on positive-dimensional components are kept. The `profile` can be `:fast`, `:default` or `:thorough`. It determines `max_stages` and `max_vars`.
+
+### Options
+
+* `max_stages = 3`: The maximal number of deflation steps.
+* `max_vars = 48`: The maximal number of variables of the deflated system.
 """
 Base.@kwdef struct DeflationOptions
     enabled::Bool = true

@@ -26,9 +26,9 @@ export DuplicateResult, duplicates!, nclusters
 """
     NewtonEstimate
 
-`β` Newton update and `ω` estimated Lipschitz constant (both in the weighted norm of the
-set), `r₋`/`r₊` the Kantorovich radii after the safety factor (`r₋ = Inf` and `r₊ = 0` if
-`h = βω > 1/2`: not an approximate zero).
+The estimates from Newton's method at a point. Here, `β` is the norm of the Newton update and `ω` is an estimate for the Lipschitz constant of the Jacobian.
+If `h = βω ≤ 1/2`, then by Kantorovich's theorem there is a zero within distance `r₋` of the point, and this is the only zero within distance `r₊`. Otherwise, `r₋ = Inf` and `r₊ = 0`.
+For computing `h`, `r₋` and `r₊` the estimate `ω` is multiplied by a safety factor.
 """
 struct NewtonEstimate
     β::Float64
@@ -49,9 +49,8 @@ end
 """
     endpoint_weights(xs)
 
-Weights of the norm of the set: per coordinate the median of |xᵢ| over `xs`, floored at
-1e-8 times that coordinate's own maximum modulus (1 if all entries of the coordinate are
-zero). Strictly invariant under independent diagonal coordinate scaling.
+Compute the weights for the weighted norm in which the points `xs` are compared. The weight of a coordinate is the median of its absolute values, but at least
+`1e-8` times the maximum. If a coordinate is zero for all points, its weight is 1.
 """
 function endpoint_weights(xs::AbstractVector{<:AbstractVector})
     return _coordinate_scales(xs) do m, hi
@@ -168,13 +167,16 @@ _probe_phases(n) = [probe_phase(i, k) for i in 1:n, k in 1:2]
     k <= size(phases, 2) ? phases[i, k] : probe_phase(i, k)
 
 """
-    newton_estimate!(cache, x, p, w; refine = 3, probes = 2, ρ = 1e-4, safety = 4) -> NewtonEstimate
+    newton_estimate!(cache, x, p, w; refine = 3, probes = 2, ρ = 1e-4, safety = 4)
 
-Refine the endpoint `x` of `F(x; p) = 0` in place (at most `refine` Newton steps with a
-double-double residual, until the update is below 1e-10 in the norm with weights `w`) and
-estimate β and ω there. Cost: one Jacobian and LU per Newton step, then one double-double
-residual, `2 probes` evaluations of `F` and `1 + probes` solves. If the last small
-update leaves a Float64 point unchanged, interpreted systems can reuse the last solve.
+Refine the solution `x` of `F(x; p) = 0` in place with Newton's method and return a [`NewtonEstimate`](@ref). Here, `w` are the weights of the norm.
+
+### Options
+
+* `refine = 3`: The maximal number of Newton steps. Newton's method is stopped if the update is smaller than `1e-10`.
+* `probes = 2`: The number of directions which are used to estimate `ω`.
+* `ρ = 1e-4`: The distance from `x` at which the system is evaluated to estimate `ω`.
+* `safety = 4`: The safety factor for `ω`.
 """
 function newton_estimate!(
         c::DuplicateCache, x::AbstractVector, p, w;
@@ -283,10 +285,9 @@ function newton_estimate!(
 end
 
 """
-    newton_estimates!(F, xs, p = nothing; weights = endpoint_weights(xs), kwargs...)
+    newton_estimates!(F, xs, p = nothing; weights = endpoint_weights(xs), options...)
 
-Refine every endpoint in place and return its [`NewtonEstimate`](@ref); keyword arguments
-as [`newton_estimate!`](@ref).
+Refine all solutions `xs` of `F(x; p) = 0` in place and return a [`NewtonEstimate`](@ref) for each of them. The options are those of [`newton_estimate!`](@ref).
 """
 function newton_estimates!(
         F, xs::AbstractVector{<:AbstractVector}, p = nothing;
@@ -301,10 +302,13 @@ end
 """
     DuplicateResult
 
-`cluster[i]` is the smallest index of the endpoints judged to be the same zero as endpoint
-`i` (union of `same` pairs); `unsure` lists pairs that could not be decided and
-`unconverged` the endpoints that are not approximate zeros by the estimate. All other pairs
-are judged distinct. Unsure pairs and unconverged endpoints should be refined or certified.
+The result of [`duplicates!`](@ref). It has the following fields:
+
+* `cluster`: `cluster[i]` is the smallest index of a point that is considered equal to the `i`-th point.
+* `unsure`: The pairs of points for which this could not be decided.
+* `unconverged`: The indices of the points that are too far away from a zero according to the estimates.
+
+All other pairs of points are considered distinct. Note that this is based on numerical estimates. Use [`certify`](@ref) for a proof.
 """
 struct DuplicateResult
     cluster::Vector{Int}
@@ -314,15 +318,18 @@ end
 """
     nclusters(D::DuplicateResult)
 
-The number of groups of equal points.
+Returns the number of distinct points.
 """
 nclusters(D::DuplicateResult) = count(i -> D.cluster[i] == i, eachindex(D.cluster))
 
 """
-    find_duplicates(xs, estimates; weights = endpoint_weights(xs)) -> DuplicateResult
+    find_duplicates(xs, estimates; weights = endpoint_weights(xs))
 
-Cluster the endpoints `xs` with their [`NewtonEstimate`](@ref)s (computed with the same
-`weights`); see the decision rule at the top of this file.
+Find the points in `xs` that are approximations of the same zero. Returns a [`DuplicateResult`](@ref). Here, `estimates` are the
+[`NewtonEstimate`](@ref)s of the points, which have to be computed with the same `weights`.
+
+Two points are distinct if their distance is larger than the sum of the radii `r₋`. They are equal if the ball of radius `r₋` around one of them is contained in the ball of radius `r₊` around
+the other.
 """
 function find_duplicates(
         xs::AbstractVector{<:AbstractVector}, est::AbstractVector{NewtonEstimate};
@@ -360,9 +367,10 @@ function find_duplicates(
 end
 
 """
-    duplicates!(F, xs, p = nothing; weights = endpoint_weights(xs), kwargs...)
+    duplicates!(F, xs, p = nothing; weights = endpoint_weights(xs), options...)
 
-[`newton_estimates!`](@ref) (refines `xs` in place) followed by [`find_duplicates`](@ref).
+Find the points in `xs` that are approximations of the same solution of `F(x; p) = 0`. Returns a [`DuplicateResult`](@ref).
+Note that the points are refined in place. This combines [`newton_estimates!`](@ref) and [`find_duplicates`](@ref).
 """
 function duplicates!(
         F, xs::AbstractVector{<:AbstractVector}, p = nothing;

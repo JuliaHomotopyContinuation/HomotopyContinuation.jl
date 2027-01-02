@@ -626,8 +626,8 @@ println("Sphere intersection  ", degree(paper_cut), " complex points")
 # %% [markdown]
 # **When does equation order matter?** The first equation in Examples 5.2
 # and 5.4 has a repeated factor. Both equations define the same line.
-# The Jacobian of the first equation vanishes there. V3 can remove explicit
-# powers. Randomization also avoids a repeated first equation in this case.
+# The Jacobian of the first equation vanishes there. Explicit
+# powers can be removed. Randomization also avoids a repeated first equation in this case.
 # Keep both variables in the system so that $y$ stays free.
 
 # %%
@@ -640,7 +640,7 @@ end
 
 # %% [markdown]
 # **Projective and rational inputs.** Section 5.3 uses homogeneous equations
-# in four coordinates. V3 selects projective space automatically.
+# in four coordinates. Projective space is selected automatically.
 # In Section 5.4 the second equation is undefined at $y=1$. Check the four
 # witnesses against the original rational system after excluding the pole.
 

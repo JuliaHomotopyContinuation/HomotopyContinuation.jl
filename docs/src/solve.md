@@ -26,7 +26,7 @@ DeflationOptions
 DetourOptions
 ```
 
-To use the solver and start solutions separately, keep the starts with their solver.
+It is also possible to first construct the solver together with the start solutions, and then to solve the system.
 
 ```@example
 using HomotopyContinuation #hide
@@ -39,22 +39,28 @@ R = solve(S, starts; show_progress = false)
 R #hide
 ```
 
-The result shows `construction_seed` for the seed you gave the solver.
-To repeat the calculation, use that seed when you construct the solver.
-A direct call to `solve(F; seed = 17)` shows `random_seed` instead.
-If the solver has no recorded seed, `seed(S)` returns `nothing`.
+Note that the result shows the random seed of the solver as `construction_seed`.
 
-`R.start_system` gives the method that generated the starts. With `:auto`,
-it shows the selected method. For starts that you supply independently,
-the method is unknown and the value is `:none`. An iterator retains these
-settings when you apply [`bitmask_filter`](@ref).
+If start solutions are known, use `solver_startsolutions(G, F, starts)`, `solver_startsolutions(H, starts)` or
+`solver_startsolutions(F, starts; start_parameters, target_parameters)`.
 
-With known starts you can use `solver_startsolutions(G, F, starts)` for a
-start and target system, or `solver_startsolutions(H, starts)` for an
-explicit homotopy. For a parameter homotopy, use
-`solver_startsolutions(F, starts; start_parameters = p, target_parameters = q)`.
+### Projective solutions
 
-Use [`paths_to_track`](@ref) to find the number of paths before you start the calculation.
+If all equations are homogeneous, the solutions are points in projective space. They are represented by points on a random real affine chart, so that real solutions are represented by real points.
+To compare two projective points, compare the ratios of their coordinates. A system in one variable is always considered as affine.
+To compute the solutions in affine space use `projective = false`.
+
+```@example
+using HomotopyContinuation #hide
+@var x y
+R = solve([x^2 - 4y^2]; seed = 17, show_progress = false)
+@assert sort([real(q[1] / q[2]) for q in solutions(R)]) ≈ [-2, 2] #hide
+[q[1] / q[2] for q in solutions(R)]
+```
+
+### Number of paths
+
+The number of paths that need to be tracked is returned by [`paths_to_track`](@ref).
 
 ```@docs
 paths_to_track

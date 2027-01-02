@@ -6,12 +6,7 @@ Systems ([`AbstractSystem`](@ref)) are the basic building blocks of homotopies.
 AbstractSystem
 ```
 
-Use a [`System`](@ref) to formulate a problem symbolically.
-Use [`fixed`](@ref) to prepare it for fast numerical evaluation.
-Version 3 uses an [`InterpretedSystem`](@ref) for this step.
-Replace `CompiledSystem` and `MixedSystem` with `fixed` and remove
-`set_default_compile` from v2 scripts. The deprecated `compile` keyword
-on `fixed` and `solve` accepts v2 settings. Each setting uses the interpreter.
+Use a [`System`](@ref) to formulate your problem symbolically. For numerical evaluation it is converted by [`fixed`](@ref) into an [`InterpretedSystem`](@ref).
 
 ```@docs
 InterpretedSystem
@@ -41,6 +36,9 @@ implement
 ```
 taylor!(u, ::Val{1}, F::AbstractSystem, x, p::TaylorVector{2})
 ```
+
+If several threads are used, every thread gets its own copy of the system by `deepcopy`. If this is not possible for your system, define a method for
+`HomotopyContinuation.worker_system` or use `threading = false`.
 
 ## AffineChartSystem
 ```@docs
@@ -89,16 +87,7 @@ is_real
 
 ## Systems from SemialgebraicSets
 
-Load `SemialgebraicSets` before you construct the solver.
-For an overdetermined system, the solver can track a square combination
-of the original equations. A root of this square system can fail the
-original equations. The solver excludes these excess solutions by default.
-
-As in v2, use `SemialgebraicSetsHCSolver(; excess_residual_tol = tol)`
-to accept approximate real points. The maximum absolute residual in the
-original equations must be at most `tol`. Set `real_atol` and `real_rtol`
-to control the test for real coordinates. This option gives no certificate
-of an exact root. An uncertain path still prevents a complete result.
+We provide a solver for the package [SemialgebraicSets.jl](https://github.com/JuliaAlgebra/SemialgebraicSets.jl). This requires to load `SemialgebraicSets`.
 
 ```@docs
 semialgebraic_solver

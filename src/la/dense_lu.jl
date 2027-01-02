@@ -53,11 +53,10 @@ const LAPACK_INV_MIN = 64
 """
     SplitLU(n)
 
-Workspace for the LU factorization with partial pivoting of a complex `n × n` matrix.
-Real and imaginary parts are stored as separate `Float64` matrices so inner loops vectorize
-over rows. Small sizes use fully unrolled kernels (`n ≤ $(UNROLLED_LU_MAX)` for factorization,
-`n ≤ $(UNROLLED_SOLVE_MAX)` for solves); medium sizes use fused rank-2 loops; large sizes
-(`n ≥ $(LAPACK_LU_MIN)`) hand off to LAPACK `zgetrf!`/`zgetrs!` when `USE_LAPACK` is enabled.
+A data structure for the LU factorization with partial pivoting of a complex `n × n` matrix.
+The factorization and the solves do not operate on the matrix directly but on separate real and imaginary parts. For small sizes
+(`n ≤ $(UNROLLED_LU_MAX)` for the factorization and `n ≤ $(UNROLLED_SOLVE_MAX)` for the solves) the loops are unrolled, and for `n ≥ $(LAPACK_LU_MIN)` the LAPACK
+functions `zgetrf!` and `zgetrs!` are used, if `USE_LAPACK` is enabled.
 """
 mutable struct SplitLU
     const re::Matrix{Float64}
@@ -109,8 +108,8 @@ _factorize_rank2!(F::SplitLU, A::AbstractMatrix{<:Complex}) =
 """
     factorize!(F::SplitLU, A::AbstractMatrix{<:Complex})
 
-Compute the LU factorization of `A` with partial pivoting (pivot = largest `abs2`) into `F`.
-A zero pivot column is skipped and recorded: `issuccess(F)` is then `false`.
+Compute the LU factorization of `A` with partial pivoting and store it in `F`. The pivot is the entry with the largest absolute value.
+If a pivot is zero, then `issuccess(F)` is `false`.
 """
 @noinline function _factorize_lapack!(F::SplitLU, A::AbstractMatrix{<:Complex})
     LA = F.lapack_A
@@ -407,7 +406,7 @@ end
 """
     ldiv!(x, F::SplitLU, b)
 
-Solve `A x = b` with the factorization `F` of `A`. `x` and `b` may be the same vector.
+Solve the linear system `Ax = b` using the factorization `F` of `A`. Here, `x` and `b` may be the same vector.
 """
 function LinearAlgebra.ldiv!(
         x::AbstractVector{<:Complex},

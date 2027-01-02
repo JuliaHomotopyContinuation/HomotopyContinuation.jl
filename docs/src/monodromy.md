@@ -9,10 +9,8 @@ Make sure to check out our
 [monodromy guide](https://www.juliahomotopycontinuation.org/guides/monodromy/)
 for a more in depth introduction into this method.
 
-For a projective result `M`, `real_solutions(M)` returns one real
-representative for each numerically real point. It divides each group
-of homogeneous coordinates by a coordinate of largest magnitude.
-Use `certify(M)` to check the roots on the chart used by monodromy.
+If the input is a *homogeneous* polynomial system, solutions on a random affine chart of
+projective space are computed.
 
 ```@docs
 monodromy_solve
@@ -35,24 +33,11 @@ verify_completeness
 accepts solutions that certify as distinct. This is rigorous for literal duplicates already
 covered by certified intervals, but `group_actions` / `equivalence_classes` remain heuristic
 and endpoints that fail certification are discarded by policy rather than being proved duplicates.
-The public solution set of a certified monodromy result is the canonical certified-distinct set
-returned by [`solutions`](@ref) and counted by [`nsolutions`](@ref).
-[`results`](@ref) gives the path records in the same order. [`nresults`](@ref)
-counts these records. Each record describes only the last
-segment that led to a solution. If the solver tracks solutions back to
-the original parameters, the records come from that return solve.
-Otherwise, an accepted start has zero steps and retains its starting
-coordinates. A symmetry or conjugate image without an incoming path has
-zero steps and no start solution. After variable elimination, the path
-starts in reduced coordinates and the final solution uses the original
-coordinates.
-Inspect [`parameters`](@ref) and [`seed`](@ref) to repeat the computation.
+The number of discarded endpoints is returned by [`ndiscarded_uncertified`](@ref).
 
 ## Monodromy Result
 
-A call to [`monodromy_solve`](@ref) returns a [`MonodromyResult`](@ref).
-Use [`is_success`](@ref) and [`is_heuristic_stop`](@ref) to check why
-the computation stopped.
+A call to [`monodromy_solve`](@ref) returns a [`MonodromyResult`](@ref):
 
 ```@docs
 MonodromyResult
@@ -62,6 +47,11 @@ permutations
 trace_error
 ndiscarded_uncertified
 ```
+
+To obtain information about a [`MonodromyResult`](@ref) also the functions [`solutions`](@ref), [`nsolutions`](@ref), [`parameters`](@ref), [`results`](@ref), [`nresults`](@ref),
+[`is_success`](@ref) and [`seed`](@ref) are provided.
+
+Example: monodromy for the two solutions of ``x^2-a=0``.
 
 ```@example
 using HomotopyContinuation #hide
@@ -73,8 +63,7 @@ M = monodromy_solve(F, [1.0], [1.0]; target_solutions_count = 2,
 M #hide
 ```
 
-A line cuts the unit circle at two points. Start with one point, use
-monodromy to find the other and check the pair with the trace test.
+Example: monodromy for a varying line that intersects the unit circle.
 
 ```@example
 using HomotopyContinuation #hide
@@ -89,14 +78,10 @@ complete = verify_solution_completeness(sys, mres)
 complete #hide
 ```
 
-### Read the loop history
+### Statistics
 
-`M.statistics.solutions` lists the cumulative count after each completed
-loop. With symmetry, this is the number of orbits. Loops in the same round
-can have the same count. The search can reach its target before it records
-another loop. The result lists any additional discoveries separately.
-Use `nsolutions(M)` for the returned solutions and `norbits(M)` for the
-returned orbits. The number of path segments can vary with thread scheduling.
+The number of solutions after each loop is stored in `M.statistics.solutions`. If there is a group action, this is the
+number of orbits.
 
 ## Group actions
 

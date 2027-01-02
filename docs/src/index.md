@@ -19,7 +19,8 @@ julia> sort(only.(real_solutions(R))) ≈ [-2, 2]
 true
 ```
 
-See [Solve Examples](@ref) for systems with several variables and parameters.
+See [Solve Examples](@ref) for systems with several variables and parameters. The real points of a variety in
+``\mathbb{R}^2`` or ``\mathbb{R}^3`` can be drawn, see [Visualization](@ref).
 
 ## Contents
 
@@ -63,6 +64,7 @@ Pages = [
     "certified_tracking.md",
     "geometry.md",
     "projections.md",
+    "visualization.md",
     "checkpoints.md",
 ]
 Depth = 2
@@ -72,6 +74,7 @@ Depth = 2
 ```@contents
 Pages = [
     "misc.md",
+    "structure.md",
 ]
 Depth = 2
 ```

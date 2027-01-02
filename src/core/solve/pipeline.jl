@@ -195,107 +195,45 @@ const _SOLVE_HOMOTOPY_GENERIC_KWS = (
 )
 
 """
-    solve(H::ParameterHomotopy, starts; targets = :isolated, profile = :default,
-          options = nothing, retrack = nothing, verify = :retracked, certify = nothing,
-          endgame = :auto, deflation = nothing, detours = :default,
-          expected = endgame === nothing ? length(starts) : nothing,
-          rtol = 1e-6, normalize = 1e6, normalize_path = :auto, threading = true,
-          tearing = :safe) -> Result
+    solve(H::ParameterHomotopy, starts; options...)
 
-Track every start solution of `H(x, 0) = 0` to `t = 1` and resolve the set.
+Track the solutions `starts` of the start system of `H` to solutions of the target system. Returns a [`Result`](@ref).
 
-`targets` selects which target solutions are sought:
-- `:isolated` (default): all isolated solutions — regular (certified) and isolated singular
-  (`0D`, deflated with multiplicity) — dropping positive-dimensional components early.
-- `:regular`: non-singular solutions only (fastest for monodromy and parameter sweeps).
-- `:all`: all finite endpoints, retaining and polishing positive-dimensional witness clusters.
+The computation consists of the following steps:
 
-1. Track all paths with `options` (stage 0). The default first pass uses twice the
-   tracker's default trust region (`β_τ = 0.8`): faster, and the stages below repair the
-   rare path jumps it causes.
-2. Find duplicate endpoints with the Newton–Kantorovich detector
-   ([`duplicates!`](@ref)).
-   Every member of a duplicate cluster and every endpoint the detector cannot decide is
-   tracked again with the next settings in `retrack` (stages equal to the previous
-   settings are skipped). A failed path is tracked again only at stage 1, and only if
-   stage 1 differs from the first pass: that undoes an optimistic first pass. Smaller steps
-   rescued no failed path on the harness; those failures are singular or near-infinite
-   endpoints (an endgame's job). A path that lands on another path's endpoint
-   has jumped, but the one that looks right may be the jumper, so all members go. The
-   newest successful attempt becomes the record's endpoint. Repeat until no conflicts
-   and no failures remain, or the stages are exhausted.
-3. `verify`: `:retracked` tracks the endpoints of the paths that needed a retrack back to
-   the start parameters with default settings and checks that they return to their start
-   (a per-path check: it also detects swaps, which leave the set intact, except those of
-   a detour, see below); `:all` does this for every path, `:none` skips it.
-4. `certify = :mild` or `:full` requests endpoint certificates in `certification`.
-   The default for square systems is `:mild` or `:full` with `profile = :thorough`.
-   Overdetermined targets default to `:none`. Certification requires an
-   `InterpretedSystem`. In a square system the detector
-   can still check an uncertain endpoint with no close neighbour at `:full`
-   up to 1024 bits. A proved regular zero leaves `unsure`.
+1. All paths are tracked to the endgame boundary. The system there has only non-singular solutions.
+2. We check whether two paths have the same endpoint, see [`duplicates!`](@ref). If this is the case, then one of the paths has jumped to another path.
+   All of these paths, and all paths for which it can't be decided whether they have the same endpoint as another path, are tracked again with the next options in `retrack`. Failed paths are tracked again once, if these options differ from the first ones.
+3. Some of the paths are tracked back to the start parameters, in order to check whether they return to their start solution. This is controlled by `verify`.
+4. The endgame is used for every path that has reached the boundary, see [`endgame`](@ref).
+5. Singular endpoints which are equal are grouped into [`SingularCluster`](@ref)s. If the winding numbers of a cluster are not consistent, the endgame
+   is repeated for its paths. For non-singular endpoints it is checked again whether two of them are equal.
+6. The non-singular solutions are certified.
 
-`expected` is the number of distinct solutions a complete run gives (`nothing` if
-unknown); see [`is_complete`](@ref).
+With `endgame = nothing` the paths are tracked directly to the target system, and the steps 4 and 5 are left out.
 
-`detours` decides what happens to a path that stops before the target or the endgame
-boundary. It is first continued on its own segment, with a restarted clock and in projective
-charts. `:local` then allows a short way around the obstacle through complex parameters,
-`:none` reports the path as failed. A detour finds solutions, but it can exchange the
-endpoints of two starts, and the reverse check does not notice because it follows the same
-detour. The default is `:local`, and `:none` for a `ParameterHomotopy` with
-`endgame = nothing`, where the endpoint of each single start is the result.
+### Options
 
-`rtol` is the relative distance within which a reverse-checked path is back at its start,
-and within which an endpoint the detector cannot decide counts as next to another one.
-
-`normalize` applies only to linear parameter paths. For each parameter with two
-nonzero endpoints, divide the larger magnitude by the smaller one. If any ratio
-exceeds `normalize` (default `1e6`), `solve` uses two stages by default. It first
-tracks to a generic intermediate point p̃ᵢ = qᵢ γᵢ, with fixed generic γᵢ and
-|γᵢ| between e^-0.5 and e^0.5. Parameters with target zero keep their start
-value. The second stage tracks to the target. The records, attempts and reverse
-check refer to the second stage. A path that fails in the first stage keeps its
-failure. Above the same threshold, `normalize_path = :geometric` selects a single
-geometric path instead (see [`ParameterHomotopy`](@ref)). Use `normalize = Inf`
-to disable normalization. Explicit geometric and arc paths stay unchanged.
-
-For regular parameter paths use `endgame = false` or `endgame = nothing` to
-track to `t = 1`. Parameter tracking uses larger default step and work
-limits up to the target or endgame boundary. An explicit `options` argument
-sets the first-pass limits. The default endgame handles singular endpoints
-and diverging paths. Use [`EndgameOptions`](@ref) to set its separate limits.
-
-1. Steps 1–2 track every path only to the endgame boundary `r_e = endgame.boundary`
-   (remaining time). The fiber there consists of distinct regular points, so the duplicate
-   check and the retrack stages work as above, at the parameters of `r_e`.
-2. `verify` tracks the boundary points back to `t = 0`.
-3. Every path that reached the boundary runs the endgame ([`endgame`](@ref)); its record
-   gets `kind`, `winding` and the endpoint. Paths that did not reach it are `:failed`.
-   The default checks doubtful infinity estimates because large finite roots
-   can look like poles. For isolated roots, `profile = :fast` skips this
-   extra check. Use `profile = :thorough` to permit quad-double recovery.
-4. The singular endpoints are grouped into [`SingularCluster`](@ref)s and checked for
-   complete cycles; only the members of a cluster that is not complete (or a single path
-   with winding number 1) are confirmed, then the clusters are regrouped; members of a
-   cluster that is still not complete get Cauchy loops at smaller radii ([`rewind`](@ref)
-   below the radius where a nearby zero separates). The regular
-   endpoints go through the duplicate detector again: two paths ending at the same
-   regular point jumped inside the endgame zone, and their endgames run again from the
-   boundary with the `retrack` settings; what remains is reported in `conflicts`.
-5. `certify` certifies the regular endpoints.
-
-`workers > 1` uses up to that many Julia tasks in the default thread pool for the
-first pass and initial endgames. Requires an interpreted system or a wrapper implementing
-`HomotopyContinuation.worker_system` to fork all mutable evaluation buffers. Reconciliation is serial.
-
-`tearing = :safe` (default, alias `:auto`) detects constant-pivot linear eliminations via
-`ModelKit.tear(sys; allow_rational = false)` without expanding expressions, solves in the
-reduced core variables, and rigorously lifts endpoints, singular clusters, and Krawczyk
-certificates back to the full `n`-dimensional space. For parameter homotopies with supplied
-starts, the default also permits disjoint products `z = ±x*y` of retained variables with
-unit pivots when the maximum degree increases by at most 50% and at least two variables
-and 20% of the variables are removed. Pass `tearing = :none` to disable elimination.
+* `targets = :isolated`: The solutions to compute. This is `:isolated` for all isolated solutions, `:regular` for non-singular solutions only, or `:all`
+  for also including points on positive dimensional components.
+* `profile = :default`: Use `:thorough` for difficult systems. It is also possible to use `:fast`. In this case, paths going to infinity are not checked again for having a large finite solution.
+* `options`: The [`TrackerOptions`](@ref) for the first time a path is tracked. By default, they are given by `profile`.
+* `retrack`: A list of [`TrackerOptions`](@ref) for paths which are tracked again. By default, it is given by `profile`.
+* `verify = :retracked`: The paths to track back. This is `:retracked` for the paths that were tracked more than once, `:all` or `:none`.
+* `certify`: This is `:mild`, `:full` or `:none`. By default, the solutions of square systems are certified with `:mild`, or with `:full` if `profile = :thorough`,
+  and the solutions of overdetermined systems are not certified.
+* `endgame = :auto`: The [`EndgameOptions`](@ref). Use `nothing` or `false` for no endgame.
+* `deflation`: The [`DeflationOptions`](@ref) for singular solutions.
+* `detours = :default`: What to do with a path that can't be continued. For `:local` the tracker tries to get around the obstacle by using other complex parameters. For
+  `:none` the path is reported as failed. A detour can exchange the endpoints of two paths, and this is not detected by `verify`. The default is `:local`, and `:none` without endgame. See also [`DetourOptions`](@ref).
+* `expected`: The expected number of solutions, see [`is_complete`](@ref). Without endgame the default is `length(starts)`.
+* `rtol = 1e-6`: The relative distance for checking whether a path has returned to its start solution, and whether an uncertain endpoint is close to another one.
+* `normalize = 1e6`: If ``\\max(|pᵢ|, |qᵢ|) / \\min(|pᵢ|, |qᵢ|)`` is larger than `normalize` for the start parameter ``pᵢ ≠ 0`` and the target parameter ``qᵢ ≠ 0``, then the paths are
+  first tracked to random parameters, which have almost the same absolute values as the target parameters, and then to the target parameters. The results refer to the second part. This is only used if the path between the parameters is linear. Use `normalize = Inf` to disable it.
+* `normalize_path = :auto`: With `:geometric` one path in parameter space is used instead of two, see [`ParameterHomotopy`](@ref).
+* `threading = true`: Enable multi-threading for the computation. The number of threads can also be limited with `workers`. For a user-defined system this requires a method
+  for `HomotopyContinuation.worker_system`.
+* `tearing = :safe`: Eliminate variables that appear linearly. Use `:none` to disable this. The solutions always refer to the original system.
 """
 Base.@nospecializeinfer function solve(
         @nospecialize(H::AbstractHomotopy), @nospecialize(starts::AbstractVector);
@@ -543,13 +481,19 @@ Base.@nospecializeinfer @noinline function _solve_homotopy_generic_impl(
 end
 
 """
-    solve(F, starts; start_subspace, target_subspace, parameters = nothing,
-          intrinsic = :auto, projective = :auto, complex_twist = :auto,
-          rng = Random.Xoshiro(), kwargs...) -> Result
+    solve(F, start_solutions; start_subspace, target_subspace, options...)
 
-Track ambient solutions `starts ⊂ V(F) ∩ start_subspace` to `V(F) ∩ target_subspace` via
-[`linear_subspace_homotopy`](@ref), automatically mapping between ambient coordinates `ℂⁿ`
-and intrinsic subspace coordinates when intrinsic tracking is selected.
+Track the given points in the intersection of the variety ``F = 0`` with the linear subspace `start_subspace` to points in the intersection with `target_subspace`.
+This uses [`linear_subspace_homotopy`](@ref). The start solutions and the results are given in the coordinates of the ambient space.
+
+### Options
+
+* `parameters = nothing`: The parameters of `F`.
+* `intrinsic = :auto`: Whether the computation uses intrinsic coordinates of the linear subspaces.
+* `projective = :auto` and `complex_twist = :auto`: See [`linear_subspace_homotopy`](@ref).
+* `rng`: The random number generator.
+
+The other options are those for tracking a homotopy with [`solve`](@ref).
 """
 Base.@nospecializeinfer function solve(
         @nospecialize(F::Union{ModelKit.System, ModelKit.InterpretedSystem}),

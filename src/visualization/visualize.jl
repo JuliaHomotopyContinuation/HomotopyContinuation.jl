@@ -12,9 +12,9 @@ If Makie is loaded, `plot(scene)` and `plot!(axis, scene)` draw it as well.
 An object can be an expression, a vector of expressions or a `System`. In this case, the components of dimension at most 2
 are computed with [`nid`](@ref) first. It can also be a `WitnessSet`, a `NumericalIrreducibleDecomposition`, a
 `PseudoWitnessSet`, a `ProjectedDecomposition`, a `LinearSubspace`, a `Result`, a `MonodromyResult`, a
-`CertificationResult`, a vector of points, a `NewtonPolytopeResult` or the result of `ed_critical_points`,
-`real_points_per_component` or `implicitize`. A [`LocalAlgebra`](@ref) and the result of
-`local_branches` have to be drawn on their own.
+`CertificationResult`, a vector of points, a `NewtonPolytopeResult` or the result of [`ed_critical_points`](@ref),
+[`real_points_per_component`](@ref) or [`implicitize`](@ref). A [`LocalAlgebra`](@ref) and the result of
+[`local_branches`](@ref) have to be drawn on their own.
 
 ### Options
 

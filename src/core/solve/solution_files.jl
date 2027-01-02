@@ -1,6 +1,6 @@
 export write_solutions, read_solutions, write_parameters, read_parameters
 
-# v2 text files have a count on line one. Each subsequent block has one
+# The text files have a count on line one. Each subsequent block has one
 # coordinate per line. The two columns contain its real and imaginary parts.
 # Keep integer coordinates exact. Other numeric types (e.g. rationals) must
 # have a decimal representation that the two-column reader can parse.
@@ -10,7 +10,7 @@ _file_number(x) = Float64(x)
 function _write_points(filename, count, points)
     return open(filename, "w") do io
         println(io, count)
-        # The release reader expects the blank line even for zero solutions.
+        # The file format requires the blank line even for zero solutions.
         isempty(points) && println(io)
         for point in points
             println(io)
@@ -23,11 +23,36 @@ end
 
 """
     write_solutions(filename, solutions)
-    write_solutions(filename, R)
+    write_solutions(filename, result::Result)
 
-Write solutions to a text file. The first line is the number of solutions. Each coordinate has its own
-line with the real and the imaginary part. An empty line separates the solutions. Use
-[`read_solutions`](@ref) to read the file.
+Stores the solutions as a plain text file onto disk.
+The storage format is as follows. The first line indicates the number of solutions stored
+followed by a blank line.
+Then the solutions are stored where each solution is separated by a blank line.
+Note that the solutions are *always* considered as complex numbers.
+See [`read_solutions`](@ref) for reading the solution file back.
+
+Note that this is the same file format as used in [Bertini](https://bertini.nd.edu).
+
+## Example
+
+```julia
+julia> write_solutions("solutions.txt", [[1, 1], [-1, 2]])
+
+shell> cat solutions.txt
+2
+
+1 0
+1 0
+
+-1 0
+2 0
+
+julia> read_solutions("solutions.txt")
+2-element Vector{Vector{Complex{Int64}}}:
+ [1 + 0im, 1 + 0im]
+ [-1 + 0im, 2 + 0im]
+```
 """
 function write_solutions(filename, points::AbstractVector{<:AbstractVector{<:Number}})
     if !isempty(points)
@@ -39,14 +64,36 @@ function write_solutions(filename, points::AbstractVector{<:AbstractVector{<:Num
 end
 write_solutions(filename, R::Result) = write_solutions(filename, solutions(R))
 """
-    write_parameters(filename, p)
+    write_parameters(filename, parameters)
 
-Write the parameters `p` to a text file. Use [`read_parameters`](@ref) to read it.
+Stores the parameters as a plain text file onto disk.
+The storage format is as follows. The first line indicates the number of parameter values
+stored followed by a blank line. Then the parameter values are stored.
+See [`read_parameters`](@ref) for reading the file back.
+
+Note that this is the same file format as used in [Bertini](https://bertini.nd.edu).
+
+## Example
+
+```julia
+julia> write_parameters("parameters.txt", [2.0, -3.2 + 2im])
+
+shell> cat parameters.txt
+2
+
+2.0 0.0
+-3.2 2.0
+
+julia> read_parameters("parameters.txt")
+2-element Vector{ComplexF64}:
+  2.0 + 0.0im
+ -3.2 + 2.0im
+```
 """
 write_parameters(filename, p::AbstractVector{<:Number}) = _write_points(filename, length(p), (p,))
 
 function _read_file_number(s)
-    # The v2 writer prints Bool components literally, including those of im.
+    # Some files contain Bool components literally, including those of im.
     s == "true" && return 1
     s == "false" && return 0
     n = tryparse(Int, s)
@@ -89,7 +136,7 @@ end
 """
     read_solutions(filename)
 
-Read the solutions from a file, an open stream or a byte vector in the format of [`write_solutions`](@ref).
+Read the solutions stored with [`write_solutions`](@ref). It is also possible to pass an open stream or a vector of bytes.
 """
 function read_solutions(filename)
     n, points = _read_points(filename)
@@ -101,7 +148,7 @@ end
 """
     read_parameters(filename)
 
-Read the parameters from a file, an open stream or a byte vector in the format of [`write_parameters`](@ref).
+Read the parameters stored with [`write_parameters`](@ref). It is also possible to pass an open stream or a vector of bytes.
 """
 function read_parameters(filename)
     n, points = _read_points(filename)
@@ -116,11 +163,10 @@ export save
     save(filename, C::CertificationResult)
     save(filename, C::IteratorCertificationResult)
 
-Write a text report with the v2 summary and certificate sections. Return
-`filename`. The final section lists the v3 classes and unresolved pairs.
-Only certified endpoints have a class. A disk is shown as its center and
-radius. The report is for inspection. Use [`write_solutions`](@ref) to
-store coordinates for [`read_solutions`](@ref).
+Store a text representation of the certification result `C` on disk. It contains a summary, the certificates, and, for every certified solution, the class of equal
+solutions it belongs to. The last line is the number of pairs of solutions for which it could not be decided whether they are equal. Returns `filename`.
+
+To store the solutions, use [`write_solutions`](@ref).
 """
 function save(filename, result::CertificationResult)
     open(filename, "w") do io

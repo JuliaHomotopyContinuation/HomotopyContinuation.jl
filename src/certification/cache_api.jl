@@ -3,9 +3,8 @@ export CertificationCache, certification_parameters, certify_solution
 """
     CertificationCache(F)
 
-Allocate a reusable certification workspace for one system. Pass it to
-`certify(F, points, p, cache)` or `certify(F, points; cache)`. One call
-can use several workers. Use a separate workspace for each concurrent call.
+Contains the necessary data structures for [`certify`](@ref). This is useful for certifying solutions of the same system `F` several times.
+It is used by `certify(F, points, p, cache)` or `certify(F, points; cache)`. Note that a cache must not be used by two calls at the same time.
 """
 const CertificationCache = CertifyCache
 CertifyCache(F::System) = CertifyCache(InterpretedSystem(F))
@@ -22,9 +21,8 @@ const _CertificationSystem = Union{System, InterpretedSystem}
 """
     certification_parameters(p; prec = 256)
 
-Copy the parameter values for repeated calls to [`certify_solution`](@ref).
-HomotopyContinuation keeps the input precision and constructs enclosures at each proof
-precision. The v2 keyword `prec` does not round the input.
+Prepare the parameters `p` for [`certify_solution`](@ref). Returns a copy of `p`, or `nothing` if `p` is `nothing`.
+The argument `prec` has no effect.
 """
 function certification_parameters(p::Union{Nothing, AbstractVector}; prec::Int = 256)
     prec > 0 || throw(ArgumentError("expected a positive precision"))
@@ -32,12 +30,16 @@ function certification_parameters(p::Union{Nothing, AbstractVector}; prec::Int =
 end
 
 """
-    certify_solution(F, x, p, cache, index = 1, check_real = true; kwargs...)
+    certify_solution(F, x, p, cache, index = 1, check_real = true; options...)
 
-Return one [`SolutionCertificate`](@ref) for the candidate `x`. Set `check_real` to
-false to skip the reality test. A true value still requires a real system
-and real parameters. Set `refine_solution = false` to skip initial Newton
-refinement. HomotopyContinuation retains the proof boxes for every successful certificate.
+Certify a single solution `x` of `F` for the parameters `p`. Returns a [`SolutionCertificate`](@ref) with the given `index`. Here, `cache` is a
+[`CertificationCache`](@ref). If `check_real = false` it is not checked whether the solution is real.
+
+### Options
+
+* `max_precision = 256`: The maximal accuracy (in bits) that is used in the certification process.
+* `refine_solution = true`: Whether to refine the solution with Newton's method before the certification.
+* `level = :full`: Use `:mild` to not use arbitrary precision.
 """
 function certify_solution(
         F::_CertificationSystem, x::AbstractVector,

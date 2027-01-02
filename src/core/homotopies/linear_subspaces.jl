@@ -13,28 +13,33 @@ using LinearAlgebra: ×
 """
     Coordinates
 
-The coordinates of a point on a linear subspace, either [`Intrinsic`](@ref) or
-[`Extrinsic`](@ref).
+A type used for encoding the used coordinates and for performing coordinate changes.
+
+Currently supported coordinates are:
+- [`Intrinsic`](@ref)
+- [`Extrinsic`](@ref)
 """
 abstract type Coordinates end
 """
     Intrinsic <: Coordinates
 
-The coordinates `v` of the point `x = u0 + Y v`. See also [`Extrinsic`](@ref).
+Indicates the use of the intrinsic description of an (affine) linear subspace. See also [`IntrinsicDescription`](@ref).
 """
 struct Intrinsic <: Coordinates end
 """
     Extrinsic <: Coordinates
 
-The coordinates `x` of a point in the ambient space. See also [`Intrinsic`](@ref).
+Indicates the use of the extrinsic description of an (affine) linear subspace. See also [`ExtrinsicDescription`](@ref).
 """
 struct Extrinsic <: Coordinates end
 
 """
-    ExtrinsicDescription{T}
+    ExtrinsicDescription(A, b)
 
-Orthonormal extrinsic representation `{x ∈ ℂⁿ : A x = b}` of an affine subspace with
-`A ∈ T^(c × n)`, `A Aᴴ = I_c`, and `b ∈ T^c`. Iterates as `(A, b)`.
+Extrinsic description of an ``m``-dimensional (affine) linear subspace ``L`` in ``n``-dimensional space.
+That is ``L = \\{ x | A x = b \\}``.
+Note that for the extrinsic description of a [`LinearSubspace`](@ref) the rows of `A` are orthonormal.
+The matrix and the vector can be obtained by `A, b = extrinsic(L)`.
 """
 struct ExtrinsicDescription{T <: Union{Float64, ComplexF64}}
     A::Matrix{T}
@@ -47,11 +52,12 @@ Base.getindex(d::ExtrinsicDescription, i::Int) =
     i == 1 ? d.A : i == 2 ? d.b : throw(BoundsError(d, i))
 
 """
-    IntrinsicDescription{T}
+    IntrinsicDescription(Y, u0)
 
-Orthonormal intrinsic representation `{u0 + Y v : v ∈ ℂᵏ}` of an affine subspace with
-`Y ∈ T^(n × k)`, `Yᴴ Y = I_k`, and minimum-norm offset `u0 ∈ T^n` (`Yᴴ u0 = 0`).
-Iterates as `(Y, u0)`.
+Intrinsic description of an ``m``-dimensional (affine) linear subspace ``L`` in ``n``-dimensional space.
+That is ``L = \\{ Y v + u_0 | v \\}``.
+Note that for the intrinsic description of a [`LinearSubspace`](@ref) the columns of ``Y`` are orthonormal
+and ``Y' u_0 = 0``. The matrix and the vector can be obtained by `Y, u0 = intrinsic(L)`.
 """
 struct IntrinsicDescription{T <: Union{Float64, ComplexF64}}
     Y::Matrix{T}
@@ -81,23 +87,20 @@ function _make_projective_frame(Y::Matrix{T}, u0::Vector{T}) where {T <: Union{F
 end
 
 """
-    LinearSubspace{T}
-
-First-class affine linear subspace `L ⊂ ℂⁿ` of dimension `k = n - c` and codimension `c`,
-holding orthonormal extrinsic equations (`A x = b`, `A Aᴴ = I_c`), orthonormal intrinsic
-parametrization (`x = u0 + Y v`, `Yᴴ Y = I_k`, `Yᴴ u0 = 0`), and the projective Stiefel
-frame `Y_proj ∈ St(k+1, n+1)` for `colspan([Y u0; 0 1])`.
-
-Fields `L.A`, `L.b`, `L.Y`, `L.u0` are directly accessible, and `extrinsic(L)` /
-`intrinsic(L)` return [`ExtrinsicDescription`](@ref) / [`IntrinsicDescription`](@ref).
-
     LinearSubspace(A, b = zeros(size(A, 1)))
 
-Construct the subspace `{x | A x = b}`. The rows of `A` must be linearly independent.
+An ``m``-dimensional (affine) linear subspace ``L`` in ``n``-dimensional space given by
+the extrinsic description ``L = \\{ x | A x = b \\}``. The rows of `A` must be linearly independent.
 
 ```julia-repl
 julia> L = LinearSubspace([1 0 3; 2 1 3], [5, -2])
-LinearSubspace{Float64}(dim=1, codim=2, ambient=3)
+1-dimensional affine subspace {x | A x = b} of ℝ^3:
+A: 2×3 Matrix{Float64}:
+ -0.316228   0.0       -0.948683
+ -0.652929  -0.725476   0.217643
+b: 2-element Vector{Float64}:
+ -1.58114
+  5.44107
 
 julia> dim(L), codim(L), ambient_dim(L)
 (1, 2, 3)
@@ -107,6 +110,13 @@ julia> x = coord_change(L, Intrinsic, Extrinsic, [0.5]);
 julia> [1 0 3; 2 1 3] * x ≈ [5, -2]
 true
 ```
+
+A `LinearSubspace` holds always its [`extrinsic`](@ref) description `A x = b`,
+see also [`ExtrinsicDescription`](@ref), as well as its [`intrinsic`](@ref) description `x = Y v + u0`,
+see [`IntrinsicDescription`](@ref). The fields `L.A`, `L.b`, `L.Y` and `L.u0` can also be accessed directly.
+
+A `LinearSubspace` can be evaluated with either using [`Intrinsic`](@ref)
+or [`Extrinsic`](@ref) coordinates. To change the used coordinates you can use [`coord_change`](@ref).
 
 Use [`×`](@ref LinearAlgebra.cross) for the product of two subspaces and [`intersect`](@ref) for their
 intersection.
@@ -264,10 +274,10 @@ LinearSubspace(d::ExtrinsicDescription) = LinearSubspace(d.A, d.b)
 LinearSubspace(d::IntrinsicDescription) = intrinsic_subspace(d.Y, d.u0)
 
 """
-    intrinsic_subspace(Y::AbstractMatrix, u0::AbstractVector = zeros(size(Y, 1))) -> LinearSubspace
+    intrinsic_subspace(Y::AbstractMatrix, u0::AbstractVector = zeros(size(Y, 1)))
 
-Construct a [`LinearSubspace`](@ref) from an intrinsic basis matrix `Y ∈ ℂ^(n × k)`
-and base point `u0 ∈ ℂⁿ` (`L = {u0 + Y v : v ∈ ℂᵏ}`).
+Construct the [`LinearSubspace`](@ref) given by the intrinsic description ``L = \\{ Y v + u_0 | v \\}``.
+The columns of `Y` must be linearly independent.
 """
 function intrinsic_subspace(
         Y::AbstractMatrix{<:Number},
@@ -327,8 +337,8 @@ const _SubspaceData = Union{LinearSubspace, ExtrinsicDescription, IntrinsicDescr
 """
     L == K
 
-Return `true` if `L` and `K` store the same equations and the same basis. Different equations
-can describe the same subspace. For a geometric comparison use [`geodesic_distance`](@ref).
+Checks whether `L` and `K` have the same equations and the same basis. Note that the same subspace can be
+described by different equations. To compare two subspaces geometrically use [`geodesic_distance`](@ref).
 """
 Base.:(==)(L::LinearSubspace, K::LinearSubspace) = _data(L) == _data(K)
 Base.:(==)(d::ExtrinsicDescription, e::ExtrinsicDescription) = _data(d) == _data(e)
@@ -351,13 +361,13 @@ Base.broadcastable(L::_SubspaceData) = Ref(L)
 """
     ambient_dim(L::LinearSubspace)
 
-Dimension of the ambient space of `L`.
+Dimension of the ambient space of the (affine) linear subspace `L`.
 """
 ambient_dim(L::LinearSubspace) = size(L.A, 2)
 """
     codim(L::LinearSubspace)
 
-Codimension of `L`.
+Codimension of the (affine) linear subspace `L`.
 """
 codim(L::LinearSubspace) = size(L.A, 1)
 codim(d::ExtrinsicDescription) = size(d.A, 1)
@@ -365,7 +375,7 @@ codim(d::IntrinsicDescription) = size(d.Y, 1) - size(d.Y, 2)
 """
     dim(L::LinearSubspace)
 
-Dimension of `L`.
+Dimension of the (affine) linear subspace `L`.
 """
 dim(L::LinearSubspace) = size(L.Y, 2)
 dim(d::ExtrinsicDescription) = size(d.A, 2) - size(d.A, 1)
@@ -373,19 +383,20 @@ dim(d::IntrinsicDescription) = size(d.Y, 2)
 """
     extrinsic(L::LinearSubspace)
 
-Return the [`ExtrinsicDescription`](@ref) of `L`.
+Obtain the extrinsic description of `L`, see also [`ExtrinsicDescription`](@ref).
 """
 extrinsic(L::LinearSubspace) = getfield(L, :extrinsic)
 """
     intrinsic(L::LinearSubspace)
 
-Return the [`IntrinsicDescription`](@ref) of `L`.
+Obtain the intrinsic description of `L`, see also [`IntrinsicDescription`](@ref).
 """
 intrinsic(L::LinearSubspace) = getfield(L, :intrinsic)
 """
     is_linear(L::LinearSubspace)
 
-Return `true` if `L` contains the origin.
+Returns `true` if the space is a proper linear subspace, i.e., described by
+``L = \\{ x | A x = 0 \\}``.
 """
 is_linear(L::LinearSubspace) = all(z -> abs(z) <= 1.0e-14, L.b)
 Base.eltype(::Type{LinearSubspace{T}}) where {T} = T
@@ -428,10 +439,10 @@ function _show_named_arrays(io::IO, arrays::Pair...)
 end
 
 """
-    coord_change(L::LinearSubspace, from, to, v)
+    coord_change(L::LinearSubspace, C₁, C₂, p)
 
-Convert a point between [`Extrinsic`](@ref) ambient coordinates `x ∈ L ⊂ ℂⁿ` and
-[`Intrinsic`](@ref) coordinates `v ∈ ℂᵏ` (`x = L.u0 + L.Y * v`, `v = L.Yᴴ * (x - L.u0)`).
+Given an (affine) linear subspace `L` and a point `p` in coordinates `C₁` compute the point
+describing `p` in coordinates `C₂`. Here, `C₁` and `C₂` are [`Intrinsic`](@ref) or [`Extrinsic`](@ref).
 """
 function coord_change(
         L::LinearSubspace, ::Union{Type{Extrinsic}, Extrinsic},
@@ -461,14 +472,20 @@ coord_change(L::LinearSubspace, ::Union{Type{Extrinsic}, Extrinsic}, v::Abstract
     coord_change(L, Intrinsic, Extrinsic, v)
 
 """
-    rand_subspace(n::Int; dim = nothing, codim = nothing, affine = true, real = false,
-                  rng = Random.Xoshiro()) -> LinearSubspace
-    rand_subspace(x::AbstractVector; dim = nothing, codim = nothing, affine = true,
-                  real = eltype(x) <: Real, rng = Random.Xoshiro()) -> LinearSubspace
+    rand_subspace(n::Integer; dim | codim, affine = true, real = false, rng = Random.Xoshiro())
 
-Sample a Haar-random orthonormal affine (or linear when `affine = false`) subspace of
-`ℂⁿ` (or `ℝⁿ` when `real = true`). When a point `x` is given, the sampled subspace passes
-through `x` (`A x = b`).
+Generate a random [`LinearSubspace`](@ref) with given dimension `dim` or codimension `codim`
+(one of them has to be provided) in ambient space of dimension `n`.
+If `real` is `true`, then the extrinsic description is real.
+If `affine` is `true`, then an affine linear subspace is generated. Otherwise, the subspace contains the origin.
+The subspace is generated by drawing the entries of the extrinsic description independently
+from a normal distribution using `randn`.
+
+    rand_subspace(x::AbstractVector; dim | codim, affine = true, real = eltype(x) <: Real, rng = Random.Xoshiro())
+
+Generate a random [`LinearSubspace`](@ref) with given dimension `dim` or codimension `codim`
+(one of them has to be provided) in ambient space of dimension `length(x)` going through
+the given point `x`.
 """
 function rand_subspace(
         n::Int;
@@ -551,13 +568,12 @@ function _sample_scaled_subspace(
 end
 
 """
-    translate(L::LinearSubspace, δb::AbstractVector; ambient = false) -> LinearSubspace
-    translate(L::LinearSubspace, δb::AbstractVector, Extrinsic) -> LinearSubspace
+    translate(L::LinearSubspace, δb::AbstractVector; ambient = false)
+    translate(L::LinearSubspace, δb::AbstractVector, Extrinsic)
 
-Return the parallel translate of `L` preserving its exact normal matrix `A` and tangent
-basis `Y`. By default (`ambient = false`), `δb` has length `codim(L)` and shifts `b → b + δb`;
-when `ambient = true`, `δb` has length `ambient_dim(L)` and shifts `L → L + δb`
-(`b → b + A * δb`).
+Translate the (affine) linear subspace `L = {x | A x = b}` by `δb`. The result is the subspace
+`{x | A x = b + δb}`. If `ambient = true`, then `δb` is a vector in the ambient space, and the
+result is the subspace `{x + δb | x ∈ L}`.
 """
 function translate(
         L::LinearSubspace{T}, δ::AbstractVector{<:Number};
@@ -593,9 +609,10 @@ translate(L::LinearSubspace, δ::AbstractVector{<:Number}, ::Union{Type{Extrinsi
     translate(L, δ)
 
 """
-    intersect(L1::LinearSubspace, L2::LinearSubspace; tol = 1e-12) -> Union{LinearSubspace,Nothing}
+    intersect(L₁::LinearSubspace, L₂::LinearSubspace; tol = 1e-12)
 
-Return the affine intersection `L1 ∩ L2`, or `nothing` if the subspaces are disjoint.
+Intersect the two given linear subspaces. Returns `nothing` if the intersection is empty.
+Here, `tol` is the tolerance for the numerical rank of the equations.
 """
 function Base.intersect(
         L1::LinearSubspace{T1}, L2::LinearSubspace{T2};
@@ -628,9 +645,9 @@ end
 """
     L × K
 
-Return the product `{(x, y) | x ∈ L, y ∈ K}` of two linear subspaces `L ⊂ ℂⁿ` and `K ⊂ ℂᵐ`.
-This is a linear subspace of `ℂⁿ⁺ᵐ`. Its dimension is `dim(L) + dim(K)`. The first `n`
-coordinates belong to `L`. Type `×` as `\\times` followed by the tab key.
+Returns the product `{(x, y) | x ∈ L, y ∈ K}` of two linear subspaces `L ⊂ ℂⁿ` and `K ⊂ ℂᵐ`.
+This is a linear subspace of `ℂⁿ⁺ᵐ` of dimension `dim(L) + dim(K)`. The first `n`
+coordinates belong to `L`. The symbol `×` is written by `\\times` followed by the tab key.
 
 ```julia-repl
 julia> L = LinearSubspace([1 1], [2]);
@@ -638,13 +655,21 @@ julia> L = LinearSubspace([1 1], [2]);
 julia> K = LinearSubspace([1 0 0; 0 1 1], [3, 4]);
 
 julia> M = L × K
-LinearSubspace{Float64}(dim=2, codim=3, ambient=5)
+2-dimensional affine subspace {x | A x = b} of ℝ^5:
+A: 3×5 Matrix{Float64}:
+ -0.707107  -0.707107  0.0   0.0        0.0
+  0.0        0.0       1.0   0.0        0.0
+  0.0        0.0       0.0  -0.707107  -0.707107
+b: 3-element Vector{Float64}:
+ -1.41421
+  3.0
+ -2.82843
 
 julia> all(isapprox.(M([1, 1, 3, 2, 2]), 0; atol = 1e-12))
 true
 ```
 
-The product can have more than two factors, `L₁ × L₂ × L₃`.
+It is also possible to take products with more than two factors, e.g., `L₁ × L₂ × L₃`.
 """
 function LinearAlgebra.cross(L::LinearSubspace{T1}, K::LinearSubspace{T2}) where {T1, T2}
     T = promote_type(T1, T2)
@@ -687,16 +712,16 @@ function _resolve_small_angles!(Σ, MV, Q_cos, BV, U, V)
 end
 
 """
-    grassmannian_svd(A, B) -> GrassmannSVD
+    grassmannian_svd(A, B)
 
-Compute the principal-angle decomposition of two orthonormal Stiefel frames
-`A, B ∈ St(p, N)` (`Aᴴ A = Bᴴ B = I_p`) defining the unit-speed geodesic
+Given two matrices `A` and `B` with orthonormal columns, compute the factors ``Q``, ``Θ`` and ``U`` from Corollary 4.3
+in Lim, Wong and Ye, "Numerical algorithms on the affine Grassmannian" (2019). These values are necessary to construct
+the geodesic
 
     γ(t) = Q_cos * cos(t Θ) + Q * sin(t Θ),   t ∈ [0, 1]
 
-with `γ(0) = A * U` and `γ(1) = B * V`. Principal angles are recovered via
-`θ_j = atan(‖(I - A Aᴴ) (B V)_{:, j}‖₂, Σ_j)`, maintaining full 16-digit accuracy down to
-`θ_j = 0` and preserving exact angle-to-column pairing without column-pivoted QR swaps.
+between the column spaces of `A` and `B`. It satisfies `γ(0) = A * U` and `γ(1) = B * V`. The entries of `Θ` are the
+principal angles. They are computed with `atan`, so that small angles are accurate.
 """
 function grassmannian_svd(A::AbstractMatrix{T1}, B::AbstractMatrix{T2}) where {T1 <: Number, T2 <: Number}
     N, p = size(A)
@@ -918,11 +943,12 @@ function _complex_frame_twist(
 end
 
 """
-    geodesic_distance(V::LinearSubspace, W::LinearSubspace) -> Float64
+    geodesic_distance(V::LinearSubspace, W::LinearSubspace)
 
-Riemannian geodesic distance `‖Θ‖₂` between `V` and `W` in the projective Grassmannian
-`Gr(k+1, n+1)` (coincides with the linear Grassmannian distance on `Gr(k, n)` when both
-`V` and `W` are linear).
+Compute the geodesic distance between `V` and `W`. For this, the affine subspaces are embedded in projective space by
+``x ↦ [x; 1]``. The result is the distance of these projective subspaces in the Grassmannian, i.e., the
+Euclidean norm of the vector of principal angles. If `V` and `W` contain the origin, this is the
+distance of the linear subspaces `V` and `W` in the Grassmannian.
 """
 function geodesic_distance(V::LinearSubspace, W::LinearSubspace)
     ambient_dim(V) == ambient_dim(W) || throw(
@@ -951,10 +977,19 @@ end
 
 """
     geodesic(V::LinearSubspace, W::LinearSubspace; projective = false,
-             complex_twist = :none, rng = Random.Xoshiro()) -> SubspaceGeodesic
+             complex_twist = :none, rng = Random.Xoshiro())
 
-Construct the Grassmannian geodesic `γ` with `γ(0) ≡ V` and `γ(1) ≡ W`. Calling `γ(t)`
-for `t ∈ [0, 1]` returns the intermediate [`LinearSubspace`](@ref).
+Returns the geodesic ``γ(t)`` connecting `V` at ``t = 0`` and `W` at ``t = 1``. Calling `γ(t)` returns a
+[`LinearSubspace`](@ref). The directions of `V` and `W` are interpolated in the Grassmannian using Stiefel
+coordinates, see Corollary 4.3 in [^LKK19]. The base points are interpolated linearly.
+
+### Options
+* `projective = false`: If `true`, the subspaces are embedded in projective space by ``x ↦ [x; 1]``, and ``γ(t)`` is
+  the geodesic between the projective subspaces.
+* `complex_twist = :none`: If `:auto` and both subspaces are real, a path through complex subspaces is used.
+  With `:always` this is done for all subspaces.
+
+[^LKK19]: Lim, Lek-Heng, Ken Sze-Wai Wong, and Ke Ye. "Numerical algorithms on the affine Grassmannian." SIAM Journal on Matrix Analysis and Applications 40.2 (2019): 371-393
 """
 function geodesic(
         V::LinearSubspace,
@@ -1041,11 +1076,12 @@ end
     L(x)
     L(x, Extrinsic)
 
-Return `A * x - b` for the equations `A * x = b` of `L`. This is zero if `x` is a point of `L`.
+Evaluate the equations of `L = {x | A x = b}` at the point `x`. That is, compute `A * x - b`. The result is zero if
+`x` is a point on `L`.
 
     L(v, Intrinsic)
 
-Return the point `u0 + Y * v` of `L`.
+Returns the point `Y * v + u0` on `L` with intrinsic coordinates `v`.
 """
 (L::LinearSubspace)(x::AbstractVector) = L.A * x - L.b
 (L::LinearSubspace)(x::AbstractVector, ::Union{Type{Extrinsic}, Extrinsic}) = L(x)
@@ -1061,8 +1097,9 @@ export rand_subspace!
 """
     rand_subspace!(A, b, [x]; affine = true, rng = Random.default_rng())
 
-Fill `A` and `b` with equations for a random subspace. If supplied, the point
-`x` lies in the subspace. Set `affine = false` for a subspace through the origin.
+Overwrite `A` and `b` with the equations `A x = b` of a random linear subspace. Returns the [`LinearSubspace`](@ref).
+If a point `x` is given, the subspace goes through `x`. If `affine = false`, the subspace contains the origin.
+See also [`rand_subspace`](@ref).
 """
 function rand_subspace!(
         A::AbstractMatrix, b::AbstractVector, x = nothing;

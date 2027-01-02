@@ -13,11 +13,9 @@ end
 """
     CoefficientHomotopy(F, G)
 
-Linear-in-`c` coefficient homotopy `H(y, c) = (1 - c) F(y) + c G(y)` (`c: 1 → 0`), used
-for `solve(G, F, starts)` and Stage 2 of the two-stage polyhedral homotopy. Because
-`supp(G_i) \\ {0} ≡ supp(F_i) \\ {0}`, supports full unrestricted weighted and
-multi-projective `ChartSpec` compactifications, SIMD batch tracking, and zero-allocation
-`DD`/`QD` rungs.
+Construct the homotopy ``H(x, t) = (1 - t) F(x) + t G(x)`` from the start system `G` at ``t = 1`` to the
+target system `F` at ``t = 0``. For systems with the same support this is the coefficient homotopy
+``∑ ((1 - t) c_a + t d_a) x^a``, where ``c_a`` are the coefficients of `F` and ``d_a`` the coefficients of `G`.
 """
 struct CoefficientHomotopy{SF, SG} <: AbstractLinearBlendHomotopy
     F::SF
@@ -182,9 +180,10 @@ export StraightLineHomotopy
 """
     StraightLineHomotopy(G::System, F::System; gamma = 1)
 
-The homotopy `H(x, t) = γ t G(x) + (1 - t) F(x)` from the start system `G` at `t = 1` to the target
-system `F` at `t = 0`. The result is a [`CoefficientHomotopy`](@ref).
+Constructs the straight line homotopy ``H(x, t) = γ t G(x) + (1-t) F(x)`` where
+``γ`` is `gamma`. The result is a [`CoefficientHomotopy`](@ref).
 
+## Example
 ```julia
 @var x y
 F = System([x^2 + y^2 - 3, 2x^2 + 0.5x*y + 3y^2 - 2])

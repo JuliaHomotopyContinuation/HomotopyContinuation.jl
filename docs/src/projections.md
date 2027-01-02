@@ -1,6 +1,9 @@
 # Projections
 
-Use pseudo-witness sets to study the image of a variety under a map.
+The image of a variety under a polynomial map is described by a [`PseudoWitnessSet`](@ref). The general idea is to intersect the closure of the image with a linear space,
+and to represent the intersection points by their preimages. For this, no equations for the image are needed.
+
+Images in the plane and in space can be drawn with [`visualize`](@ref), see [Visualization](@ref).
 
 ## Maps and images
 
@@ -38,12 +41,8 @@ lifts
 
 ## Intersections and membership
 
-Use `membership(points, PW; mode = :closure)` for the closure of the
-image. Use `mode = :image` to require a lift. For example, the projection
-of `x*y = 1` onto `x` contains every nonzero value. Zero belongs only to
-the closure. The batch shares the equations for the moving slice and
-checks each target separately. The answers follow the input order.
-Count only answers equal to `true`. An inconclusive answer is `missing`.
+Membership in the closure of the image can be tested with [`membership`](@ref). For membership in the image itself use the option `mode = :image`. For example, the image of the
+hyperbola ``xy=1`` under the projection to ``x`` consists of all nonzero numbers, and the closure also contains zero.
 
 ```@docs
 slice_pseudo_witness
@@ -77,13 +76,10 @@ NumericalInterpolationTable
 
 ## Newton polytopes
 
-Near a tropical ray, a root can move very slowly. For example, for
-`x^2 + y^2 - 1`, the direction `[1, 1]` gives equal maximum weights to
-both quadratic terms. In direction `[1, 1.01]`, only `y^2` has maximum
-weight. Slow movement alone does not establish a tie. If the oracle
-cannot resolve the direction, `tropical_membership` returns the status
-`:inconclusive` and `in_trop = missing`. For an exact direction, use
-integers or rationals, for example `[2, 3]` or `[2//3, 1//1]`.
+If the image is a hypersurface, it is possible to compute the Newton polytope of its equation without computing the equation.
+
+Note that [`tropical_membership`](@ref) can be inconclusive for directions which are close to a ray of the tropical hypersurface. Directions should be given
+by integers or rational numbers, if possible.
 
 ```@docs
 newton_polytope

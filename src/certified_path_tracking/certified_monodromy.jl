@@ -33,25 +33,28 @@ function _build_segments(waypoints::AbstractVector, k::Int)
 end
 
 """
-    certify_path(F, x0, p_start, p_end; kwargs...) -> CertifiedPathResult
-    certify_path(F, x0, waypoints; kwargs...) -> CertifiedPathResult
+    certify_path(F, x0, p_start, p_end; options...)
+    certify_path(F, x0, waypoints; options...)
 
-Track a single isolated root `x0` of `F(x; p) = 0` along a straight line `p_start → p_end`
-or a piecewise-linear path `waypoints = [p_0, p_1, …, p_L]` using certified polydisk
-Taylor-model Krawczyk tracking with adaptive 4-stage precision escalation
-(`:cdisk → :mixed_dd → :dddisk → :arb`).
+Track the solution `x0` of ``F(x; p) = 0`` from the parameters `p_start` to the parameters `p_end` along a straight line, and certify that the computed
+path is the solution path starting at `x0`. If a list of parameters `waypoints = [p₀, p₁, …]` is given, the solution is tracked along the line segments between them.
+Returns a [`CertifiedPathResult`](@ref).
 
-Keyword options:
-- `projective::Bool = false`: enable certified canonical projective chart switching (`‖x‖_∞ > 2`).
-- `preconditioner::Symbol = :taylor1`: anchored linear preconditioner (`:taylor1` or `:secant1`).
-- `max_steps::Int = 50_000`: maximum certified steps across all segments.
-- `max_precision::Int = 1024`: maximum Arb precision in bits.
-- `min_step::Float64 = 1e-14`: minimum step floor before flagging `:singular`.
-- `initial_step::Float64 = 0.25`: initial trial step length per segment.
-- `save_tubes::Bool = false`: record certified `TaylorModel3` tubes for [`separate_strands`](@ref).
-- `progress = :auto` shows the current segment and the accepted and rejected steps
-  on a live terminal. Use `true`, `false`, a stream, [`TerminalProgress`](@ref HomotopyContinuation.Progress.TerminalProgress) or
-  an event callback. The Boolean keyword `show_progress` is an alternative.
+In every step the Krawczyk method is used to prove that a neighborhood of the path contains exactly one solution.
+The computation starts with `Float64` and uses higher precision if this is necessary.
+
+### Options
+
+* `projective = false`: If `true`, use different affine charts of projective space. The chart is changed if a coordinate has absolute value larger than 2. This is useful if
+  the coordinates become large along the path. The system must be polynomial.
+* `preconditioner = :taylor1`: How the inverse of the Jacobian is approximated along a step. Possible values are `:taylor1` (the first order Taylor expansion) and `:secant1` (a linear interpolation).
+* `max_steps = 50_000`: The maximal number of accepted steps for the whole path.
+* `max_precision = 1024`: The maximal accuracy (in bits) that is used.
+* `min_step = 1e-14`: If the step size is smaller than this at the maximal precision, the path is considered to be singular.
+* `initial_step = 0.25`: The size of the first step on each line segment, relative to the length of the segment.
+* `save_tubes = false`: Whether to store the certified neighborhoods of the path. This is required for [`separate_strands`](@ref).
+* `progress = :auto`: Whether a progress bar should be displayed. Possible values are `true`, `false`, `:auto`, an `IO` stream,
+  a [`TerminalProgress`](@ref HomotopyContinuation.Progress.TerminalProgress) or a function. It is also possible to use `show_progress`.
 """
 function certify_path(
         F,
@@ -83,9 +86,13 @@ end
 """
     PreconditionerMode
 
-Scoped enum selecting the predictor preconditioner for
+The possible values for the option `preconditioner` in
 [`CertifiedTrackOptions`](@ref HomotopyContinuation.CertifiedPathTracking.CertifiedTrackOptions):
-`PreconditionerMode.TAYLOR1` or `PreconditionerMode.SECANT1`.
+
+* `PreconditionerMode.TAYLOR1`
+* `PreconditionerMode.SECANT1`
+
+They correspond to the values `:taylor1` and `:secant1` in [`certify_path`](@ref HomotopyContinuation.CertifiedPathTracking.certify_path).
 """
 module PreconditionerMode
     @enum T::UInt8 TAYLOR1 SECANT1
@@ -115,8 +122,8 @@ export PreconditionerMode, CertifiedTrackOptions
         preconditioner = :taylor1, max_steps = 50_000, max_precision = 1024,
         min_step = 1e-14, initial_step = 0.25, save_tubes = false, progress = ProgressMode.AUTO)
 
-Zero-parameter, concrete configuration struct for typed [`certify_path`](@ref)
-and [`certify_paths`](@ref) calls.
+The set of options for [`certify_path`](@ref) and [`certify_paths`](@ref). It can be passed to these functions as the last
+argument instead of the keyword arguments. See [`certify_path`](@ref) for an explanation of the options. For `workers = 0` the number of threads is chosen automatically.
 """
 struct CertifiedTrackOptions
     workers::Int
@@ -269,14 +276,12 @@ function certify_path(
 end
 
 """
-    certify_paths(F, starts, p_start, p_end; threading = true, kwargs...)
-    certify_paths(F, starts, waypoints; threading = true, kwargs...)
-        -> Vector{CertifiedPathResult}
+    certify_paths(F, starts, p_start, p_end; threading = true, options...)
+    certify_paths(F, starts, waypoints; threading = true, options...)
 
-Track a batch of roots `starts` along a straight line or polygonal path on ONE compiled
-system across `workers` threads using thread-private zero-allocation workspaces.
-Use `progress` as in [`certify_path`](@ref). The meter counts processed paths
-and reports certified, failed and cancelled paths separately.
+Track all solutions in `starts` as in [`certify_path`](@ref). Returns a vector of [`CertifiedPathResult`](@ref)s.
+
+If `threading = true`, multithreading is enabled. The number of threads can be limited with `workers`. The other options are those of [`certify_path`](@ref).
 """
 function certify_paths(
         F,
@@ -405,9 +410,17 @@ end
 """
     CertifiedMonodromyLoop
 
-Result of [`certify_monodromy_loop`](@ref): a computer-assisted proof that tracking the
-pairwise-disjoint base fiber `base_boxes` around a closed parameter loop induces the
-1-based permutation `permutation` (where start root `i` maps to `permutation[i]`).
+The result of [`certify_monodromy_loop`](@ref).
+
+## Fields
+
+* `certified`: Whether the permutation is certified.
+* `return_code`: The reason why the computation stopped. Possible values are `:certified`, `:start_uncertified`, `:disjointness_failed`, `:path_failed`, `:matching_failed` and `:excess_solution`.
+* `permutation`: The permutation that is induced by the loop. The path starting at the `i`-th solution ends at the solution `permutation[i]`. If `certified` is `false`, some entries can be zero.
+* `base_boxes`: A [`CertifiedBox`](@ref) for each of the given solutions.
+* `path_results`: A [`CertifiedPathResult`](@ref) for each path.
+* `total_steps` and `total_rejections`: The total number of accepted and rejected steps.
+* `inferred_last_root`: The index of the solution whose path was not tracked, or 0 if all paths were tracked. See the option `complete_proper_fiber` in [`certify_monodromy_loop`](@ref).
 """
 struct CertifiedMonodromyLoop
     certified::Bool
@@ -591,25 +604,21 @@ function _normalize_loop_waypoints(waypoints::AbstractVector, k::Int)
 end
 
 """
-    certify_monodromy_loop(F, fiber, loop_waypoints;
-        complete_proper_fiber = false, workers = Threads.nthreads(:default),
-        projective = false, preconditioner = :taylor1,
-        max_steps = 50_000, max_precision = 1024, save_tubes = false, ...)
-        -> CertifiedMonodromyLoop
+    certify_monodromy_loop(F, fiber, waypoints; options...)
 
-Certify the monodromy permutation induced by tracking all roots of `fiber` around the
-closed piecewise-linear parameter loop `loop_waypoints`.
-Use `progress` as in [`certify_path`](@ref) to monitor the base roots, path proofs
-and endpoint matches. Inferred destinations do not count as certified paths.
+Compute and certify the permutation of the solutions `fiber` that is induced by a closed loop in the parameter space of `F`. The loop consists of the line segments between
+the parameters `waypoints`, and `fiber` are solutions of ``F(x; p) = 0`` for the first of these parameters. If the last parameters are different from the first ones, the loop is closed automatically. Returns a [`CertifiedMonodromyLoop`](@ref).
 
-Guarantees:
-1. Proves every base root in `fiber` is isolated and ALL `d(d-1)/2` pairs are strictly
-   disjoint before trusting any permutation.
-2. Matches every tracked endpoint to a base root via symmetric uniqueness-disk inclusion
-   (`E_end ⊆ U_base[j]` or `E_base[j] ⊆ U_end`), and asserts the resulting map is a bijection.
-3. Sound opt-in `(d-1)`-of-`d` straggler cancellation: ONLY enabled when the caller passes
-   `complete_proper_fiber = true` (asserting `fiber` is a complete finite proper covering
-   fiber with no roots escaping to infinity on the loop) AND `save_tubes == false`.
+First, it is certified that the given solutions are pairwise distinct. Then, all paths are certified, and it is proven which of the given solutions the
+endpoints are equal to.
+
+### Options
+
+* `complete_proper_fiber = false`: Set this to `true` if `fiber` contains all solutions and if no solution diverges along the loop. Then, the last path
+  need not be tracked, because its endpoint is determined by the other paths. Note that these assumptions are not checked. This has no effect if `save_tubes = true`.
+* `threading = true`: Enable multithreading of the path tracking. The number of threads can be limited with `workers`.
+
+The other options are those of [`certify_path`](@ref).
 """
 function certify_monodromy_loop(
         F,
@@ -1050,9 +1059,10 @@ end
 """
     CertifiedMonodromyGroup
 
-Certified monodromy/Galois permutation group computed via [`certify_monodromy_group`](@ref)
-with an exact pure-Julia Schreier–Sims stabilizer chain (`BigInt` group order), orbit
-decomposition, transitivity, and Atkinson minimal block systems (primitivity).
+The result of [`certify_monodromy_group`](@ref). It is the permutation group that is generated by the certified permutations. The group is a subgroup of the monodromy group. Use `π in G` to check
+whether a permutation `π` is contained in the group `G`. See also [`group_order`](@ref), [`is_transitive`](@ref), [`is_primitive`](@ref) and [`minimal_block_systems`](@ref).
+
+If the field `certified` is `false`, some of the loops could not be certified. In this case, the group is generated by the remaining loops.
 """
 struct CertifiedMonodromyGroup
     certified::Bool
@@ -1070,26 +1080,26 @@ end
 """
     group_order(G)
 
-The number of elements of the group `G`.
+Returns the number of elements of the group `G` as a `BigInt`.
 """
 group_order(G::CertifiedMonodromyGroup) = G.order
 orbits(G::CertifiedMonodromyGroup) = G.orbits
 """
     is_transitive(G)
 
-Returns `true` if the monodromy group `G` is transitive.
+Returns `true` if the group `G` acts transitively on the solutions.
 """
 is_transitive(G::CertifiedMonodromyGroup) = G.transitive
 """
     is_primitive(G)
 
-Returns `true` if the monodromy group `G` is primitive.
+Returns `true` if the group `G` acts primitively on the solutions.
 """
 is_primitive(G::CertifiedMonodromyGroup) = G.primitive
 """
     minimal_block_systems(G)
 
-The minimal block systems of the monodromy group `G`.
+Returns the minimal nontrivial block systems of the group `G`. Each block system is a partition of the indices of the solutions.
 """
 minimal_block_systems(G::CertifiedMonodromyGroup) = G.minimal_blocks
 
@@ -1127,14 +1137,16 @@ function _build_certified_group(d::Int, perms::Vector{Vector{Int}}, loops::Vecto
 end
 
 """
-    certify_monodromy_group(F, fiber, loops; kwargs...) -> CertifiedMonodromyGroup
-    certify_monodromy_group(R::MonodromyResult; nloops = 5, seed = R.seed, kwargs...) -> CertifiedMonodromyGroup
+    certify_monodromy_group(F, fiber, loops; options...)
+    certify_monodromy_group(R::MonodromyResult; nloops = 5, seed = R.seed, options...)
 
-Certify a subgroup of the monodromy/Galois group by certifying each closed loop in `loops`
-(sharing ONE compiled system and ONE pairwise-disjoint base fiber proof across all loops)
-and running exact Schreier–Sims + Atkinson block analysis.
-Use `progress` as in [`certify_path`](@ref). Each loop has a separate bar.
-The final panel totals the proofs for all loops, including reused checkpoints.
+Compute the group that is generated by the permutations along the given `loops`. Every loop is a list of parameters as in [`certify_monodromy_loop`](@ref), and all loops
+must start at the same parameters. Returns a [`CertifiedMonodromyGroup`](@ref).
+
+If a [`MonodromyResult`](@ref HomotopyContinuation.Monodromy.MonodromyResult) is given, the permutations are computed for `nloops` random loops. Note that the group can be smaller than the
+monodromy group, if there are not enough loops.
+
+The options are those of [`certify_monodromy_loop`](@ref), but for a [`MonodromyResult`](@ref HomotopyContinuation.Monodromy.MonodromyResult) the options `min_step`, `initial_step`, `save_tubes` and `threading` are not available. In addition, `checkpoints` can be used to store intermediate results. See [Checkpoints](@ref).
 """
 function certify_monodromy_group(
         F,
@@ -1260,10 +1272,11 @@ end
 """
     StrandSeparation
 
-A certified strand-ordering subinterval `[t_start, t_end] ⊆ [0, 1]` on path piece `piece`
-proving that coordinate projection of `strand_a` and `strand_b` are strictly separated
-along `axis ∈ (:real, :imag)` with `order ∈ (:lt, :gt)` (using saved `TaylorModel3` tubes
-with zero path re-tracking).
+A certificate that two paths are separated in a part of the parameter interval. It is returned by [`separate_strands`](@ref).
+
+If `certified` is `true`, then for all `t` in the interval `[t_start, t_end]` of the line segment with index `piece` the real parts (`axis = :real`) or the imaginary parts
+(`axis = :imag`) of the chosen coordinate are different for the paths `strand_a` and `strand_b`. If `order = :lt`, the value for `strand_a` is smaller than the value for `strand_b`, and for
+`order = :gt` it is larger.
 """
 struct StrandSeparation
     certified::Bool
@@ -1480,13 +1493,11 @@ function _bisect_strand_separation!(
 end
 
 """
-    separate_pair_at(res_i::CertifiedPathResult, res_j::CertifiedPathResult, piece::Int, t::Real;
-        coordinate::Int = 1, max_bisections::Int = 50) -> StrandSeparation
+    separate_pair_at(res_i::CertifiedPathResult, res_j::CertifiedPathResult, piece, t;
+        coordinate = 1, max_bisections = 50)
 
-Given two certified paths recorded with `save_tubes = true`, find the largest certified
-subinterval `[t, t_end]` (by exact Arb binary bisection on the saved `TaylorModel3` tubes,
-zero re-tracking) over which strands `i` and `j` are strictly ordered along `Re` or `Im` of
-coordinate `coordinate`.
+Compute an interval `[t, t_end]` on which the two paths are separated. Here, `piece` is the index of the line segment. Both paths must be tracked with the option `save_tubes = true`.
+Returns a [`StrandSeparation`](@ref). The options are those of [`separate_strands`](@ref).
 """
 function separate_pair_at(
         res_i::CertifiedPathResult,
@@ -1539,14 +1550,19 @@ function separate_pair_at(
 end
 
 """
-    separate_strands(loop_or_paths; coordinate::Int = 1, max_bisections::Int = 50)
-        -> Vector{StrandSeparation}
+    separate_strands(paths; coordinate = 1, max_bisections = 50)
+    separate_strands(loop::CertifiedMonodromyLoop; coordinate = 1, max_bisections = 50)
 
-Certify pairwise strand separation across the entire parameter domain `[0, 1]` of every
-piece for a collection of certified paths (or a [`CertifiedMonodromyLoop`](@ref)) tracked
-with `save_tubes = true`. Walks all tube segments synchronously in exact Arb time (never
-skipping sub-ULP segments) and coalesces consecutive identical `(axis, order)` subintervals.
-Evaluates only the saved `TaylorModel3` tubes (zero re-tracking).
+Certify that any two of the given paths are separated along the whole parameter interval. For this, the values of a single coordinate of the solutions are compared. This is useful for computing the
+braid of a monodromy loop. All paths must be certified and tracked with the option `save_tubes = true`.
+
+Returns a vector of [`StrandSeparation`](@ref)s. For each pair of paths the parameter interval is divided into parts on which either the real parts or the imaginary parts are
+ordered. If this is not possible for some part, there is an entry with `certified = false`.
+
+### Options
+
+* `coordinate = 1`: The index of the coordinate.
+* `max_bisections = 50`: The maximal number of times an interval is halved.
 """
 function separate_strands(
         loop::CertifiedMonodromyLoop;
@@ -1625,17 +1641,15 @@ end
 """
     CertifiedTraceResult
 
-Mathematically honest result of the certified parallel-slice trace test
-([`certify_parallel_trace`](@ref)):
+The result of [`certify_parallel_trace`](@ref). The field `status` can have the following values:
 
-- `status === :certified_incomplete`: **MATHEMATICALLY PROVEN** that `0 ∉ □Δ_slope(S)`, so at
-  least one root is missing from `S`.
-- `status === :certified_complete`: **MATHEMATICALLY PROVEN** complete ONLY when a
-  deterministic global root-count upper bound (e.g. Bézout bound `∏ dᵢ`) is saturated by
-  pairwise-disjoint certified solutions.
-- `status === :heuristic_complete`: `0 ∈ □Δ_slope(S)` (consistent with completeness on the
-  tested slice, NEVER claimed as a proof of completeness from the trace test alone).
-- `status === :inconclusive`: base fiber disjointness or certified path tracking failed.
+* `:certified_incomplete`: It is proven that at least one solution is missing.
+* `:certified_complete`: It is proven that all solutions are given. This is only the case if the number of distinct solutions is equal to the Bézout number.
+* `:heuristic_complete`: The trace is zero up to the error bounds. This indicates that all solutions are given, but it is not a proof.
+* `:inconclusive`: The solutions or the paths could not be certified, or the trace test is not applicable.
+
+The fields `defect_lower_bound` and `defect_upper_bound` are bounds for the absolute value of the trace, and `bezout_bound` is the Bézout number.
+The fields `certified_paths` and `total_paths` are the number of certified paths and the number of all paths.
 """
 struct CertifiedTraceResult
     status::Symbol
@@ -1870,20 +1884,21 @@ function _is_parallel_affine_slice_family(sys::ModelKit.System, direction::Abstr
 end
 
 """
-    certify_parallel_trace(F, subset, p0, direction;
-        δ1 = 0.13 + 0.17im, δ2 = -0.19 + 0.11im,
-        workers = Threads.nthreads(:default), projective = false,
-        max_steps = 50_000, max_precision = 1024) -> CertifiedTraceResult
+    certify_parallel_trace(F, solutions, p0, direction; options...)
+    certify_parallel_trace(F, solutions, L::LinearSubspace; direction = nothing, options...)
 
-Run the mathematically honest certified parallel-slice trace test on `subset` at base
-parameter `p0` moving along `p(δ) = p0 + δ * direction` at **asymmetric complex** steps
-`{0, δ1, δ2}` (avoiding symmetric `±δ` false cancellation on odd-degree curves).
+Perform a trace test to check whether `solutions` are all solutions of ``F(x; p₀) = 0``, where all paths are certified. Returns a [`CertifiedTraceResult`](@ref).
 
-- If `0 ∉ □Δ_slope(subset)`: returns `status === :certified_incomplete` (**proven missing roots**).
-- If a deterministic Bézout bound `∏ dᵢ` is saturated by pairwise-disjoint certified roots:
-  returns `status === :certified_complete`.
-- If `0 ∈ □Δ_slope(subset)` without a global root-count bound saturation: returns
-  `status === :heuristic_complete` (never overclaims `:certified_complete` from trace test alone).
+Here, the parameters ``p₀ + δv`` with the vector ``v`` given by `direction` must define a family of parallel linear subspaces. If all solutions are given, their sum ``s(δ)`` is an affine linear
+function in ``δ``. To check this, we compute ``(s(δ₁) - s(0))/δ₁ - (s(δ₂) - s(0))/δ₂`` using interval arithmetic. If this is not zero, at least one solution is missing.
+
+If a [`LinearSubspace`](@ref) `L` is given, the intersection of `L` with the variety of `F` is considered, and `L` is moved in the given `direction`. By default, a fixed generic direction is used.
+
+### Options
+
+* `δ1 = 0.13 + 0.17im` and `δ2 = -0.19 + 0.11im`: The two values for ``δ``. They must be different and nonzero, and their sum must not be zero.
+* `threading = true`: Enable multithreading of the path tracking. The number of threads can be limited with `workers`.
+* `projective = false`, `preconditioner = :taylor1`, `max_steps = 50_000` and `max_precision = 1024`: See [`certify_path`](@ref).
 """
 function certify_parallel_trace(
         F,

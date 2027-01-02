@@ -1,28 +1,22 @@
 # Checkpoints
 
-Use the same input, options and seed when you resume a computation.
+Intermediate results of a computation can be stored on disk, so that the computation can be continued after an interruption. For this, pass a directory as `checkpoints = "path"` to, e.g.,
+[`solve`](@ref), [`monodromy_solve`](@ref) or [`nid`](@ref). To continue, repeat the same call with the same options and the same seed.
 
 ## [Progress controls](@id progress-controls)
 
-Use the `progress` keyword for solves, certification, tracking, monodromy and
-witness set calculations. The v2 keyword `show_progress` also works. Use one
-keyword per call.
+The progress bar is controlled by the keyword `show_progress`. The keyword `progress` is the same.
 
 | Value | Output |
 |:------|:-------|
-| `:auto` | Show a panel on a live terminal. Short calls can finish before the first update. |
-| `true` | Request output even for short calls. Redirected streams receive plain text. |
-| `false` | Suppress the panel, including progress from nested calculations. |
-| An `IO` stream | Send progress to this stream. |
-| A [`TerminalProgress`](@ref) object | Set the stream, color, live display and update interval. |
-| A function | Receive one named tuple per event. Use `event.kind` and `event.elapsed` to identify each update. |
+| `:auto` | Display the progress bar on an interactive terminal. |
+| `true` | Always display the progress. |
+| `false` | Do not display the progress. |
+| An `IO` stream | Write the progress to this stream. |
+| A [`TerminalProgress`](@ref) | Choose the stream, the colors and the update interval. |
+| A function | The function is called with a named tuple for every event. |
 
-The default for `solve`, `certify`, `monodromy_solve` and certified tracking is
-`:auto`. Some geometric operations, such as `sample` and `membership`, are
-silent by default. A phase time measures only the indicated stage. Use
-`@elapsed` around a call to measure its total time, including compilation.
-The estimated time left applies to the current stage. A full bar means all
-items have an outcome. Check the result for failures and unresolved paths.
+The default for [`solve`](@ref), [`certify`](@ref), [`monodromy_solve`](@ref) and [`nid`](@ref) is `:auto`. The estimated remaining time only refers to the current step of the computation.
 
 ```@docs
 TerminalProgress

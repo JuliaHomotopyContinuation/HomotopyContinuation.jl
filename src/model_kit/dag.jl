@@ -708,8 +708,8 @@ end
 """
     arena_stats()
 
-Return a named tuple with the node, variable, big-literal, and storage counts of
-the current expression arena. The field `is_scratch` marks a temporary arena.
+Returns a named tuple with the number of nodes, variables and big numbers that are currently stored for
+all symbolic expressions. The field `is_scratch` is `true` inside of `ModelKit.with_arena`.
 """
 arena_stats() = _arena_stats(_current_arena())
 function _arena_stats(arena::DAGArena)
@@ -765,12 +765,11 @@ end
 """
     with_arena(f)
 
-Run `f()` in a temporary expression arena for this task. The arena can read
-the expressions and arbitrary-precision literals present on entry, and any
-new DAG nodes, variables, or arbitrary-precision literals created inside `f()`
-are reclaimed when the call returns. Only return values that are independent
-of the temporary arena, such as numbers or `InstructionSequence`s. Expressions
-and variables created inside the call are invalid after the call returns.
+Run `f()` and afterwards free the memory of all expressions and variables which were created by `f`.
+This is useful for large symbolic computations where only the final result is needed. Inside of `f` all existing
+expressions can be used. Note that the expressions and variables created by `f` are invalid afterwards.
+Therefore, `f` should only return values which do not depend on them, such as numbers or
+`InstructionSequence`s.
 """
 function with_arena(f::F) where {F}
     parent = _current_arena()
@@ -816,7 +815,15 @@ const ID_IM = _intern_leaf!(NK_NUM, LIT_IM, :none, Int32(0), Int32(0))
 """
     Expression <: Number
 
-A symbolic expression in [`Variable`](@ref)s. Arithmetic with variables gives expressions.
+A symbolic expression. Arithmetic with [`Variable`](@ref)s yields expressions.
+
+```julia-repl
+julia> Expression(2)
+2
+
+julia> Expression(Variable(:x))
+x
+```
 """
 struct Expression <: Number
     id::Int32
@@ -826,7 +833,41 @@ end
 """
     Variable(name::Union{Symbol,String}, indices...) <: Number
 
-A variable. Usually variables are declared with [`@var`](@ref).
+A data structure representing a variable. Usually, variables are declared with [`@var`](@ref).
+
+```julia-repl
+julia> Variable(:a)
+a
+
+julia> Variable(:x, 1)
+x₁
+
+julia> Variable(:x, 10, 5)
+x₁₀₋₅
+```
+
+### Equality and ordering
+
+Variables are identified by their `name` and `indices`.
+That is, two variables are equal if and only if they have the same `name` and `indices`.
+
+```julia-repl
+julia> Variable(:a) == Variable(:a)
+true
+
+julia> Variable(:a, 1) == Variable(:a, 2)
+false
+```
+
+Similarly, variables are first ordered lexicographically by their name and then by their indices.
+
+```julia-repl
+julia> Variable(:a, 1) < Variable(:a, 2)
+true
+
+julia> Variable(:a, 1) < Variable(:b, 1)
+true
+```
 """
 struct Variable <: Number
     var_id::Int32
@@ -835,7 +876,7 @@ struct Variable <: Number
 end
 
 """
-The union of `Expression` and `Variable`. Use `ModelKit.Symbolic` to accept either type.
+The union of the types `Expression` and `Variable`.
 """
 const Symbolic = Union{Expression, Variable}
 const Basic = Symbolic
@@ -941,8 +982,10 @@ Base.broadcastable(x::Symbolic) = Ref(x)
 """
     conj(expr::Expression)
 
-Return `expr` unchanged. Complex conjugation is not an algebraic operation.
-To conjugate the coefficients of a polynomial, extract them first.
+This command returns back `expr`. This is intended, because complex conjugation is not algebraic.
+
+If `f` is a polynomial, the polynomial obtained from `f` by conjugating its coefficients can be obtained as in
+the following example.
 
 ```jldoctest
 julia> using HomotopyContinuation
@@ -1005,7 +1048,7 @@ Base.isone(x::Symbolic) = ((nd = _node(Expression(x).id)); nd.kind === NK_NUM &&
 """
     is_number(x)
 
-Returns `true` if the expression `x` is a number.
+Checks whether the expression `x` is a number.
 """
 is_number(x::Symbolic) = _node(Expression(x).id).kind in (NK_NUM, NK_CONST)
 is_number(::Number) = true
@@ -1021,7 +1064,7 @@ end
 """
     to_number(x)
 
-Convert the expression `x` to a number if possible. Otherwise return `x`.
+Tries to convert the expression `x` to a native number type. If this is not possible, `x` is returned.
 """
 function to_number(x::Symbolic)
     nd = _node(Expression(x).id)
@@ -1057,7 +1100,7 @@ Base.complex(x::Real, y::Symbolic) = Expression(x) + Expression(y) * _expr_from_
 """
     variables(prefix::Union{Symbol,AbstractString}, indices...)
 
-Create an array of variables with the given `prefix` and indices.
+Create an `Array` of variables with the given `prefix` and indices.
 The expression `@var x[1:3, 1:2]` is equivalent to `x = variables(:x, 1:3, 1:2)`.
 """
 variables(prefix::Union{Symbol, AbstractString}, indices...) =
@@ -1066,7 +1109,7 @@ variables(prefix::Union{Symbol, AbstractString}, indices...) =
 """
     unique_variable(name::Symbol)
 
-A new variable whose name starts with `name`. No other variable has this name.
+Create a variable with a unique name which starts with `name`.
 """
 function unique_variable(base::Symbol = :w)
     arena = _current_arena()
@@ -1112,8 +1155,10 @@ end
 """
     @var variable1 variable2 ...
 
-Declare variables with the given names and bind them to these names. Indices create arrays of
-variables.
+Declare variables with the given names and automatically create the variable bindings.
+The macro supports indexing notation to create `Array`s of variables.
+
+## Examples
 
 ```julia-repl
 julia> @var a b x[1:2] y[1:2,1:3]
@@ -1127,8 +1172,10 @@ end
 """
     @unique_var variable1 variable2 ...
 
-Like [`@var`](@ref), but the names get a unique suffix. The variables are still bound to the declared
-names. This avoids name collisions.
+This is similar to [`@var`](@ref) with the only difference that the macro automatically
+changes the names of the variables to ensure uniqueness. However, the binding is still
+to the declared name.
+This is useful to ensure that there are no name collisions.
 """
 macro unique_var(args...)
     vars, exprs = _buildvars(args; unique = true)
@@ -1400,7 +1447,7 @@ Base.:^(::Irrational{:ℯ}, b::Symbolic) = exp(b)
 """
     dag_sum(exs)
 
-Construct a symbolic sum from an iterable in one pass. An empty sum is zero.
+Compute the sum of the given expressions. The empty sum is zero.
 """
 function dag_sum(exs)
     offset = Ref{LitVal}(LIT_ZERO); pairs = Tuple{Int32, LitVal}[]
@@ -1412,7 +1459,7 @@ end
 """
     dag_prod(exs)
 
-Construct a symbolic product from an iterable. An empty product is one.
+Compute the product of the given expressions. The empty product is one.
 """
 function dag_prod(exs)
     coeff = Ref{LitVal}(LIT_ONE); facs = Tuple{Int32, Int64}[]
@@ -1648,8 +1695,8 @@ end
 """
     symbolic_det(M)
 
-Compute the determinant of a square matrix as an expression. A matrix
-of inexact numerical constants can use a floating-point factorization.
+Compute the determinant of a square matrix `M` of expressions. Note that the determinant is computed
+numerically if all entries of `M` are numbers and some of them are floating point numbers.
 """
 function symbolic_det(M::AbstractMatrix)
     m, n = size(M)
@@ -1764,8 +1811,8 @@ end
 """
     mahajan_vinay_det(M)
 
-Compute the determinant of a square matrix with the division-free
-Mahajan–Vinay algorithm.
+Compute the determinant of a square matrix `M` with the algorithm of Mahajan and Vinay.
+This algorithm does not need divisions.
 """
 mahajan_vinay_det(M::AbstractMatrix) = _mahajan_vinay_det_expr(M)
 
@@ -1813,8 +1860,8 @@ _has_finite_literals(nd::Node) = _lit_isfinite(nd.num) &&
     dag_node_count(ex)
     dag_node_count(exs)
 
-Count distinct expression nodes reachable from one expression or a collection.
-Shared subexpressions count once.
+Returns the number of nodes in the expression graph of the given expression or expressions.
+Subexpressions that appear several times are counted once.
 """
 dag_node_count(ex::Symbolic) = length(_reachable_dag_ids((Expression(ex).id,)))
 dag_node_count(exs) = length(_reachable_dag_ids(Expression(e).id for e in exs))
@@ -1823,8 +1870,8 @@ dag_node_count(exs) = length(_reachable_dag_ids(Expression(e).id for e in exs))
     variables(expr; parameters = Variable[])
     variables(F::Union{System,Homotopy})
 
-Obtain all variables in an expression or an array of expressions except those declared
-in `parameters`. For a system or homotopy, return the variables in their specified order.
+Obtain all variables used in the given expression (or array of expressions) up to the ones declared in
+`parameters`. For a system or homotopy the variables are returned in their given order.
 
 ```jldoctest
 julia> using HomotopyContinuation
@@ -1951,8 +1998,8 @@ subs(ex::Symbolic) = Expression(ex)
     subs(expr, substitutions...)
     subs(exprs::AbstractArray, substitutions...)
 
-Apply the given substitutions to the expressions. Specify the substitutions
-with pairs or a dictionary. The substitutions are simultaneous.
+Apply the given substitutions to the given expressions. All substitutions are applied simultaneously.
+It is also possible to give the substitutions as a dictionary.
 
 ```jldoctest
 julia> using HomotopyContinuation
@@ -1982,7 +2029,7 @@ end
 """
     rationalize_literals(f)
 
-Replace the floating point numbers in the expression `f` by exact numbers of the same value.
+Replace the floating point numbers in the given expression `f` by exact numbers of the same value.
 """
 rationalize_literals(ex::Symbolic) = _exactify_dag!(Dict{Int, Expression}(), Expression(ex).id)
 function rationalize_literals(exs::AbstractArray{<:Symbolic})
@@ -2058,9 +2105,21 @@ end
     evaluate(expr, substitutions...)
     evaluate(exprs::AbstractArray, substitutions...)
 
-Evaluate an expression or an array of expressions at the specified values.
-For example, `evaluate(x*y, [x, y] => [2, 3])` returns `6`.
-Use [`subs`](@ref) for symbolic substitutions.
+Evaluate the given expression. For symbolic substitutions see [`subs`](@ref).
+
+```julia-repl
+julia> @var x y;
+
+julia> evaluate(x * y, [x, y] => [2, 3])
+6
+
+julia> evaluate([x^2, x * y], [x, y] => [2, 3])
+2-element Vector{Int64}:
+ 4
+ 6
+```
+
+You can also use the callable syntax `(x * y)([x, y] => [2, 3])`.
 """
 evaluate(ex::Symbolic, rules...) = _eval_dag!(_seed_eval_memo(rules...), Expression(ex).id)
 function evaluate(exs::AbstractArray{<:Symbolic}, rules...)

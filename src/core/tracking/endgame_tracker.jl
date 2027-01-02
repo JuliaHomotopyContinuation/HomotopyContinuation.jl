@@ -1,12 +1,16 @@
 export EndgameTracker
 
 """
-    EndgameTracker(H; tracker_options = TrackerOptions(), options = EndgameOptions())
     EndgameTracker(tracker::Tracker; options = EndgameOptions())
+    EndgameTracker(H; tracker_options = TrackerOptions(), options = EndgameOptions())
 
-Combine a [`Tracker`](@ref) with an endgame for singular endpoints and diverging
-paths. Track a start with `track(T, x, t₁)` to get a [`PathResult`](@ref).
-Use [`solve`](@ref) for checks that compare different paths.
+An `EndgameTracker` combines a [`Tracker`](@ref) with an endgame. That is,
+while a [`Tracker`](@ref) assumes that the solution path is non-singular and convergent, the endgame
+allows to handle singular endpoints as well as diverging paths.
+By convention, an `EndgameTracker` always tracks towards ``t = 0``.
+See [`EndgameOptions`](@ref) for the possible options.
+
+Note that an `EndgameTracker` only considers a single path. In contrast, [`solve`](@ref) also compares the endpoints of different paths.
 """
 mutable struct EndgameTracker{T <: Tracker} <: AbstractPathTracker
     tracker::T
@@ -86,10 +90,13 @@ end
 
 """
     track(T::EndgameTracker, x, t₁ = 1.0; path_number = 1)
+
+Track the given start solution `x` from `t₁` towards `0`, where `t₁ > 0`.
+Returns a [`PathResult`](@ref).
+
     track(T::EndgameTracker, r::PathResult, t₁ = 1.0; path_number = 1)
 
-Track the given solution from `t₁ > 0` to `0` and return a [`PathResult`](@ref).
-A previous path result supplies its point in extended precision when available.
+Track the solution of `r` from `t₁` towards `0`. If the solution of `r` is stored in extended precision, this is used.
 """
 function track(T::EndgameTracker, x::AbstractVector, t₁::Real = 1.0; path_number = nothing)
     init!(T, x, t₁; path_number)
@@ -112,7 +119,7 @@ for f in (:start_parameters!, :target_parameters!)
     end
 end
 
-# V2 accepted a positional debug flag. Report the state after the step.
+# Method with a positional debug flag. Report the state after the step.
 function step!(T::Union{Tracker, EndgameTracker}, debug::Bool)
     accepted = step!(T)
     debug && println(stderr, status(T), " ", solution(T))

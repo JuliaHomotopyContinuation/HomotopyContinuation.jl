@@ -1,468 +1,208 @@
 # Numerical algebraic geometry in HomotopyContinuation
 
-Research and implementation plan, 11 December 2026. The baseline is local `main` at
-`c4bf68f`. The reference programs are Bertini 1.7 and HomotopyContinuation.jl
-versions 2.22.4 and 2.24.1 ("v2"). See the [experiments and reproduction instructions](../benchmarks/nag/README.md).
+This is a research and design report from 11 December 2026. It explains the mathematical background for numerical algebraic geometry in HomotopyContinuation.jl, compares the available methods, and describes the plan for the implementation. The word *baseline* refers to the state of the local branch `main` at commit `c4bf68f`, before the methods were implemented. The methods that are available now are described in the [guide](geometry.md), and [checkpoints](checkpoints.md) explains how to restart a computation.
 
-## First decision
+For the experiments we used Bertini 1.7 and the releases 2.22.4 and 2.24.1 of HomotopyContinuation.jl. Below, *the release* means version 2.24.1. The computations can be repeated with the [scripts and instructions for the experiments](../benchmarks/nag/README.md).
 
-Build a witness set for each dimension from the input equations. Keep the
-original equations and the evidence for each path. Use the existing monodromy
-code to split each set into irreducible components.
+## Summary of the plan
 
-Start with two independent methods.
+Let F be a system of polynomials. We first compute a witness set for each dimension of V(F) from the equations. The original equations and the information about each path are kept. Then, each witness set is decomposed into irreducible components by monodromy, for which code already exists at the baseline.
 
-1. Use a separate generic slice for each dimension on small systems. This
-   gives a simple reference calculation with an explicit start count.
-2. Use the regenerative cascade to reuse work between dimensions. Compare it
-   with three-stage *u*-regeneration on sparse systems. Keep both methods
-   available when the first calculation loses paths or gives an ambiguous rank.
+For the first step we start with two independent methods.
 
-The first delivery target is the **reduced complex affine decomposition**.
-A complete implementation also needs separate tests for multiplicities,
-embedded components, projections, products of projective spaces, and real sets.
-The sections below give those tests. The [implementation guide](geometry.md)
-describes the methods in `nid(F)`, their limits and the supporting
-operations. See [checkpoints](checkpoints.md) for restart and validation.
-The baseline comparison below describes the repository before these changes.
+1. For small systems, every dimension is computed separately with its own generic slice. The number of start points is known explicitly, so this method serves as a reference.
+2. The regenerative cascade uses the results of one dimension for the next one. It is compared with *u*-regeneration in three steps for sparse systems. Both methods remain available, because one of them can lose paths or lead to an ambiguous rank.
 
-### What the experiments changed
+The first goal is the decomposition of the reduced variety in complex affine space. Multiplicities, embedded components, projections, products of projective spaces and real points need separate methods and tests, which are discussed below.
 
-* On the [11-component system](../benchmarks/nag/README.md#bertini-17),
-  Bertini used 328 main paths for separate dimensions. Regeneration used
-  104 main paths and 78 preparation moves. This makes regeneration a
-  priority for a second implementation. The counts exclude filtering.
-* On the [two descriptions of a line](../benchmarks/nag/README.md#homotopycontinuationjl),
-  the v2 membership result depended on the equation used to represent
-  the line. HomotopyContinuation also had undecided candidates. Preserve the system used
-  for each test. A failed transfer must not delete a component.
-* The [odd cubic](../benchmarks/nag/README.md#trace-test-on-an-odd-cubic)
-  gave 20 false passes with symmetric translations and none after the
-  correction. With the default limit, seven searches still stopped early.
-  Keep trace results separate from loop limits and discovery counts.
+### Results of the experiments
 
-## Evidence and scope
+* For the [system with 11 components](../benchmarks/nag/README.md#bertini-17) Bertini tracked 328 main paths when each dimension was computed separately. With regeneration there were 104 main paths and 78 moves for preparing the start points. These numbers do not include the paths for removing superfluous points. For this reason, regeneration has priority as the second method.
+* For a line that is given by [two different equations](../benchmarks/nag/README.md#homotopycontinuationjl) the result of the membership test in the release depended on the equation. At the baseline some points were undecided. Therefore, each test should store the system it has used, and a component must not be removed because a move of the slice has failed.
+* For an [odd cubic](../benchmarks/nag/README.md#trace-test-on-an-odd-cubic) the trace test gave 20 wrong results for symmetric translations, and none after the correction that is explained below. Seven of the computations still stopped too early with the default limit for the loops. The result of the trace test should therefore be stored separately from the limits for the loops and the number of points.
 
-The local catalog has 698 papers. Its positive-dimensional and real geometry
-category contains 38 papers. The catalog is a citation collection. Important
-methods also appear in its other categories or outside the collection.
-I used the catalog to select papers, then checked the algorithms in the papers
-and the two implementations. The links below work without the local collection.
+## Literature and existing implementations
 
-The local decomposition collection has 84 systems. All passed the schema
-validator. There are 73 affine, 7 projective, 3 multiprojective and 1 torus
-examples. Of the 84 systems, 71 specify reduced isolated components and no
-embedded components. Only 60 of those are affine with no explicit exclusions.
-These counts describe the inputs. The validator cannot establish mathematical
-correctness. The papers and the 84 files were local files outside the baseline
-commit. The [five example systems](../benchmarks/nag/examples.jl) run without them.
+We selected the papers from a local collection of 698 references. Of these, 38 are in the category for positive dimensional varieties and real geometry, but important methods also appear in other categories or outside of the collection. The algorithms were then compared with the papers and with the two implementations. All links below work without the local collection.
 
-### What the programs already do
+There is also a local collection of 84 systems with known decompositions: 73 are affine, 7 projective, 3 multiprojective and 1 is defined on the torus. For 71 of them the isolated components are reduced and there are no embedded components, and 60 of these are affine without excluded points. All files have the correct format. This does not prove that the expected results are correct. The papers and the 84 files are not part of the baseline commit, but the [five example systems](../benchmarks/nag/examples.jl) can be used without them.
 
-| Operation | HomotopyContinuation at the baseline | Reference implementation and design consequence |
+### Comparison of the implementations
+
+| Operation | Baseline | Other implementations and consequences for the design |
 |---|---|---|
-| Start from equations | [Automatic selection](../src/start_systems/ab_initio.jl) supports total degree, multihomogeneous degree, polyhedral starts and systems with extra equations. | [Bertini](https://bertini.nd.edu/) supplies total and multihomogeneous degree starts. [v2](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/solve.jl) also supplies polyhedral starts. Reuse HomotopyContinuation's solvers after slicing. |
-| Track and finish paths | [Precision changes](../src/core/tracking/precision_ladder.jl), [power series](../src/core/endgame/power_series.jl), [Cauchy endgame](../src/core/endgame/cauchy.jl), charts and deflation. | Bertini has adaptive multiprecision and both endgames. [v2](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/endgame_tracker.jl) uses valuations and Hermite extrapolation. Keep each endpoint classification separate. |
-| Move a slice | [Intrinsic and extrinsic subspace homotopies](../src/core/homotopies/subspace_homotopies.jl) track points between specified slices. | Bertini provides sampling and membership. [v2 witness sets](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/witness_set.jl) bind the system, slice and points. HomotopyContinuation needs that persistent representation. |
-| Find and split witness sets | [Slice monodromy](../src/monodromy/linear_subspace.jl) can expand a seed and partition supplied points. | Bertini generates supersets, removes excess points and partitions the result. [v2](https://www.juliahomotopycontinuation.org/guides/nid/) combines regeneration and decomposition. HomotopyContinuation needs the generation and filtering stages. |
-| Verify results | [Krawczyk boxes](../src/certification/krawczyk.jl), [path enclosures](../src/certified_path_tracking/certified_tracker.jl), [permutations and trace bounds](../src/certified_path_tracking/certified_monodromy.jl). | A root box concerns a particular system. An enclosed path concerns a particular start. Neither gives the number of components. |
+| Start systems | There is an [automatic choice](../src/start_systems/ab_initio.jl) between total degree, multihomogeneous and polyhedral start systems. Systems with more equations than variables are possible. | [Bertini](https://bertini.nd.edu/) has total degree and multihomogeneous start systems, and the [release](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/solve.jl) also polyhedral ones. After slicing, the existing solvers can be used. |
+| Path tracking and endgames | [Precision changes](../src/core/tracking/precision_ladder.jl), a [power series](../src/core/endgame/power_series.jl) and a [Cauchy endgame](../src/core/endgame/cauchy.jl), affine charts and deflation. | Bertini has adaptive multiprecision and both endgames. The [release](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/endgame_tracker.jl) uses valuations and Hermite extrapolation. The classification of each endpoint should be stored separately. |
+| Moving a slice | [Intrinsic and extrinsic homotopies for linear subspaces](../src/core/homotopies/subspace_homotopies.jl) track points between two given slices. | Bertini has sampling and membership tests. In the [release](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/witness_set.jl) a witness set consists of the system, the slice and the points. Such a data structure is needed. |
+| Computing and decomposing witness sets | [Monodromy for slices](../src/monodromy/linear_subspace.jl) can find more points from one start point, and decomposes a given set of points. | Bertini computes supersets, removes superfluous points and decomposes the result. The [release](https://www.juliahomotopycontinuation.org/guides/nid/) combines regeneration and decomposition. At the baseline the computation of witness supersets and the removal of points are missing. |
+| Certification | [Krawczyk boxes](../src/certification/krawczyk.jl), [enclosures of paths](../src/certified_path_tracking/certified_tracker.jl), [permutations and bounds for the trace](../src/certified_path_tracking/certified_monodromy.jl). | A box for a zero refers to one system, and an enclosure of a path to one start point. Neither of them gives the number of components. |
 
-The existing [11-component benchmark](../benchmarks/harness/monodromy_bench.jl)
-constructs the surface and curve witnesses analytically. It checks the partitions
-of 2 and 8 points. It does not discover the eight isolated points. Keep this
-test for partition quality. Run a separate test from the original equations.
+In the existing [benchmark with 11 components](../benchmarks/harness/monodromy_bench.jl) the witness points for the surface and the curves are computed from a formula. It tests the decomposition of 2 and 8 points, but the eight isolated points are not computed. We keep this benchmark for the decomposition step and need another test that starts from the equations.
 
 ## From equations to witness sets
 
-### Definition and data to retain
+### Definition and data
 
-Let X be a pure d-dimensional subset of the zero set of F in complex
-affine n-space. Assume X is a union of components. Put k = n − d.
-A generic slice L has **d independent rows** in A x = b. Thus
-`codim(L) == d` and `dim(L) == k`. The finite set P = X ∩ L
-has one point per unit of geometric degree. The triple (F, L, P) is a
-witness set. For a generically reduced component, the rank of the Jacobian
-of F at a general witness is k. The sliced Jacobian has full column rank.
-A small singular value at a special point is insufficient to infer dimension.
-See [Breiding, Definition 2.2 and Remark 2.5](https://arxiv.org/pdf/2608.01966#page=4).
+Let X be a union of irreducible components of V(F) in complex affine n-space, all of dimension d, and let k = n − d. A generic slice L is given by d independent linear equations A x = b, so that `codim(L) == d` and `dim(L) == k`. The set P = X ∩ L is finite, and the number of points is the degree of X. The triple (F, L, P) is a witness set for X.
 
-Proposed records for HomotopyContinuation follow.
+If X is generically reduced, the Jacobian of F at a general witness point has rank k, and the Jacobian of the sliced system has full column rank. Note that a small singular value at a special point is not sufficient for determining the dimension. See [Breiding, Definition 2.2 and Remark 2.5](https://arxiv.org/pdf/2608.01966#page=4).
 
-| Record | Data and invariant |
+We propose the following data structures.
+
+| Data structure | Content |
 |---|---|
-| Problem | Original system, variable order, fixed parameters, ambient space, variable groups, patches and excluded zero loci. Record every random transformation and its seed. |
-| Witness candidate | Original coordinates, optional lifted coordinates, slice, source path, rank estimates, residuals, endpoint status and certificates with the system they cover. |
-| Witness set | One dimension and one slice. Store distinct points, unresolved candidates, generic multiplicity evidence and the start count. Keep the geometric degree separate from the sum of multiplicities. |
-| Decomposition | Sets by dimension, orbit indices, loop matches, trace bounds, failed paths, rejected candidates and the requested dimension range. A partial computation retains all unresolved records. |
+| Problem | The original system, the order of the variables, fixed parameters, the ambient space, groups of variables, charts and excluded zero sets. Every random transformation is stored with its seed. |
+| Witness candidate | The original coordinates, possibly the lifted coordinates, the slice, the path, estimates for the rank, residuals, the status of the endpoint, and certificates together with the system they refer to. |
+| Witness set | One dimension and one slice, the distinct points, unresolved candidates, information about multiplicities, and the number of start points. The degree and the sum of the multiplicities are different numbers. |
+| Decomposition | The witness sets for each dimension, the orbits, the monodromy loops, bounds for the trace, failed paths, rejected candidates and the range of dimensions. A partial computation keeps all unresolved data. |
 
-Use the same representation for dimension zero with no slice rows. Each
-distinct isolated point gives one geometric component. Handle an identically
-zero system as the full ambient space. A nonzero constant equation gives the
-empty set. A failed computation must have a different result from both cases.
+In dimension zero there are no equations for the slice, and every isolated point is a component. If all equations are zero, V(F) is the whole space. If one equation is a nonzero constant, V(F) is empty. A computation that has failed must be distinguished from both cases.
 
-### Choose the start system
+### Start systems
 
-* Total degree gives the product of the equation degrees. With d linear slices
-  and k randomized equations of degrees D₁ through Dₖ, this is ∏ Dᵢ.
-  Use this count for small comparisons.
-* For variable groups of dimensions nⱼ and degree matrix D, take the
-  coefficient of ∏ zⱼ^nⱼ in ∏ᵢ(∑ⱼ Dᵢⱼ zⱼ). This is a path bound for
-  the grouped problem. It does not give the multidegree of each component.
-  Compare [HomotopyContinuation's implementation](../src/start_systems/mbezout.jl) with
-  [v2's linear products and iterators](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/total_degree.jl).
-* For sparse systems, use mixed cells and binomial starts. Track to a
-  generic coefficient system, then to the target coefficients.
-  [Huber and Sturmfels](https://doi.org/10.1090/S0025-5718-1995-1297471-4)
-  treat torus roots. [Li and Wang](https://www.math.kth.se/math/GRU/2007.2008/SF2716/PAPERS/BKK.Li.pdf)
-  give an affine bound with the origin added to the supports.
-  Use `only_torus = true` only when the domain excludes zero coordinates.
-* Retain the polynomial representation when possible. For rational input,
-  record all original denominators before cancellation. For example, x/x = 1
-  excludes x = 0. To impose h ≠ 0, the extra equation u h − 1 = 0 works in
-  a lifted space. Slices in that space can change the measured degree.
-  Slice the original coordinates when reporting the original degree.
+* For the total degree homotopy we have d linear equations and k randomized equations of degrees D₁, ..., Dₖ. The number of paths is ∏ Dᵢ. This is useful for small comparisons.
+* For variable groups of dimensions nⱼ and a matrix D of degrees, the number of paths is the coefficient of ∏ zⱼ^nⱼ in ∏ᵢ(∑ⱼ Dᵢⱼ zⱼ). This is a bound for the grouped problem and not the multidegree of a component. Compare the [implementation](../src/start_systems/mbezout.jl) with the [linear products and iterators of the release](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/total_degree.jl).
+* For sparse systems we use mixed cells and binomial start systems. The paths are first tracked to a system with generic coefficients and then to the given coefficients. [Huber and Sturmfels](https://doi.org/10.1090/S0025-5718-1995-1297471-4) consider zeros in the torus. [Li and Wang](https://www.math.kth.se/math/GRU/2007.2008/SF2716/PAPERS/BKK.Li.pdf) give a bound for affine space by adding the origin to the supports. The option `only_torus = true` should only be used if zero coordinates are excluded.
+* The form of the polynomials should be kept if possible. For rational functions all original denominators must be stored before they are cancelled. For example, x/x = 1 excludes x = 0. The condition h ≠ 0 can be expressed by the additional equation u h − 1 = 0. However, slices in this larger space can change the degree. To compute the degree of the original variety, the slices must be taken in the original coordinates.
 
-**Start radii.** On Cyclic-5, the target coefficients have unit
-magnitude. A random phase must preserve this property. With Julia 1.12.6
-and seeds 7 and 17, computing the magnitude after rotation gave some
-radii of 0.9999999999999999. The [polyhedral solver](../src/polyhedral/polyhedral.jl)
-now uses the logarithms of the magnitudes before rotation. For an added
-constant it uses the actual rounded and bounded exponent. The
-[regression test](../test/start_systems_test.jl) checks every cell at both seeds.
+*Radii of the start points.* For Cyclic-5 the coefficients of the target system have absolute value one, and multiplication with a random number on the unit circle must preserve this. With Julia 1.12.6 and the seeds 7 and 17, some radii were 0.9999999999999999, when the absolute value was computed after the multiplication. The [polyhedral solver](../src/polyhedral/polyhedral.jl) now uses the logarithms of the absolute values before the multiplication. For a constant term that was added, the exponent after rounding is used. A [test](../test/start_systems_test.jl) checks all cells for both seeds.
 
-### Three ways to generate candidate points
+### Three methods for computing candidates
 
-**Dimension by dimension.** For each admissible k, order equations by
-decreasing degree. Keep k equations and add generic combinations of the
-other equations to them. Append n − k slice rows without randomizing them.
-Solve this square system. Check the original equations and the slice at
-each endpoint. A generic square system can have extra roots. Selecting
-k rows solely by rank can lose isolated roots altogether
-([Bassik, Example 1.3](https://arxiv.org/abs/2609.28909)).
-Use this method as an independent comparison for small systems and for
-a requested dimension. Retain all singular candidates for further tests.
+*Dimension by dimension.* For each possible k we sort the equations by decreasing degree, take the first k equations, and add random linear combinations of the others to them. Then, n − k linear equations are added, which are not randomized, and we solve this square system. Each endpoint is tested in the original equations and the equations for the slice, because the square system can have more zeros. Note that isolated points can be lost if k equations are only selected by their rank ([Bassik, Example 1.3](https://arxiv.org/abs/2609.28909)). This method serves as an independent comparison for small systems, and for computing a single dimension. All singular candidates are kept for further tests.
 
-**Classical cascade.** Embed the system with random linear slices and
-slack variables. Start at an upper bound on the dimension. At each level
-save the candidate points with zero slack. Continue the regular starts
-with nonzero slack to the next level by removing one slice. Check
-membership in higher-dimensional components before counting the lower
-ones. See [Sommese and Verschelde, Algorithm 1 and Theorem 3](https://arxiv.org/abs/math/9906198).
+*Classical cascade.* Random linear slices and slack variables are added to the system. We start with an upper bound for the dimension. At each level the points whose slack variables are zero are candidates. The regular points with nonzero slack variables are start points for the next level, where one linear equation is removed. Before the candidates for a lower dimension are counted, we must test whether they lie on components of larger dimension. See [Sommese and Verschelde, Algorithm 1 and Theorem 3](https://arxiv.org/abs/math/9906198).
 
-**Regenerative cascade.** Use a nested set of random combinations of the
-original equations in decreasing degree order. At level k, replace a
-linear slice with a product of Dₖ general linear forms. Move the available
-points to the individual factors. Deform the product to the next equation.
-Separate endpoints that satisfy the full original F from points that only
-satisfy this stage. Store the first group as candidates. Use eligible
-points in the second group to start the next level. Preserve ambiguous
-cases for a retry. This last distinction is essential. Discarding all
-intermediate nonsolutions would remove starts for lower dimensions.
-See [Hauenstein, Sommese and Wampler on regeneration](https://www3.nd.edu/~jhauenst/preprints/hswRegeneration.pdf)
-and [RegenerativeCascade, Theorem 2.3](https://www3.nd.edu/~sommese/preprints/RegenCascade.pdf#page=8).
+*Regenerative cascade.* We take random linear combinations of the equations, sorted by decreasing degree. At level k one linear equation is replaced by a product of Dₖ general linear forms. The known points are moved to each of the factors, and the product is deformed to the next equation. Some of the endpoints satisfy all equations of F, and these are the candidates. The other endpoints only satisfy the equations up to this level. They are the start points for the next level. If they were removed, points in lower dimensions would be lost, so it is essential to distinguish the two cases. Ambiguous cases are kept and repeated. See [Hauenstein, Sommese and Wampler on regeneration](https://www3.nd.edu/~jhauenst/preprints/hswRegeneration.pdf) and [RegenerativeCascade, Theorem 2.3](https://www3.nd.edu/~sommese/preprints/RegenCascade.pdf#page=8).
 
-In the [Bertini 1.7 source](https://bertini.nd.edu/download.html),
-`src/parse_input.c` sets the default `WITNESSGENTYPE` to 2.
-In `src/numericalIrredDecomp.c`, 0 selects the classical cascade,
-1 selects separate dimensions and 2 selects the regenerative cascade.
-The subsequent stages group endpoints, remove excess points, deflate
-and decompose. See also `src/regen_pos_dim_track.c`,
-`src/membership_junk.c`, `src/ldt_junk_removal.c` and `src/pureDecomp.c`.
+In the [source code of Bertini 1.7](https://bertini.nd.edu/download.html) the default for `WITNESSGENTYPE` is set to 2 in `src/parse_input.c`. In `src/numericalIrredDecomp.c` the value 0 stands for the classical cascade, 1 for separate dimensions and 2 for the regenerative cascade. In the next stages the endpoints are grouped, superfluous points are removed, and the remaining points are deflated and decomposed. See also `src/regen_pos_dim_track.c`, `src/membership_junk.c`, `src/ldt_junk_removal.c` and `src/pureDecomp.c`.
 
-### Equation by equation with an extra variable
+### Equation by equation with an additional variable
 
-[Duff, Leykin and Rodriguez, Algorithms 2 and 3](https://arxiv.org/pdf/2206.02869#page=7)
-give the *u*-generation construction. [Breiding, Sections 3 and 5](https://arxiv.org/pdf/2608.01966#page=12)
-describes the v2 implementation. These are related to the Bertini cascade
-but use different intermediate sets.
+The algorithm *u*-regeneration is due to [Duff, Leykin and Rodriguez, Algorithms 2 and 3](https://arxiv.org/pdf/2206.02869#page=7), who call the basic construction *u*-generation. The implementation in HomotopyContinuation.jl is described in [Breiding, Sections 3 and 5](https://arxiv.org/pdf/2608.01966#page=12). The method is related to the cascade in Bertini, but the intermediate sets are different.
 
-For a new equation h of degree e and a d-dimensional intermediate set,
-perform the following steps.
+Let h be the next equation, of degree e, and consider a witness set of dimension d for the previous equations.
 
-1. Keep the components contained in h = 0 at dimension d. Test containment
-   at generic points. If the result is ambiguous, resample before deciding.
-2. For the other points, remove one slice row ℓ and keep the remaining
-   d − 1 rows fixed. If d = 0, test the point directly.
-3. For each of the q remaining witnesses, introduce u with uᵉ = 1.
-   This gives q e starting pairs. Replace ℓ by a generic linear equation
-   a(x,u) = 0. Keep the previous polynomial equations fixed.
-4. Check every new start. If any start fails, choose another a and repeat
-   the move. Bound the retries and report the missing starts.
-5. Keep a fixed and deform uᵉ − 1 to h(x) with a generic complex factor.
-   Move a to u = c, then drop u. The new candidate dimension is d − 1.
-   In projective coordinates use uᵉ − ℓ₀(x)ᵉ with a suitable linear form ℓ₀.
-6. Merge the results at each dimension. Remove points on larger components.
-   Process each old set once per equation. Store the input and output sets
-   separately or process codimensions in descending order.
+1. We test which witness points satisfy h = 0. The corresponding components are contained in this hypersurface and stay in dimension d. If a test is ambiguous, it is repeated with other generic points.
+2. For the remaining points one linear equation ℓ of the slice is removed, and the other d − 1 equations are fixed. For d = 0 the points are tested directly.
+3. We introduce a variable u with uᵉ = 1. If there are q remaining points, this gives q e start points. The equation ℓ is replaced by a general linear equation a(x,u) = 0, while the polynomial equations are fixed.
+4. Every new start point is checked. If one of them fails, the move is repeated with another a. The number of trials is bounded, and missing points are reported.
+5. Now a is fixed, and uᵉ − 1 is deformed to h(x) with a generic complex factor. Then, a is moved to u = c and u is removed. The new candidates have dimension d − 1. In projective coordinates we use uᵉ − ℓ₀(x)ᵉ with a suitable linear form ℓ₀.
+6. The results are merged for each dimension, and points on larger components are removed. Each of the previous sets is used once per equation. For this, the old and new sets are stored separately, or the codimensions are processed in descending order.
 
-One direct *u*-homotopy uses q e paths. Both v2 and v3 divide this operation into
-three legs. Count each leg, all rejected trials and any subsequent
-monodromy loops when comparing work. The path savings in the original
-construction do not automatically apply to this implementation.
+A single *u*-homotopy has q e paths. In HomotopyContinuation.jl it is divided into three homotopies. To compare the methods one has to count the paths in all three of them, in all trials and in the subsequent monodromy loops. The savings of the original construction therefore do not automatically apply to this implementation.
 
-The [three-leg example](../benchmarks/nag/checkpoints.jl) shows where to
-save and check each batch. Run the [restart test](checkpoints.md) to
-continue from the auxiliary slice in a second process.
+The [example with three legs](../benchmarks/nag/checkpoints.jl) shows at which points the paths can be saved and checked. In the [checkpoint guide](checkpoints.md#run-the-three-legs-of-u-regeneration) the computation is continued in a second process.
 
-[v2.24.1 source](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/numerical_irreducible_decomposition.jl)
-has separate functions for `initialize_hypersurfaces`, `intersect_all!`,
-`track_intersection!`, `fill_up!` and `decompose`. After the last trial
-it can continue with the accepted starts and a warning. In v3, check
-`diagnose(D)` for unresolved paths. When two paths reach the same regular
-point, v3 uses the last setting of the solver's strict retry schedule.
-For the first leg, the new endpoints must pass the start check for the
-second leg. If a path fails or a collision persists on any leg, v3 can repeat
-the entire intersection. Singular endpoints and paths to infinity in the
-second leg do not by themselves trigger a restart. The limit is five attempts
-by default. A replacement slice supersedes the earlier attempt. The original reports remain available
-for inspection. A numerical retry has outcome `:numerical`. Only a successful
-path certificate gives the outcome `:certified`.
+Unresolved paths can be found with `diagnose(D)`. If two paths reach the same regular point, they are tracked again with strict settings. The endpoints of the first homotopy must be valid start points for the second one. If a path fails, or if two endpoints still agree, the whole intersection can be repeated, by default up to five times. Singular endpoints and paths to infinity in the second homotopy are not a reason for repeating it. The result of the last trial is used, and the reports of the earlier ones are kept. A repeated path has the outcome `:numerical`, or `:certified` if the path was certified.
 
-**Equation order matters.** [Breiding, Theorem 5.1](https://arxiv.org/abs/2608.01966) assumes that every intermediate
-component needed for a reduced final component is itself reduced at the
-relevant stage. A generic invertible randomization of the full equation
-vector addresses this issue under Proposition 5.3. It can increase degrees
-and destroy sparsity. v2 uses a degree-ordered triangular randomization in
-the affine case. The proposition uses a dense Gaussian matrix. Distinguish
-these two constructions. For projective data, preserve the grading.
-Never infer emptiness from the absence of regular starts.
+*The order of the equations.* In [Breiding, Theorem 5.1](https://arxiv.org/abs/2608.01966) it is assumed that the intermediate components from which a reduced component arises are themselves reduced. By Proposition 5.3 this can be achieved by multiplying the vector of equations with a generic invertible matrix. However, this can increase the degrees and destroy sparsity. The proposition uses a dense Gaussian matrix, while the release uses a triangular matrix for the equations sorted by degree in the affine case. These two constructions must be distinguished. In projective space the combinations have to be homogeneous. If there are no regular start points, we can't conclude that there are no components.
 
-### Sparse systems and repeated parameter values
+### Sparse systems and many parameters
 
-[Chen, Section 3](https://arxiv.org/pdf/2304.08598#page=7) modifies the
-coefficient path in a polyhedral homotopy. For the unmixed Laurent case,
-the equations share one monomial support. The paths give samples of
-reduced components in the torus at successive dimensions. A sample on a
-component does not give its degree. Transfer the sample to an affine
-slice and complete the witness set before reporting that degree.
-Check coordinate strata separately when the requested space includes them.
-For example, xy = 0 has two affine components and no torus points.
+[Chen, Section 3](https://arxiv.org/pdf/2304.08598#page=7) changes the path of the coefficients in a polyhedral homotopy. In the unmixed case, where all equations have the same monomials, the paths give points on the reduced components in the torus, one dimension after the other. A point on a component does not determine its degree. For this, we have to move it to an affine slice and complete the witness set. Components in the coordinate hyperplanes need a separate computation. For example, xy = 0 has two components in affine space, but no points in the torus.
 
-For a family F(x,p), first solve at a generic complex parameter p₀.
-Check the generic fiber count before reusing its points. Move the
-points to each requested target with a
-[parameter homotopy](../src/core/homotopies/parameter_homotopy.jl).
-If a move fails, retry from another generic fiber with a fixed retry
-limit. See [Bates, Brake and Niemerg, Sections 3 and 3.2](https://arxiv.org/pdf/1804.04183#page=9).
-For nonlinear parameter dependence, moving p inside F differs from
-interpolating the two evaluated systems. Record which path was used.
-Check x² = p at p = 0 for coalescence. Check px = 1 there for a root
-at infinity. Check px = 0 there for a new positive-dimensional fiber.
-Continuation from p ≠ 0 reaches only x = 0 in the last case. A separate
-decomposition at the target is necessary.
+For a family F(x,p) we first solve the system for a generic complex parameter p₀, and check whether the number of solutions is correct. Then, the solutions are moved to each of the requested parameters by a [parameter homotopy](../src/core/homotopies/parameter_homotopy.jl). If this fails, another generic parameter is used, up to a fixed number of trials. See [Bates, Brake and Niemerg, Sections 3 and 3.2](https://arxiv.org/pdf/1804.04183#page=9). If F is not linear in p, moving p is different from interpolating between the two systems, and it should be stored which of them was used.
 
-## Filter, sample and decompose
+The following examples should be tested at p = 0. For x² = p two solutions coincide, for px = 1 the solution goes to infinity, and for px = 0 there is a new component of positive dimension. In the last case a path from p ≠ 0 only ends at x = 0, so that a separate decomposition is necessary for p = 0.
+
+## Membership, sampling and decomposition
 
 ### Membership and sampling
 
-To sample a represented component, move its slice to another generic slice
-of the same codimension. Use [HomotopyContinuation's subspace solver](../src/core/solve/pipeline.jl).
-Require a one-to-one match on a return path before reusing a questionable
-sample. A random slice gives generic complex samples. It does not specify
-a uniform probability measure on the variety.
+To sample points on a component we move its slice to another generic slice of the same codimension with the [solver for linear subspaces](../src/core/solve/pipeline.jl). If the result is uncertain, we track back and require that the points are mapped one to one. In this way we get generic complex points, but not a uniform distribution on the variety.
 
-For the [homotopy membership test](https://homepages.math.uic.edu/~jan/Articles/intro.pdf#page=26)
-at y, keep the same component and choose a general
-slice through y. Track **all** its witnesses to that slice. Use an endgame
-for singular endpoints. Compare with y in a common chart. Residuals of F
-can exclude a point, but two components of F can both have zero residual.
+For the [homotopy membership test](https://homepages.math.uic.edu/~jan/Articles/intro.pdf#page=26) at a point y we choose a general slice through y and move all witness points of the component to this slice. If an endpoint is singular, an endgame is used. Then, the endpoints are compared with y in a common chart. If y does not satisfy F, it is not contained. The converse is not true, since there can be several components with the same equations.
 
-* Report a numerical match when a path reaches y within the estimated error.
-* Report a numerical exclusion only after all required paths are accounted
-  for and separated from y, or after a direct exclusion by an equation.
-* Return an undecided result if the source set is incomplete, a required
-  path fails, a slice is exceptional or the error bounds overlap. Try another
-  slice through y. A match can still establish positive evidence when
-  other paths fail.
+* If one of the paths ends at y within the estimated error, y is a numerical member. This holds even if other paths have failed.
+* If all paths were successful and none of them ends at y, or if an equation is not satisfied, y is not a member.
+* In all other cases the test is undecided, for example if witness points are missing, if a path fails, if the slice is not general or if the error bounds overlap. Then, we can try another slice through y.
 
-To remove excess candidates, traverse dimensions from high to low.
-At a candidate for dimension d, test membership in the larger components.
-A singular sliced solution alone can represent either a point on a larger
-component or a genuine multiple component. The
-[local dimension test of Bates, Hauenstein, Peterson and Sommese, Section 3](https://academicweb.nd.edu/~sommese/preprints/BHPSLocalDim.pdf)
-uses the growth of truncated dual spaces and a multiplicity bound. Preserve
-an undecided result if the rank or depth limit prevents a decision.
-Test this distinction on a double line and on two planes that meet at the origin.
+To remove superfluous candidates, we go from larger to smaller dimensions. A candidate for dimension d is tested for membership in the components of larger dimension. A singular point can lie on such a component, but also on a component with a multiplicity. These two cases can be distinguished by the [local dimension test of Bates, Hauenstein, Peterson and Sommese, Section 3](https://academicweb.nd.edu/~sommese/preprints/BHPSLocalDim.pdf), which uses the growth of truncated dual spaces and a bound for the multiplicity. If the rank or the maximal depth do not allow a decision, the candidate stays undecided. Suitable tests are a double line, and two planes that meet at the origin.
 
 ### Monodromy and the trace test
 
-Move the slice around loops that avoid the discriminant. Match the return
-points to the original slice. Record the permutation, rejected matches and
-path evidence. Form orbits from reliable matches. Require a bijection for
-each claimed full permutation. A failed leg cannot establish a link.
-A single seed can recover one component while missing every other component.
-See [Leykin and Verschelde on monodromy breakup](https://arxiv.org/abs/cs/0509067)
-and [Duff et al. on parameter graphs](https://arxiv.org/abs/1609.08722).
+We move the slice along loops that avoid the discriminant and compare the endpoints with the points on the original slice. This gives a permutation, and the orbits are contained in the irreducible components. A claimed permutation must be a bijection, and a path that has failed does not connect two points. If we start with a single point, we can find all points of its component, while all other components are missed. See [Leykin and Verschelde on monodromy breakup](https://arxiv.org/abs/cs/0509067) and [Duff et al. on graphs of parameters](https://arxiv.org/abs/1609.08722).
 
-For a general pencil A x = b + t v, let S(t) be the sum of the continued
-points. On a complete union of components, S(t) is affine in t.
-A zero trace defect is consistent with **any union** of complete components.
-Use orbit evidence to decide which points belong together.
-See [Sommese, Verschelde and Wampler, Theorem 3.6](https://academicweb.nd.edu/~cwample1/Preprints/traces.pdf)
-and [Leykin, Rodriguez and Sottile, Propositions 3 and 4](https://arxiv.org/pdf/1608.00540#page=4).
+For a general pencil of slices A x = b + t v let S(t) be the sum of the witness points. If the points belong to a union of components and none of them is missing, S(t) is an affine linear function of t. Hence, the trace test is also passed by a union of several components, and the orbits are needed to decide which points belong together. See [Sommese, Verschelde and Wampler, Theorem 3.6](https://academicweb.nd.edu/~cwample1/Preprints/traces.pdf) and [Leykin, Rodriguez and Sottile, Propositions 3 and 4](https://arxiv.org/pdf/1608.00540#page=4).
 
-The [regression test](../test/monodromy_test.jl) uses y = x³ − x with
-the slice y = 0. The witnesses have x = −1, 0, 1. All three are simple.
-The branch through zero satisfies x(−t) = −x(t) near zero. Its symmetric
-second difference vanishes exactly. This gives a false pass for a single
-point at every sufficiently small symmetric step. More precision cannot
-correct this error.
+The following example is used in a [test](../test/monodromy_test.jl). The curve y = x³ − x and the slice y = 0 have the intersection points x = −1, 0, 1. Near zero the point x(t) that starts at x = 0 satisfies x(−t) = −x(t). Therefore, its symmetric second difference is zero, and this single point passes the trace test for all small symmetric steps, although two points are missing. A higher precision does not help.
 
-The numerical test now samples t = 0, 1, ρ with one common complex
-direction v and a random unit complex ρ away from ±1. For each point it
-caches the contribution to
+For this reason, the numerical test now uses t = 0, 1, ρ with one common complex direction v and a random ρ on the unit circle, not close to ±1. For each point its contribution to
 
-    (S(ρ) − S(0)) − ρ (S(1) − S(0)).
+    (S(ρ) − S(0)) − ρ (S(1) − S(0))
 
-This expression compares two slopes with no division. It uses two
-translations, as before. The test applies during slice discovery,
-post-hoc slice verification and orbit breakup. An orbit merge invalidates
-the previous group's result. The separate certified path routine already
-uses asymmetric steps. A small computed defect remains numerical evidence.
+is stored. This expression compares two slopes without a division and needs two translations, as before. The test is used when points are found by monodromy, for checking a slice, and for the decomposition. If two orbits are joined, the result for the previous group is no longer valid. The function for certified paths already used asymmetric steps.
 
-The certified calculation encloses the defect in an interval. An interval
-that excludes zero refutes linearity for the tracked points. If it contains
-zero, compare the upper bound with the requested tolerance. The revised
-code reports `:inconclusive` if that bound is too large. In the
-[parallel lines test](../test/certified_tracking_test.jl) the bound was
-about 4.9 × 10⁻²⁹. It passes at 10⁻⁶ and is inconclusive at 10⁻¹⁰⁰.
+In the certified version the expression is enclosed in an interval. If the interval does not contain zero, the trace is not linear. If it contains zero, the upper bound is compared with the tolerance, and the result is `:inconclusive` if the bound is too large. In the [test with parallel lines](../test/certified_tracking_test.jl) the bound was about 4.9 × 10⁻²⁹. The test is passed for the tolerance 10⁻⁶ and is inconclusive for 10⁻¹⁰⁰.
 
-The [v2.24.1 implementation](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/numerical_irreducible_decomposition.jl#L2113-L2228)
-also treats singleton traces as weak evidence. It delays acceptance of
-singletons, asks for repeated links between small-trace points and checks
-proper subsets. For orbits above 12 points, its minimality search checks
-pairs only. Test these policies on a line and a nearly linear conic
-before selecting thresholds for HomotopyContinuation.
+The [implementation in the release](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl/blob/v2.24.1/src/numerical_irreducible_decomposition.jl#L2113-L2228) does not immediately accept a single point with zero trace. It waits with such points, requires repeated connections between points with small trace, and tests proper subsets. For orbits with more than 12 points only pairs are tested. Before choosing tolerances, these rules should be tested for a line and for a conic that is almost linear.
 
-For a general parameter family, the sum of the solutions need not be
-affine in the parameter. For example, x = p² is a complete one-point
-fiber. Use a valid auxiliary trace construction such as the
-[bilinear test](../src/monodromy/driver_and_verify.jl). Track auxiliary
-witnesses separately. A failure to find all auxiliary witnesses can also
-cause a nonzero trace.
+For a general family of parameters the sum of the solutions is not affine linear. For example, x = p² has a single solution. In this case another construction is needed, such as the [bilinear test](../src/monodromy/driver_and_verify.jl). The auxiliary points in this test must be counted separately, because a missing auxiliary point also leads to a nonzero trace.
 
-## Reliability requirements
+## Requirements for reliable results
 
-Use the [checkpoint design for decomposition](checkpoints.md#checkpoints-for-numerical-decomposition)
-to keep unfiltered points and the evidence for each decision. A failure
-in a later test must leave the earlier data available for a new test.
+All points should be stored before some of them are removed, together with the reason for each decision. Then, if a later test fails, it can be repeated with the same data. See [checkpoints for numerical decomposition](checkpoints.md#checkpoints-for-numerical-decomposition).
 
-| Question | Evidence needed | Response if the evidence is insufficient |
+| Question | What is needed for the answer | What to do otherwise |
 |---|---|---|
-| Did the solver follow the path? | A path enclosure, or numerical tracking with step, precision, residual and return checks. | Retry with smaller steps, higher precision or a new generic route. Record failures. |
-| Is the endpoint regular and finite? | Check the original equations, coordinate chart, scaled correction and Jacobian rank. | Compare endgames in different charts. Retain singular, infinite and unresolved endpoints separately. |
-| Do two points coincide? | Disjoint enclosures establish separation. Inclusion in a uniqueness region can establish identity for the same system. | Refine overlapping boxes. Avoid merging by a fixed Euclidean distance. |
-| Is this a zero of all equations? | A proof for the complete system or a valid reduction with evidence for the remaining rows. | Keep the result as a numerical candidate. Separate rejection from failure to reject. |
-| Did the calculation find all the roots? | A valid global upper bound attained by distinct certified roots, or an independent exhaustive argument for that domain. | Report the number found and the unresolved paths. |
-| Is this one irreducible component? | Generic slice, reliable orbit links and a trace check. | Report a numerical partition or an unresolved group. Record the assumptions. |
+| Did the solver follow the path? | An enclosure of the path, or numerical tracking with checks for the step size, the precision, the residual and the way back. | Repeat with smaller steps, higher precision or another generic path. Failures are stored. |
+| Is the endpoint regular and finite? | The original equations, the chart, the size of a Newton correction after scaling, and the rank of the Jacobian. | Compare endgames in different charts. Singular endpoints, points at infinity and unresolved endpoints are kept separately. |
+| Are two points equal? | Disjoint enclosures show that they are different. If one enclosure lies in the region of uniqueness of the other one for the same system, they are equal. | Refine boxes that overlap. Points should not be identified because of a fixed Euclidean distance. |
+| Is the point a zero of all equations? | A proof for the complete system, or for a valid reduction together with an argument for the other equations. | The point remains a numerical candidate. It is a difference whether a point was rejected or could not be rejected. |
+| Were all zeros found? | A global upper bound that is attained by distinct certified zeros, or another independent argument. | Report the number of zeros and of unresolved paths. |
+| Is this one irreducible component? | A generic slice, reliable connections between the points and a trace test. | Report a numerical decomposition or an undecided group, together with the assumptions. |
 
-**Path certification.** [Duff and Lee, Algorithms 1 and 2](https://arxiv.org/pdf/2402.07053#page=8)
-use a Krawczyk test over an interval of the path parameter. A predictor
-can center the enclosure along the path. Require successive validated
-segments to refer to the same branch. An isolated endpoint certificate
-cannot detect a jump to another regular branch. Test with two paths
-that approach one another and then separate. Compare the start and
-end labels as well as the final point set.
+*Certified paths.* [Duff and Lee, Algorithms 1 and 2](https://arxiv.org/pdf/2402.07053#page=8) use the Krawczyk method for an interval of the path parameter. The enclosure can be centered along the path by a predictor. Consecutive segments must belong to the same path. Note that a certificate for the endpoint alone does not exclude that the tracker has jumped to another path. As a test we can take two paths that come close to each other and then separate. Here, one has to compare which start point belongs to which endpoint, and not only the set of endpoints.
 
-**Rank decisions.** An exact zero pivot is sufficient evidence of a
-singular block in exact arithmetic. A tiny computed pivot needs a scale
-and an error estimate. In the [two-row test](../test/linear_algebra_test.jl),
-multiplying 0.1 + 0.2i by its rounded reciprocal gives a value just below
-one. The difference creates a false nonzero pivot for two identical rows.
-[BlockTriangularLU](../src/la/block_lu.jl) now uses the exact multiplier
-one for identical nonzero pivot entries. If the last entries differ by
-one floating-point step, the pivot remains nonzero. Neither result alone
-establishes the numerical rank of a general Jacobian. Compare rank estimates
-after scaling and at increased precision.
+*Rank.* In exact arithmetic a pivot that is zero shows that a matrix is singular. For a small pivot in floating point arithmetic we need the scale and an estimate for the error. In a [test with two equal rows](../test/linear_algebra_test.jl) the product of 0.1 + 0.2i and its rounded reciprocal is slightly smaller than one, and this leads to a pivot that is not zero. Now [BlockTriangularLU](../src/la/block_lu.jl) uses the exact multiplier one for pivot entries that are equal and not zero. If the last entries differ by one floating point step, the pivot is still not zero. Neither of the two results determines the numerical rank of a general Jacobian. For this, estimates after scaling and for a higher precision should be compared.
 
-**Endpoint control.** The [Bertini precision paper](https://arxiv.org/abs/math/0605105)
-relates the required precision to conditioning and correction error.
-[Timme](https://arxiv.org/abs/1902.02968) combines mixed precision with
-step control. At a suspected singular endpoint, compare the
-[power series estimate](https://academicweb.nd.edu/~cwample1/Preprints/MSW1992PowerSeriesEndgame.pdf)
-after the winding substitution with a
-[Cauchy average](https://academicweb.nd.edu/~cwample1/Preprints/MSW1991CauchyEndgame.pdf)
-over a closed cycle. Record the cycle length, radius, endpoint error
-and chart. A path count or winding number alone does not determine the
-generic multiplicity of a component.
+*Endpoints.* The [paper on the precision in Bertini](https://arxiv.org/abs/math/0605105) relates the required precision to the condition number and the error of the correction. [Timme](https://arxiv.org/abs/1902.02968) combines mixed precision with step size control. If an endpoint seems to be singular, the [power series estimate](https://academicweb.nd.edu/~cwample1/Preprints/MSW1992PowerSeriesEndgame.pdf) after substituting the winding number is compared with the [Cauchy integral](https://academicweb.nd.edu/~cwample1/Preprints/MSW1991CauchyEndgame.pdf) over a closed cycle. The length of the cycle, the radius, the error and the chart are stored. Note that the number of paths or the winding number do not determine the multiplicity of a component.
 
-**Extra equations.** A small least-squares correction can occur at a
-stationary point with nonzero residual. For example, x and x − 1 have
-a stationary sum of squared residuals at x = 1/2. Test every original row.
-If one row interval excludes zero on a root box, reject that box for F.
-If every row interval contains zero, the rows could still vanish at
-different points in the box. In particular, keep the meaning of
-[`excess_solution_check`](../src/certification/square_up.jl) separate from
-a proof of existence. See [Breiding, Rose and Timme](https://arxiv.org/abs/2011.05000)
-and [Duff, Hein and Sottile, Section 3](https://arxiv.org/abs/1812.02851).
+*More equations than variables.* The correction in a least squares method can be small at a point that is not a zero. For example, for x and x − 1 the sum of squares has a stationary point at x = 1/2. Therefore, all original equations must be tested. If the interval for one equation does not contain zero on a box, there is no zero of F in this box. If all intervals contain zero, the equations can still vanish at different points of the box. In particular, [`excess_solution_check`](../src/certification/square_up.jl) is not a proof that a zero exists. See [Breiding, Rose and Timme](https://arxiv.org/abs/2011.05000) and [Duff, Hein and Sottile, Section 3](https://arxiv.org/abs/1812.02851).
 
-**Uncertain data.** For measured parameters, a small perturbation can
-change dimension or multiplicity. Keep the requested parameter value
-and the result at that value. If requested, report a nearby exceptional
-parameter, its distance and the result there separately. See
-[Cobian, Hauenstein and Wampler](https://arxiv.org/abs/2403.18749).
+*Uncertain data.* If the parameters are measured, a small perturbation can change the dimension or the multiplicity. The result for the given parameter should be kept. If requested, a close exceptional parameter, its distance and the result there can be reported separately. See [Cobian, Hauenstein and Wampler](https://arxiv.org/abs/2403.18749).
 
-## Further operations and acceptance tests
+## Further operations
 
-| Operation | Method and source | Small acceptance test |
+For each of the following operations we give a method and a small example that can be used as a test.
+
+| Operation | Method and source | Example |
 |---|---|---|
-| Intersect two witness sets | Start on X × Y. Move to the diagonal x = y. Use a cascade for excess dimensions. [Sommese, Verschelde and Wampler, Theorem 2.5 and Algorithm 2.6](https://arxiv.org/abs/math/0404108). v2.24.1 `intersect(W,H)` requires H to have one equation. | Intersect a curve with itself and with a transverse line. Keep the common curve in the first case. |
-| Project and eliminate | Store source witnesses, the projection and complementary cuts of the generic fiber. Count distinct images. [Hauenstein and Sommese, Sections 1.4 and 2](https://academicweb.nd.edu/~jhauenst/preprints/hsProjectionMembership.pdf). | Project xy = 1 to x. Zero belongs to the closure but has no affine lift. Also project y² = x to x. Two lifts give one image point. |
-| Work in projective spaces | Fix one patch per factor. Store the number of cuts per factor and each nonempty slice type. Use multiregeneration and the Segre trace test. [Hauenstein and Rodriguez, Algorithms 3.2 and 4.8, Theorem 6.4](https://arxiv.org/abs/1507.07069). | The twisted cubic graph in projective 3-space × projective 1-space gives 3 points for cuts (1,0) and 1 for (0,1). Preserve both counts. |
-| Recover nonreduced support | Use [LVZ deflation](https://arxiv.org/abs/math/0408419) for isolated singularities. For a component, keep a deflated system and a projection that work at generic samples. See [Hauenstein and Wampler, Theorem 5.4](https://academicweb.nd.edu/~cwample1/Preprints/hwIsosingular.pdf). | The double line (x − 1)² = 0 has geometric degree 1 and generic multiplicity 2. [Move the witness](../benchmarks/nag/README.md#move-a-witness-on-a-double-line) to a fresh slice and back. Automate the construction of the reduced support. |
-| Find embedded components | Use higher-order deflation, local dual spaces and containment tests. [Leykin, Theorem 3.8 and Algorithm 5.3](https://arxiv.org/abs/0801.3105) explains why a depth limit can give a truncated result. [Noetherian operators](https://arxiv.org/abs/2006.13881) encode further ideal data. | For the ideal generated by z² and z(y + x²), recover the plane z = 0 and detect the embedded parabola. A reduced decomposition has only the plane. |
-| Separate local branches | Use local slices, a small neighborhood and local monodromy. [Edwards and Hauenstein](https://arxiv.org/abs/2412.17952). | The globally irreducible curve y² = x²(x + 1) has two local branches at the origin. |
-| Find real points and topology | Use a perturbed distance critical system subject to [Hauenstein's Theorem 5](https://arxiv.org/abs/1105.6266). Use separate projection and cell algorithms for topology, as in [Bertini_real](https://academicweb.nd.edu/~cwample1/Preprints/bbhhswBertiniReal.pdf). | Compare x² + y² = 1, 0 and −1 over the reals. Expect a circle, one point and the empty set. A generic real slice can miss the circle. |
-| Sample a family and compute its monodromy group | Reuse the regular fiber at generic parameters. Record each loop and its matching permutation. [Duff and Lee](https://arxiv.org/abs/2603.17288) discuss certification. | For x³ = p, a loop once around zero gives a 3-cycle. A loop with zero winding gives the identity. A computed subgroup need not be the full group. |
+| Intersect two witness sets | Start on X × Y and move to the diagonal x = y. If the dimension is larger than expected, a cascade is used. [Sommese, Verschelde and Wampler, Theorem 2.5 and Algorithm 2.6](https://arxiv.org/abs/math/0404108). In the release the witness set H in `intersect(W,H)` must be given by a single equation. | The intersection of a curve with itself, which is the curve, and with a transverse line. |
+| Projection and elimination | Store the witness points of the source, the projection and the slices of the general fiber. Distinct images are counted. [Hauenstein and Sommese, Sections 1.4 and 2](https://academicweb.nd.edu/~jhauenst/preprints/hsProjectionMembership.pdf). | Project xy = 1 to x. Zero lies in the closure of the image, but it is not the image of a point. For the projection of y² = x to x two points have the same image. |
+| Products of projective spaces | Use one affine chart for each factor. Store the number of linear equations for each factor and all types of slices with a nonempty intersection. Use multiregeneration and the trace test for the Segre embedding. [Hauenstein and Rodriguez, Algorithms 3.2 and 4.8, Theorem 6.4](https://arxiv.org/abs/1507.07069). | The graph of the twisted cubic in projective 3-space × projective 1-space has 3 points for slices of type (1,0) and 1 point for (0,1). Both numbers must be stored. |
+| Components with multiplicities | Use [deflation by Leykin, Verschelde and Zhao](https://arxiv.org/abs/math/0408419) for isolated points. For a component, store a deflated system and a projection that can be used at generic points. See [Hauenstein and Wampler, Theorem 5.4](https://academicweb.nd.edu/~cwample1/Preprints/hwIsosingular.pdf). | The double line (x − 1)² = 0 has degree 1 and multiplicity 2. The [witness point is moved](../benchmarks/nag/README.md#move-a-witness-on-a-double-line) to another slice and back. The construction of the reduced system should be automatic. |
+| Embedded components | Use higher order deflation, local dual spaces and containment tests. [Leykin, Theorem 3.8 and Algorithm 5.3](https://arxiv.org/abs/0801.3105) explains why the result can be incomplete if the depth is bounded. [Noetherian operators](https://arxiv.org/abs/2006.13881) describe further properties of the ideal. | The ideal generated by z² and z(y + x²) has the component z = 0 and an embedded parabola. A decomposition of the reduced variety only consists of the plane. |
+| Local branches | Use local slices, a small neighborhood and local monodromy. [Edwards and Hauenstein](https://arxiv.org/abs/2412.17952). | The irreducible curve y² = x²(x + 1) has two local branches at the origin. |
+| Real points and topology | Use the critical points of the distance for a perturbed system, under the assumptions of [Hauenstein, Theorem 5](https://arxiv.org/abs/1105.6266). The topology needs other algorithms for projections and cells, see [Bertini_real](https://academicweb.nd.edu/~cwample1/Preprints/bbhhswBertiniReal.pdf). | The real zeros of x² + y² = 1, 0 and −1 are a circle, a point and the empty set. Note that a generic real slice can miss the circle. |
+| Families and monodromy groups | Use the regular solutions for generic parameters and store each loop with its permutation. The certification is discussed by [Duff and Lee](https://arxiv.org/abs/2603.17288). | For x³ = p, a loop that goes once around zero gives a 3-cycle, and a loop with winding number zero the identity. The computed group can be a proper subgroup. |
 
-## Tests from the local collection
+## Examples from the local collection
 
-The identifiers below are file names without the `.toml` extension.
-The values are the expectations in the local collection. Verify them
-independently before using them to accept a solver. Only the examples in
-the [experiment directory](../benchmarks/nag) have reproduction scripts here.
+The names in the following table are the names of the files without the ending `.toml`. The results are those given in the local collection, and they should be verified independently before they are used for testing a solver. Scripts are only available for the examples in the [directory with the experiments](../benchmarks/nag).
 
-| Test | Expected result or required check |
+| Example | Expected result |
 |---|---|
-| `two_planes_origin_c4` | Two planes of degree 1. The origin belongs to both. Do not count it as an isolated component. |
-| `adjacent_minors_2x4` | Three components of dimension 5 with degrees 2, 2 and 4. Check the partition of all eight witnesses. |
-| `svw_classic_mixed_dim` | A quadric surface, one cubic curve, three lines and one isolated point. Compare all three generators by dimension. |
-| `adjacent_minors_4x4` | At dimension 9 expect four components of degree 4 and eight of degree 2. At dimensions 8 and 7 expect two linear components and one degree-20 component respectively. |
-| `breiding2026_rational_curve` | One quartic. Check the denominators at every sample and respect the original domain. |
-| `twisted_cubic_p3`, `multiregen_twisted_cubic_graph` | Projective degree 3 in the first case. Multidegrees 3 and 1 in the second. |
-| `cyclic4_embedded_points` | Two conics on the reduced support. Check the eight embedded points separately. |
-| `kuramoto_4cycle_torus` | Two conics, one line and two isolated points in the torus. Test the two embedded points separately. Reject zero coordinates. |
+| `two_planes_origin_c4` | Two planes of degree 1. The origin lies on both planes and is not an isolated component. |
+| `adjacent_minors_2x4` | Three components of dimension 5 with degrees 2, 2 and 4. The decomposition of all eight witness points should be checked. |
+| `svw_classic_mixed_dim` | A quadric surface, a cubic curve, three lines and an isolated point. The three methods for computing candidates should be compared for each dimension. |
+| `adjacent_minors_4x4` | In dimension 9 there are four components of degree 4 and eight of degree 2. There are two linear components in dimension 8 and one component of degree 20 in dimension 7. |
+| `breiding2026_rational_curve` | One curve of degree 4. The denominators must be checked at every point, and the original domain must be respected. |
+| `twisted_cubic_p3`, `multiregen_twisted_cubic_graph` | A projective curve of degree 3 in the first case, and the multidegrees 3 and 1 in the second. |
+| `cyclic4_embedded_points` | The reduced variety consists of two conics. The eight embedded points should be checked separately. |
+| `kuramoto_4cycle_torus` | Two conics, one line and two isolated points in the torus. The two embedded points should be tested separately, and points with a zero coordinate must be excluded. |
 
-## Implementation and remaining verification
+## Implementation and further tests
 
-The [comparisons](../benchmarks/nag/results/decomposition.tsv) cover eight
-systems with three seeds and five methods. All 120 runs matched the
-known component equations and degrees. The 60 runs on `circle`, `mixed`,
-`planes` and `svw` retained partial stages. Successful comparison with these examples
-does not establish general completeness. The following list gives the
-original priorities and the cases to test as coverage increases.
+The [comparison](../benchmarks/nag/results/decomposition.tsv) contains eight systems, three seeds and five methods. In all 120 runs the components and their degrees were correct. The 60 runs for `circle`, `mixed`, `planes` and `svw` also stored the intermediate stages. These examples do not show that the result is complete in general.
 
-1. **Witness records and direct slices.** Extend the research calculation
-   to validate inputs, handle zero and constant equations, and store
-   all unresolved paths. Test affine curves, two intersecting planes,
-   a circle with an isolated point and the 11-component example.
-2. **Sampling, membership and numerical decomposition.** Add a three-way
-   membership result, dimension filtering, orbit diagnostics and fresh
-   slice checks. Test incomplete sets, tangent slices, failed transports,
-   the odd cubic and a missing whole component.
-3. **Regeneration.** Compare the regenerative cascade with *u*-generation.
-   Vary equation order, randomization and scaling. Measure starts, moved
-   slices, endgames, retries, extra roots and unresolved paths separately.
-   Preserve the independent calculation for small reference cases.
-4. **Other ambient spaces and geometric operations.** Add projective
-   and product slices, diagonal intersections, projections and exclusions.
-   Compare each slice type and the reported domain.
-5. **Singular structure and real geometry.** Add deflated witnesses,
-   local dimension and multiplicity, then embedded components and real
-   critical points. Require separate coverage reports for these operations.
+The following list contains the original priorities of the plan and the cases that should be tested.
 
-For every stage, store the seed, actual slice coefficients, equation order,
-random matrices, solver options and precision history. Compare the sorted
-degrees per dimension and component membership on a second slice. A count
-alone cannot distinguish two conics from a quartic. Publish failed runs
-and unresolved candidates with the successful results.
+1. *Witness sets and direct slices.* Check the input, treat zero and constant equations, and store all unresolved paths. Tests are affine curves, two planes that intersect, a circle with an isolated point and the system with 11 components.
+2. *Sampling, membership and decomposition.* Add a membership test with three possible results, the removal of superfluous points, information about the orbits, and checks on another slice. Tests are incomplete witness sets, tangent slices, moves that fail, the odd cubic and a missing component.
+3. *Regeneration.* Compare the regenerative cascade with *u*-generation for different orders of the equations, randomizations and scalings. The start points, moves of slices, endgames, repetitions, superfluous zeros and unresolved paths should be counted separately. The independent method is kept for small systems.
+4. *Other ambient spaces and geometric operations.* Add slices for projective space and for products, intersections with the diagonal, projections and excluded sets. Each type of slice and the domain of the result should be compared.
+5. *Singularities and real geometry.* Add deflated witness sets, the local dimension and the multiplicity, and later embedded components and real critical points. For each of these operations it should be reported separately what is covered.
+
+For every stage we store the seed, the coefficients of the slices, the order of the equations, the random matrices, the options of the solver and the precision. The results are compared by the sorted degrees in each dimension and by membership tests on a second slice. The number of points is not sufficient, since it can't distinguish two conics from a quartic. Runs that have failed and unresolved candidates should be published together with the successful results.

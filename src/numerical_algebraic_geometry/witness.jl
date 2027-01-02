@@ -13,21 +13,20 @@ _require_affine(W, name) = HCCore.is_charted(W.system) && throw(
 """
     WitnessSet
 
-Numerical witnesses on one affine slice. The equations in `system` are
-the original ones. `support` is the system used for transport. A trace
-pass is numerical evidence. `coverage` records how the set was obtained.
-When only a square subsystem was certified, `certification(W)` is
-`nothing` and `W.square` holds that system and its certification result.
+Store solutions of the polynomial system `F(x) = L(x) = 0` into a witness set. Here, `L` is an (affine)
+linear subspace. The system, the linear subspace and the solutions are returned by [`system`](@ref),
+[`linear_subspace`](@ref) and [`solutions`](@ref).
 
-`W.residual` identifies a lower dimensional set in a mixed intersection.
-The next intersection with a hypersurface uses the parent equations.
-Pass `residual = false` to `intersect` to cut this set independently.
+If `F` is a *homogeneous* polynomial system, then `W` describes a variety in projective space and `W.projective` is `true`.
+In this case, `dim(W)` is the projective dimension, and the solutions are points on a random affine chart.
 
-If the equations are homogeneous, `W.projective` is `true`, and `W` describes a variety in
-projective space: `dim(W)` is the projective dimension, and `linear_subspace(W)` is a linear
-subspace without constant terms. Each point of `solutions(W)` is one representative. They lie on
-a random affine chart `cᵀx = 1`. The field `system` contains this equation as the last row, and
-`system(W)` returns the equations without it.
+## Fields
+
+* `support`: The system that is used for path tracking.
+* `coverage`: How the witness set was obtained. It is `:partial`, if some of the points could be missing.
+* `square`: If only a square subsystem of `F(x) = L(x) = 0` was certified, this contains the square system and its
+  certificates, and `certification(W)` is `nothing`.
+* `residual`: This is `true`, if `W` comes from an intersection that also has components of larger dimension. See [`intersect`](@ref Base.intersect(::WitnessSet, ::ModelKit.Symbolic)).
 """
 struct WitnessSet
     system::System
@@ -82,10 +81,8 @@ solutions(W::WitnessSet) = W.points
 """
     results(W::WitnessSet)
 
-Get the results stored in `W`, in the order of [`solutions`](@ref). These are the
-accepted results of the slice solve or the move to a new slice. A direct univariate
-solve has no tracking steps. Return `nothing` if the points do not have a complete
-set of results, for example when the input consists of coordinates alone.
+Get the results stored in `W`, in the same order as [`solutions`](@ref). Returns `nothing`, if there are no results stored in `W`. This is
+for example the case, if `W` was constructed from a list of points.
 """
 results(W::WitnessSet) = W.records
 certification(W::WitnessSet) = W.certification
@@ -98,7 +95,12 @@ function Base.show(io::IO, W::WitnessSet)
     return W.coverage === :partial && print(io, " (possibly incomplete)")
 end
 
-"""Witness sets, numerical components and the path evidence for each stage."""
+"""
+    NumericalIrreducibleDecomposition
+
+A data structure for the witness sets of the irreducible components of a variety. It is returned by [`nid`](@ref).
+The witness supersets before the decomposition and information about the paths are also stored.
+"""
 struct NumericalIrreducibleDecomposition
     system::System
     sets::Vector{WitnessSet}
@@ -109,8 +111,7 @@ end
 """
     NumericalIrreducibleDecomposition(Ws::AbstractVector{WitnessSet}, seed = nothing)
 
-Collect the witness sets of the irreducible components of one variety, for example the output
-of [`decompose`](@ref).
+Store the witness sets in a common data structure. `Ws` is for example the output of [`decompose`](@ref).
 """
 function NumericalIrreducibleDecomposition(
         Ws::AbstractVector{WitnessSet},
@@ -125,22 +126,24 @@ function NumericalIrreducibleDecomposition(
 end
 NumericalIrreducibleDecomposition(D::NumericalIrreducibleDecomposition) = D
 """
-    witness_sets(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = true)
-    witness_sets(D::NumericalIrreducibleDecomposition, dim::Int; only_irreducible = true)
+    witness_sets(N::NumericalIrreducibleDecomposition;
+                dims = nothing,
+                only_irreducible = true)
+    witness_sets(N::NumericalIrreducibleDecomposition, dim::Int; only_irreducible = true)
 
-Return a dictionary from the dimension to the witness sets of the irreducible components of
-that dimension. `dim` or `dims` specify the dimensions that should be considered. With
-`only_irreducible = false` include the groups of points without a passed trace test.
+Returns the witness sets in `N` as a dictionary, where the keys are the dimensions.
+`dims` (or `dim`) specifies the dimensions that should be considered. If `only_irreducible = false`, also those witness sets are returned for
+which it was not computed that they are irreducible.
 See [`witness_supersets`](@ref) for the witness sets before the decomposition.
 """
 witness_sets(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = true) =
     _components_by_dimension(D, dim, dims; only_irreducible)
 witness_sets(D::NumericalIrreducibleDecomposition, d::Int; kwargs...) = witness_sets(D; dim = d, kwargs...)
 """
-    witness_supersets(D::NumericalIrreducibleDecomposition)
+    witness_supersets(N::NumericalIrreducibleDecomposition)
 
-Return the vector of witness sets before the decomposition into irreducible components, at
-most one for each dimension and system of equations.
+Returns a vector with the witness supersets, that is, the witness sets before the decomposition into irreducible components.
+There is at most one for each dimension and system of equations.
 """
 witness_supersets(D::NumericalIrreducibleDecomposition) = D.sets
 
@@ -161,39 +164,45 @@ function _components_by_dimension(D, d, dims; only_irreducible = false)
     return groups
 end
 """
-    degrees(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = true)
-    degrees(D::NumericalIrreducibleDecomposition, dim::Int; only_irreducible = true)
+    degrees(N::NumericalIrreducibleDecomposition;
+            dims = nothing,
+            only_irreducible = true)
+    degrees(N::NumericalIrreducibleDecomposition, dim::Int; only_irreducible = true)
 
-Return a dictionary from the dimension to the degrees of the components of that dimension.
-Use `only_irreducible = false` to include groups whose irreducibility is undecided.
+Returns the degrees of the components in `N` as a dictionary, where the keys are the dimensions.
+`dims` (or `dim`) specifies the dimensions that should be considered. If `only_irreducible = false`, also the degrees of those components are
+returned for which it was not computed that they are irreducible.
 """
 function ModelKit.degrees(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = true)
     return Dict(k => degree.(ws) for (k, ws) in _components_by_dimension(D, dim, dims; only_irreducible))
 end
 ModelKit.degrees(D::NumericalIrreducibleDecomposition, d::Int; kwargs...) = ModelKit.degrees(D; dim = d, kwargs...)
 """
-    ncomponents(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = true)
-    ncomponents(D::NumericalIrreducibleDecomposition, dim::Int; only_irreducible = true)
+    ncomponents(N::NumericalIrreducibleDecomposition;
+                dims = nothing,
+                only_irreducible = true)
+    ncomponents(N::NumericalIrreducibleDecomposition, dim::Int; only_irreducible = true)
 
-Return the number of components of `D`. `dim` or `dims` specify the dimensions that should be
-considered. With `only_irreducible = true` count only components with a passed trace test.
-`n_components` is the same function.
+Returns the total number of components in `N`.
+`dims` (or `dim`) specifies the dimensions that should be considered. If `only_irreducible = false`, also those components are counted for
+which it was not computed that they are irreducible.
 """
 ncomponents(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = true) =
     count(_component_filter(dim, dims, only_irreducible), D.components)
 
 ncomponents(D::NumericalIrreducibleDecomposition, d::Int; kwargs...) = ncomponents(D; dim = d, kwargs...)
 """
-    components(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
-    components(D::NumericalIrreducibleDecomposition, dim::Int; only_irreducible = false)
+    components(N::NumericalIrreducibleDecomposition;
+                dims = nothing,
+                only_irreducible = false)
+    components(N::NumericalIrreducibleDecomposition, dim::Int; only_irreducible = false)
 
-Return the components of `D` as a vector of witness sets. `dim` or `dims` specify the
-dimensions that should be considered. With `only_irreducible = true` return only components
-with a passed trace test.
+Returns the components of `N` as a vector of witness sets.
+`dims` (or `dim`) specifies the dimensions that should be considered. If `only_irreducible = true`, only those components are returned for
+which it was computed that they are irreducible.
 
-You can also use `D` as a collection of its components: `for W in D`, `length(D)`,
-`isempty(D)` and `collect(D)`. If `D` is not decomposed, for example the result of
-[`regenerate`](@ref), these functions use the witness sets before the decomposition.
+It is also possible to use `N` as a collection of its components. For example, one can use `for W in N`, `length(N)`, `isempty(N)` and `collect(N)`.
+If `N` is not decomposed, as for the output of [`regenerate`](@ref), these functions use the witness supersets.
 """
 function components(D::NumericalIrreducibleDecomposition; dim = nothing, dims = nothing, only_irreducible = false)
     isnothing(dim) && isnothing(dims) && !only_irreducible && return D.components
@@ -218,16 +227,16 @@ function Base.iterate(D::NumericalIrreducibleDecomposition, (parts, i) = (_parts
 end
 
 """
-    dim(D::NumericalIrreducibleDecomposition)
+    dim(N::NumericalIrreducibleDecomposition)
 
-Return the largest dimension of a component of `D`, or `-1` if there is no component.
+The dimension of the variety described by `N`. This is the largest dimension of a component, or `-1` if there is no component.
 """
 dim(D::NumericalIrreducibleDecomposition) = maximum(dim, _parts(D); init = -1)
 """
-    degree(D::NumericalIrreducibleDecomposition)
+    degree(N::NumericalIrreducibleDecomposition)
 
-Return the degree of the variety: the sum of the degrees of the components of dimension
-`dim(D)`. The multiplicities do not count. Use [`degrees`](@ref) for all components.
+Returns the degree of the variety described by `N`. This equals the sum of the degrees of the components of dimension `dim(N)`, where
+multiplicities are not counted. See [`degrees`](@ref) for the degrees of all components.
 """
 function ModelKit.degree(D::NumericalIrreducibleDecomposition)
     top, total = -1, 0
@@ -276,8 +285,8 @@ end
 """
     reduced_support(F)
 
-Remove repeated explicit factors and zero equations. This is a set-theoretic
-simplification. An expanded polynomial can still have multiple factors.
+Returns a system with the same zero set as `F`, but without zero equations and without repeated factors.
+Note that only explicit factors are considered. An expanded polynomial can still have multiple factors.
 """
 function reduced_support(F)
     sys = _geometry_system(F)
@@ -1044,15 +1053,24 @@ _normalize_dimensions(@nospecialize(dimensions)) =
     isnothing(dimensions) ? nothing : Int[Int(d) for d in dimensions]
 
 """
-    witness_superset(F; seed=0, start_system=:total_degree, ...)
+    witness_superset(F; options...)
 
-Slice each dimension independently. Retain all path outcomes in `reports`.
-The regular candidates still need a decomposition. A failed or singular path
-can leave a dimension unresolved, even if its list of regular points is empty.
+Computes witness supersets for the variety defined by ``F=0``. For every dimension, the variety is intersected with a random (affine) linear subspace.
+Returns a [`NumericalIrreducibleDecomposition`](@ref) that is not decomposed. It can be decomposed with [`decompose`](@ref).
 
-With `slice = L` only the linear subspace `L` is used, and the dimension is `codim(L)`.
-For homogeneous equations the dimensions are projective, see [`nid`](@ref).
-The equations can be rational. Points at which a denominator can vanish are removed.
+If some of the paths fail or have a singular endpoint, points can be missing. This is also possible, if no points are returned for
+a dimension. The field `reports` contains the results of all paths.
+
+If `F` is a *homogeneous* polynomial system, all dimensions are projective, see [`nid`](@ref).
+If `F` is a system of rational functions, points for which a denominator could be zero are removed.
+
+### Options
+
+* `slice`: an (affine) linear subspace. If it is given, only this linear subspace is used, and the dimension is `codim(slice)`.
+* `dimensions`: the dimensions that should be considered. By default, all dimensions are considered.
+* `max_codim`: the maximal codimension until which witness supersets should be computed.
+* `start_system = :total_degree`: the start system that is used for solving the systems.
+* `seed = 0`: choose the random seed.
 """
 Base.@nospecializeinfer function witness_superset(
         @nospecialize(F);
@@ -1249,37 +1267,33 @@ function _generic_corank(F::System, seed)
 end
 
 """
-    witness_set(F; dim, codim, seed = 0, options...)
+    witness_set(F; dim = nothing, codim = nothing, options...)
 
-Compute a [`WitnessSet`](@ref) of dimension `dim` on a random slice. The equations can be
-polynomial or rational. Without `dim` and `codim` the dimension is the corank of the Jacobian
-matrix of `F` at a random point. Every component of `F = 0` has at least this dimension.
+Compute a [`WitnessSet`](@ref) for `F` in the given dimension (resp. codimension)
+by sampling a random (affine) linear subspace. If neither `dim` nor `codim` is given, the dimension
+is the corank of the Jacobian matrix of `F` at a random point.
 
-If the equations are homogeneous, the witness set describes a variety in projective space, and
-`dim`, `codim` are projective. Use `projective = false` for the affine cone.
+    witness_set(F, L; options...)
 
-    witness_set(F, L::LinearSubspace; options...)
+Compute [`WitnessSet`](@ref) for `F` and the (affine) linear subspace `L`. Note that points can be missing, if `L` is
+not generic.
 
-Use the slice `L`. The dimension is `codim(L)`. If `L` is not generic, points can be missing.
-For homogeneous equations the variety is projective if `L` has no constant terms (`is_linear(L)`).
+    witness_set(W::WitnessSet, L; options...)
 
-    witness_set(W::WitnessSet, L::LinearSubspace; options...)
+Compute a new [`WitnessSet`](@ref) with the (affine) linear subspace `L` by moving
+the linear subspace stored in `W` to `L`. If some of the points move to infinity, the new witness set contains the
+remaining points and has `coverage == :partial`. See also [`move_slice`](@ref).
 
-Move `W` to the slice `L`. A special affine slice can have fewer finite
-intersections than a generic slice. If some paths go to infinity and all
-other paths give distinct regular points, return those points with
-`coverage == :partial`. The degree of this set counts only the retained points.
-Use [`move_slice`](@ref) to require one regular point for every start.
+    witness_set(F, L, points; options...)
 
-    witness_set(F, L::LinearSubspace, points)
+Construct a [`WitnessSet`](@ref) from given `points`. This can be a vector of solutions or a vector of
+[`PathResult`](@ref)s. The points must be non-singular solutions of `F` on `L`.
 
-Check given points on the slice `L`. They must be regular solutions of `F = 0`.
-Pass coordinates or a vector of nonsingular [`PathResult`](@ref)s. For projective points
-the stored results can use a different representative from the one on the chart.
+If `F` is a *homogeneous* polynomial system, the witness set describes a variety in projective space, and `dim` and `codim` are projective.
+With `projective = false` a witness set for the affine cone is computed.
+The `options` are the same as for [`witness_superset`](@ref).
 
-The options are those of [`witness_superset`](@ref).
-
-# Example
+### Example
 ```julia-repl
 julia> @var x y;
 
@@ -1336,22 +1350,22 @@ end
 
 export n_components, system, linear_subspace, is_irreducible, trace_test, sample_points
 
-"""Alias for `ncomponents`."""
+"""Calls [`ncomponents`](@ref)."""
 const n_components = ncomponents
 seed(D::NumericalIrreducibleDecomposition) = D.seed
 """
     system(W)
 
-Return the system of a witness set, a pseudo-witness set or a decomposition. For a projective
-variety these are the homogeneous equations without the affine chart.
-Treat the returned system as read-only. Use `copy(system(W))` to edit the equations.
+Get the system stored in `W`. Here, `W` can be a witness set, a pseudo-witness set or a numerical irreducible decomposition.
+For a projective variety the system consists of the homogeneous equations without the equation for the affine chart.
+
+The system should not be changed. Use `copy(system(W))` to get a system whose equations can be edited.
 """
 system(W::Union{WitnessSet, NumericalIrreducibleDecomposition}) = HCCore.original_system(W.system)
 """
     linear_subspace(W)
 
-Return the linear subspace of the witness set `W`. For a pseudo-witness set this is the
-image slice.
+Get the (affine) linear subspace stored in `W`. For a pseudo-witness set this is the linear subspace that intersects the image.
 """
 function linear_subspace(W::WitnessSet)
     L = W.slice
@@ -1360,7 +1374,25 @@ function linear_subspace(W::WitnessSet)
         LinearSubspace(L.A - L.b * transpose(HCCore.chart(W.system).coefficients))
 end
 
-"""Return true for a numerical trace pass or a single isolated point, and :undecided otherwise."""
+"""
+    is_irreducible(W::WitnessSet)
+
+Return `true`, if it was computed that `W` is irreducible, and `:undecided` otherwise. This is decided with a
+[`trace_test`](@ref) in [`decompose`](@ref).
+
+### Example
+```julia
+julia> @var x[1:2]
+julia> f = System([sum(x.^2) - 1])
+julia> W = witness_set(f; dim = 1);
+julia> is_irreducible(W)
+:undecided
+
+julia> W_irred = only(components(decompose(W)));
+julia> is_irreducible(W_irred)
+true
+```
+"""
 function is_irreducible(W::WitnessSet)
     W.trace_status in (:heuristic_complete, :trace_union) && return true
     W.trace_status === :not_applicable && degree(W) == 1 && return true
@@ -1385,10 +1417,27 @@ function _slice_data(W::WitnessSet, rng)
 end
 
 """
-    trace_test(W, points = all points of W; seed = 0, threading = true, polish = false)
+    trace_test(W; options...)
+    trace_test(W, points; options...)
 
-Measure the numerical trace error on two parallel translations of the slice. For a
-pseudo-witness set the image slice is translated and the image points are summed.
+Performs a trace test [^LRS18] to verify whether the given witness set `W` is complete.
+Returns the trace of the witness set which should theoretically be 0 if `W` is complete.
+Due to floating point arithmetic this is not the case, thus it has to be manually checked
+that the trace is sufficiently small.
+Returns `Inf` if the trace test failed due to path tracking failures.
+It is also possible to only test a subset `points` of the witness points.
+
+For a pseudo-witness set the trace of the image points is computed.
+
+```julia
+julia> @var x y;
+julia> F = System([x^2 + y^2 - 5], [x, y]);
+julia> W = witness_set(F);
+julia> trace_test(W)
+9.981960497718987e-16
+```
+
+[^LRS18]: Leykin, Anton, Jose Israel Rodriguez, and Frank Sottile. "Trace test." Arnold Mathematical Journal 4.1 (2018): 113-125.
 """
 function trace_test(
         W, points = nothing; seed = 0,
@@ -1409,8 +1458,8 @@ end
 """
     sample_points(W, N; seed = 0, threading = true)
 
-Return `N` points on the variety of the witness set `W`. For a pseudo-witness set these
-are points on the image. The slice is moved to random parallel slices.
+Returns `N` points on the variety described by the witness set `W`. For a pseudo-witness set the points lie on the image.
+If more points are needed than `W` contains, they are computed by moving the linear subspace of `W` to random parallel subspaces.
 """
 function sample_points(
         W, N::Integer; seed::Integer = 0,

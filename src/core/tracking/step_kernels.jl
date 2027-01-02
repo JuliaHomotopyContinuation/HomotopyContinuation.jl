@@ -462,7 +462,7 @@ end
     return _ext_taylor_order!(T, B, Val(3), B.tx, at, st, L)
 end
 
-# τ = minᵢ |x₂ᵢ| / |x₃ᵢ| over coordinates whose x₂ᵢ is not negligible (v2's guard,
+# τ = minᵢ |x₂ᵢ| / |x₃ᵢ| over coordinates whose x₂ᵢ is not negligible (guard
 # with λᵢ = |x₁ᵢ|, or the weight wᵢ if x₁ᵢ = 0, as the scale of the coordinate's motion).
 # The guard is |x₂ᵢ|/λ² > 1e-14 max(|x₁ᵢ|/λ, |x₂ᵢ|/λ², |x₃ᵢ|/λ³), squared and multiplied
 # by λ⁴ (no high powers of λ to underflow). Squared magnitudes in the loop (abs, i.e.
@@ -696,18 +696,18 @@ function path_series(T::Tracker, x, r; h = nothing)
 end
 
 """
-    track(T::Tracker, x₀; from = 1.0, to = 0.0) -> TrackerResult
+    track(T::Tracker, x, t₁ = 1.0, t₀ = 0.0)
+    track(T::Tracker, x; from = 1.0, to = 0.0)
 
-Track a solution of a symbolic homotopy from `t = 1` to `t = 0`. A parameter
-homotopy moves from the start parameters to the target parameters. If the
-start fails the numerical check, [`is_invalid_startvalue`](@ref) returns `true`.
+Track the given solution `x` at `t₁` using `T` to a solution at `t₀`. Returns a [`TrackerResult`](@ref). The path is tracked along the line segment from `t₁` to `t₀`, where both
+can be complex numbers.
 
-With `from`/`to`, track between two values of the remaining time `c` (`c = 1 - t` on
-the whole path, parameters `q + c (p - q)` on the line, `qᵢ exp(c Lᵢ)` on the geometric
-path): `x₀` solves the system at `c = from` and the path
-is followed along the straight chord from `from` to `to` in the complex `c`-plane (both
-may be complex, e.g. arcs of a Cauchy loop). `TrackerResult.t` is then the fraction of the
-chord covered (1 on success). `track(T, x₀)` is the whole line, as before.
+    track(T::Tracker, r::TrackerResult, t₁ = 1.0, t₀ = 0.0)
+
+Track the solution of the result `r` from `t₁` to `t₀`.
+
+For a parameter homotopy ``t=1`` corresponds to the start parameters and ``t=0`` to the target parameters. If `x` is not a solution at `t₁`, then
+[`is_invalid_startvalue`](@ref) returns `true` for the result.
 """
 function track(
         T::Tracker, @nospecialize(x₀::AbstractVector);

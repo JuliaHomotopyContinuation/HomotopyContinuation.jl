@@ -35,7 +35,7 @@ JuliaLocalPreferences.toml
 benchmarks/**/__pycache__/
 benchmarks/cache/
 benchmarks/results/*.tsv
-benchmarks/hc/Manifest.toml
+benchmarks/reference/Manifest.toml
 
 # Local arXiv paper corpus (PDFs and citation catalogs)
 papers/

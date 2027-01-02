@@ -17,13 +17,21 @@ export CheckpointStore, MemoryCheckpoints, DirectoryCheckpoints, Checkpoint,
 """
     CheckpointStore
 
-Implement `HomotopyContinuation.read_checkpoint(store, key)` to return bytes or `nothing`, and
-`HomotopyContinuation.write_checkpoint!(store, key, bytes)` to publish one complete record atomically.
-Keys are lowercase SHA-256 hex strings. Only use stores with trusted writers.
+An abstract type for storing intermediate results. A new type of store has to implement the following two functions:
+* `HomotopyContinuation.read_checkpoint(store, key)` returns the stored bytes, or `nothing` if there is no record for `key`.
+* `HomotopyContinuation.write_checkpoint!(store, key, bytes)` stores one complete record.
+
+Here, `key` is a SHA-256 hash in lowercase hexadecimal digits. An interrupted call of `write_checkpoint!` must not leave an incomplete record.
+Note that the records are read with Julia's deserialization. Therefore, only use data which you trust.
+See also `DirectoryCheckpoints` and `MemoryCheckpoints`.
 """
 abstract type CheckpointStore end
 
-"""An in-memory checkpoint store. Reads and writes copy the encoded record."""
+"""
+    MemoryCheckpoints()
+
+A `CheckpointStore` which stores the intermediate results in memory.
+"""
 struct MemoryCheckpoints <: CheckpointStore
     records::Dict{String, Vector{UInt8}}
     lock::ReentrantLock
@@ -47,9 +55,10 @@ end
 """
     DirectoryCheckpoints(path)
 
-Stream each checkpoint to a temporary file in this directory and publish it by
-rename after validation. Only open a trusted directory.
-The checksum detects corruption. Julia deserialization requires trusted data.
+A `CheckpointStore` which stores the intermediate results as files in the directory `path`. The directory is created if it does not exist.
+
+Damaged files are detected by a checksum. Note that the files are read with Julia's deserialization.
+Therefore, only open a directory which you trust.
 """
 struct DirectoryCheckpoints <: CheckpointStore
     path::String
@@ -98,7 +107,14 @@ function write_checkpoint!(store::DirectoryCheckpoints, key::String, bytes::Vect
     end
 end
 
-"""An accepted snapshot. `source` is `:computed`, `:reused`, `:refreshed` or `:repaired`."""
+"""
+    Checkpoint
+
+An intermediate result returned by `checkpoint!`. The stored value is returned by `checkpoint_value`.
+
+The field `source` is `:computed` for a new value, `:reused` if the value was loaded from the store, `:refreshed` if it was computed
+again with `refresh = true`, and `:repaired` if the stored record was damaged or not valid and the value was computed again.
+"""
 struct Checkpoint
     stage::Symbol
     key::String
@@ -111,7 +127,11 @@ function Base.show(io::IO, c::Checkpoint)
     return print(io, "Checkpoint(:", c.stage, ", :", c.source, ", ", c.id[1:12], "…)")
 end
 
-"""The new value failed validation. No replacement was published."""
+"""
+    CheckpointRejected
+
+The exception thrown by `checkpoint!` if a newly computed value is not valid. In this case, the value is not stored.
+"""
 struct CheckpointRejected <: Exception
     stage::Symbol
     key::String
@@ -143,7 +163,7 @@ function _checkpoint_digest(key, bytes)
     return SHA.digest!(ctx)
 end
 
-# Preserve the v2 layout: SHA256(key || serialized value), then the value.
+# The layout is: SHA256(key || serialized value), then the value.
 # Hash the file in bounded chunks so the serializer can write directly to an
 # IOStream. On read, verify and decode the same open file, even across a rename.
 const _DIGEST_BYTES = 32
@@ -251,7 +271,11 @@ function _read_snapshot(store, key)
     return (; payload, id = bytes2hex(digest))
 end
 
-"""Decode an independent copy. Mutating the copy cannot change the snapshot."""
+"""
+    checkpoint_value(c::Checkpoint)
+
+Returns a copy of the value stored in the checkpoint `c`.
+"""
 function checkpoint_value(c::Checkpoint)
     bytes2hex(_checkpoint_digest(c.key, c.payload)) == c.id ||
         throw(ArgumentError("damaged checkpoint in memory"))
@@ -259,16 +283,23 @@ function checkpoint_value(c::Checkpoint)
 end
 
 """
-    checkpoint!(compute, store, stage, inputs; validate, parents=(), revision=1, refresh=false)
+    checkpoint!(compute, store, stage, inputs; validate, parents = (), revision = 1, refresh = false)
 
-Run `compute(inputs, parent_values...)` or load its result. Require
-`validate(value, inputs, parent_values...) === true` on both routes. A failed
-read check repeats this stage. A failed new check throws `CheckpointRejected`.
-Other errors propagate. The store retains the previous record on failure.
+Compute `compute(inputs, parent_values...)` and store the result in `store`, or load the result if it was already stored.
+Returns a `Checkpoint`. Here, `store` is a `CheckpointStore` or the path of a directory, and the symbol `stage` is a name for the computation.
 
-Include all numerical inputs, random choices and options in `inputs`. Change
-`revision` when the algorithm or validation policy changes. Use serializable
-data, not live workspaces. Pass earlier snapshots in the ordered tuple `parents`.
+A result is only accepted if `validate(value, inputs, parent_values...)` returns `true`. If this is not the case for a stored
+result, then it is computed again. If it is not the case for a new result, a `CheckpointRejected` exception is thrown, and the previous record is kept.
+
+Note that a stored result is identified by `stage`, `inputs`, `parents` and `revision`. Therefore, `inputs` should contain all the data on which the
+result depends, including the options and the random seed. The inputs and the result must be serializable.
+
+### Options
+
+* `validate`: The function that checks a result.
+* `parents = ()`: A tuple of earlier checkpoints. Their values are passed to `compute` and `validate`.
+* `revision = 1`: An integer which should be changed when `compute` or `validate` is changed.
+* `refresh = false`: If `true`, the result is computed again even if it is stored.
 """
 Base.@nospecializeinfer function checkpoint!(
         @nospecialize(compute),

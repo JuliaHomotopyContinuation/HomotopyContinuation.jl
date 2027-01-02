@@ -55,4 +55,4 @@ kind = "explicit"
 
 [verification]
 status = "verified"
-method = "Wndr.jl overdetermined monodromy_solve + Krawczyk certification: 80/80 certified roots."
+method = "HomotopyContinuation.jl overdetermined monodromy_solve + Krawczyk certification: 80/80 certified roots."

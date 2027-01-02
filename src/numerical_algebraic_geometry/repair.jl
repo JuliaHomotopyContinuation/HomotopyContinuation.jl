@@ -43,15 +43,20 @@ function _rebuild_components_for_set(W::WitnessSet, info::NamedTuple)
 end
 
 """
-    retrack(D, stage_id, path_ids=nothing; certified=true, profile=:thorough,
-            scaling=:none, threading=true, checkpoints=nothing, checkpoint_revision=1, seed=nothing)
+    retrack(D, stage_id, path_ids = nothing; options...)
 
-Non-destructively retrack specific failed, colliding, or unconfirmed-infinity paths of
-`D.reports[stage_id]` without redoing the full decomposition. When `path_ids === nothing`,
-automatically targets every suspicious or failed path returned by `audit(D)` for that stage.
-For a moving slice, the tracker follows the original geodesic numerically.
-The result of this step is a numerical endpoint even when `certified = true`.
-Returns `(; decomposition, stage_id, retracked, recovered, still_unresolved, new_points)`.
+Tracks the paths `path_ids` in the stage `D.reports[stage_id]` again. If no `path_ids` are given, all failed and suspicious paths of this stage are used.
+The decomposition `D` is not changed. Returns a [`DecompositionUpdate`](@ref) with the fields `decomposition`, `stage_id`, `retracked`, `recovered`, `still_unresolved` and `new_points`.
+
+Note that in the stages `:slice` and `:cascade_start` the whole system is solved again.
+
+### Options
+
+* `certified = true`: if `true`, certified path tracking is used. This does not apply to paths where a linear subspace is moved, so their endpoints are only numerical.
+* `profile = :thorough` and `scaling = :none`: see [`solve`](@ref).
+* `seed = nothing`: the random seed. By default, it is derived from the seed of `D`.
+* `threading = true`: enable multi-threading.
+* `checkpoints = nothing` and `checkpoint_revision = 1`: store intermediate results. See [Checkpoints](@ref).
 """
 Base.@nospecializeinfer function retrack(
         D::NumericalIrreducibleDecomposition, stage_id::Int,
@@ -402,14 +407,21 @@ Base.@nospecializeinfer @noinline function _resolve_slice_enhanced_impl(
 end
 
 """
-    resolve_singular(D, stage_id=nothing; max_forward_degree=64, use_lvz=true,
-                     dd_ldt=true, threading=true, checkpoints=nothing, checkpoint_revision=1, seed=nothing)
+    resolve_singular(D, stage_id = nothing; options...)
 
-Resolve unexplained singular clusters across any stage of `D` (all 5 discovery methods:
-`:slices`, `:u_regeneration`, `:regeneration`, `:cascade`, `:cascade_start`) using early-cutout
-DD Macaulay LDT, higher-dimensional membership (up to `max_forward_degree`), ambient stratum
-regularization, and slice-constrained LVZ lifted deflation (`deflate_lvz`).
-Non-destructive: returns `(; decomposition, resolved_stages, higher_dimensional, deflated, lvz_deflations, remaining_singular)`.
+Tries to explain the singular endpoints in the stage `D.reports[stage_id]`, or in all stages if no `stage_id` is given. For every singular endpoint it is tested whether it lies on a component
+of higher dimension. Otherwise, the multiplicity is computed and the point is deflated, see [`local_algebra`](@ref) and [`deflate_lvz`](@ref).
+
+The decomposition `D` is not changed. Returns a [`DecompositionUpdate`](@ref) with the fields `decomposition`, `resolved_stages`, `higher_dimensional`, `deflated`, `lvz_deflations` and `remaining_singular`.
+
+### Options
+
+* `max_forward_degree = 64`: the maximal degree of a higher dimensional component for the membership test.
+* `use_lvz = true`: if `true`, [`deflate_lvz`](@ref) is used.
+* `dd_ldt = true`: if `true`, multiplicities are computed in double-double arithmetic.
+* `seed = nothing`: the random seed. By default, it is derived from the seed of `D`.
+* `threading = true`: enable multi-threading.
+* `checkpoints = nothing` and `checkpoint_revision = 1`: store intermediate results. See [Checkpoints](@ref).
 """
 Base.@nospecializeinfer function resolve_singular(
         D::NumericalIrreducibleDecomposition,
@@ -570,16 +582,22 @@ Base.@nospecializeinfer @noinline function _resolve_singular_impl(
 end
 
 """
-    refine_partition(D, ws_idx=nothing; more_loops=30, recover_missing=true,
-                     certify_merges=true, combinatorial_trace=true,
-                     confirm_overdetermined=false, trace_tol=1e-6,
-                     seed=nothing, threading=true, checkpoints=nothing, checkpoint_revision=1)
+    refine_partition(D, ws_idx = nothing; options...)
 
-Surgically refine the monodromy partition of one witness set `ws_idx` (or every witness set
-needing refinement when `ws_idx === nothing`): runs additional loops, witness recovery,
-spanning-tree merge certification, overdetermined DD QR confirmation, and optional 2-3
-orientation DD combinatorial orbit unions. Rebuilds `D.components` and records updated
-`:partition` reports non-destructively.
+Repeats the decomposition of the witness set with index `ws_idx` into irreducible components with additional monodromy loops. If no index is given, this is done for
+all witness sets whose decomposition is not yet verified. The decomposition `D` is not changed. Returns a [`DecompositionUpdate`](@ref).
+
+### Options
+
+* `more_loops = 30`: the number of additional monodromy loops.
+* `recover_missing = true`: if `true`, missing witness points are added.
+* `certify_merges = true`: if `true`, the loops that connect the points of a component are certified.
+* `combinatorial_trace = true`: if `true`, unions of orbits are also tested with the trace test.
+* `confirm_overdetermined = false`: if `true`, the witness points of overdetermined systems are confirmed in double-double arithmetic.
+* `trace_tol = 1e-6`: the tolerance for the trace test.
+* `seed = nothing`: the random seed. By default, it is derived from the seed of `D`.
+* `threading = true`: enable multi-threading.
+* `checkpoints = nothing` and `checkpoint_revision = 1`: store intermediate results. See [Checkpoints](@ref).
 """
 Base.@nospecializeinfer function refine_partition(
         D::NumericalIrreducibleDecomposition,
@@ -753,15 +771,24 @@ Base.@nospecializeinfer @noinline function _refine_partition_impl(
 end
 
 """
-    retry_stage(D, stage_id; action=:auto, seed=nothing, threading=true,
-                checkpoints=nothing, checkpoint_revision=1, trace_tol=1e-6)
+    retry_stage(D, stage_id; options...)
 
-Surgically retry one stage `D.reports[stage_id]` with fresh random parameters without
-re-running unrelated stages:
-- `:slice`: `:fresh_squaring` (default for overdetermined) or `:new_slice` (fresh generic slice `L₂`)
-- `:containment` / `:split`: `:recheck_containment` (forced DD + perturbed-slice resampling + trace checksum)
-- `:cascade_start`: thorough unscaled re-solve with fresh seed
-- `:u_regeneration` / `:regeneration` / `:prepare`: re-runs the cut leg via `retrack` with certified paths.
+Repeats the stage `D.reports[stage_id]` with new random choices. The other stages are not repeated and `D` is not changed. Returns a [`DecompositionUpdate`](@ref).
+
+What is done depends on the stage:
+
+* `:slice`: the system is intersected with a linear subspace and solved again. If `action = :new_slice`, a new random subspace is used. If `action = :fresh_squaring`, the subspace is the same, but the equations are combined with new random coefficients.
+* `:containment` and `:split`: it is tested again in double-double arithmetic which points satisfy the equations.
+* `:cascade_start`: the start system is solved again.
+* `:u_regeneration`, `:regeneration`, `:cascade` and `:prepare`: the failed paths are tracked again with [`retrack`](@ref).
+
+### Options
+
+* `action = :auto`: only used for the stage `:slice`. By default, it is `:fresh_squaring` for overdetermined systems and `:new_slice` otherwise.
+* `trace_tol = 1e-6`: the tolerance for the trace test.
+* `seed = nothing`: the random seed. By default, it is derived from the seed of `D`.
+* `threading = true`: enable multi-threading.
+* `checkpoints = nothing` and `checkpoint_revision = 1`: store intermediate results. See [Checkpoints](@ref).
 """
 Base.@nospecializeinfer function retry_stage(
         D::NumericalIrreducibleDecomposition, stage_id::Int;
@@ -945,8 +972,8 @@ end
 """
     DecompositionComparison
 
-Geometric component-level comparison between two `NumericalIrreducibleDecomposition`s (potentially
-computed with different slices, seeds, or discovery methods).
+The result of [`compare_decompositions`](@ref). The field `agree` is `true` if both decompositions have the same components. Otherwise, the differences are stored in `only_in_first`, `only_in_second`,
+`splits_or_merges` and `inconclusive`. Equal components are stored in `matches`.
 """
 struct DecompositionComparison
     agree::Bool
@@ -991,12 +1018,19 @@ function _component_contained_in(
 end
 
 """
-    compare_decompositions(D1, D2; seed=0, tol=1e-8, threading=true, assume_complete=true)
+    compare_decompositions(D1, D2; options...)
 
-Compare two `NumericalIrreducibleDecomposition`s geometrically across slices and methods by testing
-mutual component membership at every dimension. Returns a `DecompositionComparison`
-identifying exact 1-to-1 bijections, components present in only one decomposition,
-splits/merges (e.g. one solver fused two components), and inconclusive comparisons.
+Checks whether two numerical irreducible decompositions have the same components. Returns a [`DecompositionComparison`](@ref).
+
+For every pair of components of the same dimension it is tested whether the witness points of one component are contained in the other. Therefore, `D1` and `D2` can be computed with different linear subspaces or different methods.
+Components that are contained in only one decomposition, or that are split in one of them, are listed separately.
+
+### Options
+
+* `tol = 1e-8`: the tolerance for the [`membership`](@ref) tests.
+* `assume_complete = true`: if `true`, it is not checked whether witness points are missing in a component.
+* `seed = 0`: the random seed.
+* `threading = true`: enable multi-threading.
 """
 function compare_decompositions(
         D1::NumericalIrreducibleDecomposition, D2::NumericalIrreducibleDecomposition;
@@ -1128,10 +1162,10 @@ end
 """
     DecompositionUpdate
 
-Result of [`retrack`](@ref), [`resolve_singular`](@ref), [`refine_partition`](@ref),
-[`retry_stage`](@ref) and `cross_check(D)`. The field `decomposition` holds the updated
-[`NumericalIrreducibleDecomposition`](@ref) and `operation` names the function. The other fields
-describe the changes; they depend on the operation.
+The result of [`retrack`](@ref), [`resolve_singular`](@ref), [`refine_partition`](@ref),
+[`retry_stage`](@ref) and `cross_check(D)`. The field `decomposition` contains the new
+[`NumericalIrreducibleDecomposition`](@ref) and `operation` is the name of the function. The other fields
+depend on the operation.
 """
 @named_result DecompositionUpdate
 export DecompositionUpdate
