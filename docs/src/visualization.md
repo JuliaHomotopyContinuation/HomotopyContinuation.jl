@@ -47,6 +47,13 @@ options change the colors, the width of curves, the size of points and the axes.
 visualize(x^2 + y^2 - 1; theme = :dark, linewidth = 4, axes = false)
 ```
 
+With the option `wireframe = true` surfaces are not filled. They are drawn as their cross sections with planes parallel to
+the coordinate planes.
+
+```@example visualization
+visualize(x^2 + y^2 - z^2 - 1; wireframe = true)
+```
+
 ## What can be drawn
 
 The following table lists the objects that can be passed to [`visualize`](@ref).
@@ -63,8 +70,7 @@ The following table lists the objects that can be passed to [`visualize`](@ref).
 | `LinearSubspace` | a point, a line or a plane |
 | [`LocalAlgebra`](@ref) | the monomial staircase |
 | the result of [`local_branches`](@ref) | the local branches over a circle around the point |
-| `NewtonPolytopeResult`, or the option `newton = true` | Newton polytopes |
-| the option `mixed_cells = true` | the mixed cells in the Minkowski sum |
+| `NewtonPolytopeResult` | the Newton polytope |
 
 Several objects can be drawn in one picture. Example: the critical points of the distance from a point to an ellipse.
 
@@ -86,13 +92,45 @@ Example: a double line in ``\mathbb{R}^3``.
 visualize(System([x^2, y], [x, y, z]); thicken = true)
 ```
 
-## Mixed cells
+## Bottlenecks
+
+With the option `bottlenecks = true`, segments are drawn which join two points of a curve or surface and are normal to it
+at both ends. The shortest one is labelled with its length. It shows where the variety is narrowest.
+
+```@example visualization
+visualize(x^2 / 4 + y^2 - 1; bottlenecks = true)
+```
+
+## Further pictures
+
+The following pictures do not live in the space of the variables. They have their own functions.
+
+```@docs
+visualize_real_count
+visualize_amoeba
+visualize_tropical
+visualize_newton_polytopes
+visualize_mixed_cells
+```
+
+Example: the number of real solutions of a cubic polynomial, depending on two coefficients.
+
+```@example visualization
+@var a b
+visualize_real_count(System([x^3 + a * x + b], [x], [a, b]))
+```
+
+Example: the amoeba of a cubic curve together with its tropical curve.
+
+```@example visualization
+visualize_amoeba(1 + x^3 + y^3 - 6x * y; tropical = true)
+```
 
 Example: the mixed cells of two polynomials in two variables.
 
 ```@example visualization
 F = System([1 + x^3 + y^2 + x * y, 1 + x^2 * y + y^3 + x], [x, y])
-visualize(F; mixed_cells = true)
+visualize_mixed_cells(F)
 ```
 
 ## Limitations

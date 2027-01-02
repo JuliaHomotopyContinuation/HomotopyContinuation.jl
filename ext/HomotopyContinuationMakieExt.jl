@@ -53,6 +53,8 @@ function mesh!(ax, S::HCScene, vertices, triangles, c, α; normals = nothing)
     options = (; color = transparent(c, α), transparency = α < 1)
     if isnothing(normals) || dimension(S) == 2
         faces = [triangles[k][j] + 1 for k in eachindex(triangles), j in 1:3]
+        # regions of the plane have one color
+        dimension(S) == 2 && return Makie.mesh!(ax, V, faces; options..., shading = Makie.NoShading)
         return Makie.mesh!(ax, V, faces; options...)
     end
     # the triangles are not oriented consistently: turn them along the normals
@@ -145,7 +147,7 @@ function draw_tangents!(ax, S::HCScene, layer, i)
 end
 
 function draw!(ax, S::HCScene)
-    for (i, layer) in enumerate(S.layers)
+    for (i, layer) in enumerate(Visualization._shown_layers(S))
         draw_layer!(ax, S, layer, i)
         S.tangents === :none || draw_tangents!(ax, S, layer, i)
     end

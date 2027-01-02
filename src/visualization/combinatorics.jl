@@ -127,3 +127,29 @@ function _mixed_cell_layers(F::System, rng)
     end
     return layers, volume
 end
+
+function _exponent_picture(
+        f, mixed_cells; radius = nothing, seed::Integer = 0, title::AbstractString = "",
+        ticks::Bool = false, grid::Bool = false, axes::Bool = true, style...
+    )
+    isnothing(radius) || radius > 0 || throw(ArgumentError("radius must be positive"))
+    S = _exponent_scene((f,), radius, mixed_cells, title, Random.Xoshiro(seed))
+    return _restyle(S; ticks, grid, axes, style...)
+end
+
+"""
+    visualize_newton_polytopes(F; radius = nothing, options...)
+
+Draws the Newton polytopes of the equations `F` in two or three variables. Returns a [`Scene`](@ref
+HomotopyContinuation.Visualization.Scene). The `options` are the ones of [`visualize`](@ref) that change how the picture looks.
+"""
+visualize_newton_polytopes(F; options...) = _exponent_picture(F, false; options...)
+
+"""
+    visualize_mixed_cells(F; radius = nothing, seed = 0, options...)
+
+Draws the mixed cells of a fine mixed subdivision of the Newton polytopes of `F`, which has as many equations as
+variables, in their Minkowski sum. Returns a [`Scene`](@ref HomotopyContinuation.Visualization.Scene). The `options` are
+the ones of [`visualize`](@ref) that change how the picture looks.
+"""
+visualize_mixed_cells(F; options...) = _exponent_picture(F, true; options...)

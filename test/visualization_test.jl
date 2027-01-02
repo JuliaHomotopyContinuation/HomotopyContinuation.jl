@@ -71,14 +71,64 @@ mesh(S) = [v for l in S.layers for v in l.vertices]
 
     @testset "Newton polytopes and mixed cells" begin
         F = System([1 + x^3 + y^2 + x * y, 1 + x^2 * y + y^3 + x], [x, y])
-        S = visualize(F; newton = true)
+        S = visualize_newton_polytopes(F)
         @test length(S.layers) == 2
-        S = visualize(F; mixed_cells = true)
+        S = visualize_mixed_cells(F)
         volumes = [parse(Int, only(l.labels)[2]) for l in S.layers if !isempty(l.labels)]
         @test sum(volumes) == mixed_volume(F)
     end
 
+    @testset "real solution count" begin
+        @var a b
+        S = visualize_real_count(System([x^2 + a * x + b], [x], [a, b]); resolution = 20)
+        @test S.axes == ["a", "b"]
+        @test labels(S) == ["0 real solutions", "2 real solutions", "discriminant"]
+        # the boundary is the parabola a² = 4b
+        @test all(p -> abs(p[2] - p[1]^2 / 4) < 0.05, reduce(vcat, last(S.layers).lines))
+        @test_throws ArgumentError visualize_real_count(System([x - y], [x, y]))
+    end
+
+    @testset "amoebas and tropical varieties" begin
+        # the amoeba of a line
+        S = visualize_amoeba(1 + x + y; resolution = 24, tropical = true)
+        @test labels(S) == ["amoeba", "boundary", "tropical curve"]
+        # relative to eᵘ, as the exact boundary is steep in the thin parts
+        inside(u, v) = abs(exp(u) - 1) - 0.02 * max(1, exp(u)) <= exp(v) <= 1.02 * (exp(u) + 1)
+        @test all(p -> inside(p[1], p[2]), S.layers[1].vertices)
+
+        S = visualize_tropical(1 + x + y)
+        @test length(only(S.layers).lines) == 3
+        # a ray of multiplicity 2 for each side of the triangle
+        S = visualize_tropical(1 + x^2 + y^2)
+        @test [l[2] for l in only(S.layers).labels] == ["2", "2", "2"]
+        # two vertices, joined by a bounded edge
+        S = visualize_tropical(1 + x + y + 10x * y; weights = :coefficients)
+        @test length(only(S.layers).lines) == 5
+        S = visualize_tropical(1 + x + y + z)
+        @test length(only(S.layers).lines) == 6
+        @test !isempty(mesh(S))
+        @test_throws ArgumentError visualize_tropical(1 + x + y; weights = :other)
+    end
+
+    @testset "bottlenecks" begin
+        S = visualize(x^2 / 4 + y^2 - 1; bottlenecks = true)
+        @test labels(S)[2:3] == ["shortest bottleneck", "bottlenecks"]
+        @test only(S.layers[2].labels)[2] == "2.0"
+        @test length(S.layers[3].lines) == 1
+        S = visualize(System([x^2 / 4 + y^2 - 1, z - x * y / 2], [x, y, z]); bottlenecks = true)
+        ends = reduce(vcat, [l.lines for l in S.layers if occursin("bottleneck", l.label)])
+        @test !isempty(ends)
+        @test all(s -> all(p -> abs(p[1]^2 / 4 + p[2]^2 - 1) < 1.0e-6, s), ends)
+        @test_throws ArgumentError visualize([[1.0, 2.0]]; bottlenecks = true)
+    end
+
     @testset "options and HTML" begin
+        S = visualize(x^2 + y^2 + z^2 - 4; resolution = 16, wireframe = true)
+        layer = only(Vis._shown_layers(S))
+        @test isempty(layer.triangles) && !isempty(layer.lines)
+        @test all(p -> abs(hypot(p...) - 2) < 0.2, reduce(vcat, layer.lines))
+        @test !isempty(only(S.layers).triangles)
+
         S = visualize(y - x^2; colors = :red, linewidth = 5, axes = false, legend = false)
         @test S.bare
         @test S.style.colors == ["red"]

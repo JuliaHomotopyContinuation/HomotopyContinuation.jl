@@ -155,7 +155,8 @@ export AbstractProjectionMap, AuditFinding, AuditReport, CrossCheckResult,
 @static if !WASM_BUILD
     include("Visualization.jl")
     using .Visualization
-    export visualize, save_html
+    export visualize, save_html, visualize_real_count, visualize_amoeba, visualize_tropical,
+        visualize_newton_polytopes, visualize_mixed_cells
 end
 
 # Pkgimage precompilation workload

@@ -25,7 +25,7 @@ function _json(x::AbstractString)
     s = replace(x, "\\" => "\\\\", "\"" => "\\\"", "\n" => "\\n", "<" => "\\u003c")
     return "\"" * s * "\""
 end
-_json(s::Style) = _json((; s.colors, s.linewidth, s.pointsize, s.opacity, s.legend, s.background, s.theme))
+_json(s::Style) = _json((; s.colors, s.linewidth, s.pointsize, s.opacity, s.legend, s.background, s.theme, s.wireframe))
 _json(x::Tuple) = "[" * join(map(_json, x), ",") * "]"
 _json(x::AbstractVector) = "[" * join(Iterators.map(_json, x), ",") * "]"
 _json(x::NamedTuple) = "{" * join(("\"$k\":" * _json(v) for (k, v) in pairs(x)), ",") * "}"
@@ -39,7 +39,7 @@ _json(l::Layer) = _json(
 )
 
 function _html(S::Scene)
-    data = (; S.title, S.axes, S.radius, S.tangents, S.ticks, S.grid, S.bare, S.layers, S.style)
+    data = (; S.title, S.axes, S.radius, S.tangents, S.ticks, S.grid, S.bare, layers = _shown_layers(S), S.style)
     themes = (; light = NamedTuple(Symbol(k) => v for (k, v) in _LIGHT), dark = NamedTuple(Symbol(k) => v for (k, v) in _DARK))
     return replace(
         _VIEWER, "__STYLE__" => _STYLE_SHEET, "__THEMES__" => _json(themes),
@@ -53,7 +53,7 @@ end
 Writes a [`Scene`](@ref HomotopyContinuation.Visualization.Scene) to a HTML file at `path` and returns `path`. The file can
 be opened in a browser without further software.
 
-The options `title`, `axes`, `ticks`, `grid`, `legend`, `theme`, `colors`, `background`, `linewidth`, `pointsize` and `opacity` change
+The options `title`, `axes`, `ticks`, `grid`, `legend`, `theme`, `colors`, `background`, `linewidth`, `pointsize`, `opacity` and `wireframe` change
 how the scene is drawn. They are described in [`visualize`](@ref).
 """
 function save_html(path::AbstractString, S::Scene; kwargs...)

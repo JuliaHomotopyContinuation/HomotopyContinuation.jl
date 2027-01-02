@@ -4,7 +4,7 @@ import LinearAlgebra
 import Random
 
 using ..ModelKit: ModelKit, System, Expression, Variable, differentiate,
-    expressions, variables, nvariables
+    expressions, variables, nvariables, parameters, exponents_coefficients
 using ..LA: LA
 using ..HCCore: LinearSubspace, ParameterHomotopy, Result, Tracker,
     dim, extrinsic, is_success, iterator, solutions, results,
@@ -20,7 +20,8 @@ using ..Monodromy: MonodromyResult
 using ..PolyhedralHomotopy: subdivision_cells
 using ..Certification: CertificationResult, certificates, is_real, solution_approximation
 
-export visualize, save_html
+export visualize, save_html, visualize_real_count, visualize_amoeba, visualize_tropical,
+    visualize_newton_polytopes, visualize_mixed_cells
 
 include("visualization/scene.jl")
 include("visualization/curves.jl")
@@ -30,6 +31,9 @@ include("visualization/thicken.jl")
 include("visualization/objects.jl")
 include("visualization/objects2.jl")
 include("visualization/combinatorics.jl")
+include("visualization/regions.jl")
+include("visualization/tropical.jl")
+include("visualization/bottlenecks.jl")
 include("visualization/visualize.jl")
 include("visualization/html.jl")
 
