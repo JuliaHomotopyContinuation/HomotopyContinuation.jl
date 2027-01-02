@@ -587,7 +587,8 @@ end
 function shared_row_plan(seq::InstructionSequence, key::Tuple{Int, Int, Bool, Bool}, fusible::Bool, offset::Int, parameter_offset::Int)
     shared = seq.taylor_plans
     full_key = (key, fusible, offset, parameter_offset)
-    lock(shared.lock)
+    # The browser build has one thread. A lock there would import functions of the host.
+    WASM_BUILD || lock(shared.lock)
     try
         for i in eachindex(shared.keys)
             shared.keys[i] == full_key && return shared.plans[i]::_RowPlan
@@ -597,7 +598,7 @@ function shared_row_plan(seq::InstructionSequence, key::Tuple{Int, Int, Bool, Bo
         push!(shared.plans, plan)
         return plan
     finally
-        unlock(shared.lock)
+        WASM_BUILD || unlock(shared.lock)
     end
 end
 # The slopes of a chord are constants of the fused programs, so each tape needs its own.

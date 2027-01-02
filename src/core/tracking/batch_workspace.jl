@@ -664,7 +664,8 @@ function BatchWorkspace(H_op::_BatchWorkspaceHomotopy, ::Val{N}) where {N}
     # Groups of 2–3 and 4–7 paths fit in one pool. Larger groups use
     # the full pool and refill slots as paths finish.
     pool = N == BATCH_W ? BATCH_POOL : 2N - 1
-    H_raw = kernel_homotopy(H_op)
+    # The browser build has no opaque homotopy and evaluates `H_op` itself.
+    H_raw = WASM_BUILD ? H_op : kernel_homotopy(H_op)
     F_int = batch_eval_target(H_op)
     (F_int === nothing && !_supports_custom_batch(H_raw)) &&
         throw(ArgumentError("homotopy $(typeof(H_raw)) does not support batch tracking"))
