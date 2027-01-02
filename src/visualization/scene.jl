@@ -39,13 +39,19 @@ struct Style
     pointsize::Float64
     opacity::Float64         # of surfaces
     legend::Bool
-    background::String       # empty for the background of the system theme
+    background::String       # empty for the background of the theme
+    theme::String            # "light", "dark" or empty for the theme of the system
 end
 
 Style(;
     colors = String[], linewidth = 2.2, pointsize = 4.0, opacity = 1.0, legend = true,
-    background = ""
-) = Style(_colors(colors), linewidth, pointsize, opacity, legend, string(background))
+    background = "", theme = ""
+) = Style(_colors(colors), linewidth, pointsize, opacity, legend, string(background), _theme_name(theme))
+
+function _theme_name(t)
+    string(t) in ("", "light", "dark") || throw(ArgumentError("theme must be :light or :dark"))
+    return string(t)
+end
 
 _colors(c::Union{AbstractString, Symbol}) = [string(c)]
 _colors(c) = String[string(x) for x in c]
@@ -71,7 +77,7 @@ end
 Scene(axes, layers, radius, tangents, ticks, grid, title, bare) =
     Scene(axes, layers, radius, tangents, ticks, grid, title, bare, Style())
 
-const _STYLE_OPTIONS = (:colors, :linewidth, :pointsize, :opacity, :legend, :background)
+const _STYLE_OPTIONS = (:colors, :linewidth, :pointsize, :opacity, :legend, :background, :theme)
 
 # The scene with some of the options of `visualize` changed
 function _restyle(

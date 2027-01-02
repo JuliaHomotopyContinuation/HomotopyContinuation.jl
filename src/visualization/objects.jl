@@ -182,15 +182,17 @@ _equations(r::Union{Implicitization, ImplicitEquationsResult}) = _equations(r.eq
 _equations(o) = throw(ArgumentError("expected equations, not $(nameof(typeof(o)))"))
 
 # Equations are decomposed into witness sets first
-_geometric(object) = object
-_geometric(r::Union{Implicitization, ImplicitEquationsResult}) = _geometric(_equations(r))
-function _geometric(F::System)
+_geometric(object, seed) = object
+_geometric(r::Union{Implicitization, ImplicitEquationsResult}, seed) =
+    _geometric(_equations(r), seed)
+function _geometric(F::System, seed)
     n = _check_ambient(nvariables(F))
     # only points, curves and surfaces can be plotted
     return nid(
         F; method = :slices, dimensions = [d for d in (0, 1, 2) if d < n],
-        projective = false, show_progress = false
+        projective = false, show_progress = false, seed
     )
 end
-_geometric(f::Expression) = _geometric(System([f]))
-_geometric(fs::AbstractVector{<:Expression}) = _geometric(System(collect(Expression, fs)))
+_geometric(f::Expression, seed) = _geometric(System([f]), seed)
+_geometric(fs::AbstractVector{<:Expression}, seed) =
+    _geometric(System(collect(Expression, fs)), seed)

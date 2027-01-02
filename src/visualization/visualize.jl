@@ -12,9 +12,9 @@ If Makie is loaded, `plot(scene)` and `plot!(axis, scene)` draw it as well.
 An object can be an expression, a vector of expressions or a `System`. In this case, the components of dimension at most 2
 are computed with [`nid`](@ref) first. It can also be a `WitnessSet`, a `NumericalIrreducibleDecomposition`, a
 `PseudoWitnessSet`, a `ProjectedDecomposition`, a `LinearSubspace`, a `Result`, a `MonodromyResult`, a
-`CertificationResult`, a vector of points, a `NewtonPolytopeResult` or the result of [`ed_critical_points`](@ref),
-[`real_points_per_component`](@ref) or [`implicitize`](@ref). A [`LocalAlgebra`](@ref) and the result of
-[`local_branches`](@ref) have to be drawn on their own.
+`CertificationResult`, a vector of points, a `NewtonPolytopeResult` or the result of `ed_critical_points`,
+`real_points_per_component` or `implicitize`. A [`LocalAlgebra`](@ref) and the result of
+`local_branches` have to be drawn on their own.
 
 ### Options
 
@@ -37,6 +37,8 @@ The following options change how the picture looks. They can also be passed to [
 * `axes = true`, `ticks = false`, `grid = false`: whether axes, axis ticks and a grid are shown.
 * `legend = true`: whether the legend is shown.
 * `colors`: a color or a vector of colors for the entries of the legend, given by names or hex strings.
+* `theme`: `:light` or `:dark`. Without this option, a HTML file follows the theme of the system, and a Makie figure is
+  light.
 * `background`: the background color.
 * `linewidth = 2.2`, `pointsize = 4.0`: the width of curves and the size of points in pixels.
 * `opacity = 1.0`: the opacity of surfaces, between 0 and 1.
@@ -77,7 +79,7 @@ function visualize(
         newton && mixed_cells && throw(ArgumentError("choose newton or mixed_cells"))
         return finish(_exponent_scene(objects, radius, mixed_cells, title, Random.Xoshiro(seed)))
     end
-    objects = map(_geometric, objects)
+    objects = map(o -> _geometric(o, seed), objects)
     rng = Random.Xoshiro(seed)
     options = (; radius = Float64(something(radius, 3.0)), resolution, thicken)
     layers = Layer[]

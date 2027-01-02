@@ -17,6 +17,10 @@ mesh(S) = [v for l in S.layers for v in l.vertices]
         circle = S.layers[findfirst(==("degree 2, multiplicity 1"), labels(S))]
         @test all(p -> abs(hypot(p...) - 2) < 1.0e-2, reduce(vcat, circle.lines))
 
+        # the same seed gives the same picture
+        F = (x^2 + y^2 - 4)^2 * (y - x^2 / 2)
+        @test labels(visualize(F)) == labels(visualize(F))
+
         S = visualize(System([x^2 + y^2 - 1, z - x], [x, y, z]))
         @test !isempty(vertices(S))
         @test all(p -> abs(p[1]^2 + p[2]^2 - 1) < 1.0e-6 && abs(p[3] - p[1]) < 1.0e-6, vertices(S))
@@ -85,6 +89,12 @@ mesh(S) = [v for l in S.layers for v in l.vertices]
         @test !occursin("__DATA__", html)
         @test occursin("\"background\":\"black\"", html)
         @test count("</script>", html) == 1
+        dark = read(save_html(path, S; theme = :dark), String)
+        @test occursin("\"theme\":\"dark\"", dark)
+        # the colors come from style.css, for the light and the dark theme
+        @test !occursin("__STYLE__", dark) && !occursin("__THEMES__", dark)
+        @test occursin("prefers-color-scheme:dark", dark)
+        @test_throws ArgumentError save_html(path, S; theme = :blue)
         @test_throws ArgumentError visualize(y - x^2; colour = :red)
         @test_throws ArgumentError save_html(path, S; width = 2)
         @test_throws ArgumentError visualize(x + y + z + x^0, x - y)

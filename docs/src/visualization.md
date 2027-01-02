@@ -48,11 +48,11 @@ The following table lists the objects that can be passed to [`visualize`](@ref).
 | `PseudoWitnessSet`, `ProjectedDecomposition` | images under linear and polynomial maps |
 | `Implicitization`, `ImplicitEquationsResult` | the variety of the equations |
 | `Result`, `MonodromyResult`, `CertificationResult`, a vector of points | the real points |
-| the result of [`ed_critical_points`](@ref) | the critical points and the normals |
-| the result of [`real_points_per_component`](@ref) | the sample points |
+| the result of `ed_critical_points` | the critical points and the normals |
+| the result of `real_points_per_component` | the sample points |
 | `LinearSubspace` | a point, a line or a plane |
 | [`LocalAlgebra`](@ref) | the monomial staircase |
-| the result of [`local_branches`](@ref) | the local branches over a circle around the point |
+| the result of `local_branches` | the local branches over a circle around the point |
 | `NewtonPolytopeResult`, or the option `newton = true` | Newton polytopes |
 | the option `mixed_cells = true` | the mixed cells in the Minkowski sum |
 

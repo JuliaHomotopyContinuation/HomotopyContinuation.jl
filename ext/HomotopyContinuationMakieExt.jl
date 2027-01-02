@@ -10,23 +10,29 @@ const Visualization = HomotopyContinuation.Visualization
 const HCScene = Visualization.Scene
 const Axes = Union{Makie.Axis, Makie.Axis3, Makie.LScene}
 
-const PALETTE = ["#2563eb", "#d9480f", "#0f8a5f", "#8b3fc4", "#b0851a", "#c2255c"]
-
 dimension(S::HCScene) = length(S.axes)
 point(S::HCScene, p) = dimension(S) == 2 ? Point2f(p[1], p[2]) : Point3f(p[1], p[2], p[3])
 
+# The colors of the HTML viewer: light, unless the theme or the background is dark
+function theme(S::HCScene)
+    S.style.theme == "dark" && return Visualization._DARK
+    S.style.theme == "light" && return Visualization._LIGHT
+    isempty(S.style.background) && return Visualization._LIGHT
+    c = Makie.RGBf(Makie.to_color(S.style.background))
+    dark = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b < 0.5
+    return dark ? Visualization._DARK : Visualization._LIGHT
+end
+
 function color(S::HCScene, i)
-    colors = isempty(S.style.colors) ? PALETTE : S.style.colors
+    colors = S.style.colors
+    isempty(colors) && return Makie.to_color(theme(S)["c$(mod(i - 1, 6))"])
     return Makie.to_color(colors[mod1(i, length(colors))])
 end
 
-function background(S::HCScene)
-    return Makie.to_color(isempty(S.style.background) ? "white" : S.style.background)
-end
-function foreground(S::HCScene)
-    c = Makie.RGBf(background(S))
-    return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b < 0.5 ? Makie.to_color("#ececee") : Makie.to_color("#1d1d1f")
-end
+background(S::HCScene) =
+    Makie.to_color(isempty(S.style.background) ? theme(S)["bg"] : S.style.background)
+foreground(S::HCScene) = Makie.to_color(theme(S)["fg"])
+gridcolor(S::HCScene) = Makie.to_color(theme(S)["grid"])
 
 transparent(c, α) = Makie.RGBAf(c.r, c.g, c.b, α)
 
@@ -78,7 +84,7 @@ function band!(ax, S::HCScene, line, w, c)
 end
 
 function draw_layer!(ax, S::HCScene, layer, i)
-    c = isempty(layer.label) ? transparent(foreground(S), 0.35) : color(S, i)
+    c = isempty(layer.label) ? gridcolor(S) : color(S, i)
     style = S.style
     mesh!(
         ax, S, layer.vertices, layer.triangles, c, layer.opacity * style.opacity;
@@ -104,7 +110,7 @@ function draw_layer!(ax, S::HCScene, layer, i)
         )
     end
     isempty(layer.points) || Makie.scatter!(
-        ax, [point(S, p) for p in layer.points]; color = c, markersize = 2.5 * style.pointsize
+        ax, [point(S, p) for p in layer.points]; color = c, markersize = 2 * style.pointsize
     )
     for (p, text, _) in layer.labels
         Makie.text!(
@@ -124,7 +130,7 @@ function draw_tangents!(ax, S::HCScene, layer, i)
         v, p = layer.directions[k][j], layer.lines[k][j]
         isempty(v) && continue
         Makie.lines!(ax, [point(S, p - len * v), point(S, p + len * v)]; color = c)
-        Makie.scatter!(ax, [point(S, p)]; color = color(S, i), markersize = 9)
+        Makie.scatter!(ax, [point(S, p)]; color = color(S, i), markersize = 8)
     end
     dimension(S) == 3 && !isempty(layer.vertices) || return
     for k in (length(layer.vertices) ÷ 4, 3 * length(layer.vertices) ÷ 4)
@@ -133,7 +139,7 @@ function draw_tangents!(ax, S::HCScene, layer, i)
         w = LinearAlgebra.cross(ν, u)
         corners = [p + 0.22 * S.radius * (σ * u + τ * w) for (σ, τ) in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
         mesh!(ax, S, corners, [[0, 1, 2], [0, 2, 3]], c, 0.35)
-        Makie.scatter!(ax, [point(S, p)]; color = color(S, i), markersize = 9)
+        Makie.scatter!(ax, [point(S, p)]; color = color(S, i), markersize = 8)
     end
     return
 end
@@ -146,6 +152,44 @@ function draw!(ax, S::HCScene)
     return ax
 end
 
+# The distance between two ticks
+function tickstep(R)
+    raw = R / 3
+    e = 10.0^floor(log10(raw))
+    return first(m * e for m in (1, 2, 5, 10) if m * e >= raw)
+end
+
+ticklabel(t) = isinteger(t) ? string(Int(t)) : string(round(t; sigdigits = 6))
+
+# Axes through the origin with names, ticks and a grid, as the HTML viewer draws them
+function draw_axes!(ax, S::HCScene)
+    D, R = dimension(S), S.radius
+    at(i, t, j = i, u = t) = point(S, [k == i ? t : k == j ? u : 0.0 for k in 1:D])
+    h = tickstep(R)
+    ticks = [k * h for k in floor(Int, -R / h):floor(Int, R / h)]
+    if S.grid
+        grid = [p for t in ticks for (i, j) in ((1, 2), (2, 1)) for p in (at(i, t, j, -R), at(i, t, j, R))]
+        Makie.linesegments!(ax, grid; color = transparent(gridcolor(S), 0.5), linewidth = 1)
+    end
+    S.bare && return
+    fg = foreground(S)
+    # without a depth test, so that everything drawn afterwards covers them
+    for i in 1:D
+        Makie.lines!(ax, [at(i, -R), at(i, R)]; color = gridcolor(S), linewidth = 1.2, overdraw = true)
+        Makie.text!(ax, at(i, 1.04R); text = S.axes[i], color = fg, fontsize = 11, overdraw = true)
+        S.ticks || continue
+        marks = filter(!iszero, ticks)
+        Makie.scatter!(ax, [at(i, t) for t in marks]; color = fg, markersize = 3)
+        for t in marks
+            Makie.text!(
+                ax, at(i, t); text = ticklabel(t), color = fg,
+                fontsize = 11, offset = (3, -12)
+            )
+        end
+    end
+    return
+end
+
 """
     plot!(axis, scene; options...)
 
@@ -156,31 +200,32 @@ function Makie.plot!(ax::Axes, S::HCScene; kwargs...)
     return draw!(ax, Visualization._restyle(S; kwargs...))
 end
 
+# An axis without decorations that shows the same part of space as the HTML viewer
 function new_axis(figure_position, S::HCScene)
-    R = S.radius
-    names = S.axes
-    fg = foreground(S)
-    title = (; title = S.title, titlecolor = fg)
     ax = if dimension(S) == 2
+        r = 1.12 * S.radius
         Makie.Axis(
-            figure_position; title..., aspect = Makie.DataAspect(), limits = (-R, R, -R, R),
-            backgroundcolor = background(S), xlabel = names[1], ylabel = names[2],
-            xlabelcolor = fg, ylabelcolor = fg, xticklabelcolor = fg, yticklabelcolor = fg
+            figure_position; aspect = Makie.DataAspect(), limits = (-r, r, -r, r),
+            backgroundcolor = background(S)
         )
     else
+        r = 1.1 * S.radius
+        # the same viewing angles as the viewer, without perspective
         Makie.Axis3(
-            figure_position; title..., aspect = :data, limits = (-R, R, -R, R, -R, R),
-            xlabel = names[1], ylabel = names[2], zlabel = names[3],
-            xlabelcolor = fg, ylabelcolor = fg, zlabelcolor = fg,
-            xticklabelcolor = fg, yticklabelcolor = fg, zticklabelcolor = fg
+            figure_position; aspect = :data, limits = (-r, r, -r, r, -r, r),
+            azimuth = -π / 2 - 0.7, elevation = 0.45, perspectiveness = 0.0, protrusions = 0
         )
     end
-    if S.bare
-        Makie.hidedecorations!(ax)
-        Makie.hidespines!(ax)
+    Makie.hidedecorations!(ax)
+    if dimension(S) == 2
+        # the frame of the picture
+        ax.bottomspinecolor = ax.topspinecolor = gridcolor(S)
+        ax.leftspinecolor = ax.rightspinecolor = gridcolor(S)
     else
-        Makie.hidedecorations!(
-            ax; label = false, ticklabels = !S.ticks, ticks = !S.ticks, grid = !S.grid
+        Makie.hidespines!(ax)
+        # the light of the viewer, from the upper left, turning with the camera
+        Makie.set_directional_light!(
+            ax.scene; direction = Vec3f(0.35, -0.55, -0.75), camera_relative = true
         )
     end
     return ax
@@ -195,21 +240,23 @@ picture looks.
 function Makie.plot(S::HCScene; size = (700, 750), kwargs...)
     S = Visualization._restyle(S; kwargs...)
     figure = Makie.Figure(; size, backgroundcolor = background(S))
-    draw!(new_axis(figure[1, 1], S), S)
+    isempty(S.title) || Makie.Label(
+        figure[0, 1], S.title; color = foreground(S), font = :bold, fontsize = 15,
+        halign = :left, tellwidth = false
+    )
+    ax = new_axis(figure[1, 1], S)
+    draw_axes!(ax, S)
+    draw!(ax, S)
     named = findall(l -> !isempty(l.label), S.layers)
     if S.style.legend && !isempty(named)
-        elements = [
-            isempty(S.layers[i].triangles) && isempty(S.layers[i].lines) ?
-                Makie.MarkerElement(; color = color(S, i), marker = :circle) :
-                Makie.LineElement(; color = color(S, i), linewidth = 3)
-                for i in named
-        ]
-        Makie.Legend(
-            figure[2, 1], elements, [S.layers[i].label for i in named];
-            orientation = :horizontal, nbanks = cld(length(named), 2), framevisible = false,
-            labelcolor = foreground(S), backgroundcolor = background(S), tellwidth = false,
-            tellheight = true
-        )
+        # the names of the layers in their colors, as in the viewer
+        legend = Makie.GridLayout(figure[2, 1]; tellwidth = false, halign = :left)
+        for (k, i) in enumerate(named)
+            Makie.Label(
+                legend[fld1(k, 2), mod1(k, 2)], S.layers[i].label; color = color(S, i),
+                fontsize = 14, halign = :left
+            )
+        end
     end
     return figure
 end
