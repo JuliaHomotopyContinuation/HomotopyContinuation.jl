@@ -10,18 +10,9 @@ const examples = [
   'x^2 + y^2 = 1',
   'x^2 + y^2 + z^2 = 1',
 ]
-const colors = [
-  '#67ead2',
-  '#ffb76a',
-  '#b79aff',
-  '#66c8ff',
-  '#ec8db3',
-  '#d6e976',
-  '#ff8974',
-  '#8ce29a',
-  '#f6d590',
-]
-const color = (i) => colors[i] || 'hsl(' + ((i * 137) % 360) + ' 80% 75%)'
+// the colors of src/visualization/style.css, as in all visualizations of the package
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+const color = (i) => css('--c' + (i % 6))
 const mode = () => $('editor').elements.mode.value
 const hint = () =>
   ($('hint').textContent =
@@ -171,7 +162,7 @@ function render(r) {
     const row = document.querySelector('tbody').insertRow()
     const b = document.createElement('button')
     b.innerHTML =
-      '<span class="dot" style="background:' + color(j) + '"></span>' + String(j + 1).padStart(2, '0')
+      '<span class="dot" style="background:var(--c' + (j % 6) + ')"></span>' + String(j + 1).padStart(2, '0')
     b.setAttribute('aria-pressed', 'false')
     row.insertCell().append(b)
     row.onclick = () => selectRoot(j)
@@ -227,16 +218,20 @@ function draw() {
   const step0 = 60 / unit,
     p = 10 ** Math.floor(Math.log10(step0))
   const step = [1, 2, 5, 10].find((v) => v * p >= step0) * p
-  function line(a, b, stroke) {
+  function line(a, b, stroke, width = 1, alpha = 1) {
     ctx.beginPath()
     ctx.moveTo(...a)
     ctx.lineTo(...b)
     ctx.strokeStyle = stroke
-    ctx.lineWidth = 1
+    ctx.lineWidth = width
+    ctx.globalAlpha = alpha
     ctx.stroke()
+    ctx.globalAlpha = 1
   }
-  ctx.fillStyle = '#849ca8'
-  ctx.font = '11px ui-monospace, monospace'
+  const fg = css('--fg'),
+    grid = css('--grid')
+  ctx.fillStyle = fg
+  ctx.font = '11px system-ui'
   for (let i = 0; i < 2; i++) {
     const half = (i ? h : w) / 2,
       m = Math.ceil(half / (step * unit))
@@ -245,7 +240,9 @@ function draw() {
       line(
         i ? [0, half - d] : [half + d, 0],
         i ? [w, half - d] : [half + d, h],
-        k ? '#20343e' : '#415660',
+        grid,
+        k ? 1 : 1.2,
+        k ? 0.5 : 1,
       )
       if (k && Math.abs(d) < half - 30) {
         const label = String(Number((k * step).toPrecision(3)))
@@ -264,7 +261,7 @@ function draw() {
       muted = selected !== -1 && !focus
     ctx.globalAlpha = muted ? 0.08 : focus ? 0.98 : 0.78
     ctx.strokeStyle = color(i)
-    ctx.lineWidth = focus ? 2.8 : 1.85
+    ctx.lineWidth = focus ? 3.2 : 2.2
     ctx.lineJoin = 'round'
     ctx.beginPath()
     let xy
@@ -281,15 +278,15 @@ function draw() {
   for (const { xy, i, focus, muted } of markers) {
     ctx.globalAlpha = muted ? 0.28 : 1
     ctx.beginPath()
-    ctx.arc(...xy, focus ? 7 : 5, 0, Math.PI * 2)
+    ctx.arc(...xy, focus ? 6 : 4, 0, Math.PI * 2)
     ctx.fillStyle = color(i)
     ctx.fill()
-    ctx.strokeStyle = '#101f28'
+    ctx.strokeStyle = css('--bg')
     ctx.lineWidth = 2
     ctx.stroke()
     if (focus || (!muted && roots.length <= 10)) {
       ctx.font = '600 12px system-ui'
-      ctx.strokeStyle = '#101f28'
+      ctx.strokeStyle = css('--bg')
       ctx.lineWidth = 3
       ctx.strokeText(i + 1, xy[0] + 8, xy[1] - 7)
       ctx.fillText(i + 1, xy[0] + 8, xy[1] - 7)
@@ -358,5 +355,6 @@ $('equations').onkeydown = (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') $('editor').requestSubmit()
 }
 new ResizeObserver(draw).observe($('viewport'))
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change', draw)
 hint()
 run()

@@ -3,6 +3,8 @@
 The image of a variety under a polynomial map is described by a [`PseudoWitnessSet`](@ref). The general idea is to intersect the closure of the image with a linear space,
 and to represent the intersection points by their preimages. For this, no equations for the image are needed.
 
+Images in the plane and in space can be drawn with [`visualize`](@ref), see [Visualization](@ref).
+
 ## Maps and images
 
 ```@docs

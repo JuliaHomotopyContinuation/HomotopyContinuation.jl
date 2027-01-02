@@ -33,6 +33,12 @@ Result with 4 solutions
 
 For more see [our user guides](https://www.juliahomotopycontinuation.org/guides/).
 
+The real points of curves and surfaces can be drawn into a HTML file, see [visualization](docs/src/visualization.md):
+
+```julia
+save_html("circle.html", visualize(x^2 + y^2 - 1))
+```
+
 
 ## Version 3
 

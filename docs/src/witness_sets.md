@@ -32,6 +32,8 @@ W = witness_set(F; seed = 17, show_progress = false)
 W #hide
 ```
 
+The real points of a witness set in ``\mathbb{R}^2`` or ``\mathbb{R}^3`` can be drawn with [`visualize`](@ref), see [Visualization](@ref).
+
 A [`WitnessSet`](@ref) carries information about irreducibility.
 ```@docs
 is_irreducible

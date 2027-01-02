@@ -23,6 +23,7 @@ loaded.
 | `CertifiedPathTracking` | Certification of paths and monodromy groups | `src/certified_path_tracking` | [Certified tracking](@ref) |
 | `Monodromy` | The monodromy method | `src/monodromy` | [Solving parametrized systems with monodromy](@ref) |
 | `NumericalAlgebraicGeometry` | Witness sets, numerical irreducible decomposition and images of varieties | `src/numerical_algebraic_geometry` | [Positive Dimensional Solution Sets](@ref), [Geometry](@ref), [Projections](@ref) |
+| `Visualization` | Pictures of real points, curves, surfaces and related objects | `src/visualization` | [Visualization](@ref) |
 
 For every submodule there is a file in `src` with the same name (in lower case for `Printing`, `Progress` and `Checkpoints`). It contains the imports and the list
 of files which belong to the submodule.
@@ -40,6 +41,11 @@ Let us follow the computation of a numerical irreducible decomposition through t
 Similarly, [`solve`](@ref) for a single system first constructs a start system. This is the part of `StartSystems` and `PolyhedralHomotopy`. These two
 submodules add methods to functions which are defined in `HCCore`. Therefore, they are loaded after `HCCore`, although the start system is needed first.
 
+The results of these computations can be drawn with [`visualize`](@ref), which belongs to `Visualization`. It tracks
+paths with `HCCore` and uses `NumericalAlgebraicGeometry` for witness sets. `Visualization` is loaded last, and no other
+submodule uses it. It is not part of the WebAssembly build. The colors of the pictures are defined in
+`src/visualization/style.css`, which is also used by the application in `wasm/web`.
+
 ## Names
 
 All functions in the user interface are exported by `HomotopyContinuation`. For example, [`monodromy_solve`](@ref) can be used without mentioning the submodule `Monodromy`.
@@ -55,5 +61,7 @@ Note that such functions are internal and can change without notice.
 
 ## Extensions
 
-The functions for [SemialgebraicSets.jl](https://github.com/JuliaAlgebra/SemialgebraicSets.jl) are in the folder `ext`. They are only loaded together with this package. See
-[Systems from SemialgebraicSets](@ref).
+The folder `ext` contains the functions which need another package. They are only loaded together with this package.
+
+* [SemialgebraicSets.jl](https://github.com/JuliaAlgebra/SemialgebraicSets.jl): see [Systems from SemialgebraicSets](@ref).
+* [Makie](https://docs.makie.org): figures of the pictures computed by [`visualize`](@ref), see [Figures with Makie](@ref).

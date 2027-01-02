@@ -12,6 +12,9 @@ function preload_dependencies(proj::Dict{String, Any})::Nothing
     for section in ("deps", "weakdeps")
         haskey(proj, section) || continue
         for (name, uuid) in sort!(collect(proj[section]); by = first)
+            # Makie is not preloaded: its dependencies invalidate compiled methods of this
+            # package, which the package cannot prevent.
+            name == "Makie" && continue
             Base.require(Base.PkgId(Base.UUID(uuid), name))
         end
     end

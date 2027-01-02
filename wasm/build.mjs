@@ -35,6 +35,8 @@ const script = [
 ].join('\n')
 const html = read('web/index.html')
   .replace('{{PRECISION}}', 'Adaptive tracking')
+  // the colors of all visualizations of the package
+  .replace('/*VISUALIZATION_STYLE*/', () => read('../src/visualization/style.css'))
   .replace('/*BUNDLE*/', () => script)
 writeFileSync(dir + 'index.html', html)
 

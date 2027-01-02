@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HomotopyContinuation.jl</title>
+<style>
+__STYLE__body{background:var(--bg);color:var(--fg);font:14px system-ui,sans-serif;margin:16px}
+main{width:min(720px,100%)}
+h2{font-size:15px;margin:0 0 8px}
+#stage{position:relative;aspect-ratio:1;border:1px solid var(--grid);border-radius:6px}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+label{display:inline-block;margin:4px 12px 0 0;cursor:pointer}
+</style></head><body><main><h2></h2><div id="stage"><canvas id="back"></canvas><canvas id="mesh"></canvas><canvas id="front"></canvas></div><div id="legend"></div></main>
+<script>
+const S = __DATA__;
+const THEMES = __THEMES__;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const D = S.axes.length, R = S.radius, Y = S.style;
+const useTheme = name => {
+  for (const [k, value] of Object.entries(THEMES[name])) document.documentElement.style.setProperty('--' + k, value);
+};
+if (Y.theme) useTheme(Y.theme);
+if (Y.background) {
+  const probe = document.createElement('canvas').getContext('2d');
+  probe.fillStyle = Y.background;
+  const [r, g, b] = [1, 3, 5].map(k => parseInt(probe.fillStyle.slice(k, k + 2), 16));
+  // without a theme, the light or the dark colors, whichever fit the background
+  if (!Y.theme) useTheme(0.299*r + 0.587*g + 0.114*b < 128 ? 'dark' : 'light');
+  document.documentElement.style.setProperty('--bg', Y.background);
+}
+// the color of a legend entry, as #rrggbb
+const painter = document.createElement('canvas').getContext('2d');
+const color = i => {
+  if (!Y.colors.length) return css('--c' + i % 6);
+  painter.fillStyle = Y.colors[i % Y.colors.length];
+  return painter.fillStyle;
+};
+const cv = document.querySelector('#front'), legend = document.querySelector('#legend');
+const back = document.querySelector('#back'), mesh = document.querySelector('#mesh');
+document.querySelector('h2').textContent = S.title;
+const shown = S.layers.map(() => true);
+let az = 0.7, el = 0.45, zoom = 1, showT = S.tangents !== 'none', drag = null, hover = null;
+
+function projector(w) {
+  const k = zoom * w / 2 / R / (D === 3 ? 1.6 : 1.12);
+  return p => {
+    if (D === 2) return [w/2 + k*p[0], w/2 - k*p[1]];
+    const [x, y, z] = p, u = x*Math.cos(az) - y*Math.sin(az), v = x*Math.sin(az) + y*Math.cos(az);
+    return [w/2 + k*u, w/2 - k*(z*Math.cos(el) + v*Math.sin(el))];
+  };
+}
+
+function step(r) {
+  const raw = r / 3, e = Math.pow(10, Math.floor(Math.log10(raw)));
+  return [1, 2, 5, 10].map(m => m * e).find(s => s >= raw);
+}
+
+// surfaces are drawn by WebGL, with a depth buffer and smooth shading
+const gl = S.layers.some(l => l.triangles.length) ? mesh.getContext('webgl') : null;
+// curves next to surfaces are drawn by WebGL too, so that surfaces can hide them
+const depthLines = gl !== null && D === 3;
+let program, buffers, shells, ribbon, ribbons;
+if (gl) {
+  const shader = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+  program = gl.createProgram();
+  gl.attachShader(program, shader(gl.VERTEX_SHADER, `
+    attribute vec3 p, n; uniform float az, el, s, R; varying vec3 normal;
+    vec3 rotate(vec3 q) {
+      float u = q.x*cos(az) - q.y*sin(az), v = q.x*sin(az) + q.y*cos(az);
+      return vec3(u, q.z*cos(el) + v*sin(el), v*cos(el) - q.z*sin(el));
+    }
+    void main() { vec3 q = rotate(p); normal = rotate(n); gl_Position = vec4(q.x*s, q.y*s, q.z/(4.0*R), 1.0); }`));
+  gl.attachShader(program, shader(gl.FRAGMENT_SHADER, `
+    precision mediump float; varying vec3 normal; uniform vec3 color; uniform float alpha;
+    void main() {
+      vec3 n = normalize(normal); if (n.z > 0.0) n = -n;
+      float d = max(dot(n, normalize(vec3(-0.35, 0.55, -0.75))), 0.0);
+      // a shell is more opaque where it is seen edge-on, so that its thickness shows
+      float edge = 1.0 - abs(n.z);
+      float a = alpha >= 1.0 ? 1.0 : alpha + 0.55*edge*edge*edge;
+      gl_FragColor = vec4(color * (0.32 + 0.68*d) + pow(d, 24.0) * 0.18, a);
+    }`));
+  gl.linkProgram(program); gl.useProgram(program); gl.enable(gl.DEPTH_TEST);
+  const upload = data => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW); return b; };
+  // the mesh of a layer, shifted by s along the normals
+  const surface = (l, s) => ({
+    count: 3 * l.triangles.length,
+    p: upload(l.triangles.flatMap(t => t.flatMap(i => D === 2 ? [...l.vertices[i], 0] : l.vertices[i].map((c, k) => c + s*l.normals[i][k])))),
+    n: upload(l.triangles.flatMap(t => t.flatMap(i => l.normals[i])))
+  });
+  buffers = S.layers.map(l => surface(l, 0));
+  shells = S.layers.map(l => l.shell ? [surface(l, -l.shell), surface(l, l.shell)] : []);
+  // a segment is a thin quad that faces the viewer
+  ribbon = gl.createProgram();
+  gl.attachShader(ribbon, shader(gl.VERTEX_SHADER, `
+    attribute vec3 a, b; attribute float side; uniform float az, el, s, R, width;
+    vec3 rotate(vec3 q) {
+      float u = q.x*cos(az) - q.y*sin(az), v = q.x*sin(az) + q.y*cos(az);
+      return vec3(u, q.z*cos(el) + v*sin(el), v*cos(el) - q.z*sin(el));
+    }
+    void main() {
+      vec3 p = rotate(a), q = rotate(b);
+      vec2 d = normalize(q.xy - p.xy + vec2(1e-9, 0.0));
+      gl_Position = vec4(p.xy*s + side*width*vec2(-d.y, d.x), p.z/(4.0*R) - 0.003, 1.0);
+    }`));
+  gl.attachShader(ribbon, shader(gl.FRAGMENT_SHADER, `precision mediump float; uniform vec3 color; void main() { gl_FragColor = vec4(color, 1.0); }`));
+  gl.linkProgram(ribbon);
+  if (depthLines) ribbons = S.layers.map(l => {
+    const a = [], b = [], side = [];
+    l.lines.forEach(line => line.slice(1).forEach((q, k) => {
+      if (l.dashed && k % 8 >= 4) return;
+      const p = line[k];
+      for (const [x, y, t] of [[p, q, 1], [p, q, -1], [q, p, -1], [p, q, -1], [q, p, 1], [q, p, -1]]) { a.push(...x); b.push(...y); side.push(t); }
+    }));
+    return { count: side.length, a: upload(a), b: upload(b), side: upload(side) };
+  });
+}
+function bind(prog, name, buffer, size) {
+  const at = gl.getAttribLocation(prog, name);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, size, gl.FLOAT, false, 0, 0);
+}
+const rgb = i => { const hex = color(i); return [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16) / 255); };
+function uniforms(prog) {
+  const u = name => gl.getUniformLocation(prog, name);
+  // a flat picture is the view from above
+  gl.uniform1f(u('az'), D === 3 ? az : 0); gl.uniform1f(u('el'), D === 3 ? el : Math.PI / 2);
+  gl.uniform1f(u('R'), R); gl.uniform1f(u('s'), zoom / R / (D === 3 ? 1.6 : 1.12));
+  return u;
+}
+function drawMeshes(w, d) {
+  if (!gl) return;
+  mesh.width = mesh.height = w * d;
+  gl.viewport(0, 0, w * d, w * d); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const attributes = gl.getParameter(gl.MAX_VERTEX_ATTRIBS);
+  const reset = () => { for (let k = 0; k < attributes; k++) gl.disableVertexAttribArray(k); };
+  gl.useProgram(program); reset();
+  let u = uniforms(program);
+  const triangles = (b, i, alpha) => {
+    if (!shown[i] || !b.count) return;
+    gl.uniform3fv(u('color'), rgb(i)); gl.uniform1f(u('alpha'), alpha);
+    bind(program, 'p', b.p, 3); bind(program, 'n', b.n, 3);
+    gl.drawArrays(gl.TRIANGLES, 0, b.count);
+  };
+  // opacity of the mesh of a layer
+  const opacity = i => S.layers[i].opacity * Y.opacity;
+  buffers.forEach((b, i) => { if (opacity(i) >= 1) triangles(b, i, 1); });
+  // shells come last: they are tested against everything opaque but hide nothing
+  const drawShells = () => {
+    gl.useProgram(program); reset(); u = uniforms(program);
+    gl.enable(gl.BLEND); gl.depthMask(false);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    buffers.forEach((b, i) => { if (opacity(i) < 1) triangles(b, i, opacity(i)); });
+    shells.forEach((pair, i) => pair.forEach(b => triangles(b, i, 0.16)));
+    gl.disable(gl.BLEND); gl.depthMask(true);
+  };
+  if (!depthLines) return drawShells();
+  gl.useProgram(ribbon); reset();
+  u = uniforms(ribbon); gl.uniform1f(u('width'), 1.18 * Y.linewidth / w);
+  ribbons.forEach((b, i) => {
+    if (!shown[i] || !b.count) return;
+    gl.uniform3fv(u('color'), rgb(i));
+    bind(ribbon, 'a', b.a, 3); bind(ribbon, 'b', b.b, 3); bind(ribbon, 'side', b.side, 1);
+    gl.drawArrays(gl.TRIANGLES, 0, b.count);
+  });
+  drawShells();
+}
+
+function draw() {
+  const w = cv.clientWidth, d = devicePixelRatio || 1;
+  back.width = back.height = cv.width = cv.height = w * d;
+  let g = back.getContext('2d'); g.scale(d, d); g.font = '11px system-ui';
+  const front = cv.getContext('2d'); front.scale(d, d); front.font = '11px system-ui';
+  const pr = projector(w);
+  const line = (pts, color, width, dash) => {
+    g.beginPath(); g.setLineDash(dash || []); g.strokeStyle = color; g.lineWidth = width;
+    pts.forEach((p, i) => i ? g.lineTo(...pr(p)) : g.moveTo(...pr(p))); g.stroke();
+  };
+  const dot = (p, color, r) => { g.beginPath(); g.fillStyle = color; g.arc(...pr(p), r, 0, 7); g.fill(); };
+  const at = (i, t, j, u) => { const p = Array(D).fill(0); p[i] = t; if (j !== undefined) p[j] = u; return p; };
+  const h = step(R), ticks = [];
+  for (let t = -Math.floor(R/h)*h; t <= R + 1e-9; t += h) ticks.push(Math.abs(t) < h/2 ? 0 : t);
+  // in space the grid lies in the plane of the first two axes
+  if (S.grid) for (const t of ticks) {
+    g.globalAlpha = 0.5;
+    line([at(0, t, 1, -R), at(0, t, 1, R)], css('--grid'), 1);
+    line([at(1, t, 0, -R), at(1, t, 0, R)], css('--grid'), 1);
+    g.globalAlpha = 1;
+  }
+  if (!S.bare) for (let i = 0; i < D; i++) {
+    line([at(i, -R), at(i, R)], css('--grid'), 1.2);
+    g.fillStyle = css('--fg'); g.fillText(S.axes[i], ...pr(at(i, R*1.04)));
+    if (S.ticks) for (const t of ticks) if (t) {
+      const [a, b] = pr(at(i, t));
+      dot(at(i, t), css('--fg'), 1.5); g.fillStyle = css('--fg'); g.fillText(+t.toPrecision(6), a + 3, b + 12);
+    }
+  }
+  drawMeshes(w, d);
+  g = front;  // curves and points are drawn on top of the surfaces
+  const tangent = (p, v, color) => {
+    const len = 0.2 * R / zoom;
+    line([p.map((c, k) => c - len*v[k]), p.map((c, k) => c + len*v[k])], css('--fg'), 1.3);
+    dot(p, color, 4);
+  };
+  // a square of the tangent plane with unit normal n
+  function plane(p, n, color) {
+    const len = 0.22 * R / zoom;
+    let u = Math.abs(n[2]) < 0.9 ? [-n[1], n[0], 0] : [0, -n[2], n[1]];
+    const size = Math.hypot(...u); u = u.map(c => c / size);
+    const v = [n[1]*u[2] - n[2]*u[1], n[2]*u[0] - n[0]*u[2], n[0]*u[1] - n[1]*u[0]];
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s, t]) => p.map((c, k) => c + len*(s*u[k] + t*v[k])));
+    g.beginPath(); g.setLineDash([]);
+    corners.forEach((q, k) => k ? g.lineTo(...pr(q)) : g.moveTo(...pr(q))); g.closePath();
+    g.globalAlpha = 0.35; g.fillStyle = css('--fg'); g.fill(); g.globalAlpha = 1;
+    g.strokeStyle = css('--fg'); g.lineWidth = 1.3; g.stroke();
+    dot(p, color, 4);
+  }
+  S.layers.forEach((layer, i) => {
+    if (!shown[i]) return;
+    // a layer without a label is a decoration, such as the axes of a graph
+    const c = layer.label ? color(i) : css('--grid');
+    // a filled polygon of the plane
+    if (D === 2 && layer.fill) layer.lines.forEach(l => {
+      g.beginPath(); l.forEach((p, j) => j ? g.lineTo(...pr(p)) : g.moveTo(...pr(p)));
+      g.fillStyle = c; g.globalAlpha = 0.3; g.fill(); g.globalAlpha = 1;
+    });
+    // the band of a multiple plane curve, as one path so that it has one opacity
+    if (D === 2 && layer.shell) {
+      g.beginPath(); g.setLineDash([]); g.lineJoin = 'round';
+      g.strokeStyle = c; g.lineWidth = 2 * layer.shell * (pr([1, 0])[0] - pr([0, 0])[0]);
+      layer.lines.forEach(l => l.forEach((p, j) => j ? g.lineTo(...pr(p)) : g.moveTo(...pr(p))));
+      g.globalAlpha = 0.28; g.stroke(); g.globalAlpha = 1;
+    }
+    if (!depthLines) layer.lines.forEach(l => line(l, c, Y.linewidth, layer.dashed ? [6, 5] : []));
+    layer.points.forEach(p => dot(p, c, Y.pointsize));
+    g.textAlign = 'center';
+    layer.labels.forEach(([p, text]) => {
+      const [a, b] = pr(p);
+      g.fillStyle = css('--fg'); g.fillText(text, a, b + (layer.points.length ? -8 : 4));
+    });
+    g.textAlign = 'left';
+    if (showT && S.tangents === 'points' && layer.vertices.length) {
+      for (const k of [Math.floor(layer.vertices.length / 4), Math.floor(3 * layer.vertices.length / 4)])
+        plane(layer.vertices[k], layer.normals[k], c);
+    }
+    if (showT && S.tangents === 'points') {
+      // one tangent on each of the longest arcs
+      layer.lines.map((l, k) => [l.length, k]).sort((a, b) => b[0] - a[0]).slice(0, 2).forEach(([n, k]) => {
+        const j = Math.floor(n / 2), v = layer.directions[k][j];
+        if (v && v.length) tangent(layer.lines[k][j], v, c);
+      });
+    }
+  });
+  g.setLineDash([]);
+  if (showT && hover && shown[hover.i]) (hover.n ? plane(hover.p, hover.n, color(hover.i)) : tangent(hover.p, hover.v, color(hover.i)));
+}
+
+function nearest(mx, my) {
+  const pr = projector(cv.clientWidth);
+  let best = null, dist = 12;
+  S.layers.forEach((layer, i) => shown[i] && layer.lines.forEach((l, k) => l.forEach((p, j) => {
+    const v = layer.directions[k][j];
+    if (!v || !v.length) return;
+    const [a, b] = pr(p), d = Math.hypot(a - mx, b - my);
+    if (d < dist) { dist = d; best = {i, p, v}; }
+  })));
+  if (best || D !== 3) return best;
+  // on a surface: the vertex under the mouse that is closest to the viewer
+  let front = Infinity;
+  S.layers.forEach((layer, i) => shown[i] && layer.vertices.forEach((p, k) => {
+    const [a, b] = pr(p);
+    if (Math.hypot(a - mx, b - my) > 8) return;
+    const depth = (p[0]*Math.sin(az) + p[1]*Math.cos(az))*Math.cos(el) - p[2]*Math.sin(el);
+    if (depth < front) { front = depth; best = {i, p, n: layer.normals[k]}; }
+  }));
+  return best;
+}
+
+const box = (text, color, on, set) => {
+  const l = document.createElement('label'), c = document.createElement('input');
+  c.type = 'checkbox'; c.checked = on; c.onchange = () => { set(c.checked); draw(); };
+  const t = document.createElement('span'); t.textContent = ' ' + text; t.style.color = color;
+  l.append(c, t); legend.append(l);
+};
+if (Y.legend) S.layers.forEach((l, i) => l.label && box(l.label, color(i), true, v => shown[i] = v));
+if (S.tangents !== 'none') box(S.layers.some(l => l.triangles.length) ? 'tangents' : 'tangent lines', 'var(--fg)', true, v => showT = v);
+
+cv.onpointerdown = e => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); };
+cv.onpointerup = () => drag = null;
+cv.onpointerleave = () => { if (hover) { hover = null; draw(); } };
+cv.onpointermove = e => {
+  if (drag && D === 3) {
+    az += (e.clientX - drag[0]) / 120; el += (e.clientY - drag[1]) / 120;
+    drag = [e.clientX, e.clientY]; draw();
+  } else if (S.tangents === 'hover') {
+    hover = nearest(e.offsetX, e.offsetY); draw();
+  }
+  const pr = projector(cv.clientWidth);
+  const near = S.layers.flatMap((l, i) => shown[i] ? l.labels : []).find(([p]) => {
+    const [a, b] = pr(p);
+    return Math.hypot(a - e.offsetX, b - e.offsetY) < 16;
+  });
+  cv.title = near ? near[2] : '';
+};
+cv.onwheel = e => { e.preventDefault(); zoom *= Math.exp(-e.deltaY / 500); draw(); };
+addEventListener('resize', draw);
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change', draw);
+draw();
+</script></body></html>

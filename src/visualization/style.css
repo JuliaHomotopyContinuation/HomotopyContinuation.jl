@@ -1,0 +1,4 @@
+/* The colors of every visualization: the HTML viewer, the Makie figures and the plot
+   of the browser application read them from this file. */
+:root{--bg:#ffffff;--fg:#1d1d1f;--grid:#d8d8dc;--c0:#2563eb;--c1:#d9480f;--c2:#0f8a5f;--c3:#8b3fc4;--c4:#b0851a;--c5:#c2255c}
+@media (prefers-color-scheme:dark){:root{--bg:#161618;--fg:#ececee;--grid:#3a3a40;--c0:#6ea8fe;--c1:#ff9763;--c2:#4fd1a1;--c3:#c99bff;--c4:#e9c46a;--c5:#ff85a8}}

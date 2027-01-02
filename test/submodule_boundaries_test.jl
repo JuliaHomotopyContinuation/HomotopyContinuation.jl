@@ -23,7 +23,8 @@ const SUBMODULE_SPECS = [
     ("CertifiedPathTracking", "CertifiedPathTracking.jl", ["certified_path_tracking/", "CertifiedPathTracking.jl"], 9),
     ("Monodromy", "Monodromy.jl", ["monodromy/", "Monodromy.jl"], 10),
     ("NumericalAlgebraicGeometry", "NumericalAlgebraicGeometry.jl", ["numerical_algebraic_geometry/", "NumericalAlgebraicGeometry.jl"], 11),
-    ("HomotopyContinuation", "HomotopyContinuation.jl", ["HomotopyContinuation.jl", "precompile.jl"], 12),
+    ("Visualization", "Visualization.jl", ["visualization/", "Visualization.jl"], 12),
+    ("HomotopyContinuation", "HomotopyContinuation.jl", ["HomotopyContinuation.jl", "precompile.jl"], 13),
 ]
 
 function _active_submodules()

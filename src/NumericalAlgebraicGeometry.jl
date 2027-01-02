@@ -92,4 +92,12 @@ include("numerical_algebraic_geometry/newton_polytope.jl")
 include("numerical_algebraic_geometry/implicit_equations.jl")
 include("numerical_algebraic_geometry/displays.jl")
 
+# Internals that the Visualization submodule uses, under names without underscore
+const geometry_jacobian = _geometry_jacobian
+const component_system = _component_system
+const require_affine = _require_affine
+const echelon_dual = _echelon_dual
+const functional_string = _functional_string
+const superscript = _superscript
+
 end # module NumericalAlgebraicGeometry

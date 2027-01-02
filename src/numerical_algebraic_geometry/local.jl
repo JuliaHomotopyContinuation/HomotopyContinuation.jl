@@ -459,6 +459,7 @@ function local_branches(
     return LocalBranches(
         (;
             points = xs, permutation = perm, cycles, history = run.history, report,
+            family, projection = a,
             point = collect(point), radius = Float64(radius), neighborhood = Float64(neighborhood),
         )
     )
@@ -469,7 +470,7 @@ end
 
 The result of [`local_branches`](@ref). The fields are `points` (the points of the fiber close to `point`), `permutation`
 (the permutation given by the loop), `cycles` (one cycle for every local branch), `history`, `report`,
-`point`, `radius` and `neighborhood`.
+`point`, `radius`, `neighborhood`, `family` and `projection` (the curve intersected with `projection ⋅ x = s`).
 """
 @named_result LocalBranches
 export LocalBranches

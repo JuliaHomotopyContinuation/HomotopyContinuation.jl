@@ -4,6 +4,8 @@ This page describes further functions for [Positive Dimensional Solution Sets](@
 
 Breiding, P. "Numerical Irreducible Decomposition in Julia." arXiv:2608.01966
 
+Local algebras, local branches and critical points can also be drawn, see [Visualization](@ref).
+
 ## Regeneration and decomposition
 
 The function [`nid`](@ref) first computes witness supersets and then decomposes them. The following functions can be used to do this in two steps.
